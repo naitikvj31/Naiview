@@ -101,5 +101,11 @@ export const notYou = (ctx: EmailContext, what = 'make this change'): Block[] =>
   { kind: 'p', text: md`Didn’t ${what}? ${link('Secure your account', at(ctx.siteUrl, '/account/secure'))}. We’ll sign out every device, and you can sign back in with a code.` },
 ];
 
+/** Blocks that show only in some cases. */
+export const only = (cond: boolean, ...blocks: Block[]): Block[] => (cond ? blocks : []);
+
+/** An address shown to someone who may not own it: "me•••@brightdesk.example". */
+export const mask = (email: string) => email.replace(/^(.{1,2})[^@]*/, '$1•••');
+
 /** Money is always shown in US dollars, two decimals: $1,180.00. */
 export const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

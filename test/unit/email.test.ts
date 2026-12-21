@@ -19,9 +19,11 @@ const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) =>
 const withoutStyle = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, '');
 
 describe('email templates', () => {
-  it('covers the 46 priority emails of blueprint section 91, plus a Hindi sign-in code', () => {
+  it('covers all 191 emails of blueprint section 91, plus a Hindi sign-in code', () => {
     const ids = new Set(keys.map((k) => EMAILS[k].id));
-    expect(ids.size).toBe(46);
+    const perGroup = { A: 22, B: 18, C: 28, D: 3, E: 6, F: 21, G: 26, H: 17, I: 15, J: 14, K: 14, L: 4, M: 3 };
+    const expected = Object.entries(perGroup).flatMap(([g, n]) => Array.from({ length: n }, (_, i) => `${g}${String(i + 1).padStart(2, '0')}`));
+    expect([...ids].sort()).toEqual(expected);
     expect(EMAILS.A01hi.build(EMAILS.A01hi.sample, ctx).lang).toBe('hi');
   });
 
@@ -79,10 +81,12 @@ describe('email templates', () => {
   });
 
   it('only optional emails carry an unsubscribe link', () => {
+    const optional = ['B17', 'C11', 'C12', 'C25', 'C26', 'C27', 'E01', 'E02', 'E03', 'E04', 'G01', 'G02', 'G03', 'M01', 'M02', 'M03'];
     for (const k of keys) {
       const spec = build(k);
-      const optional = ['C12', 'G01'].includes(spec.id);
-      expect(Boolean(spec.unsubscribeHref), spec.id).toBe(optional);
+      expect(Boolean(spec.unsubscribeHref), spec.id).toBe(optional.includes(spec.id));
+      // Nobody can switch off what keeps their account, money or case safe.
+      if (['security', 'trust', 'billing', 'support', 'team'].includes(spec.stream)) expect(spec.unsubscribeHref, spec.id).toBeUndefined();
     }
   });
 

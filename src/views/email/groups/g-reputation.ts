@@ -1,4 +1,5 @@
-import { appeal, at, define, guidelines, inventory, lit, md, sign } from '../kit';
+import type { EmailContext } from '../layout';
+import { appeal, at, define, guidelines, inventory, link, lit, md, only, plural, sign } from '../kit';
 
 const row = inventory('G');
 
@@ -24,6 +25,50 @@ const G01 = define({
       { kind: 'quote', stars: v.stars, title: v.title, body: v.excerpt, by: v.by },
       { kind: 'button', label: 'Reply to this review', href: at(ctx.siteUrl, v.replyPath) },
       { kind: 'small', text: 'You can reply to any review, but you can’t edit or hide one.' },
+    ],
+  }),
+});
+
+const OWNER = { firstName: 'Nikhil', business: 'Brightdesk Labs', product: 'LedgerLeaf' };
+/** Optional business emails: the footer says why, and one click turns them off. */
+const optional = (ctx: EmailContext, why: string) => ({ why: `${why} Unsubscribe turns this off in one click.`, unsubscribeHref: at(ctx.siteUrl, '/emails/stop/sample-token') });
+
+const G02 = define({
+  ...row('G02', 'Urgent review alert', 'Later', 'Opted-in teammates', 'A low rating with the Reply Assistant add-on on'),
+  sample: {
+    product: 'LedgerLeaf',
+    stars: 1,
+    title: 'Invoices stuck for two days',
+    excerpt: 'Since the last update, our e-invoices won’t generate. Two days and no answer from support. We have month-end filings due.',
+    by: 'Sana K. · Accounts manager · 51–200 employees · Verified · invoice',
+    draftPath: '/business/listings/ledgerleaf/reviews/R-3J7V/reply',
+  },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `A ${v.stars}-star review of ${v.product} needs a reply`,
+    preheader: `“${v.title}”`,
+    ...optional(ctx, 'You asked for alerts about low ratings.'),
+    blocks: [
+      { kind: 'h', text: 'A low rating just came in' },
+      { kind: 'quote', stars: v.stars, title: v.title, body: v.excerpt, by: v.by },
+      { kind: 'p', text: 'The Reply Assistant has a draft ready. Someone on your team checks it and posts it.' },
+      { kind: 'button', label: 'Review the draft reply', href: at(ctx.siteUrl, v.draftPath) },
+    ],
+  }),
+});
+
+const G03 = define({
+  ...row('G03', 'Your week on NaiView (optional)', 'Later', 'Opted-in teammates', 'Mondays: new reviews, rating, replies waiting'),
+  sample: { ...OWNER, week: '14–20 Dec', fresh: 6, rating: '4.3', before: '4.2', waiting: 2 },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `${v.product} this week: ${plural(v.fresh, 'new review')}`,
+    preheader: `${plural(v.waiting, 'review')} waiting for a reply.`,
+    ...optional(ctx, 'You asked for a weekly summary.'),
+    blocks: [
+      { kind: 'h', text: `${v.product}, ${v.week}` },
+      { kind: 'facts', rows: [['New reviews', String(v.fresh)], ['Average rating', `${v.rating} (was ${v.before})`], ['Waiting for a reply', String(v.waiting)]] },
+      { kind: 'button', label: 'Reply to reviews', href: at(ctx.siteUrl, '/business/reviews?filter=unanswered') },
     ],
   }),
 });
@@ -108,6 +153,110 @@ const G07 = define({
       { kind: 'p', text: 'You can still reply to any review, and a reply is often the better answer.' },
       { kind: 'small', text: 'This doesn’t affect court orders or legal notices. Send those to grievance@naiview.com.' },
       sign(),
+    ],
+  }),
+});
+
+const G08 = define({
+  ...row('G08', 'Product badge earned', 'Later', 'Owner and admins', 'A product badge is earned'),
+  sample: { ...OWNER, badge: 'Top rated in Accounting, Winter 2026', basis: '4.6 stars from 128 verified reviews' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `${v.product} earned a badge: ${v.badge}`,
+    preheader: v.basis,
+    blocks: [
+      { kind: 'h', text: 'A new badge for your page' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.product} earned “${v.badge}” with ${v.basis}. It shows on your page now.` },
+      { kind: 'p', text: 'You can add it to your website. It links to your NaiView page and updates itself.' },
+      { kind: 'button', label: 'Get the badge', href: at(ctx.siteUrl, '/business/badges') },
+    ],
+  }),
+});
+
+const G09 = define({
+  ...row('G09', 'Product badge removed', 'Later', 'Owner', 'Review gating or fake reviews found'),
+  sample: { ...OWNER, badge: 'Top rated in Accounting, Winter 2026', reason: 'we found reviews collected only from happy customers', appealPath: '/appeals/new?c=S-3B6T', caseId: 'S-3B6T' },
+  build: (v, ctx) => ({
+    stream: 'trust',
+    subject: `We removed a badge from ${v.product}`,
+    preheader: v.badge,
+    blocks: [
+      { kind: 'h', text: 'A badge was removed' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we removed “${v.badge}” from ${v.product} because ${v.reason}. It no longer shows on NaiView or on your website.` },
+      appeal(ctx, v.appealPath),
+      sign(`Case ${v.caseId}`),
+    ],
+  }),
+});
+
+const G10 = define({
+  ...row('G10', 'You won an award', 'Later', 'Owner', 'Under embargo until the announcement'),
+  sample: { ...OWNER, award: 'Best Accounting Software for Small Teams 2027', basis: '212 verified reviews in 2026', announce: '15 Jan 2027, 10:00 am IST' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `${v.product} won a NaiView award`,
+    preheader: `Please keep it private until ${v.announce}.`,
+    blocks: [
+      { kind: 'h', text: `${v.product} won an award` },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.product} is ${v.award}, based on ${v.basis}. No one paid for it, and no one can.` },
+      { kind: 'notice', tone: 'warn', text: md`We announce it on ${v.announce}. Please don’t share it before then.` },
+      { kind: 'button', label: 'Get your award kit', href: at(ctx.siteUrl, '/business/awards') },
+    ],
+  }),
+});
+
+const G11 = define({
+  ...row('G11', 'A buyer suggested a fix', 'Later', 'Owner and editors', 'A listing fact is reported wrong; 7 days to fix it'),
+  sample: { ...OWNER, field: 'Starting price', shown: '$12 a month', suggested: '$15 a month', note: 'The pricing page changed in November.', due: '28 Dec 2026', path: '/business/listings/ledgerleaf/fixes/F-2W8K' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `A buyer says the ${v.field.toLowerCase()} for ${v.product} is wrong`,
+    preheader: `Fix it or confirm it by ${v.due}.`,
+    blocks: [
+      { kind: 'h', text: 'A buyer suggested a fix' },
+      { kind: 'facts', rows: [['Field', v.field], ['Shown now', v.shown], ['Suggested', v.suggested]] },
+      { kind: 'quote', body: v.note, by: 'A buyer on NaiView' },
+      { kind: 'p', text: md`Fix it or tell us it’s right by ${v.due}. After that, we check the source ourselves.` },
+      { kind: 'button', label: 'Review the suggestion', href: at(ctx.siteUrl, v.path) },
+    ],
+  }),
+});
+
+const G12 = define({
+  ...row('G12', 'We checked the listing fix', 'Later', 'Owner and editors', '7 days pass; NaiView checked the source'),
+  sample: { ...OWNER, field: 'Starting price', value: '$15 a month', source: 'your pricing page', changed: true },
+  build: (v) => ({
+    stream: 'business',
+    subject: `We checked the ${v.field.toLowerCase()} for ${v.product}`,
+    preheader: v.changed ? `It now reads ${v.value}.` : 'It was right, so nothing changed.',
+    blocks: [
+      { kind: 'h', text: v.changed ? 'We updated your page' : 'Your page was right' },
+      {
+        kind: 'p',
+        text: v.changed
+          ? md`Hi ${v.firstName}, 7 days passed without a reply, so we checked ${v.source}. The ${v.field.toLowerCase()} on your page now reads ${v.value}.`
+          : md`Hi ${v.firstName}, 7 days passed without a reply, so we checked ${v.source}. Your page was right, so nothing changed.`,
+      },
+    ],
+  }),
+});
+
+const G13 = define({
+  ...row('G13', 'Listing change reviewed', 'Later', 'The requester', 'A name or category change is approved or refused'),
+  sample: { ...OWNER, what: 'category', from: 'Invoicing', to: 'Accounting', approved: false, reason: 'most of its features and reviews are about invoicing, not full accounting' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: v.approved ? `Your change to ${v.product} is live` : `We can’t change the ${v.what} of ${v.product}`,
+    preheader: `${v.from} to ${v.to}`,
+    blocks: [
+      { kind: 'h', text: v.approved ? 'Change approved' : 'Change not approved' },
+      {
+        kind: 'p',
+        text: v.approved
+          ? md`Hi ${v.firstName}, we changed the ${v.what} of ${v.product} from ${v.from} to ${v.to}. It shows on your page now.`
+          : md`Hi ${v.firstName}, we can’t change the ${v.what} of ${v.product} from ${v.from} to ${v.to}, because ${v.reason}.`,
+      },
+      ...only(!v.approved, { kind: 'small', text: md`You can ask again with more detail from ${link('your page settings', at(ctx.siteUrl, '/business/listings'))}.` }),
     ],
   }),
 });
@@ -225,4 +374,118 @@ const G19 = define({
   }),
 });
 
-export const emailsG = { G01, G04, G05, G06, G07, G14, G15, G16, G17, G18, G19 };
+const G20 = define({
+  ...row('G20', 'Invite lists under check', 'Later', 'Owner', 'Invited reviews average 1 star above the rest, over 30 or more'),
+  sample: { ...OWNER, invited: 42, invitedAvg: '4.8', otherAvg: '3.6', caseId: 'S-5K2P' },
+  build: (v, ctx) => ({
+    stream: 'trust',
+    subject: `We’re checking how ${v.business} sends review invites`,
+    preheader: 'Nothing on your page changes while we check.',
+    blocks: [
+      { kind: 'h', text: 'We’re checking your invites' },
+      { kind: 'p', text: md`Hi ${v.firstName}, the ${v.invited} reviews from your invites average ${v.invitedAvg} stars. Reviews from everyone else average ${v.otherAvg}. A gap of a star or more makes us check who the invites go to.` },
+      { kind: 'p', text: 'Nothing on your page changes while we check, and we’ll email you the result.' },
+      { kind: 'small', text: md`Inviting every customer, happy or not, keeps you within our ${guidelines(ctx)}.` },
+      sign(`Case ${v.caseId}`),
+    ],
+  }),
+});
+
+const G21 = define({
+  ...row('G21', 'Website button switched off', 'Later', 'Owner', 'The daily safety check fails'),
+  sample: { ...OWNER, button: 'Visit website', url: 'ledgerleaf.example/pricing' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `We switched off a button on your ${v.product} page`,
+    preheader: `${v.url} failed our safety check.`,
+    blocks: [
+      { kind: 'h', text: `“${v.button}” is switched off` },
+      { kind: 'p', text: md`Hi ${v.firstName}, our daily check found ${v.url} on a list of unsafe websites, so we switched off the “${v.button}” button that points to it.` },
+      { kind: 'p', text: 'Once the site is safe, save the link again and we’ll check it straight away.' },
+      { kind: 'button', label: 'Review your links', href: at(ctx.siteUrl, '/business/listings/ledgerleaf/links') },
+    ],
+  }),
+});
+
+const G22 = define({
+  ...row('G22', 'Review link paused', 'Later', 'Owner', 'A burst of opens from one network'),
+  sample: { ...OWNER, linkName: 'Invoice footer link', opens: 340, minutes: 20 },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `Your review link “${v.linkName}” is paused`,
+    preheader: `${v.opens} opens in ${v.minutes} minutes from one network.`,
+    blocks: [
+      { kind: 'h', text: 'A review link is paused' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your link “${v.linkName}” was opened ${v.opens} times in ${v.minutes} minutes from one network, so we paused it to keep fake reviews out.` },
+      { kind: 'p', text: 'Check where the link is shared, then turn it back on.' },
+      { kind: 'button', label: 'Review the link', href: at(ctx.siteUrl, '/business/review-links') },
+    ],
+  }),
+});
+
+const G23 = define({
+  ...row('G23', 'Webhook paused', 'Later', 'Owner and developers', '24 hours of failed deliveries'),
+  sample: { ...OWNER, endpoint: 'hooks.brightdesk.example/naiview', error: 'HTTP 503 Service Unavailable', since: '20 Dec 2026, 1:15 pm IST' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `Your NaiView webhook to ${v.endpoint} is paused`,
+    preheader: 'Deliveries have failed for 24 hours.',
+    blocks: [
+      { kind: 'h', text: 'Your webhook is paused' },
+      { kind: 'p', text: md`Hi ${v.firstName}, every delivery to your endpoint has failed for 24 hours, so we paused it.` },
+      { kind: 'facts', rows: [['Endpoint', v.endpoint], ['Last error', v.error], ['Failing since', v.since]] },
+      { kind: 'p', text: 'Fix the endpoint, then resume it. You can replay events from the last 30 days.' },
+      { kind: 'button', label: 'Open webhooks', href: at(ctx.siteUrl, '/developers/webhooks') },
+    ],
+  }),
+});
+
+const G24 = define({
+  ...row('G24', 'Automation failed', 'Later', 'Owner', 'At most one a day'),
+  sample: { ...OWNER, automation: 'Post new 5-star reviews to our team chat', failures: 3, error: 'The team chat connection expired' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `Your automation “${v.automation}” is failing`,
+    preheader: v.error,
+    blocks: [
+      { kind: 'h', text: 'An automation is failing' },
+      { kind: 'p', text: md`Hi ${v.firstName}, “${v.automation}” failed ${plural(v.failures, 'time')} today.` },
+      { kind: 'facts', rows: [['Last error', v.error]] },
+      { kind: 'button', label: 'Fix the automation', href: at(ctx.siteUrl, '/business/automations') },
+      { kind: 'small', text: 'We send at most one of these emails a day.' },
+    ],
+  }),
+});
+
+const G25 = define({
+  ...row('G25', '80% of your plan used', 'Later', 'Owner', 'Monthly limit'),
+  sample: { ...OWNER, used: 400, limit: 500, reset: '1 Jan 2027' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `${v.business} has used 80% of this month’s review invites`,
+    preheader: `${v.used} of ${v.limit}. The count resets on ${v.reset}.`,
+    blocks: [
+      { kind: 'h', text: '80% of your invites used' },
+      { kind: 'p', text: md`Hi ${v.firstName}, you’ve sent ${v.used} of the ${v.limit} review invites in your plan this month. At the limit, new invites wait until ${v.reset}. Reviews never pause.` },
+      { kind: 'button', label: 'See plans', href: at(ctx.siteUrl, '/business/billing/plans') },
+    ],
+  }),
+});
+
+const G26 = define({
+  ...row('G26', 'Invites paused until the 1st', 'Later', 'Owner', '100% used; reviews never pause'),
+  sample: { ...OWNER, limit: 500, reset: '1 Jan 2027' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `Review invites for ${v.business} are paused until ${v.reset}`,
+    preheader: `You’ve sent all ${v.limit} this month.`,
+    blocks: [
+      { kind: 'h', text: 'Invites are paused until the 1st' },
+      { kind: 'p', text: md`Hi ${v.firstName}, you’ve sent all ${v.limit} review invites in your plan this month, so new ones wait until ${v.reset}.` },
+      { kind: 'p', text: 'Customers can still review you on their own, and every review still goes live after our checks.' },
+      { kind: 'button', label: 'See plans', href: at(ctx.siteUrl, '/business/billing/plans') },
+    ],
+  }),
+});
+
+export const emailsG = { G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G14, G15, G16, G17, G18, G19, G20, G21, G22, G23, G24, G25, G26 };

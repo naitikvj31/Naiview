@@ -1,4 +1,5 @@
-import { at, codeBlocks, define, inventory, md, plural } from '../kit';
+import type { Block } from '../layout';
+import { at, codeBlocks, define, inventory, link, mask, md, notYou, plural } from '../kit';
 
 const row = inventory('A');
 
@@ -49,6 +50,289 @@ const A02 = define({
   }),
 });
 
+/** Where a change came from, as most security emails show it. */
+const SEEN = { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Chrome on Windows', place: 'Pune, India (approximate)' };
+const seen = (v: typeof SEEN): Block => ({ kind: 'facts', rows: [['When', v.when], ['Device', v.device], ['Place', v.place]] });
+
+const A03 = define({
+  ...row('A03', 'Account secured', 'Later', 'Account holder', '“Secure my account” or “Someone else is using my account”: every device signed out'),
+  sample: { firstName: 'Meera', when: '21 Dec 2026, 9:58 am IST', count: 4 },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'We signed you out of NaiView everywhere',
+    preheader: 'Sign back in with a code, then check three things.',
+    blocks: [
+      { kind: 'h', text: 'Your account is secure' },
+      { kind: 'p', text: md`Hi ${v.firstName}, you asked us to secure your account on ${v.when}. We signed out every device, ${v.count} in all, including the one you used.` },
+      { kind: 'p', text: 'Sign back in with a code, then check:' },
+      { kind: 'steps', items: ['Your email password, since that’s where your codes arrive.', 'Your sign-in methods: password, passkeys, Google or LinkedIn.', 'Your recent reviews and replies.'] },
+      { kind: 'button', label: 'Sign in', href: at(ctx.siteUrl, '/signin') },
+      { kind: 'small', text: 'If something changed that you didn’t do, write to security@naiview.com.' },
+    ],
+  }),
+});
+
+const A04 = define({
+  ...row('A04', 'Password added', 'Later', 'Account holder', 'A password is set for the first time'),
+  sample: SEEN,
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'You added a password to NaiView',
+    preheader: 'You can sign in with it or with an email code.',
+    blocks: [
+      { kind: 'h', text: 'Password added' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your account now has a password. You can sign in with it or with an email code, whichever suits you.` },
+      seen(v),
+      ...notYou(ctx, 'add a password'),
+    ],
+  }),
+});
+
+const A05 = define({
+  ...row('A05', 'Password changed', 'Later', 'Account holder', 'The password changes; every other device is signed out'),
+  sample: SEEN,
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'Your NaiView password was changed',
+    preheader: 'We signed out your other devices.',
+    blocks: [
+      { kind: 'h', text: 'Password changed' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your password was changed, and we signed out every other device. Use the new password to sign in there again.` },
+      seen(v),
+      ...notYou(ctx, 'change it'),
+    ],
+  }),
+});
+
+const A06 = define({
+  ...row('A06', 'Reset your password', 'Later', 'Account holder', 'A reset is asked for an existing account; the link lasts 30 minutes and works once'),
+  sample: { resetPath: '/account/password/reset?t=3f9c1e0b7a2d4c6e' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'Reset your NaiView password',
+    preheader: 'The link works once, for 30 minutes.',
+    blocks: [
+      { kind: 'h', text: 'Reset your password' },
+      { kind: 'p', text: 'Someone asked to reset the password for this account. If it was you, choose a new one.' },
+      { kind: 'button', label: 'Choose a new password', href: at(ctx.siteUrl, v.resetPath) },
+      { kind: 'small', text: 'The link works once and stops after 30 minutes. Didn’t ask? Ignore this email, and your password stays as it is.' },
+    ],
+  }),
+});
+
+const A07 = define({
+  ...row('A07', 'Password sign-in paused', 'Later', 'Account holder', '5 wrong passwords; codes and passkeys still work'),
+  sample: SEEN,
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'Password sign-in to NaiView is paused',
+    preheader: 'After 5 wrong passwords. Codes and passkeys still work.',
+    blocks: [
+      { kind: 'h', text: 'Password sign-in is paused' },
+      { kind: 'p', text: md`Hi ${v.firstName}, someone typed the wrong password for your account 5 times, so we paused password sign-in. You can still sign in with an email code or a passkey.` },
+      { kind: 'facts', rows: [['Last try', v.when], ['Device', v.device], ['Place', v.place]] },
+      { kind: 'p', text: 'Resetting your password turns password sign-in back on.' },
+      { kind: 'button', label: 'Reset your password', href: at(ctx.siteUrl, '/account/password/reset') },
+      { kind: 'small', text: 'Wasn’t you? Password sign-in stays off until you reset it, so a guessed password can’t get in.' },
+    ],
+  }),
+});
+
+const A08 = define({
+  ...row('A08', 'Change your password', 'Later', 'Account holder', 'The password turns up in a known leak'),
+  sample: { firstName: 'Meera' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'Your NaiView password is on a list of leaked passwords',
+    preheader: 'The leak was on another website. Please change it today.',
+    blocks: [
+      { kind: 'h', text: 'Please change your password' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we check passwords against lists leaked from other websites, and yours is on one. Anyone with that list could try it on your account.` },
+      { kind: 'button', label: 'Change your password', href: at(ctx.siteUrl, '/account/password') },
+      { kind: 'small', text: 'Use one you don’t use anywhere else. If you used this password on other sites, change it there too.' },
+    ],
+  }),
+});
+
+const A09 = define({
+  ...row('A09', 'Email change requested', 'Later', 'Old address', 'A change is asked for; it finishes in 72 hours (96 from a new device); cancel link'),
+  sample: { ...SEEN, newEmail: 'meera.joshi@brightdesk.example', due: '24 Dec 2026, 9:42 am IST', cancelPath: '/account/email/cancel?t=8b1d07c2' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'Your NaiView email is about to change',
+    preheader: `It changes on ${v.due} unless you cancel.`,
+    blocks: [
+      { kind: 'h', text: 'Your email is about to change' },
+      { kind: 'p', text: md`Hi ${v.firstName}, someone signed in to your account asked to move it to a new email address.` },
+      { kind: 'facts', rows: [['New address', mask(v.newEmail)], ['Asked from', `${v.device}, ${v.place}`], ['Changes on', v.due]] },
+      { kind: 'p', text: 'If it was you, there’s nothing to do. If not, cancel it now, then secure your account.' },
+      { kind: 'button', label: 'Cancel this change', href: at(ctx.siteUrl, v.cancelPath) },
+      { kind: 'small', text: 'We wait 72 hours, or 96 when the change comes from a new device, so a stolen sign-in can’t take your account straight away.' },
+    ],
+  }),
+});
+
+const A10 = define({
+  ...row('A10', 'Confirm your new email', 'Later', 'New address', 'A code to prove the new address'),
+  sample: { code: '615204' },
+  build: (v) => ({
+    stream: 'security',
+    subject: `${v.code} is your code to confirm this email`,
+    preheader: 'It works for 10 minutes. Don’t share it.',
+    blocks: [
+      { kind: 'h', text: 'Confirm your new email' },
+      { kind: 'p', text: 'Enter this code in your NaiView account within 10 minutes to confirm this address.' },
+      { kind: 'code', code: v.code },
+      { kind: 'small', text: 'Didn’t ask to use this address for NaiView? Ignore this email. Nothing changes without the code.' },
+    ],
+  }),
+});
+
+const A11 = define({
+  ...row('A11', 'Email changed', 'Later', 'Old and new addresses', 'The wait ends'),
+  sample: { firstName: 'Meera', oldEmail: 'meera.j@mailbox.example', newEmail: 'meera.joshi@brightdesk.example' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'Your NaiView email address has changed',
+    preheader: `Codes now go to ${mask(v.newEmail)}.`,
+    blocks: [
+      { kind: 'h', text: 'Your email has changed' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your account now uses ${mask(v.newEmail)}. Sign-in codes and emails go there from now on, and ${mask(v.oldEmail)} can no longer sign in.` },
+      { kind: 'p', text: md`Didn’t make this change? ${link('Recover your account', at(ctx.siteUrl, '/account/recover'))} from your old address.` },
+    ],
+  }),
+});
+
+const A12 = define({
+  ...row('A12', 'Email change cancelled', 'Later', 'Old and new addresses', 'The person or the old address cancels'),
+  sample: { firstName: 'Meera', oldEmail: 'meera.j@mailbox.example', newEmail: 'meera.joshi@brightdesk.example' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'The change to your NaiView email was cancelled',
+    preheader: `Your account still uses ${mask(v.oldEmail)}.`,
+    blocks: [
+      { kind: 'h', text: 'Email change cancelled' },
+      { kind: 'p', text: md`Hi ${v.firstName}, the move to ${mask(v.newEmail)} was cancelled, so your account still uses ${mask(v.oldEmail)}.` },
+      { kind: 'p', text: md`Still want the change? Ask again from ${link('your account', at(ctx.siteUrl, '/account'))}.` },
+    ],
+  }),
+});
+
+const A13 = define({
+  ...row('A13', 'Account recovery started', 'Later', 'Old address, and the number by SMS', 'Recovery is asked for; 72-hour wait; “Stop recovery” link'),
+  sample: { ...SEEN, due: '24 Dec 2026, 9:42 am IST', stopPath: '/account/recover/stop?t=c4e19a07' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'Someone asked to recover your NaiView account',
+    preheader: `If it wasn’t you, stop it before ${v.due}.`,
+    blocks: [
+      { kind: 'h', text: 'Was this you?' },
+      { kind: 'p', text: md`Hi ${v.firstName}, someone asked to recover your account because they can’t get into its email. Unless it’s stopped, they get access on ${v.due}.` },
+      { kind: 'facts', rows: [['Asked from', `${v.device}, ${v.place}`], ['Asked on', v.when], ['Access on', v.due]] },
+      { kind: 'button', label: 'Stop recovery', href: at(ctx.siteUrl, v.stopPath) },
+      { kind: 'p', text: 'If it was you, there’s nothing to do. We sent this to your email and your phone.' },
+    ],
+  }),
+});
+
+const A14 = define({
+  ...row('A14', 'Account recovered', 'Later', 'Account holder', 'Recovery finishes'),
+  sample: { firstName: 'Meera' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'You’re back in your NaiView account',
+    preheader: 'We signed out every other device.',
+    blocks: [
+      { kind: 'h', text: 'Your account is recovered' },
+      { kind: 'p', text: md`Hi ${v.firstName}, recovery is complete, and we signed out every other device. Two things to do now:` },
+      { kind: 'steps', items: ['Add a passkey, so losing your email can’t lock you out again.', 'Check your recent reviews and replies.'] },
+      { kind: 'button', label: 'Go to your account', href: at(ctx.siteUrl, '/account') },
+    ],
+  }),
+});
+
+const A15 = define({
+  ...row('A15', 'Passkey added', 'Later', 'Account holder', 'A passkey is saved'),
+  sample: { ...SEEN, passkey: 'Windows Hello' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'A passkey was added to your NaiView account',
+    preheader: `${v.passkey}, on ${v.device}.`,
+    blocks: [
+      { kind: 'h', text: 'Passkey added' },
+      { kind: 'p', text: md`Hi ${v.firstName}, you can now sign in with ${v.passkey}, without waiting for a code.` },
+      seen(v),
+      ...notYou(ctx, 'add it'),
+    ],
+  }),
+});
+
+const A16 = define({
+  ...row('A16', 'Passkey removed', 'Later', 'Account holder', 'A passkey is deleted'),
+  sample: { ...SEEN, passkey: 'Windows Hello' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'A passkey was removed from your NaiView account',
+    preheader: `${v.passkey} can no longer sign in.`,
+    blocks: [
+      { kind: 'h', text: 'Passkey removed' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.passkey} was removed from your account and can no longer sign in.` },
+      seen(v),
+      ...notYou(ctx, 'remove it'),
+    ],
+  }),
+});
+
+const A17 = define({
+  ...row('A17', 'Two-step sign-in on', 'Later', 'Account holder', 'An authenticator app is added'),
+  sample: SEEN,
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'Two-step sign-in is on for your NaiView account',
+    preheader: 'Your password now needs a code from your app too.',
+    blocks: [
+      { kind: 'h', text: 'Two-step sign-in is on' },
+      { kind: 'p', text: md`Hi ${v.firstName}, from now on, signing in with your password also asks for a code from your authenticator app.` },
+      seen(v),
+      { kind: 'small', text: 'Keep your backup codes somewhere safe. Each one works once if you lose your phone.' },
+      ...notYou(ctx, 'turn it on'),
+    ],
+  }),
+});
+
+const A18 = define({
+  ...row('A18', 'Two-step sign-in off', 'Later', 'Account holder', 'The authenticator app is removed'),
+  sample: SEEN,
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'Two-step sign-in is off for your NaiView account',
+    preheader: 'Your password alone now signs you in.',
+    blocks: [
+      { kind: 'h', text: 'Two-step sign-in is off' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your authenticator app was removed. Signing in with your password no longer asks for a second code.` },
+      seen(v),
+      ...notYou(ctx, 'turn it off'),
+    ],
+  }),
+});
+
+const A19 = define({
+  ...row('A19', 'Backup code used', 'Later', 'Account holder', 'A backup code signs in; how many are left'),
+  sample: { ...SEEN, left: 2 },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: 'A backup code was used to sign in to NaiView',
+    preheader: `You have ${plural(v.left, 'backup code')} left.`,
+    blocks: [
+      { kind: 'h', text: 'A backup code was used' },
+      { kind: 'p', text: md`Hi ${v.firstName}, someone signed in to your account with a backup code. You have ${plural(v.left, 'code')} left.` },
+      seen(v),
+      { kind: 'button', label: 'Make new backup codes', href: at(ctx.siteUrl, '/account/two-step') },
+      ...notYou(ctx, 'sign in'),
+    ],
+  }),
+});
+
 const A20 = define({
   ...row('A20', 'Signed out everywhere', 'Now', 'Account holder', '“Sign out everywhere else” is used'),
   sample: { firstName: 'Meera', when: '21 Dec 2026', count: 3, device: 'Safari on iPhone' },
@@ -65,4 +349,36 @@ const A20 = define({
   }),
 });
 
-export const emailsA = { A01, A01hi, A02, A20 };
+const A21 = define({
+  ...row('A21', 'Google or LinkedIn connected', 'Later', 'Account holder', 'A sign-in provider is linked'),
+  sample: { ...SEEN, provider: 'Google', providerEmail: 'meera.joshi@mailbox.example' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: `You can now sign in to NaiView with ${v.provider}`,
+    preheader: mask(v.providerEmail),
+    blocks: [
+      { kind: 'h', text: `${v.provider} sign-in added` },
+      { kind: 'p', text: md`Hi ${v.firstName}, your ${v.provider} account ${mask(v.providerEmail)} can now sign in to NaiView.` },
+      seen(v),
+      ...notYou(ctx, 'connect it'),
+    ],
+  }),
+});
+
+const A22 = define({
+  ...row('A22', 'Sign-in method removed', 'Later', 'Account holder', 'A provider or the password is removed'),
+  sample: { ...SEEN, method: 'Google sign-in', remaining: 'an email code or your passkey' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: `${v.method} was removed from your NaiView account`,
+    preheader: `${v.when}, ${v.device}.`,
+    blocks: [
+      { kind: 'h', text: 'A sign-in method was removed' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.method} was removed from your account. You can still sign in with ${v.remaining}.` },
+      seen(v),
+      ...notYou(ctx, 'remove it'),
+    ],
+  }),
+});
+
+export const emailsA = { A01, A01hi, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22 };

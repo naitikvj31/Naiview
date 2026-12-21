@@ -1,4 +1,5 @@
-import { appeal, at, define, guidelines, hi, inventory, link, md, sign } from '../kit';
+import type { Block } from '../layout';
+import { appeal, at, define, guidelines, hi, inventory, link, lit, md, notYou, plural, sign } from '../kit';
 
 const row = inventory('B');
 
@@ -16,6 +17,195 @@ const B01 = define({
       { kind: 'button', label: 'Write a review', href: at(ctx.siteUrl, '/write-a-review') },
       { kind: 'small', text: md`Choose which emails you get in ${link('your account', at(ctx.siteUrl, '/account#emails'))}.` },
       { kind: 'sign', text: 'The NaiView team' },
+    ],
+  }),
+});
+
+/** What deleting an account does to the reviews, as the person chose. */
+const reviewsFate = (keep: boolean, count: number, done: boolean) =>
+  keep
+    ? `Your ${plural(count, 'review')} ${done ? 'stay' : 'will stay'} up under the name “Former member”, without your photo.`
+    : `Your ${plural(count, 'review')} ${done ? 'were' : 'will be'} deleted with the account.`;
+
+const B02 = define({
+  ...row('B02', 'Your data is ready', 'Later', 'Account holder', '“Download my data” finishes; the link lasts 24 hours'),
+  sample: { firstName: 'Aarav', size: '2.4 MB', expires: '22 Dec 2026, 4:10 pm IST', downloadPath: '/account/data/download/X7K2' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: 'Your NaiView data is ready to download',
+    preheader: `The link works until ${v.expires}.`,
+    blocks: [
+      { kind: 'h', text: 'Your data is ready' },
+      { kind: 'p', text: md`Hi ${v.firstName}, the copy of your NaiView data you asked for is ready, as one ZIP file.` },
+      { kind: 'facts', rows: [['Size', v.size], ['Link works until', v.expires]] },
+      { kind: 'button', label: 'Download your data', href: at(ctx.siteUrl, v.downloadPath) },
+      { kind: 'small', text: 'You’ll need to sign in to download it. After the link stops, ask again from your account.' },
+    ],
+  }),
+});
+
+const B03 = define({
+  ...row('B03', 'Account deletion scheduled', 'Later', 'Account holder', '“Delete my account”: 30 days to change your mind, and what happens to the reviews'),
+  sample: { firstName: 'Aarav', date: '20 Jan 2027', keepReviews: true, reviews: 3 },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `Your NaiView account will be deleted on ${v.date}`,
+    preheader: 'Changed your mind? You have until then.',
+    blocks: [
+      { kind: 'h', text: 'Your account will be deleted' },
+      { kind: 'p', text: md`Hi ${v.firstName}, as you asked, we’ll erase your account and personal data on ${v.date}. After that we can’t bring them back.` },
+      { kind: 'p', text: reviewsFate(v.keepReviews, v.reviews, false) },
+      { kind: 'button', label: 'Keep my account', href: at(ctx.siteUrl, '/account/delete/cancel') },
+      ...notYou(ctx, 'ask for this'),
+    ],
+  }),
+});
+
+const B04 = define({
+  ...row('B04', 'Deletion in 3 days (proposed)', 'Later', 'Account holder', '3 days before erasure'),
+  sample: { firstName: 'Aarav', date: '20 Jan 2027' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: 'Your NaiView account will be deleted in 3 days',
+    preheader: `On ${v.date}. After that it can’t be undone.`,
+    blocks: [
+      { kind: 'h', text: '3 days until your account is deleted' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we’ll erase your account on ${v.date}, as you asked. If you still want that, there’s nothing to do.` },
+      { kind: 'button', label: 'Keep my account', href: at(ctx.siteUrl, '/account/delete/cancel') },
+    ],
+  }),
+});
+
+const B05 = define({
+  ...row('B05', 'Deletion cancelled', 'Later', 'Account holder', 'The person cancels'),
+  sample: { firstName: 'Aarav' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: 'Your NaiView account won’t be deleted',
+    preheader: 'Everything stays as it was.',
+    blocks: [
+      { kind: 'h', text: 'Deletion cancelled' },
+      { kind: 'p', text: md`Hi ${v.firstName}, you cancelled the deletion, so your account and reviews stay as they were.` },
+      ...notYou(ctx, 'cancel it'),
+    ],
+  }),
+});
+
+const B06 = define({
+  ...row('B06', 'Account erased', 'Later', 'Account holder', 'Erasure done; reviews kept as “Former member” or deleted, as chosen'),
+  sample: { firstName: 'Aarav', keepReviews: true, reviews: 3 },
+  build: (v) => ({
+    stream: 'account',
+    subject: 'Your NaiView account has been erased',
+    preheader: 'This is the last email we’ll send to this address.',
+    blocks: [
+      { kind: 'h', text: 'Your account is erased' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we’ve erased your account and personal data, as you asked. ${reviewsFate(v.keepReviews, v.reviews, true)}` },
+      { kind: 'small', text: 'This is the last email we’ll send to this address. You can join again any time.' },
+    ],
+  }),
+});
+
+const B07 = define({
+  ...row('B07', 'You were named as a nominee', 'Later', 'Nominee', 'Someone names a nominee'),
+  sample: { firstName: 'Kabir', person: 'Aarav Shah', declinePath: '/privacy/nominee/decline?t=N4Q8' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `${v.person} named you as their nominee on NaiView`,
+    preheader: 'There’s nothing you need to do now.',
+    why: 'You get this because someone named you as their nominee on NaiView.',
+    blocks: [
+      { kind: 'h', text: 'You’re a nominee' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.person} named you as their nominee. If they die or can’t act for themselves, you can ask us to download or delete their NaiView data.` },
+      { kind: 'p', text: 'There’s nothing to do now. Before acting on any request, we’ll ask you for proof, such as a death certificate.' },
+      { kind: 'button2', label: 'I don’t want to be a nominee', href: at(ctx.siteUrl, v.declinePath) },
+    ],
+  }),
+});
+
+const B08 = define({
+  ...row('B08', 'Nominee request received', 'Later', 'Nominee', 'A nominee asks for a download or deletion; proof needed first'),
+  sample: { firstName: 'Kabir', person: 'Aarav Shah', ask: 'Delete their account', requestId: 'PR-3M8T', proofPath: '/privacy/requests/PR-3M8T/proof' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `We got your request about ${v.person}’s NaiView account`,
+    preheader: 'We need proof before we can act.',
+    why: 'You get this because you asked us to act as a nominee.',
+    blocks: [
+      { kind: 'h', text: 'We need proof first' },
+      { kind: 'p', text: md`Hi ${v.firstName}, before we act on ${v.person}’s data, we need proof that they have died or can’t act for themselves, such as a death certificate.` },
+      { kind: 'facts', rows: [['Request', v.requestId], ['Asked for', v.ask]] },
+      { kind: 'button', label: 'Send proof', href: at(ctx.siteUrl, v.proofPath) },
+      { kind: 'small', text: 'We reply within 30 days of getting the proof.' },
+    ],
+  }),
+});
+
+const B09 = define({
+  ...row('B09', 'Privacy request received', 'Later', 'Requester', 'Access, correction or erasure asked for; answered within 30 days'),
+  sample: { firstName: 'Aarav', requestId: 'PR-5H2C', ask: 'Correct my job title', due: '20 Jan 2027' },
+  build: (v) => ({
+    stream: 'account',
+    subject: `We got your privacy request ${v.requestId}`,
+    preheader: `We’ll answer by ${v.due}.`,
+    why: 'You get this because you sent NaiView a privacy request.',
+    blocks: [
+      { kind: 'h', text: 'Your privacy request is in' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we’ll answer your request within 30 days. We may first ask you to confirm it’s you.` },
+      { kind: 'facts', rows: [['Request', v.requestId], ['Asked for', v.ask], ['Answer by', v.due]] },
+    ],
+  }),
+});
+
+const B10 = define({
+  ...row('B10', 'Privacy request completed', 'Later', 'Requester', 'The request is done'),
+  sample: { firstName: 'Aarav', requestId: 'PR-5H2C', outcome: 'Your job title now reads “Finance lead” on your profile and your reviews.' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `Your privacy request ${v.requestId} is done`,
+    preheader: 'Here’s what we did.',
+    why: 'You get this because you sent NaiView a privacy request.',
+    blocks: [
+      { kind: 'h', text: 'Your privacy request is done' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we’ve done what you asked.` },
+      { kind: 'notice', tone: 'ok', text: lit(v.outcome) },
+      { kind: 'small', text: md`Not happy with the answer? Write to our ${link('Grievance Officer', at(ctx.siteUrl, '/grievance'))}. After that, you can complain to the Data Protection Board of India.` },
+    ],
+  }),
+});
+
+const grievanceSign = (caseId: string): Block => ({ kind: 'sign', text: `NaiView Grievance Officer · Case ${caseId}` });
+
+const B11 = define({
+  ...row('B11', 'Grievance received', 'Later', 'Complainant', 'The grievance form is sent; case number; acknowledged within 24 hours'),
+  sample: { firstName: 'Aarav', caseId: 'GR-2K9D', about: 'A review I reported is still up', due: '5 Jan 2027' },
+  build: (v) => ({
+    stream: 'trust',
+    subject: `We got your grievance ${v.caseId}`,
+    preheader: `Our Grievance Officer will decide by ${v.due}.`,
+    blocks: [
+      { kind: 'h', text: 'Your grievance is in' },
+      { kind: 'p', text: md`Hi ${v.firstName}, our Grievance Officer has your complaint and will decide within 15 days.` },
+      { kind: 'facts', rows: [['Case', v.caseId], ['About', v.about], ['Decision by', v.due]] },
+      { kind: 'small', text: 'Reply to this email to add anything.' },
+      grievanceSign(v.caseId),
+    ],
+  }),
+});
+
+const B12 = define({
+  ...row('B12', 'Grievance resolved', 'Later', 'Complainant', 'Within 15 days; how to appeal to the Grievance Appellate Committee within 30 days'),
+  sample: { firstName: 'Aarav', caseId: 'GR-2K9D', decision: 'We removed the review. It named a staff member and gave their phone number, which our guidelines don’t allow.' },
+  build: (v) => ({
+    stream: 'trust',
+    subject: `Your grievance ${v.caseId} is decided`,
+    preheader: 'Here’s the decision and how to appeal.',
+    blocks: [
+      { kind: 'h', text: 'Your grievance is decided' },
+      { kind: 'p', text: md`Hi ${v.firstName}, our Grievance Officer has decided on your complaint.` },
+      { kind: 'notice', tone: 'info', text: lit(v.decision) },
+      { kind: 'p', text: 'If you disagree, you can appeal to the Grievance Appellate Committee at gac.gov.in within 30 days.' },
+      grievanceSign(v.caseId),
     ],
   }),
 });
@@ -76,4 +266,60 @@ const B15 = define({
   }),
 });
 
-export const emailsB = { B01, B13, B14, B15 };
+const B16 = define({
+  ...row('B16', 'Terms or privacy notice changing (proposed)', 'Later', 'Every account', '30 days before a change takes effect'),
+  sample: {
+    firstName: 'Aarav',
+    doc: 'privacy notice',
+    date: '20 Jan 2027',
+    changes: ['We now keep sign-in history for 12 months, down from 24.', 'Proof files are stored in India.'],
+    docPath: '/legal/privacy',
+  },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `Our ${v.doc} changes on ${v.date}`,
+    preheader: 'What’s changing, in short.',
+    blocks: [
+      { kind: 'h', text: `Our ${v.doc} is changing` },
+      { kind: 'p', text: md`Hi ${v.firstName}, from ${v.date}, these changes apply:` },
+      { kind: 'list', items: v.changes.map(lit) },
+      { kind: 'button', label: `Read the new ${v.doc}`, href: at(ctx.siteUrl, v.docPath) },
+      { kind: 'small', text: md`Using NaiView after ${v.date} means you accept the change. If you don’t, you can ${link('delete your account', at(ctx.siteUrl, '/account'))} before then.` },
+    ],
+  }),
+});
+
+const B17 = define({
+  ...row('B17', 'New subprocessor', 'Later', 'Trust center subscribers', '30 days before a company is added; how to object'),
+  sample: { company: 'Mailrelay Systems', purpose: 'Sends NaiView’s emails', data: 'Email addresses and email content', region: 'India and Singapore', date: '20 Jan 2027', stopPath: '/emails/stop/sample-token' },
+  build: (v, ctx) => ({
+    stream: 'news',
+    subject: `NaiView will add a subprocessor on ${v.date}`,
+    preheader: `${v.company}. ${v.purpose}.`,
+    why: 'You get this because you follow changes on the NaiView trust center. Unsubscribe turns this off in one click.',
+    unsubscribeHref: at(ctx.siteUrl, v.stopPath),
+    blocks: [
+      { kind: 'h', text: 'A new subprocessor' },
+      { kind: 'p', text: md`From ${v.date}, ${v.company} will handle some personal data for NaiView.` },
+      { kind: 'facts', rows: [['Company', v.company], ['What it does', v.purpose], ['Data it sees', v.data], ['Where', v.region]] },
+      { kind: 'p', text: md`To object, ${link('tell us why', at(ctx.siteUrl, '/trust/subprocessors#object'))} before ${v.date}.` },
+    ],
+  }),
+});
+
+const B18 = define({
+  ...row('B18', 'Email settings saved (proposed)', 'Later', 'Account holder', 'An optional email is turned off by its one-click link'),
+  sample: { firstName: 'Aarav', topic: 'company replies to your reviews' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: 'You won’t get those NaiView emails any more',
+    preheader: `Emails about ${v.topic} are off.`,
+    blocks: [
+      { kind: 'h', text: 'Emails turned off' },
+      { kind: 'p', text: md`Hi ${v.firstName}, you won’t get emails about ${v.topic} any more. Security and Trust team emails still come, because they’re about your account.` },
+      { kind: 'button2', label: 'Turn them back on', href: at(ctx.siteUrl, '/account#emails') },
+    ],
+  }),
+});
+
+export const emailsB = { B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18 };

@@ -1,0 +1,304 @@
+import { at, define, inventory, lit, md, only, usd } from '../kit';
+
+const row = inventory('H');
+
+/** A demo email goes to the buyer and to the host; each sees the other's name. */
+const DEMO = {
+  firstName: 'Kavya',
+  other: 'Rahul Verma of Brightdesk Labs',
+  product: 'LedgerLeaf',
+  when: 'Tue 23 Dec 2026, 3:00 pm IST',
+  length: '30 minutes',
+  forHost: false,
+  path: '/demos/DM-4K2P',
+};
+const demoStream = (forHost: boolean) => (forHost ? 'business' : 'account') as 'business' | 'account';
+
+const H01 = define({
+  ...row('H01', 'New lead', 'Later', 'The assigned rep and the owner', 'A buyer asks for a quote or a call'),
+  sample: { firstName: 'Rahul', product: 'LedgerLeaf', name: 'Kavya Nair', company: 'Northwind Traders', size: '51–200 employees', wants: 'A quote for 25 users', path: '/business/leads/L-6C3H' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `New lead for ${v.product}: ${v.company}`,
+    preheader: v.wants,
+    blocks: [
+      { kind: 'h', text: 'A new lead' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.name} from ${v.company} wants to hear from you about ${v.product}.` },
+      { kind: 'facts', rows: [['Company', v.company], ['Size', v.size], ['Wants', v.wants]] },
+      { kind: 'button', label: 'Open the lead', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'Contact details are in the lead. Duplicate, fake or out-of-scope leads can be refunded within 7 days.' },
+    ],
+  }),
+});
+
+const H02 = define({
+  ...row('H02', 'Lead refunded', 'Later', 'Owner', 'A duplicate, fake contact or out-of-scope lead within 7 days'),
+  sample: { firstName: 'Nikhil', leadId: 'L-6C3H', amount: 40, reason: 'The same person asked twice in one week' },
+  build: (v) => ({
+    stream: 'billing',
+    subject: `We refunded lead ${v.leadId}`,
+    preheader: `${usd(v.amount)} off your next bill.`,
+    why: 'You get this because you manage billing for a business on NaiView.',
+    blocks: [
+      { kind: 'h', text: 'Lead refunded' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we checked lead ${v.leadId} and agree it shouldn’t count. ${usd(v.amount)} comes off your next bill.` },
+      { kind: 'facts', rows: [['Lead', v.leadId], ['Why', v.reason], ['Refund', usd(v.amount)]] },
+    ],
+  }),
+});
+
+const H03 = define({
+  ...row('H03', 'Your request was sent', 'Later', 'Buyer', 'A buyer sends a lead; when to expect a reply, also outside working hours'),
+  sample: { firstName: 'Kavya', business: 'Brightdesk Labs', product: 'LedgerLeaf', replyBy: 'Mon 22 Dec 2026, 1:00 pm IST', outsideHours: true },
+  build: (v) => ({
+    stream: 'account',
+    subject: `${v.business} has your request about ${v.product}`,
+    preheader: `Expect a reply by ${v.replyBy}.`,
+    blocks: [
+      { kind: 'h', text: 'Your request is sent' },
+      {
+        kind: 'p',
+        text: v.outsideHours
+          ? md`Hi ${v.firstName}, ${v.business} is outside its working hours now, so expect a reply by ${v.replyBy}.`
+          : md`Hi ${v.firstName}, ${v.business} usually replies within a few hours. Expect to hear from them by ${v.replyBy}.`,
+      },
+      { kind: 'small', text: 'We shared your name, work email and message with them, and nothing else.' },
+    ],
+  }),
+});
+
+const H04 = define({
+  ...row('H04', 'Your demo is booked', 'Later', 'Buyer', 'The buyer books'),
+  sample: DEMO,
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `Your ${v.product} demo is booked for ${v.when}`,
+    preheader: `${v.length} with ${v.other}.`,
+    blocks: [
+      { kind: 'h', text: 'Your demo is booked' },
+      { kind: 'facts', rows: [['When', v.when], ['Length', v.length], ['With', v.other], ['How', 'Video call. The link is in the calendar invite.']] },
+      { kind: 'button', label: 'Add to your calendar', href: at(ctx.siteUrl, `${v.path}/calendar.ics`) },
+      { kind: 'button2', label: 'Move or cancel', href: at(ctx.siteUrl, v.path) },
+    ],
+  }),
+});
+
+const H05 = define({
+  ...row('H05', 'New demo booked', 'Later', 'Host', 'The buyer books'),
+  sample: { ...DEMO, firstName: 'Rahul', other: 'Kavya Nair of Northwind Traders', forHost: true, wants: 'GST filing for two states' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `New ${v.product} demo: ${v.when}`,
+    preheader: `With ${v.other}.`,
+    blocks: [
+      { kind: 'h', text: 'A buyer booked a demo' },
+      { kind: 'facts', rows: [['When', v.when], ['Length', v.length], ['With', v.other], ['Wants to see', v.wants]] },
+      { kind: 'button', label: 'Open the booking', href: at(ctx.siteUrl, v.path) },
+    ],
+  }),
+});
+
+const H06 = define({
+  ...row('H06', 'Demo tomorrow', 'Later', 'Buyer and host', '24 hours before'),
+  sample: DEMO,
+  build: (v, ctx) => ({
+    stream: demoStream(v.forHost),
+    subject: `Tomorrow: ${v.product} demo with ${v.other}`,
+    preheader: v.when,
+    blocks: [
+      { kind: 'h', text: 'Your demo is tomorrow' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your ${v.product} demo with ${v.other} is on ${v.when}, for ${v.length}.` },
+      { kind: 'button', label: 'Open the booking', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'Can’t make it? Move or cancel it from the booking, so the other side knows.' },
+    ],
+  }),
+});
+
+const H07 = define({
+  ...row('H07', 'Demo in 1 hour', 'Later', 'Buyer and host', '1 hour before'),
+  sample: DEMO,
+  build: (v, ctx) => ({
+    stream: demoStream(v.forHost),
+    subject: `In 1 hour: ${v.product} demo with ${v.other}`,
+    preheader: v.when,
+    blocks: [
+      { kind: 'h', text: 'Your demo starts in 1 hour' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your ${v.product} demo with ${v.other} starts at ${v.when}.` },
+      { kind: 'button', label: 'Join the call', href: at(ctx.siteUrl, `${v.path}/join`) },
+    ],
+  }),
+});
+
+const H08 = define({
+  ...row('H08', 'Demo moved', 'Later', 'Buyer and host', 'Either side reschedules'),
+  sample: { ...DEMO, by: 'Rahul Verma', was: 'Tue 23 Dec 2026, 3:00 pm IST', when: 'Wed 24 Dec 2026, 11:00 am IST' },
+  build: (v, ctx) => ({
+    stream: demoStream(v.forHost),
+    subject: `Your ${v.product} demo moved to ${v.when}`,
+    preheader: `Moved by ${v.by}.`,
+    blocks: [
+      { kind: 'h', text: 'Your demo has moved' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} moved your ${v.product} demo.` },
+      { kind: 'facts', rows: [['Was', v.was], ['Now', v.when], ['With', v.other]] },
+      { kind: 'button', label: 'Update your calendar', href: at(ctx.siteUrl, `${v.path}/calendar.ics`) },
+      { kind: 'button2', label: 'Move or cancel', href: at(ctx.siteUrl, v.path) },
+    ],
+  }),
+});
+
+const H09 = define({
+  ...row('H09', 'Demo cancelled', 'Later', 'Buyer and host', 'Either side cancels'),
+  sample: { ...DEMO, by: 'Rahul Verma', note: 'Sorry, I’m unwell. Could we find another day this week?' },
+  build: (v, ctx) => ({
+    stream: demoStream(v.forHost),
+    subject: `Your ${v.product} demo on ${v.when} is cancelled`,
+    preheader: `Cancelled by ${v.by}.`,
+    blocks: [
+      { kind: 'h', text: 'Your demo is cancelled' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} cancelled your ${v.product} demo.` },
+      ...only(!!v.note, { kind: 'quote', body: v.note, by: v.by }),
+      { kind: 'button', label: 'Book another time', href: at(ctx.siteUrl, v.path) },
+    ],
+  }),
+});
+
+const ORDER = { orderId: 'O-7Q2M', item: 'LedgerLeaf Pro, 1 year, 5 users', seller: 'Brightdesk Labs', buyer: 'Kavya Nair', amount: 120, due: '22 Dec 2026, 4:30 pm IST' };
+
+const H10 = define({
+  ...row('H10', 'Order confirmed', 'Later', 'Buyer', 'A marketplace purchase'),
+  sample: { ...ORDER, firstName: 'Kavya', paidWith: 'UPI' },
+  build: (v, ctx) => ({
+    stream: 'billing',
+    subject: `Order ${v.orderId}: ${v.item}`,
+    preheader: `${v.seller} will give you access by ${v.due}.`,
+    blocks: [
+      { kind: 'h', text: 'Your order is confirmed' },
+      { kind: 'facts', rows: [['Order', v.orderId], ['Item', v.item], ['Seller', v.seller], ['Paid', `${usd(v.amount)} by ${v.paidWith}`]] },
+      { kind: 'p', text: md`${v.seller} has until ${v.due} to give you access. If they don’t, we refund you in full, automatically.` },
+      { kind: 'button', label: 'See your order', href: at(ctx.siteUrl, `/account/orders/${v.orderId}`) },
+      { kind: 'small', text: 'Not as described? You can ask for a refund within 14 days.' },
+    ],
+  }),
+});
+
+const H11 = define({
+  ...row('H11', 'New order: give access within 24 hours', 'Later', 'Seller', 'A marketplace purchase'),
+  sample: { ...ORDER, firstName: 'Nikhil' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `New order ${v.orderId}: give access by ${v.due}`,
+    preheader: `${v.buyer} bought ${v.item}.`,
+    blocks: [
+      { kind: 'h', text: 'A new order' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.buyer} bought ${v.item} for ${usd(v.amount)}. Give them access by ${v.due}, or we refund them automatically.` },
+      { kind: 'button', label: 'Give access', href: at(ctx.siteUrl, `/business/orders/${v.orderId}`) },
+    ],
+  }),
+});
+
+const H12 = define({
+  ...row('H12', 'Refunded: access not given', 'Later', 'Buyer and seller', '24 hours pass without access'),
+  sample: { ...ORDER, firstName: 'Kavya', forSeller: false },
+  build: (v) => ({
+    stream: 'billing',
+    subject: `Order ${v.orderId} refunded: access wasn’t given in time`,
+    preheader: `${usd(v.amount)}, in full.`,
+    blocks: [
+      { kind: 'h', text: 'Order refunded' },
+      {
+        kind: 'p',
+        text: v.forSeller
+          ? md`Hi ${v.firstName}, ${v.buyer} didn’t get access to ${v.item} within 24 hours, so we refunded their ${usd(v.amount)} in full.`
+          : md`Hi ${v.firstName}, ${v.seller} didn’t give you access to ${v.item} within 24 hours, so we refunded your ${usd(v.amount)} in full.`,
+      },
+      ...only(!v.forSeller, { kind: 'small', text: 'Refunds usually reach you within 5 to 7 working days, depending on your bank.' }),
+    ],
+  }),
+});
+
+const H13 = define({
+  ...row('H13', 'Refund requested', 'Later', 'Seller', '“Not as described”, within 14 days'),
+  sample: { ...ORDER, firstName: 'Nikhil', reason: 'The listing says GST filing for two states. Only one state works on this plan.', replyBy: '26 Dec 2026' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `${v.buyer} asked for a refund on order ${v.orderId}`,
+    preheader: `Send your side by ${v.replyBy}.`,
+    blocks: [
+      { kind: 'h', text: 'A refund request' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.buyer} says ${v.item} isn’t as described:` },
+      { kind: 'quote', body: v.reason, by: v.buyer },
+      { kind: 'facts', rows: [['Order', v.orderId], ['Amount', usd(v.amount)], ['Send your side by', v.replyBy]] },
+      { kind: 'p', text: 'A NaiView moderator decides, and both of you get the reasons.' },
+      { kind: 'button', label: 'Respond', href: at(ctx.siteUrl, `/business/orders/${v.orderId}/dispute`) },
+    ],
+  }),
+});
+
+const H14 = define({
+  ...row('H14', 'Dispute decided', 'Later', 'Buyer and seller', 'Full, partial or no refund, with reasons'),
+  sample: { ...ORDER, firstName: 'Kavya', refund: 60, reasons: 'The listing promised two states. The plan sold covers one, so half the price is refunded.' },
+  build: (v) => ({
+    stream: 'billing',
+    subject: `Order ${v.orderId}: the dispute is decided`,
+    preheader: v.refund === 0 ? 'No refund.' : v.refund === v.amount ? 'Full refund.' : `${usd(v.refund)} refunded.`,
+    blocks: [
+      { kind: 'h', text: 'The dispute is decided' },
+      { kind: 'p', text: md`Hi ${v.firstName}, a NaiView moderator decided the dispute about ${v.item}.` },
+      { kind: 'facts', rows: [['Order', v.orderId], ['Paid', usd(v.amount)], ['Refund', v.refund === 0 ? 'None' : usd(v.refund)]] },
+      { kind: 'notice', tone: 'info', text: lit(v.reasons) },
+    ],
+  }),
+});
+
+const H15 = define({
+  ...row('H15', 'Payout sent', 'Later', 'Seller', 'Money leaves for the seller’s bank'),
+  sample: { firstName: 'Nikhil', amount: 1860, account: 'Bank account ending 4821', arrives: '24 Dec 2026', covers: '14 orders, 1–15 Dec 2026', payoutId: 'PO-2201' },
+  build: (v, ctx) => ({
+    stream: 'billing',
+    subject: `Payout of ${usd(v.amount)} sent`,
+    preheader: `Arrives by ${v.arrives}.`,
+    why: 'You get this because you sell on the NaiView marketplace.',
+    blocks: [
+      { kind: 'h', text: 'Your payout is on its way' },
+      { kind: 'facts', rows: [['Amount', usd(v.amount)], ['To', v.account], ['Arrives by', v.arrives], ['Covers', v.covers]] },
+      { kind: 'button', label: 'See the payout', href: at(ctx.siteUrl, `/business/payouts/${v.payoutId}`) },
+    ],
+  }),
+});
+
+const H16 = define({
+  ...row('H16', 'Payout on hold', 'Later', 'Seller', 'A dispute is open'),
+  sample: { firstName: 'Nikhil', amount: 120, orderId: 'O-7Q2M' },
+  build: (v, ctx) => ({
+    stream: 'billing',
+    subject: `${usd(v.amount)} of your payout is on hold`,
+    preheader: `Until the dispute on order ${v.orderId} is decided.`,
+    why: 'You get this because you sell on the NaiView marketplace.',
+    blocks: [
+      { kind: 'h', text: 'Part of your payout is on hold' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we’re holding ${usd(v.amount)} while the dispute on order ${v.orderId} is open. When it’s decided, the money goes to you or back to the buyer.` },
+      { kind: 'button', label: 'See the dispute', href: at(ctx.siteUrl, `/business/orders/${v.orderId}/dispute`) },
+    ],
+  }),
+});
+
+const H17 = define({
+  ...row('H17', 'Your NaiView proposal', 'Later', 'Business contact', 'Sales sends a custom plan; valid 14 days; payment link'),
+  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', plan: 'Scale, paid yearly', price: 10000, valid: '4 Jan 2027', rep: 'Ishaan Rao', path: '/proposals/PP-8D4N' },
+  build: (v, ctx) => ({
+    stream: 'billing',
+    subject: `Your NaiView proposal for ${v.business}`,
+    preheader: `${v.plan}. Valid until ${v.valid}.`,
+    why: 'You get this because you asked NaiView sales for a plan.',
+    blocks: [
+      { kind: 'h', text: 'Your proposal' },
+      { kind: 'p', text: md`Hi ${v.firstName}, here’s the plan we discussed for ${v.business}.` },
+      { kind: 'facts', rows: [['Plan', v.plan], ['Price', `${usd(v.price)} a year, the price of 10 months`], ['GST', '18% added for an Indian GSTIN'], ['Valid until', v.valid]] },
+      { kind: 'button', label: 'Review and pay', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'A plan changes your tools, never your rating or which reviews show.' },
+      { kind: 'sign', text: `${v.rep} · NaiView sales` },
+    ],
+  }),
+});
+
+export const emailsH = { H01, H02, H03, H04, H05, H06, H07, H08, H09, H10, H11, H12, H13, H14, H15, H16, H17 };

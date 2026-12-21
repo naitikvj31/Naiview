@@ -1,0 +1,117 @@
+import type { Block, EmailContext } from '../layout';
+import { at, define, inventory, md, only } from '../kit';
+
+const row = inventory('E');
+
+/** Sent as "NaiView for {business}". The footer says why and offers "Stop review invites". */
+const INVITE = {
+  firstName: 'Kavya',
+  business: 'Brightdesk Labs',
+  product: 'LedgerLeaf',
+  expires: '20 Jan 2027',
+  reviewPath: '/r/inv_9K3T7Q',
+  stopPath: '/emails/stop/sample-token',
+};
+type Invite = typeof INVITE;
+
+const ask = (v: Invite, ctx: EmailContext, reward?: string): Block[] => [
+  { kind: 'h', text: `Review ${v.product}` },
+  { kind: 'p', text: md`Hi ${v.firstName}, ${v.business} asked us to invite you to review ${v.product}. Tell other buyers what works and what doesn’t. It takes about 5 minutes.` },
+  ...only(!!reward, { kind: 'p', text: md`Once your review passes our checks, ${v.business} will send you ${reward ?? ''}, whatever rating you give. Your review will show that you got it.` }),
+  { kind: 'button', label: 'Write your review', href: at(ctx.siteUrl, v.reviewPath) },
+  { kind: 'small', text: md`The link is yours alone and works until ${v.expires}. ${v.business} can’t see or change your review before it’s published.` },
+];
+
+const E01 = define({
+  ...row('E01', 'Review invite', 'Later', 'Customer', 'A business invites one customer'),
+  sample: INVITE,
+  build: (v, ctx) => ({
+    stream: 'invite',
+    business: v.business,
+    unsubscribeHref: at(ctx.siteUrl, v.stopPath),
+    subject: `How’s ${v.product} working for you?`,
+    preheader: `${v.business} would like your honest review. About 5 minutes.`,
+    blocks: ask(v, ctx),
+  }),
+});
+
+const E02 = define({
+  ...row('E02', 'Review invite with a reward', 'Later', 'Customer', 'The same, in a reward campaign, with the fixed reward line'),
+  sample: { ...INVITE, reward: 'a $10 gift card' },
+  build: (v, ctx) => ({
+    stream: 'invite',
+    business: v.business,
+    unsubscribeHref: at(ctx.siteUrl, v.stopPath),
+    subject: `How’s ${v.product} working for you?`,
+    preheader: `Review it and get ${v.reward}, whatever rating you give.`,
+    blocks: ask(v, ctx, v.reward),
+  }),
+});
+
+const E03 = define({
+  ...row('E03', 'Reminder', 'Later', 'Customer', 'Unopened after 4 days'),
+  sample: { ...INVITE, sent: '17 Dec 2026' },
+  build: (v, ctx) => ({
+    stream: 'invite',
+    business: v.business,
+    unsubscribeHref: at(ctx.siteUrl, v.stopPath),
+    subject: `Still time to review ${v.product}`,
+    preheader: `Your invite from ${v.business} is open until ${v.expires}.`,
+    blocks: [
+      { kind: 'h', text: 'Your invite is still open' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.business} invited you on ${v.sent} to review ${v.product}. If you have 5 minutes, your invite is open until ${v.expires}.` },
+      { kind: 'button', label: 'Write your review', href: at(ctx.siteUrl, v.reviewPath) },
+    ],
+  }),
+});
+
+const E04 = define({
+  ...row('E04', 'Last reminder', 'Later', 'Customer', 'At least 2 days after the first, and by day 29'),
+  sample: INVITE,
+  build: (v, ctx) => ({
+    stream: 'invite',
+    business: v.business,
+    unsubscribeHref: at(ctx.siteUrl, v.stopPath),
+    subject: `Last reminder: review ${v.product}`,
+    preheader: `Your invite closes on ${v.expires}.`,
+    blocks: [
+      { kind: 'h', text: 'Your invite closes soon' },
+      { kind: 'p', text: md`Hi ${v.firstName}, this is the last email about ${v.business}’s invite to review ${v.product}. It closes on ${v.expires}.` },
+      { kind: 'button', label: 'Write your review', href: at(ctx.siteUrl, v.reviewPath) },
+    ],
+  }),
+});
+
+const E05 = define({
+  ...row('E05', 'Test invite', 'Later', 'The business user', '“Send me a test”; its link can’t post a review'),
+  sample: { ...INVITE, firstName: 'Nikhil', reviewPath: '/r/test_4B8M2C' },
+  build: (v, ctx) => ({
+    stream: 'invite',
+    business: v.business,
+    subject: `Test: How’s ${v.product} working for you?`,
+    preheader: 'This is how your customers will see the invite.',
+    why: 'You asked for a test invite from your NaiView business account.',
+    blocks: [
+      { kind: 'notice', tone: 'warn', text: 'This is a test. The link opens the review form, but it can’t post a review.' },
+      ...ask(v, ctx),
+    ],
+  }),
+});
+
+const E06 = define({
+  ...row('E06', 'You won’t get review invites', 'Later', 'Customer', 'The customer stops all invites, from every business'),
+  sample: { firstName: 'Kavya' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: 'You won’t get review invites from NaiView',
+    preheader: 'From any business. You can still review on your own.',
+    why: 'You get this because you asked to stop review invites.',
+    blocks: [
+      { kind: 'h', text: 'Review invites stopped' },
+      { kind: 'p', text: md`Hi ${v.firstName}, no business can send you a review invite through NaiView now. You can still write a review on your own any time.` },
+      { kind: 'button2', label: 'Turn invites back on', href: at(ctx.siteUrl, '/account#emails') },
+    ],
+  }),
+});
+
+export const emailsE = { E01, E02, E03, E04, E05, E06 };

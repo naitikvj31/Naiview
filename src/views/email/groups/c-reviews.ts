@@ -1,5 +1,5 @@
 import type { Block } from '../layout';
-import { appeal, at, define, excerpt, guidelines, hi, inventory, lit, md, sign } from '../kit';
+import { appeal, at, define, excerpt, guidelines, hi, inventory, lit, mask, md, notYou, plural, sign } from '../kit';
 
 const row = inventory('C');
 
@@ -147,6 +147,71 @@ const C07 = define({
       { kind: 'p', text: md`Thanks for reviewing ${v.product}. We can’t publish it because ${v.reasonText} The same ${guidelines(ctx)} apply to every review on NaiView.` },
       appeal(ctx, v.appealPath),
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
+    ],
+  }),
+});
+
+const C08 = define({
+  ...row('C08', 'Your edit is live', 'Later', 'Reviewer', 'An edited review passes checks; “Edited” shows'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', reviewId: 'R-8F2K', reviewPath: '/products/ledgerleaf/reviews#r-R-8F2K' },
+  build: (v, ctx) => ({
+    stream: 'trust',
+    subject: `Your edit to the ${v.product} review is live`,
+    preheader: 'Buyers now see the new version.',
+    blocks: [
+      { kind: 'h', text: 'Your edit is live' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your changes passed our checks. Buyers now see the new version, marked “Edited” with the date.` },
+      { kind: 'button', label: 'See your review', href: at(ctx.siteUrl, v.reviewPath) },
+      sign(`Review ${v.reviewId}`),
+    ],
+  }),
+});
+
+const C09 = define({
+  ...row('C09', 'Review withdrawn', 'Later', 'Reviewer', 'The reviewer withdraws it'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', reviewId: 'R-8F2K' },
+  build: (v, ctx) => ({
+    stream: 'trust',
+    subject: `You withdrew your review of ${v.product}`,
+    preheader: 'It’s no longer on NaiView.',
+    blocks: [
+      { kind: 'h', text: 'Review withdrawn' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your review of ${v.product} is no longer on NaiView, as you asked. You can write a new one any time.` },
+      ...notYou(ctx, 'withdraw it'),
+      sign(`Review ${v.reviewId}`),
+    ],
+  }),
+});
+
+const C10 = define({
+  ...row('C10', 'Time to review {product}', 'Later', 'Reviewer', '30 days after “used under a month” stopped the form'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', started: '21 Nov 2026', writePath: '/products/ledgerleaf/write' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `You’ve used ${v.product} for a month now`,
+    preheader: 'Ready to write the review you started?',
+    blocks: [
+      { kind: 'h', text: `Time to review ${v.product}` },
+      { kind: 'p', text: md`Hi ${v.firstName}, on ${v.started} you wanted to review ${v.product}, but you’d used it for under a month. It’s been a month now, long enough to say how it works for you.` },
+      { kind: 'button', label: 'Write your review', href: at(ctx.siteUrl, v.writePath) },
+      { kind: 'small', text: 'This is the only reminder we’ll send about it.' },
+    ],
+  }),
+});
+
+const C11 = define({
+  ...row('C11', 'Finish your review (proposed, optional)', 'Later', 'Reviewer', 'A draft has waited 3 days'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', words: 140, draftPath: '/products/ledgerleaf/write?draft=DR-6P1A', stopPath: '/emails/stop/sample-token' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `Your ${v.product} review is saved as a draft`,
+    preheader: `${plural(v.words, 'word')} so far.`,
+    why: 'We remind you once about a saved draft. Unsubscribe turns this off in one click.',
+    unsubscribeHref: at(ctx.siteUrl, v.stopPath),
+    blocks: [
+      { kind: 'h', text: 'Your draft is waiting' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your review of ${v.product} is saved, ${plural(v.words, 'word')} so far. Pick up where you left off.` },
+      { kind: 'button', label: 'Finish your review', href: at(ctx.siteUrl, v.draftPath) },
     ],
   }),
 });
@@ -366,4 +431,143 @@ const C21 = define({
   },
 });
 
-export const emailsC = { C01, C02, C03, C04, C05, C06, C07, C12, C13, C14, C15, C16, C17, C18, C19, C20, C21 };
+const C22 = define({
+  ...row('C22', 'Badge earned', 'Later', 'Reviewer', 'A reviewer badge is earned'),
+  sample: { firstName: 'Aarav', badge: 'Trusted reviewer', reason: 'you’ve written 5 verified reviews' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `You earned the ${v.badge} badge`,
+    preheader: 'It shows on your profile and your reviews.',
+    blocks: [
+      { kind: 'h', text: v.badge },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.reason}, so you’ve earned the ${v.badge} badge. It shows on your profile and next to your name on every review.` },
+      { kind: 'button', label: 'See your profile', href: at(ctx.siteUrl, '/account/profile') },
+    ],
+  }),
+});
+
+const C23 = define({
+  ...row('C23', 'Your reward is on its way', 'Later', 'Reviewer', 'A review in a reward campaign passes checks; gift card or charity'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', business: 'Brightdesk Labs', reward: 'A $10 gift card', sentTo: 'aarav.shah@mailbox.example', due: '28 Dec 2026' },
+  build: (v) => ({
+    stream: 'trust',
+    subject: `Your reward for reviewing ${v.product} is on its way`,
+    preheader: `${v.reward}, by ${v.due}.`,
+    blocks: [
+      { kind: 'h', text: 'Your reward is on its way' },
+      { kind: 'p', text: md`Hi ${v.firstName}, your review of ${v.product} passed our checks, so ${v.business} is sending your reward.` },
+      { kind: 'facts', rows: [['Reward', v.reward], ['Sent to', mask(v.sentTo)], ['Arrives by', v.due]] },
+      { kind: 'small', text: 'Everyone got the same reward, whatever their rating. Your review shows a note that you got one.' },
+      sign(),
+    ],
+  }),
+});
+
+const C24 = define({
+  ...row('C24', 'Reward held', 'Later', 'Reviewer', 'The reward waits for a fraud check, or the review did not pass'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', why: 'check' as 'check' | 'failed' },
+  build: (v) => ({
+    stream: 'trust',
+    subject: v.why === 'check' ? `Your ${v.product} reward needs one more check` : `No reward for your ${v.product} review`,
+    preheader: v.why === 'check' ? 'We’ll email you when it’s done.' : 'The review didn’t pass our checks.',
+    blocks: [
+      { kind: 'h', text: v.why === 'check' ? 'Your reward is on hold' : 'No reward this time' },
+      {
+        kind: 'p',
+        text:
+          v.why === 'check'
+            ? md`Hi ${v.firstName}, before we send your reward for reviewing ${v.product}, we need to run one more check. We’ll email you when it’s done.`
+            : md`Hi ${v.firstName}, your review of ${v.product} didn’t pass our checks, so there’s no reward for it. We’ve emailed you separately about the review.`,
+      },
+      sign(),
+    ],
+  }),
+});
+
+const C25 = define({
+  ...row('C25', 'Products to review next (optional)', 'Later', 'Reviewer', 'Suggestions from invoices and comparisons'),
+  sample: { firstName: 'Aarav', products: ['Pipewise CRM', 'Shiftly HR', 'InvoiceKite'], stopPath: '/emails/stop/sample-token' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: 'Tools you use that you haven’t reviewed yet',
+    preheader: v.products.join(', '),
+    why: 'You get this because you asked for review suggestions. Unsubscribe turns this off in one click.',
+    unsubscribeHref: at(ctx.siteUrl, v.stopPath),
+    blocks: [
+      { kind: 'h', text: 'What to review next' },
+      { kind: 'p', text: md`Hi ${v.firstName}, from the proof you’ve sent and the tools you’ve compared, you seem to use these:` },
+      { kind: 'list', items: v.products.map(lit) },
+      { kind: 'button', label: 'Write a review', href: at(ctx.siteUrl, '/write-a-review') },
+    ],
+  }),
+});
+
+const C26 = define({
+  ...row('C26', 'Your question was answered (optional)', 'Later', 'Asker', 'Someone answers a question'),
+  sample: {
+    firstName: 'Kavya',
+    product: 'LedgerLeaf',
+    question: 'Does it file GST returns for more than one GSTIN?',
+    answer: 'Yes. We run two GSTINs, Maharashtra and Karnataka, from one account and file both each month.',
+    by: 'Aarav S. · Finance lead · Verified user',
+    path: '/products/ledgerleaf/questions/Q-7T2B',
+    stopPath: '/emails/stop/sample-token',
+  },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `Your question about ${v.product} has an answer`,
+    preheader: `“${excerpt(v.answer)}”`,
+    why: 'We email you when your questions are answered. Unsubscribe turns this off in one click.',
+    unsubscribeHref: at(ctx.siteUrl, v.stopPath),
+    blocks: [
+      { kind: 'h', text: 'Your question has an answer' },
+      { kind: 'p', text: md`Hi ${v.firstName}, you asked: “${v.question}”` },
+      { kind: 'quote', body: v.answer, by: v.by },
+      { kind: 'button', label: 'See all answers', href: at(ctx.siteUrl, v.path) },
+    ],
+  }),
+});
+
+const C27 = define({
+  ...row('C27', 'Your answer was accepted (optional)', 'Later', 'Answerer', 'An answer is accepted'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', question: 'Does it file GST returns for more than one GSTIN?', path: '/products/ledgerleaf/questions/Q-7T2B', stopPath: '/emails/stop/sample-token' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: 'Your answer helped someone',
+    preheader: `On ${v.product}: “${excerpt(v.question)}”`,
+    why: 'We email you when your answers are accepted. Unsubscribe turns this off in one click.',
+    unsubscribeHref: at(ctx.siteUrl, v.stopPath),
+    blocks: [
+      { kind: 'h', text: 'Your answer was accepted' },
+      { kind: 'p', text: md`Hi ${v.firstName}, the person who asked “${v.question}” marked your answer as the one that helped. It now shows first.` },
+      { kind: 'button', label: 'See the question', href: at(ctx.siteUrl, v.path) },
+    ],
+  }),
+});
+
+const C28 = define({
+  ...row('C28', 'Your post was removed', 'Later', 'Poster', 'A community post is removed; statement of reasons'),
+  sample: {
+    firstName: 'Aarav',
+    title: 'Best GST tool for a 5-person firm?',
+    reasonText: 'it linked to a website selling a product, which counts as advertising.',
+    rule: 'Community guidelines: no advertising',
+    automated: false,
+    appealPath: '/appeals/new?d=D-8N3W',
+    decisionId: 'D-8N3W',
+  },
+  build: (v, ctx) => ({
+    stream: 'trust',
+    subject: 'We removed your post on NaiView',
+    preheader: `“${excerpt(v.title)}”`,
+    blocks: [
+      { kind: 'h', text: 'Your post was removed' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we removed your post “${v.title}” because ${v.reasonText}` },
+      { kind: 'facts', rows: [['Decided by', v.automated ? 'Our automatic checks' : 'A moderator'], ['Rule', v.rule]] },
+      appeal(ctx, v.appealPath),
+      sign(`Decision ${v.decisionId}`),
+    ],
+  }),
+});
+
+export const emailsC = { C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11, C12, C13, C14, C15, C16, C17, C18, C19, C20, C21, C22, C23, C24, C25, C26, C27, C28 };

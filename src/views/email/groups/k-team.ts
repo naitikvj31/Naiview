@@ -1,5 +1,5 @@
 import type { Block } from '../layout';
-import { at, define, inventory, md } from '../kit';
+import { at, define, inventory, md, plural } from '../kit';
 
 const row = inventory('K');
 
@@ -76,6 +76,52 @@ const K04 = define({
   }),
 });
 
+const K05 = define({
+  ...team('K05', 'Quarterly access review', 'Managers', 'Every quarter'),
+  sample: { firstName: 'Ishaan', quarter: 'January to March 2027', people: 6, due: '15 Jan 2027', path: '/staff/access-review/2027-Q1' },
+  build: (v, ctx) => ({
+    stream: 'team',
+    subject: `Access review for ${v.quarter}: ${plural(v.people, 'person', 'people')} to check`,
+    preheader: `Finish by ${v.due}.`,
+    blocks: [
+      { kind: 'h', text: 'Time for the access review' },
+      { kind: 'p', text: md`Hi ${v.firstName}, check what each of your ${plural(v.people, 'person', 'people')} can do in the staff console, and remove anything they no longer need. Finish by ${v.due}.` },
+      { kind: 'button', label: 'Start the review', href: at(ctx.adminUrl, v.path) },
+    ],
+  }),
+});
+
+const K06 = define({
+  ...team('K06', 'Role needs re-approval', 'Staff member and manager', 'Every 90 days'),
+  sample: { firstName: 'Ishaan', person: 'Ananya Iyer', role: 'Senior moderator', due: '28 Dec 2026', path: '/staff/roles/R-4N1C' },
+  build: (v, ctx) => ({
+    stream: 'team',
+    subject: `${v.person}’s ${v.role} role needs re-approval`,
+    preheader: `By ${v.due}, or the role ends.`,
+    blocks: [
+      { kind: 'h', text: 'A role needs re-approval' },
+      { kind: 'p', text: md`Hi ${v.firstName}, every 90 days a manager confirms each staff role. Approve ${v.person}’s ${v.role} role by ${v.due}, or it ends that day.` },
+      { kind: 'button', label: 'Review the role', href: at(ctx.adminUrl, v.path) },
+    ],
+  }),
+});
+
+const K07 = define({
+  ...team('K07', 'Higher access granted', 'Staff member', 'Asked per task; ends after 4 hours'),
+  sample: { firstName: 'Ananya', access: 'Ban reviewer accounts', task: 'Case S-7H3Q, fake-review group', approver: 'Ishaan Rao', ends: '21 Dec 2026, 2:05 pm IST' },
+  build: (v, ctx) => ({
+    stream: 'team',
+    subject: `Raised access approved until ${v.ends}`,
+    preheader: `${v.access}, approved by ${v.approver}.`,
+    blocks: [
+      { kind: 'h', text: 'Your raised access is on' },
+      { kind: 'facts', rows: [['Access', v.access], ['For', v.task], ['Approved by', v.approver], ['Ends', v.ends]] },
+      { kind: 'p', text: 'It ends on its own after 4 hours. Everything you do with it is logged.' },
+      { kind: 'button', label: 'Open the staff console', href: at(ctx.adminUrl, '/') },
+    ],
+  }),
+});
+
 const K08 = define({
   ...team('K08', 'Approval needed', 'Approvers', 'A change needs a second person'),
   sample: { firstName: 'Ishaan', requester: 'Ananya Iyer', change: 'Ban reviewer account U-4T7C', reason: 'Part of a fake-review group, case S-7H3Q', expires: '21 Dec 2026, 2:05 pm IST', path: '/staff/approvals/A-2K5R' },
@@ -89,6 +135,38 @@ const K08 = define({
       { kind: 'facts', rows: [['Change', v.change], ['Reason given', v.reason], ['Expires', v.expires]] },
       { kind: 'button', label: 'Review the change', href: at(ctx.adminUrl, v.path) },
       { kind: 'small', text: 'You can’t approve your own requests. Raised access lasts 4 hours once approved.' },
+    ],
+  }),
+});
+
+const K09 = define({
+  ...team('K09', 'Break-glass opened', 'Founder and on-call engineer', 'Emergency access starts'),
+  sample: { firstName: 'Ishaan', person: 'Varun Mehta', when: '21 Dec 2026, 2:10 am IST', reason: 'A broken review import is blocking the LedgerLeaf page', scope: 'Brightdesk Labs data, read and write', recordId: 'BG-0193' },
+  build: (v, ctx) => ({
+    stream: 'team',
+    subject: `Break-glass opened by ${v.person}`,
+    preheader: v.reason,
+    blocks: [
+      { kind: 'h', text: 'Emergency access is open' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.person} opened emergency access at ${v.when}.` },
+      { kind: 'facts', rows: [['Why', v.reason], ['Reaches', v.scope], ['Record', v.recordId]] },
+      { kind: 'notice', tone: 'warn', text: 'The affected business must be told within 24 hours. Close the session as soon as the fix is done.' },
+      { kind: 'button', label: 'Watch the session', href: at(ctx.adminUrl, `/security/break-glass/${v.recordId}`) },
+    ],
+  }),
+});
+
+const K10 = define({
+  ...team('K10', 'Offboarding done', 'Manager', 'A last day: access removed, cases moved'),
+  sample: { firstName: 'Ishaan', person: 'Imran Sheikh', date: '21 Dec 2026', steps: ['Staff console access and passkeys removed', '3 open cases moved to Neha Pillai', 'Google Workspace account suspended'] },
+  build: (v) => ({
+    stream: 'team',
+    subject: `${v.person}’s access is removed`,
+    preheader: `Offboarding finished on ${v.date}.`,
+    blocks: [
+      { kind: 'h', text: 'Offboarding is done' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.person}’s last day was ${v.date}. Done so far:` },
+      { kind: 'list', items: v.steps.map((s) => md`${s}`) },
     ],
   }),
 });
@@ -109,4 +187,50 @@ const K11 = define({
   }),
 });
 
-export const emailsK = { K01, K02, K03, K04, K08, K11 };
+const K12 = define({
+  ...team('K12', 'Template change waiting', 'Trust leads', 'An email template change needs a Trust lead'),
+  sample: { firstName: 'Farah', by: 'Ananya Iyer', email: 'C06 · Your review needs one change', path: '/staff/templates/changes/TC-0042' },
+  build: (v, ctx) => ({
+    stream: 'team',
+    subject: `Email change waiting: ${v.email}`,
+    preheader: `Changed by ${v.by}. It doesn’t send until a Trust lead approves.`,
+    blocks: [
+      { kind: 'h', text: 'An email change needs your approval' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} changed the wording of “${v.email}”. It doesn’t send until a Trust lead approves.` },
+      { kind: 'button', label: 'Review the change', href: at(ctx.adminUrl, v.path) },
+    ],
+  }),
+});
+
+const K13 = define({
+  ...team('K13', 'Legal order received', 'Grievance officer', 'The 36-hour clock starts'),
+  sample: { firstName: 'Farah', from: 'A district court in Pune', about: 'Two reviews of Brightdesk Labs', received: '21 Dec 2026, 10:00 am IST', due: '22 Dec 2026, 10:00 pm IST', path: '/staff/legal/LO-0007' },
+  build: (v, ctx) => ({
+    stream: 'team',
+    subject: `Legal order received: act by ${v.due}`,
+    preheader: `${v.from}. ${v.about}.`,
+    blocks: [
+      { kind: 'h', text: 'A legal order arrived' },
+      { kind: 'p', text: md`Hi ${v.firstName}, the 36-hour clock started at ${v.received}.` },
+      { kind: 'facts', rows: [['From', v.from], ['About', v.about], ['Act by', v.due]] },
+      { kind: 'button', label: 'Open the order', href: at(ctx.adminUrl, v.path) },
+    ],
+  }),
+});
+
+const K14 = define({
+  ...team('K14', 'Grievance due soon', 'Grievance officer', '2 days before the 15-day limit'),
+  sample: { firstName: 'Farah', caseId: 'GR-2K9D', about: 'A review I reported is still up', due: '5 Jan 2027' },
+  build: (v, ctx) => ({
+    stream: 'team',
+    subject: `Grievance ${v.caseId} is due on ${v.due}`,
+    preheader: '2 days left of the 15-day limit.',
+    blocks: [
+      { kind: 'h', text: 'A grievance is due in 2 days' },
+      { kind: 'facts', rows: [['Case', v.caseId], ['About', v.about], ['Decide by', v.due]] },
+      { kind: 'button', label: 'Open the grievance', href: at(ctx.adminUrl, `/staff/grievances/${v.caseId}`) },
+    ],
+  }),
+});
+
+export const emailsK = { K01, K02, K03, K04, K05, K06, K07, K08, K09, K10, K11, K12, K13, K14 };

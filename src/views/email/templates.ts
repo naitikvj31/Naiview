@@ -13,13 +13,33 @@ import { emailsA } from './groups/a-sign-in';
 import { emailsB } from './groups/b-account';
 import { emailsC } from './groups/c-reviews';
 import { emailsD } from './groups/d-reports';
+import { emailsE } from './groups/e-invites';
 import { emailsF } from './groups/f-business';
 import { emailsG } from './groups/g-reputation';
+import { emailsH } from './groups/h-leads';
+import { emailsI } from './groups/i-billing';
+import { emailsJ } from './groups/j-support';
 import { emailsK } from './groups/k-team';
+import { emailsL } from './groups/l-legal';
+import { emailsM } from './groups/m-news';
 
 export { GROUPS } from './kit';
 
 /** All designed emails, in inventory order. Keys are what code uses: EMAILS.A01.build(...). */
-export const EMAILS = { ...emailsA, ...emailsB, ...emailsC, ...emailsD, ...emailsF, ...emailsG, ...emailsK };
+export const EMAILS = {
+  ...emailsA,
+  ...emailsB,
+  ...emailsC,
+  ...emailsD,
+  ...emailsE,
+  ...emailsF,
+  ...emailsG,
+  ...emailsH,
+  ...emailsI,
+  ...emailsJ,
+  ...emailsK,
+  ...emailsL,
+  ...emailsM,
+};
 
 export type EmailKey = keyof typeof EMAILS;
