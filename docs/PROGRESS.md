@@ -142,6 +142,7 @@ Sources of truth:
 
 ## Next
 
+0. Emails, before anything else (founder, 2026-12-21: "proper email templates hr cheez ke phle … figma first then test it then code it as it is"). Blueprint section 91 lists all 191 emails in 13 groups, each in English and Hindi; support cases (group J) are a separate team's work, not moderation. Order: design the email layout and every template on the canvas, check the designs (phone width, dark mode, images off, Gmail's 102 KB clip, contrast), then code them so the HTML matches the design exactly, then the Playwright look-test loop. Code first: the sign-in code (A01, plain text today), the 8 marked Now and the 37 marked Desk.
 1. Moderation desk for staff (passkeys, Cloudflare Access in production): the reports queue with deadlines, decisions with a statement of reasons, emails to both sides, and edge-cache purge when a review comes down.
    - It is also what sets listings to suspended or discontinued. The blueprint keeps those pages public with a banner (ProductPage already has both banners) but `isPublicListing` hides them today. Open them then, and decide whether they take new reviews and appear in search.
 2. Then the loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
