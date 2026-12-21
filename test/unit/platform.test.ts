@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from '../../src/platform/config';
+import { Keyring, randomBytes } from '../../src/platform/crypto';
+import { createPgliteDb } from '../../src/platform/db/node';
+import { clientIp, type Ctx } from '../../src/platform/http/context';
+import { auditLog } from '../../src/platform/db/tables';
+import { audit, hitLimit, verifyAuditChain } from '../../src/platform/store';
+import { sql } from 'drizzle-orm';
+
+const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+
+describe('configuration', () => {
+  it('refuses production without real, distinct keys and https', () => {
+    expect(() => loadConfig({ APP_ENV: 'production', SITE_URL: 'https://naiview.com' })).toThrow(/required/);
+    const k = b64(randomBytes(32));
+    expect(() => loadConfig({ APP_ENV: 'production', SITE_URL: 'https://naiview.com', HMAC_KEY: k, ENC_KEY: k })).toThrow(/different/);
+    expect(() => loadConfig({ APP_ENV: 'production', SITE_URL: 'http://naiview.com', HMAC_KEY: k, ENC_KEY: b64(randomBytes(32)) })).toThrow(/https/);
+    const ok = loadConfig({ APP_ENV: 'production', SITE_URL: 'https://naiview.com/', HMAC_KEY: k, ENC_KEY: b64(randomBytes(32)) });
+    expect(ok.siteUrl).toBe('https://naiview.com');
+    expect(ok.secureCookies).toBe(true);
+  });
+});
+
+describe('keyring', async () => {
+  const cfg = loadConfig({ APP_ENV: 'test', SITE_URL: 'http://localhost' });
+  const keys = await Keyring.create(cfg.hmacKey, cfg.encKey);
+  it('encrypts so the same email never looks the same twice, and decrypts back', async () => {
+    const a = await keys.encrypt('riya@patangcrm.example');
+    const b = await keys.encrypt('riya@patangcrm.example');
+    expect(a).not.toBe(b);
+    expect(await keys.decrypt(a)).toBe('riya@patangcrm.example');
+  });
+  it('refuses tampered ciphertext', async () => {
+    const a = await keys.encrypt('secret');
+    const parts = a.split('.');
+    const tampered = [parts[0], parts[1], parts[2]!.slice(0, -2) + (parts[2]!.endsWith('A') ? 'BB' : 'AA')].join('.');
+    await expect(keys.decrypt(tampered)).rejects.toThrow();
+  });
+  it('separates hashes by purpose', async () => {
+    expect(await keys.hash('email', 'x')).toBe(await keys.hash('email', 'x'));
+    expect(await keys.hash('email', 'x')).not.toBe(await keys.hash('ip', 'x'));
+  });
+  it('detects a changed signed value', async () => {
+    const s = await keys.sign('form', 'start:123');
+    expect(await keys.verify('form', 'start:123', s)).toBe(true);
+    expect(await keys.verify('form', 'start:124', s)).toBe(false);
+  });
+});
+
+describe('audit log and rate limits', async () => {
+  const handle = await createPgliteDb();
+  const db = handle.db;
+  const now = new Date('2026-12-21T06:00:00Z');
+
+  it('chains entries so any change is detected', async () => {
+    await audit(db, { actorId: null, actorKind: 'system', action: 'a.one', target: 't:1', detail: { b: 2, a: 1 } }, now);
+    await audit(db, { actorId: null, actorKind: 'system', action: 'a.two', target: 't:2' }, now);
+    expect(await verifyAuditChain(db)).toBeNull();
+    await db.execute(sql`update ${auditLog} set target = 't:9' where action = 'a.one'`);
+    expect(await verifyAuditChain(db)).not.toBeNull();
+  });
+
+  it('counts within a window and resets after it', async () => {
+    const results = [];
+    for (let i = 0; i < 4; i++) results.push((await hitLimit(db, 'k', 3, 60, now)).ok);
+    expect(results).toEqual([true, true, true, false]);
+    expect((await hitLimit(db, 'k', 3, 60, new Date(now.getTime() + 61_000))).ok).toBe(true);
+  });
+});
+
+describe('client address', () => {
+  const ctx = (env: string, headers: Record<string, string>) =>
+    ({ req: { header: (n: string) => headers[n] }, var: { deps: { config: { env } } } }) as unknown as Ctx;
+
+  it('uses the address Cloudflare sets', () => {
+    expect(clientIp(ctx('production', { 'cf-connecting-ip': '203.0.113.7', 'x-real-ip': '1.1.1.1' }))).toBe('203.0.113.7');
+  });
+  it('ignores headers a visitor can forge in production', () => {
+    expect(clientIp(ctx('production', { 'x-real-ip': '1.1.1.1' }))).toBe('0.0.0.0');
+    expect(clientIp(ctx('production', { 'cf-connecting-ip': 'x; drop table' }))).toBe('0.0.0.0');
+  });
+  it('accepts a local proxy header in development', () => {
+    expect(clientIp(ctx('development', { 'x-real-ip': '10.0.0.4' }))).toBe('10.0.0.4');
+    expect(clientIp(ctx('development', {}))).toBe('127.0.0.1');
+  });
+});

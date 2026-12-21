@@ -1,0 +1,160 @@
+import { sql } from 'drizzle-orm';
+import { check, index, integer, jsonb, numeric, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+
+export const reviewsSchema = pgSchema('reviews');
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+
+export const REVIEW_STATUSES = [
+  'draft', 'submitted', 'screening', 'needs_info', 'in_review',
+  'published', 'rejected', 'flagged', 'removed', 'withdrawn',
+] as const;
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+
+/** Part ratings: 1..5, or 0 for "Didn't use it" (never counted as zero in averages). */
+export interface PartRatings {
+  ease_of_use: number;
+  support: number;
+  value: number;
+  features: number;
+  setup: number;
+}
+
+export const reviews = reviewsSchema.table(
+  'reviews',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    listingId: uuid('listing_id').notNull(),
+    authorId: uuid('author_id').notNull(),
+    status: text('status').notNull().$type<ReviewStatus>(),
+    source: text('source').notNull().default('organic'),
+    rating: smallint('rating').notNull(),
+    parts: jsonb('parts').notNull().$type<PartRatings>(),
+    recommendScore: smallint('recommend_score').notNull(),
+    title: text('title').notNull(),
+    likesText: text('likes_text').notNull(),
+    dislikesText: text('dislikes_text').notNull(),
+    problemText: text('problem_text').notNull(),
+    language: text('language').notNull().default('en-IN'),
+    relationship: text('relationship').notNull(),
+    usageDuration: text('usage_duration').notNull(),
+    usageFrequency: text('usage_frequency').notNull(),
+    reviewerRole: text('reviewer_role').notNull(),
+    companySizeBand: text('company_size_band'),
+    industry: text('industry'),
+    outsideReward: text('outside_reward').notNull().default('no'),
+    verificationLevel: smallint('verification_level').notNull().default(0),
+    proofMethod: text('proof_method'),
+    displayName: text('display_name').notNull(),
+    trustWeight: numeric('trust_weight', { precision: 3, scale: 2, mode: 'number' }).notNull().default(1),
+    riskScore: smallint('risk_score'),
+    reasonCodes: jsonb('reason_codes').notNull().$type<string[]>().default([]),
+    formSeconds: integer('form_seconds'),
+    ipPrefixHash: text('ip_prefix_hash'),
+    deviceHash: text('device_hash'),
+    helpfulCount: integer('helpful_count').notNull().default(0),
+    publishedAt: ts('published_at'),
+    editedAt: ts('edited_at'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('reviews_status_ck', sql`${t.status} in ('draft','submitted','screening','needs_info','in_review','published','rejected','flagged','removed','withdrawn')`),
+    check('reviews_source_ck', sql`${t.source} in ('organic','invited','incentivized')`),
+    check('reviews_rating_ck', sql`${t.rating} between 1 and 5`),
+    check('reviews_recommend_ck', sql`${t.recommendScore} between 0 and 10`),
+    check('reviews_level_ck', sql`${t.verificationLevel} between 0 and 3`),
+    index('reviews_listing_published_idx').on(t.listingId, t.publishedAt).where(sql`${t.status} in ('published','flagged')`),
+    index('reviews_author_idx').on(t.authorId, t.createdAt),
+    uniqueIndex('reviews_one_per_author_uq').on(t.listingId, t.authorId).where(sql`${t.status} <> 'withdrawn'`),
+  ],
+);
+
+/** Every status move, forever (section 8). */
+export const reviewStatusHistory = reviewsSchema.table(
+  'review_status_history',
+  {
+    id: uuid('id').primaryKey(),
+    reviewId: uuid('review_id').notNull(),
+    fromStatus: text('from_status'),
+    toStatus: text('to_status').notNull(),
+    actorId: uuid('actor_id'),
+    actorKind: text('actor_kind').notNull(),
+    reasonCode: text('reason_code'),
+    at: ts('at').notNull(),
+  },
+  (t) => [index('review_status_history_review_idx').on(t.reviewId, t.at)],
+);
+
+/** A business's public reply to a review: one per review, editable (section 11). */
+export const vendorReplies = reviewsSchema.table(
+  'vendor_replies',
+  {
+    id: uuid('id').primaryKey(),
+    reviewId: uuid('review_id').notNull().unique(),
+    listingId: uuid('listing_id').notNull(),
+    vendorId: uuid('vendor_id').notNull(),
+    /** Name shown with the reply, e.g. "Patang Labs". */
+    vendorName: text('vendor_name').notNull(),
+    body: text('body').notNull(),
+    status: text('status').notNull().$type<'published' | 'removed'>(),
+    createdAt: ts('created_at').notNull(),
+    editedAt: ts('edited_at'),
+  },
+  (t) => [index('vendor_replies_listing_idx').on(t.listingId, t.createdAt)],
+);
+
+/** Every version of every reply, kept forever, so an edit can always be traced. */
+export const vendorReplyVersions = reviewsSchema.table(
+  'vendor_reply_versions',
+  {
+    id: uuid('id').primaryKey(),
+    replyId: uuid('reply_id').notNull(),
+    body: text('body').notNull(),
+    authorId: uuid('author_id').notNull(),
+    at: ts('at').notNull(),
+  },
+  (t) => [index('vendor_reply_versions_reply_idx').on(t.replyId, t.at)],
+);
+
+export const REPORT_REASONS = [
+  // Anyone signed in (section 49, K04).
+  'fake', 'conflict', 'personal_data', 'abuse', 'wrong_product', 'other',
+  // The reviewed business (section 26, removal requests).
+  'not_customer', 'duplicate', 'extortion',
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+/**
+ * A report on a published review, for the Trust desk's "Flags on published reviews" queue (section 26).
+ * One per person per review. The review stays live while it is checked: a report alone never hides it.
+ */
+export const reviewReports = reviewsSchema.table(
+  'review_reports',
+  {
+    id: uuid('id').primaryKey(),
+    reviewId: uuid('review_id').notNull(),
+    listingId: uuid('listing_id').notNull(),
+    reporterId: uuid('reporter_id').notNull(),
+    /** Who filed it: a member of the public, or the business the review is about. */
+    reporterKind: text('reporter_kind').notNull().$type<'member' | 'vendor'>(),
+    reason: text('reason').notNull().$type<ReportReason>(),
+    details: text('details').notNull(),
+    /** Personal data, threats and extortion are decided within 24 hours; everything else within 5 working days. */
+    priority: text('priority').notNull().$type<'urgent' | 'standard'>(),
+    status: text('status').notNull().$type<'open' | 'upheld' | 'dismissed'>(),
+    dueAt: ts('due_at').notNull(),
+    createdAt: ts('created_at').notNull(),
+    decidedAt: ts('decided_at'),
+    decidedBy: uuid('decided_by'),
+  },
+  (t) => [
+    uniqueIndex('review_reports_one_each').on(t.reviewId, t.reporterId),
+    index('review_reports_queue_idx').on(t.status, t.dueAt),
+    check('review_reports_reason_ck', sql`${t.reason} in (${sql.raw(REPORT_REASONS.map((r) => `'${r}'`).join(','))})`),
+    check('review_reports_kind_ck', sql`${t.reporterKind} in ('member','vendor')`),
+    check('review_reports_priority_ck', sql`${t.priority} in ('urgent','standard')`),
+    check('review_reports_status_ck', sql`${t.status} in ('open','upheld','dismissed')`),
+  ],
+);

@@ -1,0 +1,91 @@
+import type { Context } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import type { Deps } from '../deps';
+
+/** The signed-in person, as every module sees them. Filled by the identity module. */
+export interface Viewer {
+  id: string;
+  sessionId: string;
+  displayName: string | null;
+  displayStyle: string;
+  emailDomain: string;
+  emailMasked: string;
+  state: 'pending_details' | 'active' | 'suspended' | 'banned';
+  kind: 'member' | 'staff';
+  verificationLevel: number;
+  createdAt: Date;
+  companyName: string | null;
+}
+
+export type AppEnv = {
+  Variables: {
+    deps: Deps;
+    requestId: string;
+    viewer: Viewer | null;
+    csrf: string;
+  };
+};
+
+export type Ctx = Context<AppEnv>;
+
+/** `__Host-` cookies in production (Secure, Path=/, no Domain); plain names on http://localhost. */
+function cookieName(c: Ctx, base: string): string {
+  return c.var.deps.config.secureCookies ? `__Host-${base}` : base;
+}
+
+const MAX_COOKIE_AGE_SEC = 400 * 86_400;
+
+export interface CookieOpts {
+  maxAgeSec?: number;
+  httpOnly?: boolean;
+  sameSite?: 'Strict' | 'Lax';
+}
+
+export function putCookie(c: Ctx, base: string, value: string, o: CookieOpts = {}): void {
+  setCookie(c, cookieName(c, base), value, {
+    path: '/',
+    secure: c.var.deps.config.secureCookies,
+    httpOnly: o.httpOnly ?? true,
+    sameSite: o.sameSite ?? 'Lax',
+    // Browsers cap cookies at 400 days; asking for more is an error.
+    ...(o.maxAgeSec !== undefined ? { maxAge: Math.min(o.maxAgeSec, MAX_COOKIE_AGE_SEC) } : {}),
+  });
+}
+
+export function readCookie(c: Ctx, base: string): string | undefined {
+  return getCookie(c, cookieName(c, base));
+}
+
+export function dropCookie(c: Ctx, base: string): void {
+  deleteCookie(c, cookieName(c, base), { path: '/', secure: c.var.deps.config.secureCookies });
+}
+
+/** Client IP as Cloudflare reports it; falls back to a fixed value in local development. */
+const IP_SHAPE = /^[0-9a-f:.]{2,45}$/i;
+
+/**
+ * The visitor's address, for rate limits and abuse signals. Cloudflare sets cf-connecting-ip and
+ * overwrites any value a visitor sends. Other headers can be forged, so production ignores them.
+ */
+export function clientIp(c: Ctx): string {
+  const cf = c.req.header('cf-connecting-ip');
+  if (cf && IP_SHAPE.test(cf)) return cf;
+  if (c.var.deps.config.env !== 'production') {
+    const local = c.req.header('x-real-ip');
+    if (local && IP_SHAPE.test(local)) return local;
+    return '127.0.0.1';
+  }
+  return '0.0.0.0';
+}
+
+/** The /24 (IPv4) or /48 (IPv6) network, so shared networks are grouped, not individuals. */
+export function ipPrefix(ip: string): string {
+  if (ip.includes(':')) return ip.split(':').slice(0, 3).join(':') + '::/48';
+  const p = ip.split('.');
+  return p.length === 4 ? `${p[0]}.${p[1]}.${p[2]}.0/24` : ip;
+}
+
+/** Pages that read no cookies and show the same thing to everyone may be cached at the edge. */
+export function cachePublic(c: Ctx, sMaxAge = 300): void {
+  c.header('Cache-Control', `public, max-age=60, s-maxage=${sMaxAge}, stale-while-revalidate=86400`);
+}

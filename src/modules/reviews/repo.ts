@@ -1,0 +1,228 @@
+/** Reviews' database access. Only this module touches the reviews schema. */
+import { and, asc, count, desc, eq, getTableColumns, gt, inArray, isNull, ne, notExists, sql } from 'drizzle-orm';
+import { uuidv7 } from '../../platform/crypto';
+import { isPublicId } from './domain';
+import type { Db } from '../../platform/db/client';
+import { type PartRatings, reviewReports, reviews, reviewStatusHistory, type ReviewStatus, vendorReplies, vendorReplyVersions } from './tables';
+
+export type ReviewRow = typeof reviews.$inferSelect;
+export type ReplyRow = typeof vendorReplies.$inferSelect;
+
+/** Public states: live and counted (flagged stays live while it is checked). */
+/** Shown on public pages and counted in scores. A flagged review stays live while it is checked (section 26). */
+export const LIVE: ReviewStatus[] = ['published', 'flagged'];
+export const isLive = (status: ReviewStatus): boolean => LIVE.includes(status);
+
+export async function insertReview(db: Db, row: typeof reviews.$inferInsert): Promise<void> {
+  await db.insert(reviews).values(row);
+}
+
+export async function recordStatus(
+  db: Db,
+  e: { reviewId: string; from: ReviewStatus | null; to: ReviewStatus; actorId: string | null; actorKind: 'user' | 'system' | 'staff'; reasonCode?: string | null },
+  now: Date,
+): Promise<void> {
+  await db.insert(reviewStatusHistory).values({
+    id: uuidv7(now.getTime()),
+    reviewId: e.reviewId,
+    fromStatus: e.from,
+    toStatus: e.to,
+    actorId: e.actorId,
+    actorKind: e.actorKind,
+    reasonCode: e.reasonCode ?? null,
+    at: now,
+  });
+}
+
+export async function updateReview(db: Db, id: string, set: Partial<typeof reviews.$inferInsert>): Promise<void> {
+  await db.update(reviews).set(set).where(eq(reviews.id, id));
+}
+
+export async function findOpenByAuthor(db: Db, listingId: string, authorId: string): Promise<ReviewRow | undefined> {
+  return (
+    await db
+      .select()
+      .from(reviews)
+      .where(and(eq(reviews.listingId, listingId), eq(reviews.authorId, authorId), ne(reviews.status, 'withdrawn')))
+      .limit(1)
+  )[0];
+}
+
+/** Undefined for anything that is not a public id, without asking the database. */
+export async function findByPublicId(db: Db, publicId: string | undefined): Promise<ReviewRow | undefined> {
+  if (!isPublicId(publicId)) return undefined;
+  return (await db.select().from(reviews).where(eq(reviews.publicId, publicId)).limit(1))[0];
+}
+
+export async function listByAuthor(db: Db, authorId: string): Promise<ReviewRow[]> {
+  return db.select().from(reviews).where(eq(reviews.authorId, authorId)).orderBy(desc(reviews.createdAt));
+}
+
+/** Recent texts of other reviews of the same listing, for near-duplicate checks. */
+export async function otherTexts(db: Db, listingId: string, excludeId: string, limit = 300): Promise<string[]> {
+  const rows = await db
+    .select({ a: reviews.likesText, b: reviews.dislikesText, c: reviews.problemText })
+    .from(reviews)
+    .where(and(eq(reviews.listingId, listingId), ne(reviews.id, excludeId)))
+    .orderBy(desc(reviews.createdAt))
+    .limit(limit);
+  return rows.map((r) => `${r.a}\n${r.b}\n${r.c}`);
+}
+
+export async function countByAuthorsSince(db: Db, listingId: string, authorIds: string[], since: Date): Promise<number> {
+  if (authorIds.length === 0) return 0;
+  const rows = await db
+    .select({ n: count() })
+    .from(reviews)
+    .where(and(eq(reviews.listingId, listingId), inArray(reviews.authorId, authorIds), gt(reviews.createdAt, since)));
+  return rows[0]?.n ?? 0;
+}
+
+export async function countByNetworkSince(db: Db, listingId: string, ipPrefixHash: string, excludeAuthor: string, since: Date): Promise<number> {
+  const rows = await db
+    .select({ n: count() })
+    .from(reviews)
+    .where(and(eq(reviews.listingId, listingId), eq(reviews.ipPrefixHash, ipPrefixHash), ne(reviews.authorId, excludeAuthor), gt(reviews.createdAt, since)));
+  return rows[0]?.n ?? 0;
+}
+
+export interface ReviewFact {
+  rating: number;
+  parts: PartRatings;
+  recommendScore: number;
+  source: string;
+  verificationLevel: number;
+  trustWeight: number;
+  publishedAt: Date | null;
+}
+
+export async function publishedFacts(db: Db, listingId: string): Promise<ReviewFact[]> {
+  return db
+    .select({
+      rating: reviews.rating,
+      parts: reviews.parts,
+      recommendScore: reviews.recommendScore,
+      source: reviews.source,
+      verificationLevel: reviews.verificationLevel,
+      trustWeight: reviews.trustWeight,
+      publishedAt: reviews.publishedAt,
+    })
+    .from(reviews)
+    .where(and(eq(reviews.listingId, listingId), inArray(reviews.status, LIVE)));
+}
+
+export type SortKey = 'recent' | 'helpful' | 'highest' | 'lowest';
+
+export interface ListOpts {
+  page: number;
+  perPage: number;
+  sort: SortKey;
+  source?: 'organic' | 'invited' | 'incentivized';
+  rating?: number;
+  /** Only reviews the business has not answered yet. */
+  unanswered?: boolean;
+}
+
+export async function listPublished(db: Db, listingId: string, o: ListOpts): Promise<{ items: ReviewRow[]; total: number }> {
+  const where = and(
+    eq(reviews.listingId, listingId),
+    inArray(reviews.status, LIVE),
+    o.source ? eq(reviews.source, o.source) : undefined,
+    o.rating ? eq(reviews.rating, o.rating) : undefined,
+    o.unanswered
+      ? notExists(db.select({ id: vendorReplies.id }).from(vendorReplies).where(and(eq(vendorReplies.reviewId, reviews.id), eq(vendorReplies.status, 'published'))))
+      : undefined,
+  );
+  const order =
+    o.sort === 'helpful'
+      ? [desc(reviews.helpfulCount), desc(reviews.publishedAt)]
+      : o.sort === 'highest'
+        ? [desc(reviews.rating), desc(reviews.publishedAt)]
+        : o.sort === 'lowest'
+          ? [asc(reviews.rating), desc(reviews.publishedAt)]
+          : [desc(reviews.publishedAt)];
+  // One round trip: the window count gives the total next to the page of rows. Past the last page there are no rows
+  // and the total reads 0, which callers already answer with 404.
+  const rows = await db
+    .select({ ...getTableColumns(reviews), total: sql<number>`count(*) over()`.mapWith(Number) })
+    .from(reviews)
+    .where(where)
+    .orderBy(...order)
+    .limit(o.perPage)
+    .offset((o.page - 1) * o.perPage);
+  return { items: rows.map(({ total: _, ...r }) => r), total: rows[0]?.total ?? 0 };
+}
+
+/** Live reviews of a listing, and how many still have no published reply: one query for the business inbox. */
+export async function replyCounts(db: Db, listingId: string): Promise<{ all: number; needs: number }> {
+  const [row] = await db
+    .select({ all: sql<number>`count(*)`.mapWith(Number), needs: sql<number>`count(*) filter (where ${isNull(vendorReplies.id)})`.mapWith(Number) })
+    .from(reviews)
+    .leftJoin(vendorReplies, and(eq(vendorReplies.reviewId, reviews.id), eq(vendorReplies.status, 'published')))
+    .where(and(eq(reviews.listingId, listingId), inArray(reviews.status, LIVE)));
+  return { all: row?.all ?? 0, needs: row?.needs ?? 0 };
+}
+
+/** Review counts per status for a set of listings (business dashboard). */
+export async function statusCounts(db: Db, listingIds: string[]): Promise<Record<string, Record<string, number>>> {
+  if (listingIds.length === 0) return {};
+  const rows = await db
+    .select({ listingId: reviews.listingId, status: reviews.status, n: count() })
+    .from(reviews)
+    .where(inArray(reviews.listingId, listingIds))
+    .groupBy(reviews.listingId, reviews.status);
+  const out: Record<string, Record<string, number>> = {};
+  for (const r of rows) (out[r.listingId] ??= {})[r.status] = r.n;
+  return out;
+}
+
+/** Published replies for a set of reviews, by review id. */
+export async function repliesFor(db: Db, reviewIds: string[]): Promise<Map<string, ReplyRow>> {
+  if (reviewIds.length === 0) return new Map();
+  const rows = await db.select().from(vendorReplies).where(and(inArray(vendorReplies.reviewId, reviewIds), eq(vendorReplies.status, 'published')));
+  return new Map(rows.map((r) => [r.reviewId, r]));
+}
+
+export async function replyOf(db: Db, reviewId: string): Promise<ReplyRow | undefined> {
+  const [row] = await db.select().from(vendorReplies).where(eq(vendorReplies.reviewId, reviewId));
+  return row;
+}
+
+/** Writes the reply (new or edited) and keeps the version. Run inside a transaction. */
+export async function writeReply(
+  db: Db,
+  r: { existing: ReplyRow | undefined; reviewId: string; listingId: string; vendorId: string; vendorName: string; body: string; authorId: string },
+  now: Date,
+): Promise<string> {
+  let replyId: string;
+  if (r.existing) {
+    replyId = r.existing.id;
+    await db.update(vendorReplies).set({ body: r.body, status: 'published', editedAt: now, vendorName: r.vendorName }).where(eq(vendorReplies.id, replyId));
+  } else {
+    replyId = uuidv7(now.getTime());
+    await db.insert(vendorReplies).values({ id: replyId, reviewId: r.reviewId, listingId: r.listingId, vendorId: r.vendorId, vendorName: r.vendorName, body: r.body, status: 'published', createdAt: now });
+  }
+  await db.insert(vendorReplyVersions).values({ id: uuidv7(now.getTime()), replyId, body: r.body, authorId: r.authorId, at: now });
+  return replyId;
+}
+
+/** Publish and first-reply times of a listing's live reviews since a date, for the reply rate. */
+export async function replyTimes(db: Db, listingId: string, since: Date): Promise<{ publishedAt: Date; repliedAt: Date | null }[]> {
+  const rows = await db
+    .select({ publishedAt: reviews.publishedAt, repliedAt: vendorReplies.createdAt })
+    .from(reviews)
+    .leftJoin(vendorReplies, and(eq(vendorReplies.reviewId, reviews.id), eq(vendorReplies.status, 'published')))
+    .where(and(eq(reviews.listingId, listingId), inArray(reviews.status, LIVE), gt(reviews.publishedAt, since)));
+  return rows.flatMap((r) => (r.publishedAt ? [{ publishedAt: r.publishedAt, repliedAt: r.repliedAt }] : []));
+}
+
+export type ReportRow = typeof reviewReports.$inferSelect;
+
+export async function reportBy(db: Db, reviewId: string, reporterId: string): Promise<ReportRow | undefined> {
+  return (await db.select().from(reviewReports).where(and(eq(reviewReports.reviewId, reviewId), eq(reviewReports.reporterId, reporterId))).limit(1))[0];
+}
+
+/** Adds a report unless this person already reported this review; returns it only when added. */
+export async function insertReport(db: Db, row: typeof reviewReports.$inferInsert): Promise<ReportRow | undefined> {
+  return (await db.insert(reviewReports).values(row).onConflictDoNothing().returning())[0];
+}

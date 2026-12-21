@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import { classifyClick, taggedUrl, validateLink } from '../../src/modules/commerce/domain';
+import { adjustedScore, checkDescription, checkTitle, comparePath, INDEX_RULES, parseCompare, pickDescription, pickTitle, recencyWeight, titleYear } from '../../src/modules/discovery/domain';
+import { robotsTxt } from '../../src/modules/discovery/seo';
+import { checkReply, checkReport, MEMBER_REASONS, replyRate, reportDueAt, reportPriority, VENDOR_REASONS } from '../../src/modules/reviews/domain';
+import { scoreSignals, type Signals } from '../../src/modules/trust/domain';
+import { checkClaimEmail } from '../../src/modules/vendors/domain';
+import { containsContactDetails, hostBelongsTo, safeNextPath } from '../../src/platform/text';
+
+describe('ranking (section 8)', () => {
+  it('matches the worked example: evidence beats a lucky average', () => {
+    expect(adjustedScore(15, 3, 4.2).toFixed(2)).toBe('4.38');
+    expect(adjustedScore(460, 100, 4.2).toFixed(2)).toBe('4.56');
+  });
+  it('weights recent reviews more', () => {
+    expect([recencyWeight(10), recencyWeight(400), recencyWeight(900)]).toEqual([1, 0.5, 0.25]);
+  });
+  it('applies the index rules from section 87', () => {
+    expect(INDEX_RULES.product(2)).toBe(false);
+    expect(INDEX_RULES.product(3)).toBe(true);
+    expect(INDEX_RULES.category(4)).toBe(false);
+    expect(INDEX_RULES.compare(5, 4)).toBe(false);
+    expect(INDEX_RULES.compare(5, 5)).toBe(true);
+  });
+});
+
+describe('search page templates', () => {
+  it('picks the longest title that fits 30 to 60 characters', () => {
+    const t = pickTitle(['Patang CRM reviews 2026: pricing, pros, cons and many more extras', 'Patang CRM reviews 2026: pricing and alternatives', 'Patang CRM reviews']);
+    expect(t).toBe('Patang CRM reviews 2026: pricing and alternatives | NaiView');
+    expect(checkTitle(t)).toEqual([]);
+  });
+  it('shortens a title that can never fit', () => {
+    const t = pickTitle(['A'.repeat(80)]);
+    expect(t.length).toBeLessThanOrEqual(60);
+    expect(t.endsWith('| NaiView')).toBe(true);
+  });
+  it('flags shouting and #1 claims', () => {
+    expect(checkTitle('The #1 BEST CRM software in India | NaiView').length).toBeGreaterThan(0);
+  });
+  it('builds descriptions within 155 characters, using shorter choices when needed', () => {
+    const d = pickDescription(['Read 14 verified reviews of Patang CRM by Patang Labs from businesses in India.', 'Rated 4.6 out of 5.', ['x'.repeat(100), 'See pricing and alternatives.']]);
+    expect(d).toBe('Read 14 verified reviews of Patang CRM by Patang Labs from businesses in India. Rated 4.6 out of 5. See pricing and alternatives.');
+    expect(checkDescription(d)).toEqual([]);
+  });
+  it('keeps one compare address per set of 2 to 4 products', () => {
+    expect(comparePath('saral-sales', 'patang-crm')).toBe('/compare/patang-crm-vs-saral-sales');
+    expect(comparePath('taara-crm', 'meghdoot-crm', 'patang-crm')).toBe('/compare/meghdoot-crm-vs-patang-crm-vs-taara-crm');
+    expect(parseCompare('patang-crm-vs-saral-sales')).toEqual(['patang-crm', 'saral-sales']);
+    expect(parseCompare('a-vs-b-vs-c-vs-d')).toEqual(['a', 'b', 'c', 'd']);
+    expect(parseCompare('a-vs-b-vs-c-vs-d-vs-e')).toBeNull();
+    expect(parseCompare('patang-crm-vs-patang-crm')).toBeNull();
+    expect(parseCompare('a-vs-b-vs-a')).toBeNull();
+    expect(parseCompare('no-pair-here')).toBeNull();
+    expect(parseCompare('a-vs-')).toBeNull();
+    expect(parseCompare('A-vs-b')).toBeNull();
+  });
+});
+
+describe('robots.txt', () => {
+  it('keeps every crawler out of non-production sites', () => {
+    expect(robotsTxt('https://staging.naiview.com', false)).toBe('User-agent: *\nDisallow: /\n');
+  });
+  it('blocks private paths and lists the sitemap in production', () => {
+    const r = robotsTxt('https://naiview.com', true);
+    for (const p of ['/go/', '/search', '/account', '/api/', '/r/', '/reviews/', '/business/listings/']) expect(r).toContain(`Disallow: ${p}`);
+    expect(r).toContain('Sitemap: https://naiview.com/sitemap.xml');
+  });
+});
+
+describe('website links (screen C01)', () => {
+  const ctx = { companyName: 'Patang Labs', provedDomain: 'patangcrm.example', taken: [{ purpose: 'visit_website', country: 'ALL' }] };
+  const base = { purpose: 'pricing', country: 'ALL', campaign: '' };
+  const err = (url: string, extra: Partial<typeof base> = {}) => {
+    const r = validateLink({ ...base, ...extra, url }, ctx);
+    return r.ok ? null : r.errors.map((e) => e.message).join(' ');
+  };
+  it('accepts an https address on the proved domain or its subdomain', () => {
+    expect(err('https://patangcrm.example/pricing')).toBeNull();
+    expect(err('https://app.patangcrm.example/signup')).toBeNull();
+  });
+  it('refuses anything else, with a reason', () => {
+    expect(err('http://patangcrm.example/')).toMatch(/https/);
+    expect(err('https://patangcrm.example.evil.example/')).toMatch(/hasn’t proved/);
+    expect(err('https://bit.ly/abc')).toMatch(/Short links/);
+    expect(err('https://patangcrm.example/?utm_source=x')).toMatch(/utm_/);
+    expect(err('https://patangcrm.example/?to=sales@patangcrm.example')).toMatch(/personal details/);
+    expect(err('https://user:pw@patangcrm.example/')).toMatch(/password/);
+    expect(err('https://patangcrm.example/', { campaign: 'Diwali Sale!' })).toMatch(/lowercase/);
+    expect(err('https://patangcrm.example/', { purpose: 'visit_website' })).toMatch(/already have/);
+  });
+  it('refuses links before a domain is proved', () => {
+    const r = validateLink({ ...base, url: 'https://patangcrm.example/' }, { ...ctx, provedDomain: null });
+    expect(r.ok).toBe(false);
+  });
+  it('tags only with NaiView fields, never personal data', () => {
+    const u = new URL(taggedUrl('https://patangcrm.example/pricing?plan=pro', { from: 'compare', purpose: 'pricing', clickId: 'c_ABCDEFGH', sponsored: false, campaign: null }));
+    expect(Object.fromEntries(u.searchParams)).toEqual({ plan: 'pro', utm_source: 'naiview', utm_medium: 'referral', utm_campaign: 'compare', utm_content: 'pricing', nv_click: 'c_ABCDEFGH' });
+  });
+  it('does not count bots or prefetches (section 85)', () => {
+    expect(classifyClick({ userAgent: 'Googlebot/2.1', purpose: null, secPurpose: null }).counted).toBe(false);
+    expect(classifyClick({ userAgent: 'Mozilla/5.0 Chrome/130', purpose: null, secPurpose: 'prefetch' }).counted).toBe(false);
+    expect(classifyClick({ userAgent: '', purpose: null, secPurpose: null }).counted).toBe(false);
+    expect(classifyClick({ userAgent: 'Mozilla/5.0 Chrome/130', purpose: null, secPurpose: null }).counted).toBe(true);
+  });
+});
+
+describe('claiming (section 7)', () => {
+  it('needs a work email at the listing’s domain', () => {
+    expect(checkClaimEmail('patangcrm.example', 'patangcrm.example')).toBe('ok');
+    expect(checkClaimEmail('sales.patangcrm.example', 'patangcrm.example')).toBe('ok');
+    expect(checkClaimEmail('gmail.com', 'patangcrm.example')).toBe('free_email');
+    expect(checkClaimEmail('patangcrm-example.com', 'patangcrm.example')).toBe('wrong_domain');
+    expect(checkClaimEmail('evilpatangcrm.example', 'patangcrm.example')).toBe('wrong_domain');
+  });
+  it('matches hosts on label boundaries only', () => {
+    expect(hostBelongsTo('a.b.example', 'b.example')).toBe(true);
+    expect(hostBelongsTo('ab.example', 'b.example')).toBe(false);
+  });
+});
+
+describe('trust rules (section 10)', () => {
+  const clean: Signals = {
+    vendorDomainMatch: false, blocked: false, accountAgeMinutes: 5000, disposableEmail: false, deviceNewToday: false,
+    otherAccountsOnDeviceReviewedListing7d: 0, sameNetworkReviewsOfListing7d: 0, formSeconds: 400, totalChars: 600,
+    maxSimilarity: 0.1, rating: 4, recommend: 8, incentiveLanguage: false, verificationLevel: 1,
+  };
+  it('sends every review to a person at launch', () => expect(scoreSignals(clean, 'launch').decision).toBe('in_review'));
+  it('publishes clean reviews once learning', () => expect(scoreSignals(clean, 'learning').decision).toBe('published'));
+  it('rejects the business’s own staff outright', () => expect(scoreSignals({ ...clean, vendorDomainMatch: true }, 'learning').decision).toBe('rejected'));
+  it('holds near-duplicates and device clusters', () => {
+    expect(scoreSignals({ ...clean, maxSimilarity: 0.9, otherAccountsOnDeviceReviewedListing7d: 2 }, 'learning').decision).toBe('in_review');
+  });
+});
+
+describe('safety helpers', () => {
+  it('never redirects off-site', () => {
+    for (const bad of ['https://evil.example', '//evil.example', '/\\evil.example', 'javascript:alert(1)', '/%0d%0aSet-Cookie:x']) {
+      expect(safeNextPath(bad, '/account').startsWith('//')).toBe(false);
+      expect(safeNextPath(bad, '/account')).not.toContain('evil.example/');
+    }
+    expect(safeNextPath('https://evil.example', '/account')).toBe('/account');
+    expect(safeNextPath('/products/patang-crm/write?x=1')).toBe('/products/patang-crm/write?x=1');
+  });
+  it('spots contact details in review text', () => {
+    expect(containsContactDetails('call me on 98765 43210')).toBe(true);
+    expect(containsContactDetails('mail me at a@b.co')).toBe(true);
+    expect(containsContactDetails('We save 3 hours a day')).toBe(false);
+  });
+  it('puts the year in titles only from February, India time', () => {
+    expect(titleYear(new Date('2026-12-21T06:00:00Z'))).toBe('2026');
+    expect(titleYear(new Date('2026-12-31T20:00:00Z'))).toBeNull(); // 1 Jan 2027 01:30 in India
+    expect(titleYear(new Date('2027-01-15T06:00:00Z'))).toBeNull();
+    expect(titleYear(new Date('2027-01-31T20:00:00Z'))).toBe('2027'); // 1 Feb 01:30 in India
+  });
+});
+
+describe('business replies (section 11)', () => {
+  const msg = (t: string) => checkReply(t)[0]?.message ?? null;
+  it('accepts a normal reply, in English or Hinglish', () => {
+    expect(msg('Thank you, Riya. The custom report builder ships in January.')).toBeNull();
+    expect(msg('Thank you ji, fir se try kijiye, Android app ka issue fix ho gaya hai.')).toBeNull();
+    // Asking for another look after a fix is fine when nothing is offered for it.
+    expect(msg('We fixed the Android slowdown in version 4.2. If you try it again, we hope you update your review.')).toBeNull();
+  });
+  it('refuses short, shouted or contact-sharing replies', () => {
+    expect(msg('Thanks!')).toContain('at least 20');
+    expect(msg('Call us on 98765 43210 and we will sort this out today.')).toContain('Remove phone numbers');
+    expect(msg('THANK YOU FOR THE REVIEW WE ARE FIXING IT RIGHT NOW')).toContain('sentence case');
+  });
+  it('refuses threats and offers for changing a review', () => {
+    expect(msg('We will take legal action against this fake review.')).toContain('can’t threaten');
+    expect(msg('We have filed an FIR about this account and its claims.')).toContain('can’t threaten');
+    expect(msg('We will give you a full refund if you change your review to 5 stars.')).toContain('in exchange');
+    expect(msg('Remove this rating and we will send a ₹500 voucher to your office.')).toContain('in exchange');
+  });
+});
+
+describe('reply rate (section 11)', () => {
+  const now = new Date('2026-12-21T12:00:00Z');
+  const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
+  const row = (published: number, repliedAfterDays: number | null) => ({
+    publishedAt: daysAgo(published),
+    repliedAt: repliedAfterDays === null ? null : new Date(daysAgo(published).getTime() + repliedAfterDays * 86_400_000),
+  });
+  it('counts replies within two days over the last 12 months', () => {
+    expect(replyRate([row(10, 1), row(20, 2), row(30, 3), row(40, null)], now)).toBe(50);
+  });
+  it('gives a new review its two days before it counts', () => {
+    expect(replyRate([row(10, 1), row(20, 1), row(30, 1), row(1, null)], now)).toBe(100);
+  });
+  it('leaves out reviews older than 12 months', () => {
+    expect(replyRate([row(10, 1), row(20, 1), row(30, 1), row(400, null)], now)).toBe(100);
+  });
+  it('shows nothing with fewer than three reviews that count', () => {
+    expect(replyRate([row(10, 1), row(20, 1), row(1, null)], now)).toBeNull();
+  });
+});
+
+describe('reports (section 49 K04, section 26)', () => {
+  it('gives urgent reasons 24 hours and the rest 5 working days, India time', () => {
+    expect(reportPriority('personal_data')).toBe('urgent');
+    expect(reportPriority('extortion')).toBe('urgent');
+    expect(reportPriority('fake')).toBe('standard');
+    const fridayEvening = new Date('2026-12-18T13:00:00Z'); // Friday 18:30 IST
+    expect(reportDueAt(fridayEvening, 'urgent').toISOString()).toBe('2026-12-19T13:00:00.000Z');
+    expect(reportDueAt(fridayEvening, 'standard').toISOString()).toBe('2026-12-25T13:00:00.000Z'); // the next Friday
+    const mondayMorning = new Date('2026-12-21T04:00:00Z');
+    expect(reportDueAt(mondayMorning, 'standard').toISOString()).toBe('2026-12-28T04:00:00.000Z');
+  });
+  it('needs a reason from the right list and 20 to 500 characters', () => {
+    const details = 'The writer never bought from us; no customer by that name exists.';
+    expect(checkReport({ reason: 'fake', details }, MEMBER_REASONS)).toEqual([]);
+    expect(checkReport({ reason: 'extortion', details }, MEMBER_REASONS).map((e) => e.field)).toEqual(['reason']);
+    expect(checkReport({ reason: 'extortion', details }, VENDOR_REASONS)).toEqual([]);
+    expect(checkReport({ reason: 'fake', details: 'short' }, MEMBER_REASONS)[0]?.message).toContain('at least 20');
+    expect(checkReport({ reason: 'fake', details: 'x'.repeat(501) }, MEMBER_REASONS)[0]?.message).toContain('under 500');
+  });
+});

@@ -1,0 +1,292 @@
+/** Reviews use cases: submit, then screen through the trust engine (sections 8, 10, 36, 48). */
+import { randomId, uuidv7 } from '../../platform/crypto';
+import type { Deps } from '../../platform/deps';
+import type { FieldError } from '../../platform/forms';
+import type { Viewer } from '../../platform/http/context';
+import { audit, emit, hitLimit } from '../../platform/store';
+import { charCount, displayNameFor, hostBelongsTo, isDisposableEmailDomain, jaccard, shingles, tidyText } from '../../platform/text';
+import type { ListingRow } from '../catalog';
+import { hasIncentiveLanguage, isBlocked, linkDevice, otherAccountsOnDevice, scoreReview } from '../trust';
+import { checkReply, checkReport, MEMBER_REASONS, REPLY_RATE, replyRate, reportDueAt, reportPriority, type ValidReview, VENDOR_REASONS } from './domain';
+import * as repo from './repo';
+import type { ReportRow, ReviewRow } from './repo';
+import type { ReportReason, ReviewStatus } from './tables';
+
+const SUBMITS_PER_HOUR = 3;
+
+/** Trust weight by verification level (section 8). */
+function trustWeight(level: number): number {
+  return [0.5, 0.8, 1.0, 1.2][Math.max(0, Math.min(3, level))]!;
+}
+
+export function isOwnCompany(viewer: Pick<Viewer, 'emailDomain'>, listing: Pick<ListingRow, 'websiteDomain'>): boolean {
+  return hostBelongsTo(viewer.emailDomain, listing.websiteDomain);
+}
+
+export function displayFor(viewer: Pick<Viewer, 'displayName'>, style: ValidReview['display']): string {
+  if (style === 'anonymous' || !viewer.displayName) return 'Verified user';
+  return displayNameFor(viewer.displayName, style);
+}
+
+export type SubmitResult =
+  | { kind: 'ok'; publicId: string; status: ReviewStatus }
+  | { kind: 'own_company' }
+  | { kind: 'already'; publicId: string }
+  | { kind: 'rate_limited'; retryAfterSec: number };
+
+export async function submitReview(
+  deps: Deps,
+  input: { viewer: Viewer; listing: ListingRow; review: ValidReview; formSeconds: number | null; ipPrefix: string; deviceId: string | null },
+): Promise<SubmitResult> {
+  const { db, keys } = deps;
+  const { viewer, listing, review } = input;
+  const now = deps.now();
+
+  if (isOwnCompany(viewer, listing)) return { kind: 'own_company' };
+  const existing = await repo.findOpenByAuthor(db, listing.id, viewer.id);
+  if (existing) return { kind: 'already', publicId: existing.publicId };
+
+  const limit = await hitLimit(db, `review-submit:${viewer.id}`, SUBMITS_PER_HOUR, 3600, now);
+  if (!limit.ok) return { kind: 'rate_limited', retryAfterSec: limit.retryAfterSec };
+
+  const id = uuidv7(now.getTime());
+  const publicId = randomId(8);
+  const ipPrefixHash = await keys.hash('ip-prefix', input.ipPrefix);
+  const deviceHash = input.deviceId ? await keys.hash('device', input.deviceId) : null;
+  const level = Math.min(viewer.verificationLevel, 1);
+
+  try {
+    await db.transaction(async (tx) => {
+      await repo.insertReview(tx, {
+        id,
+        publicId,
+        listingId: listing.id,
+        authorId: viewer.id,
+        status: 'submitted',
+        source: 'organic',
+        rating: review.rating,
+        parts: review.parts,
+        recommendScore: review.recommend,
+        title: review.title,
+        likesText: review.likes,
+        dislikesText: review.dislikes,
+        problemText: review.problem,
+        relationship: review.relationship,
+        usageDuration: review.duration,
+        usageFrequency: review.frequency,
+        reviewerRole: review.role,
+        companySizeBand: review.companySize,
+        industry: review.industry,
+        outsideReward: 'no',
+        verificationLevel: level,
+        proofMethod: null,
+        displayName: displayFor(viewer, review.display),
+        trustWeight: trustWeight(level),
+        formSeconds: input.formSeconds,
+        ipPrefixHash,
+        deviceHash,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await repo.recordStatus(tx, { reviewId: id, from: null, to: 'submitted', actorId: viewer.id, actorKind: 'user' }, now);
+      await emit(tx, 'review.submitted', { reviewId: id, listingId: listing.id }, now);
+    });
+  } catch (err) {
+    // The unique index allows one open review per person per product; a double click lands here.
+    const again = await repo.findOpenByAuthor(db, listing.id, viewer.id);
+    if (again) return { kind: 'already', publicId: again.publicId };
+    throw err;
+  }
+
+  const status = await screen(deps, { id, listing, viewer, review, ipPrefixHash, deviceHash, formSeconds: input.formSeconds });
+  return { kind: 'ok', publicId, status };
+}
+
+/** Gathers signals, scores them and moves the review on. A failure leaves it "submitted" for a person. */
+async function screen(
+  deps: Deps,
+  r: { id: string; listing: ListingRow; viewer: Viewer; review: ValidReview; ipPrefixHash: string; deviceHash: string | null; formSeconds: number | null },
+): Promise<ReviewStatus> {
+  const { db, keys } = deps;
+  const now = deps.now();
+  const week = new Date(now.getTime() - 7 * 86_400_000);
+  try {
+    return await db.transaction(async (tx) => {
+      await repo.updateReview(tx, r.id, { status: 'screening', updatedAt: now });
+      await repo.recordStatus(tx, { reviewId: r.id, from: 'submitted', to: 'screening', actorId: null, actorKind: 'system' }, now);
+
+      let deviceNewToday = false;
+      let clusterCount = 0;
+      if (r.deviceHash) {
+        const firstSeen = await linkDevice(tx, r.deviceHash, r.viewer.id, now);
+        deviceNewToday = now.getTime() - firstSeen.getTime() < 86_400_000;
+        const others = await otherAccountsOnDevice(tx, r.deviceHash, r.viewer.id, now);
+        clusterCount = await repo.countByAuthorsSince(tx, r.listing.id, others, week);
+      }
+      const sameNetwork = await repo.countByNetworkSince(tx, r.listing.id, r.ipPrefixHash, r.viewer.id, week);
+      const text = `${r.review.likes}\n${r.review.dislikes}\n${r.review.problem}`;
+      const mine = shingles(text);
+      let maxSimilarity = 0;
+      for (const other of await repo.otherTexts(tx, r.listing.id, r.id)) {
+        maxSimilarity = Math.max(maxSimilarity, jaccard(mine, shingles(other)));
+        if (maxSimilarity >= 0.85) break;
+      }
+      const blockHashes = [await keys.hash('user', r.viewer.id), ...(r.deviceHash ? [r.deviceHash] : [])];
+
+      const result = await scoreReview(deps, tx, r.id, {
+        vendorDomainMatch: isOwnCompany(r.viewer, r.listing),
+        blocked: await isBlocked(tx, blockHashes, now),
+        accountAgeMinutes: (now.getTime() - r.viewer.createdAt.getTime()) / 60_000,
+        disposableEmail: isDisposableEmailDomain(r.viewer.emailDomain),
+        deviceNewToday,
+        otherAccountsOnDeviceReviewedListing7d: clusterCount,
+        sameNetworkReviewsOfListing7d: sameNetwork,
+        formSeconds: r.formSeconds,
+        totalChars: charCount(text) + charCount(r.review.title),
+        maxSimilarity,
+        rating: r.review.rating,
+        recommend: r.review.recommend,
+        incentiveLanguage: hasIncentiveLanguage(`${r.review.title}\n${text}`),
+        verificationLevel: Math.min(r.viewer.verificationLevel, 1),
+      });
+
+      const to: ReviewStatus = result.decision;
+      const hardCode = result.decision === 'rejected' ? (result.reasons[0]?.code ?? null) : null;
+      await repo.updateReview(tx, r.id, {
+        status: to,
+        riskScore: result.score,
+        reasonCodes: result.reasons.map((x) => x.code),
+        publishedAt: to === 'published' ? now : null,
+        updatedAt: now,
+      });
+      await repo.recordStatus(tx, { reviewId: r.id, from: 'screening', to, actorId: null, actorKind: 'system', reasonCode: hardCode }, now);
+      await emit(tx, 'review.scored', { reviewId: r.id, score: result.score, decision: to }, now);
+      if (to === 'published') await emit(tx, 'review.published', { reviewId: r.id, listingId: r.listing.id }, now);
+      return to;
+    });
+  } catch (err) {
+    deps.log('error', 'review screening failed; left for a person', { reviewId: r.id, error: String(err) });
+    return 'submitted';
+  }
+}
+
+export async function myReviews(deps: Deps, authorId: string) {
+  return repo.listByAuthor(deps.db, authorId);
+}
+
+export async function findMine(deps: Deps, authorId: string, publicId: string) {
+  const r = await repo.findByPublicId(deps.db, publicId);
+  return r && r.authorId === authorId ? r : undefined;
+}
+
+export async function findMineForListing(deps: Deps, authorId: string, listingId: string) {
+  return repo.findOpenByAuthor(deps.db, listingId, authorId);
+}
+
+const REPLIES_PER_HOUR = 30;
+
+export type ReplyResult =
+  | { kind: 'saved'; edited: boolean }
+  | { kind: 'invalid'; errors: FieldError[] }
+  | { kind: 'not_live' }
+  | { kind: 'too_many' };
+
+/**
+ * A business's public reply to one of its listing's reviews (section 11). The caller has checked that
+ * the person may edit this listing. One reply per review; an edit replaces the text and keeps every
+ * version. Replies are checked like reviews, and only live reviews can be answered.
+ */
+export async function saveReply(
+  deps: Deps,
+  input: { review: ReviewRow; listingId: string; vendorId: string; vendorName: string; authorId: string; text: string },
+): Promise<ReplyResult> {
+  const now = deps.now();
+  if (input.review.listingId !== input.listingId || !repo.LIVE.includes(input.review.status)) return { kind: 'not_live' };
+  const body = tidyText(input.text);
+  const errors = checkReply(body);
+  if (errors.length) return { kind: 'invalid', errors };
+  if (!(await hitLimit(deps.db, `reply:${input.vendorId}`, REPLIES_PER_HOUR, 3600, now)).ok) return { kind: 'too_many' };
+  return deps.db.transaction(async (tx) => {
+    const existing = await repo.replyOf(tx, input.review.id);
+    if (existing?.body === body && existing.status === 'published') return { kind: 'saved' as const, edited: true };
+    await repo.writeReply(tx, { existing, reviewId: input.review.id, listingId: input.listingId, vendorId: input.vendorId, vendorName: input.vendorName, body, authorId: input.authorId }, now);
+    await audit(tx, { actorId: input.authorId, actorKind: 'user', action: existing ? 'reply.edited' : 'reply.posted', target: `review:${input.review.id}` }, now);
+    await emit(tx, existing ? 'reply.updated' : 'reply.published', { reviewId: input.review.id, listingId: input.listingId, vendorId: input.vendorId }, now);
+    return { kind: 'saved' as const, edited: !!existing };
+  });
+}
+
+/**
+ * The reply rate for a claimed listing's page (section 11), or null when too few reviews count.
+ * Only reviews that came in after the claim count: before it, the business could not reply. Never used in ranking.
+ */
+export async function replyRateFor(deps: Pick<Deps, 'db' | 'now'>, listing: Pick<ListingRow, 'id' | 'claimedAt'>): Promise<number | null> {
+  if (!listing.claimedAt) return null;
+  const now = deps.now();
+  const window = new Date(now.getTime() - REPLY_RATE.windowDays * 86_400_000);
+  const since = listing.claimedAt > window ? listing.claimedAt : window;
+  return replyRate(await repo.replyTimes(deps.db, listing.id, since), now);
+}
+
+// ---- Reports (section 49 K04; section 26) --------------------------------------------------------
+
+const REPORTS_PER_DAY = 10;
+
+export type ReportResult =
+  | { kind: 'ok'; report: ReportRow }
+  | { kind: 'invalid'; errors: FieldError[] }
+  | { kind: 'not_live' }
+  | { kind: 'own_review' }
+  | { kind: 'already'; report: ReportRow }
+  | { kind: 'too_many'; retryAfterSec: number };
+
+/**
+ * Files a report for the Trust desk. The review stays live: a report alone never hides it, or anyone could hide an
+ * honest review by picking "personal details". Urgent reasons get a 24-hour deadline instead.
+ */
+export async function fileReport(
+  deps: Deps,
+  input: { review: ReviewRow; reporterId: string; kind: 'member' | 'vendor'; reason: string; details: string },
+): Promise<ReportResult> {
+  const now = deps.now();
+  const r = input.review;
+  if (!repo.isLive(r.status)) return { kind: 'not_live' };
+  if (r.authorId === input.reporterId) return { kind: 'own_review' };
+  const existing = await repo.reportBy(deps.db, r.id, input.reporterId);
+  if (existing) return { kind: 'already', report: existing };
+  const details = tidyText(input.details);
+  const errors = checkReport({ reason: input.reason, details }, input.kind === 'vendor' ? VENDOR_REASONS : MEMBER_REASONS);
+  if (errors.length) return { kind: 'invalid', errors };
+  const limit = await hitLimit(deps.db, `report:${input.reporterId}`, REPORTS_PER_DAY, 86_400, now);
+  if (!limit.ok) return { kind: 'too_many', retryAfterSec: limit.retryAfterSec };
+  const reason = input.reason as ReportReason;
+  const priority = reportPriority(reason);
+  return deps.db.transaction(async (tx): Promise<ReportResult> => {
+    const report = await repo.insertReport(tx, {
+      id: uuidv7(now.getTime()),
+      reviewId: r.id,
+      listingId: r.listingId,
+      reporterId: input.reporterId,
+      reporterKind: input.kind,
+      reason,
+      details,
+      priority,
+      status: 'open',
+      dueAt: reportDueAt(now, priority),
+      createdAt: now,
+    });
+    // Two tabs sending at once: the second finds the first.
+    if (!report) {
+      const first = await repo.reportBy(tx, r.id, input.reporterId);
+      return first ? { kind: 'already', report: first } : { kind: 'not_live' };
+    }
+    await audit(tx, { actorId: input.reporterId, actorKind: 'user', action: 'review.reported', target: `review:${r.id}`, detail: { reason, by: input.kind } }, now);
+    await emit(tx, 'review.reported', { reportId: report.id, reviewId: r.id, listingId: r.listingId, priority, dueAt: report.dueAt.toISOString() }, now);
+    return { kind: 'ok', report };
+  });
+}
+
+/** This person's report on this review, if any. */
+export async function reportOf(deps: Pick<Deps, 'db'>, reviewId: string, reporterId: string): Promise<ReportRow | undefined> {
+  return repo.reportBy(deps.db, reviewId, reporterId);
+}

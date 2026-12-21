@@ -1,0 +1,132 @@
+/** Test harness: in-memory PostgreSQL with the sample data, a fixed clock, and a cookie-keeping browser. */
+import { seedSampleData, type SampleSummary } from '../scripts/sample-data';
+import { createApp, createEventBus } from '../src/app';
+import { loadConfig } from '../src/platform/config';
+import { Keyring } from '../src/platform/crypto';
+import { createPgliteDb } from '../src/platform/db/node';
+import { type Deps, type LogLevel, MemoryMailer } from '../src/platform/deps';
+
+export const ORIGIN = 'http://localhost';
+
+export interface TestEnv {
+  app: ReturnType<typeof createApp>;
+  deps: Deps;
+  mailer: MemoryMailer;
+  clock: { now: Date; advance(ms: number): void };
+  sample: SampleSummary;
+  logs: { level: LogLevel; msg: string; fields?: Record<string, unknown> }[];
+  close(): Promise<void>;
+}
+
+export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv> {
+  const handle = await createPgliteDb();
+  const config = loadConfig({ APP_ENV: 'test', SITE_URL: ORIGIN, ...env });
+  const mailer = new MemoryMailer();
+  const clock = {
+    now: new Date('2026-12-21T06:00:00.000Z'),
+    advance(ms: number) {
+      this.now = new Date(this.now.getTime() + ms);
+    },
+  };
+  const logs: TestEnv['logs'] = [];
+  const deps: Deps = {
+    db: handle.db,
+    config,
+    keys: await Keyring.create(config.hmacKey, config.encKey),
+    mailer,
+    now: () => clock.now,
+    log: (level, msg, fields) => void logs.push({ level, msg, fields }),
+  };
+  const sample = await seedSampleData(deps);
+  const bus = createEventBus();
+  await bus.drainAll(deps);
+  const app = createApp(deps, { bus, defer: 'inline' });
+  return { app, deps, mailer, clock, sample, logs, close: () => handle.close() };
+}
+
+let ipCounter = 10;
+
+/** Keeps cookies like a browser, sends Origin, and fills in the CSRF field for forms. */
+export class Browser {
+  readonly cookies = new Map<string, string>();
+  readonly ip = `203.0.113.${ipCounter++ % 250}`;
+
+  constructor(private readonly env: TestEnv, private readonly headers: Record<string, string> = {}) {}
+
+  private cookieHeader(): string {
+    return [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+  }
+
+  private keep(res: Response) {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair, ...attrs] = line.split(';');
+      const eq = pair!.indexOf('=');
+      const name = pair!.slice(0, eq).trim();
+      const value = pair!.slice(eq + 1).trim();
+      const expired = attrs.some((a) => /max-age=0/i.test(a) || /expires=thu, 01 jan 1970/i.test(a));
+      if (expired || value === '') this.cookies.delete(name);
+      else this.cookies.set(name, value);
+    }
+  }
+
+  async get(path: string, headers: Record<string, string> = {}): Promise<Response> {
+    const res = await this.env.app.request(path, {
+      headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) Chrome/130', 'cf-connecting-ip': this.ip, cookie: this.cookieHeader(), ...this.headers, ...headers },
+    });
+    this.keep(res);
+    return res;
+  }
+
+  /** Posts a form like a browser would. Gets a CSRF cookie first if there isn't one. */
+  async post(path: string, form: Record<string, string>, opts: { headers?: Record<string, string>; csrf?: string | null } = {}): Promise<Response> {
+    if (opts.csrf === undefined && !this.cookies.has('nv_csrf')) await this.get('/signin');
+    const body = new URLSearchParams({ ...(opts.csrf === null ? {} : { _csrf: opts.csrf ?? this.cookies.get('nv_csrf') ?? '' }), ...form });
+    const res = await this.env.app.request(path, {
+      method: 'POST',
+      body,
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: ORIGIN,
+        'user-agent': 'Mozilla/5.0 (Macintosh) Chrome/130',
+        'cf-connecting-ip': this.ip,
+        cookie: this.cookieHeader(),
+        ...this.headers,
+        ...opts.headers,
+      },
+    });
+    this.keep(res);
+    return res;
+  }
+
+  /** Full sign-in with the emailed code. New accounts fill in their details. */
+  async signIn(email: string, as: 'member' | 'business' = 'member', name = 'Test Person'): Promise<void> {
+    await this.get(`/signin?as=${as}`);
+    const sent = await this.post('/signin', { email, as });
+    if (sent.status !== 303) throw new Error(`sign-in request failed: ${sent.status}`);
+    const code = /\b(\d{6})\b/.exec(this.env.mailer.last()?.text ?? '')?.[1];
+    if (!code) throw new Error('no code was emailed');
+    const verified = await this.post('/signin/code', { code });
+    const to = verified.headers.get('location') ?? '';
+    if (to.startsWith('/account/details')) {
+      const next = new URL(to, ORIGIN).searchParams.get('next') ?? '/account';
+      const done = await this.post('/account/details', {
+        name, display: 'first_initial', terms: 'yes', adult: 'yes', as, next,
+        ...(as === 'business' ? { company: 'Test Company', website: email.split('@')[1]! } : {}),
+      });
+      if (done.status !== 303) throw new Error(`details failed: ${done.status} ${await done.text()}`);
+    }
+  }
+}
+
+export function metaOf(html: string) {
+  const pick = (re: RegExp) => re.exec(html)?.[1] ?? null;
+  const decode = (s: string | null) => s?.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>') ?? null;
+  const ld = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]!) as Record<string, unknown>);
+  return {
+    title: decode(pick(/<title>([^<]*)<\/title>/)),
+    description: decode(pick(/<meta name="description" content="([^"]*)"/)),
+    canonical: pick(/<link rel="canonical" href="([^"]*)"/),
+    robots: pick(/<meta name="robots" content="([^"]*)"/),
+    ld,
+  };
+}

@@ -1,0 +1,178 @@
+/** Text and address rules shared by every module. Pure functions only. */
+
+const EMAIL_IN_TEXT = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/i;
+const LINK_IN_TEXT =
+  /\b(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]{2,}\.(?:com|in|net|org|io|co|ai|app|dev|me|info|biz|xyz|link|ly|site|store|shop|online)\b(?:\/\S*)?/i;
+/** Ten or more digits, allowing spaces, dots, dashes and brackets between them (phone numbers). */
+const PHONE_IN_TEXT = /(?:\+?\d[\s().-]{0,2}){10,}/;
+
+export function containsEmail(s: string): boolean {
+  return EMAIL_IN_TEXT.test(s);
+}
+function containsLink(s: string): boolean {
+  return LINK_IN_TEXT.test(s);
+}
+export function containsPhone(s: string): boolean {
+  return PHONE_IN_TEXT.test(s);
+}
+export function containsContactDetails(s: string): boolean {
+  return containsEmail(s) || containsLink(s) || containsPhone(s);
+}
+
+/** True when a text with at least 20 letters is more than 60% capitals. */
+export function mostlyCapitals(s: string): boolean {
+  const letters = s.match(/\p{L}/gu) ?? [];
+  if (letters.length < 20) return false;
+  const caps = letters.filter((ch) => ch !== ch.toLowerCase() && ch === ch.toUpperCase()).length;
+  return caps / letters.length > 0.6;
+}
+
+/** Length in characters as people count them (code points), after trimming. */
+export function charCount(s: string): number {
+  return [...s.trim()].length;
+}
+
+/** Trim, unify line endings, collapse runs of blank lines and spaces. Keeps the reviewer's words. */
+export function tidyText(s: string): string {
+  return s
+    .replace(/\r\n?/g, '\n')
+    // oxlint-disable-next-line no-control-regex -- stripping control characters is the point
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function maskEmail(email: string): string {
+  const [local = '', domain = ''] = email.split('@');
+  const head = local.slice(0, 1);
+  return `${head}${'*'.repeat(Math.max(3, Math.min(local.length - 1, 6)))}@${domain}`;
+}
+
+export function normalizeEmail(input: string): string | null {
+  const e = input.trim().toLowerCase();
+  if (e.length > 254) return null;
+  if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(e)) {
+    return null;
+  }
+  const tld = e.split('.').pop() ?? '';
+  if (!/^[a-z]{2,}$/.test(tld)) return null;
+  return e;
+}
+
+export function emailDomain(email: string): string {
+  return email.slice(email.lastIndexOf('@') + 1).toLowerCase();
+}
+
+/** Indian mobile number: 10 digits starting 6-9, with optional +91 or 0 in front. */
+export function looksLikePhoneAttempt(input: string): boolean {
+  return /^[+\d][\d\s()-]{5,}$/.test(input.trim());
+}
+
+const FREE_EMAIL = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'yahoo.in', 'ymail.com', 'rocketmail.com',
+  'outlook.com', 'outlook.in', 'hotmail.com', 'hotmail.co.in', 'live.com', 'live.in', 'msn.com',
+  'icloud.com', 'me.com', 'mac.com', 'aol.com', 'rediffmail.com', 'rediff.com', 'protonmail.com',
+  'proton.me', 'pm.me', 'zoho.com', 'zohomail.in', 'zohomail.com', 'yandex.com', 'yandex.ru', 'gmx.com',
+  'gmx.net', 'mail.com', 'tutanota.com', 'tuta.io', 'hey.com', 'fastmail.com', 'inbox.com', 'qq.com',
+  '163.com', 'naver.com',
+]);
+
+const DISPOSABLE_EMAIL = new Set([
+  'mailinator.com', 'guerrillamail.com', 'guerrillamail.info', 'sharklasers.com', '10minutemail.com',
+  'tempmail.com', 'temp-mail.org', 'tempmail.net', 'yopmail.com', 'trashmail.com', 'getnada.com',
+  'dispostable.com', 'maildrop.cc', 'mailnesia.com', 'throwawaymail.com', 'fakeinbox.com', 'mintemail.com',
+  'emailondeck.com', 'mohmal.com', 'tempinbox.com', 'burnermail.io', 'spamgourmet.com', 'mailcatch.com',
+]);
+
+export function isFreeEmailDomain(domain: string): boolean {
+  return FREE_EMAIL.has(domain.toLowerCase());
+}
+export function isDisposableEmailDomain(domain: string): boolean {
+  const d = domain.toLowerCase();
+  return DISPOSABLE_EMAIL.has(d) || [...DISPOSABLE_EMAIL].some((x) => d.endsWith(`.${x}`));
+}
+
+/** A host belongs to a domain when it is the domain or a subdomain. evilpatangcrm.in never matches patangcrm.in. */
+export function hostBelongsTo(host: string, domain: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '');
+  const d = domain.toLowerCase().replace(/\.$/, '');
+  return h === d || h.endsWith(`.${d}`);
+}
+
+/** "https://www.PatangCRM.in/pricing" or "patangcrm.in" -> "patangcrm.in". Null if not a plausible public domain. */
+export function normalizeDomain(input: string): string | null {
+  let s = input.trim().toLowerCase();
+  if (!s) return null;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//.test(s)) s = `https://${s}`;
+  let host: string;
+  try {
+    host = new URL(s).hostname;
+  } catch {
+    return null;
+  }
+  host = host.replace(/^www\./, '').replace(/\.$/, '');
+  if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)) return null;
+  return host;
+}
+
+const SHORTENERS = new Set([
+  'bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'buff.ly', 'rebrand.ly', 'cutt.ly', 'shorturl.at',
+  'tiny.cc', 'rb.gy', 'bl.ink', 'short.io', 'lnkd.in', 'trib.al', 's.id', 'v.gd', 't.ly', 'shorte.st',
+]);
+export function isShortener(host: string): boolean {
+  return SHORTENERS.has(host.toLowerCase().replace(/^www\./, ''));
+}
+
+export function displayNameFor(fullName: string, style: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0] ?? '';
+  const last = parts.length > 1 ? parts[parts.length - 1]! : '';
+  if (style === 'full') return parts.join(' ');
+  if (style === 'initials') return parts.map((p) => `${[...p][0]!.toUpperCase()}.`).join(' ');
+  return last ? `${first} ${[...last][0]!.toUpperCase()}.` : first;
+}
+
+/** Word 3-shingles for near-duplicate checks. */
+export function shingles(s: string, size = 3): Set<string> {
+  const words = s.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+/gu) ?? [];
+  const out = new Set<string>();
+  for (let i = 0; i + size <= words.length; i++) out.add(words.slice(i, i + size).join(' '));
+  return out;
+}
+
+export function jaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let inter = 0;
+  for (const x of a) if (b.has(x)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+/** Safe relative path for "next" redirects. Anything else falls back, so sign-in can never become an open redirect. */
+export function safeNextPath(input: string | undefined | null, fallback = '/'): string {
+  if (!input) return fallback;
+  if (input.length > 512) return fallback;
+  if (!input.startsWith('/') || input.startsWith('//') || input.includes('\\')) return fallback;
+  // oxlint-disable-next-line no-control-regex -- a control character in a path is refused
+  if (/[\u0000-\u001f\u007f]/.test(input)) return fallback;
+  try {
+    const u = new URL(input, 'https://naiview.invalid');
+    if (u.origin !== 'https://naiview.invalid') return fallback;
+    return u.pathname + u.search;
+  } catch {
+    return fallback;
+  }
+}
+
+export function formatUsd(cents: number): string {
+  const dollars = cents / 100;
+  return `$${Number.isInteger(dollars) ? dollars.toLocaleString('en-US') : dollars.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function formatDate(d: Date, timeZone = 'Asia/Kolkata'): string {
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(d);
+}
+
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+}

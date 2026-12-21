@@ -1,0 +1,124 @@
+/** Ranking, index rules and search-page templates (sections 8, 16 and 87). Pure functions only. */
+
+const PRIOR_WEIGHT = 10;
+
+/** Recency weight: 1.0 for the last 12 months, 0.5 for 12-24 months, 0.25 after that. */
+export function recencyWeight(ageDays: number): number {
+  return ageDays <= 365 ? 1 : ageDays <= 730 ? 0.5 : 0.25;
+}
+
+/** S = (C·m + Σ wᵢrᵢ) / (C + Σ wᵢ): small samples are pulled toward the category mean m. */
+export function adjustedScore(weightedSum: number, weightTotal: number, categoryMean: number, c = PRIOR_WEIGHT): number {
+  return (c * categoryMean + weightedSum) / (c + weightTotal);
+}
+
+/** Section 8: with fewer than 3 published reviews no average is shown. */
+export const MIN_REVIEWS_FOR_AVERAGE = 3;
+
+export const INDEX_RULES = {
+  /** Product reviews: 3+ published reviews. */
+  product: (reviewCount: number) => reviewCount >= 3,
+  /** Best in a category: 5+ products with 3+ reviews. */
+  category: (listingsWith3: number) => listingsWith3 >= 5,
+  /** Alternatives: 4+ alternatives with 3+ reviews. */
+  alternatives: (alternativesWith3: number) => alternativesWith3 >= 4,
+  /** Compare two: both have 5+ reviews. */
+  compare: (a: number, b: number) => a >= 5 && b >= 5,
+  /** Pricing: published and checked in the last 90 days. */
+  pricing: (hasPlans: boolean, checkedDaysAgo: number) => hasPlans && checkedDaysAgo <= 90,
+};
+
+/**
+ * Section 87: the year goes in a title only after January's data refresh. In January (India time)
+ * titles carry no year; from 1 February they carry the current one.
+ */
+export function titleYear(now: Date): string | null {
+  const [y, m] = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', timeZone: 'Asia/Kolkata' }).format(now).split('-');
+  return m === '01' ? null : y!;
+}
+
+const SITE_SUFFIX = ' | NaiView';
+const TITLE_MIN = 30;
+const TITLE_MAX = 60;
+const DESC_MIN = 70;
+const DESC_MAX = 155;
+
+/**
+ * Picks the longest candidate whose full title ("… | NaiView") fits 30 to 60 characters.
+ * Candidates go from most to least descriptive.
+ */
+export function pickTitle(candidates: string[]): string {
+  const full = candidates.map((c) => c + SITE_SUFFIX);
+  const fits = full.filter((t) => t.length >= TITLE_MIN && t.length <= TITLE_MAX);
+  if (fits.length) return fits.sort((a, b) => b.length - a.length)[0]!;
+  const short = full.filter((t) => t.length <= TITLE_MAX).sort((a, b) => b.length - a.length)[0];
+  if (short) return short;
+  const base = candidates[candidates.length - 1] ?? 'NaiView';
+  return base.slice(0, TITLE_MAX - SITE_SUFFIX.length - 1).trimEnd() + '…' + SITE_SUFFIX;
+}
+
+/**
+ * Joins sentences in order, skipping any that would push the description past 155 characters.
+ * A slot may offer choices, longest first: the first one that still fits is used.
+ */
+export function pickDescription(slots: (string | string[])[]): string {
+  let out = '';
+  for (const slot of slots) {
+    for (const s of typeof slot === 'string' ? [slot] : slot) {
+      const next = out ? `${out} ${s}` : s;
+      if (next.length <= DESC_MAX) {
+        out = next;
+        break;
+      }
+    }
+  }
+  if (!out) {
+    const first = slots[0];
+    out = (typeof first === 'string' ? first : (first?.[first.length - 1] ?? '')).slice(0, DESC_MAX - 1).trimEnd() + '…';
+  }
+  return out;
+}
+
+/** Template checks from section 87. Returns the problems; empty means it passes. */
+export function checkTitle(t: string): string[] {
+  const p: string[] = [];
+  if (t.length < TITLE_MIN || t.length > TITLE_MAX) p.push(`title is ${t.length} characters; use ${TITLE_MIN} to ${TITLE_MAX}`);
+  if (!t.endsWith(SITE_SUFFIX)) p.push('title must end with "| NaiView"');
+  if (/\b[A-Z]{5,}\b/.test(t.replace(/NaiView|CRM|GST|HR|AI|API|ERP|SEO|USD/g, ''))) p.push('no shouting in capital letters');
+  if (/#1\b/.test(t)) p.push('no "#1"');
+  return p;
+}
+
+export function checkDescription(d: string): string[] {
+  const p: string[] = [];
+  if (d.length < DESC_MIN || d.length > DESC_MAX) p.push(`description is ${d.length} characters; use ${DESC_MIN} to ${DESC_MAX}`);
+  return p;
+}
+
+/** One address per pair, names in A to Z order (section 87). */
+/** A compare page holds 2 to 4 products; the compare bar stops at the same number. */
+export const COMPARE_MAX = 4;
+
+/** One address per set of products: slugs in A to Z order, joined by "-vs-". */
+export function comparePath(...slugs: string[]): string {
+  return `/compare/${[...slugs].sort().join('-vs-')}`;
+}
+
+/**
+ * Splits "a-vs-b", up to "a-vs-b-vs-c-vs-d". Slugs never contain "-vs-" on their own, so the split
+ * is unambiguous. Null for fewer than 2 or more than 4 products, a repeated product, or a bad slug.
+ */
+export function parseCompare(path: string): string[] | null {
+  const parts = path.split('-vs-');
+  if (parts.length < 2 || parts.length > COMPARE_MAX) return null;
+  if (!parts.every((p) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(p))) return null;
+  return new Set(parts).size === parts.length ? parts : null;
+}
+
+export function pct(part: number, whole: number): number {
+  return whole > 0 ? Math.round((part / whole) * 100) : 0;
+}
+
+export function avg(sum: number, count: number): number | null {
+  return count > 0 ? Math.round((sum / count) * 10) / 10 : null;
+}

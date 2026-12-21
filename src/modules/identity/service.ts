@@ -1,0 +1,238 @@
+/** Identity use cases: one-time code sign-in, sessions and account details (sections 15 and 28). */
+import { randomDigits, randomToken, timingSafeEqual, uuidv7 } from '../../platform/crypto';
+import type { Deps } from '../../platform/deps';
+import type { Viewer } from '../../platform/http/context';
+import { audit, hitLimit } from '../../platform/store';
+import { emailDomain, maskEmail } from '../../platform/text';
+import { type Audience, codeEmail, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
+import * as repo from './repo';
+
+const MIN = 60_000;
+const DAY = 86_400_000;
+
+export type RequestCodeResult =
+  | { kind: 'sent'; challenge: string; masked: string }
+  | { kind: 'error'; message: string };
+
+/**
+ * Sends a sign-in code. Answers the same way whether or not an account exists,
+ * so the form can't be used to find out who has one.
+ */
+export async function requestCode(
+  deps: Deps,
+  input: { email: string; audience: Audience; nextPath: string | null; ip: string },
+): Promise<RequestCodeResult> {
+  const { db, keys } = deps;
+  const now = deps.now();
+  const emailHash = await keys.hash('email', input.email);
+
+  if (await repo.activePause(db, emailHash, now)) return { kind: 'error', message: MSG.paused };
+
+  const ipKey = `otp-send-ip:${await keys.hash('ip', input.ip)}`;
+  const ipHit = await hitLimit(db, ipKey, OTP.sendsPerHourPerIp, 3600, now);
+  if (!ipHit.ok) return { kind: 'error', message: MSG.ipLimit(Math.ceil(ipHit.retryAfterSec / 60)) };
+  const emailHit = await hitLimit(db, `otp-send:${emailHash}`, OTP.sendsPerHourPerEmail, 3600, now);
+  if (!emailHit.ok) return { kind: 'error', message: MSG.sendLimit(Math.ceil(emailHit.retryAfterSec / 60)) };
+
+  const id = uuidv7(now.getTime());
+  const code = randomDigits(OTP.digits);
+  const challenge = randomToken(32);
+  const masked = maskEmail(input.email);
+
+  await db.transaction(async (tx) => {
+    await repo.cancelOpenCodes(tx, emailHash, now);
+    await repo.insertLoginCode(tx, {
+      id,
+      challengeHash: await keys.hash('challenge', challenge),
+      emailHash,
+      emailEnc: await keys.encrypt(input.email),
+      emailMasked: masked,
+      codeHash: await keys.hash('otp', `${id}:${code}`),
+      audience: input.audience,
+      nextPath: input.nextPath,
+      ipHash: await keys.hash('ip', input.ip),
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + OTP.ttlMin * MIN),
+    });
+  });
+
+  try {
+    const mail = codeEmail(code);
+    await deps.mailer.send({ to: input.email, subject: mail.subject, text: mail.text, kind: 'sign-in-code' });
+  } catch (err) {
+    deps.log('error', 'sign-in code email failed', { error: String(err) });
+    await repo.deleteLoginCode(db, id);
+    return { kind: 'error', message: MSG.sendFailed };
+  }
+  return { kind: 'sent', challenge, masked };
+}
+
+export interface ChallengeView {
+  masked: string;
+  audience: Audience;
+  resendAt: Date;
+}
+
+export async function describeChallenge(deps: Deps, challenge: string): Promise<ChallengeView | null> {
+  const row = await repo.findOpenCodeByChallenge(deps.db, await deps.keys.hash('challenge', challenge));
+  if (!row) return null;
+  return {
+    masked: row.emailMasked,
+    audience: row.audience as Audience,
+    resendAt: new Date(row.createdAt.getTime() + OTP.resendAfterSec * 1000),
+  };
+}
+
+export async function resendCode(deps: Deps, challenge: string, ip: string): Promise<RequestCodeResult> {
+  const row = await repo.findOpenCodeByChallenge(deps.db, await deps.keys.hash('challenge', challenge));
+  if (!row) return { kind: 'error', message: MSG.noChallenge };
+  const waitMs = row.createdAt.getTime() + OTP.resendAfterSec * 1000 - deps.now().getTime();
+  if (waitMs > 0) return { kind: 'error', message: MSG.resendWait(Math.ceil(waitMs / 1000)) };
+  const email = await deps.keys.decrypt(row.emailEnc);
+  return requestCode(deps, { email, audience: row.audience as Audience, nextPath: row.nextPath, ip });
+}
+
+export type VerifyResult =
+  | { kind: 'ok'; userId: string; isNew: boolean; needsDetails: boolean; nextPath: string | null; audience: Audience }
+  | { kind: 'wrong'; message: string }
+  | { kind: 'expired'; message: string }
+  | { kind: 'paused'; message: string }
+  | { kind: 'gone'; message: string };
+
+export async function verifyCode(deps: Deps, challenge: string, code: string): Promise<VerifyResult> {
+  const { db, keys } = deps;
+  const now = deps.now();
+  const row = await repo.findOpenCodeByChallenge(db, await keys.hash('challenge', challenge));
+  if (!row) return { kind: 'gone', message: MSG.noChallenge };
+  if (await repo.activePause(db, row.emailHash, now)) return { kind: 'paused', message: MSG.paused };
+  if (row.expiresAt <= now) return { kind: 'expired', message: MSG.codeExpired };
+
+  const expected = await keys.hash('otp', `${row.id}:${code}`);
+  if (!timingSafeEqual(expected, row.codeHash)) {
+    const tries = await repo.addWrongTry(db, row.id);
+    if (tries === null) return { kind: 'gone', message: MSG.noChallenge };
+    if (tries >= OTP.maxTries) {
+      await repo.setPause(db, row.emailHash, new Date(now.getTime() + OTP.pauseMin * MIN));
+      await repo.consumeCode(db, row.id, now);
+      return { kind: 'paused', message: MSG.paused };
+    }
+    return { kind: 'wrong', message: MSG.codeWrong(OTP.maxTries - tries) };
+  }
+
+  if (!(await repo.consumeCode(db, row.id, now))) return { kind: 'gone', message: MSG.noChallenge };
+
+  let user = await repo.findUserByEmailHash(db, row.emailHash);
+  let isNew = false;
+  if (!user) {
+    const email = await keys.decrypt(row.emailEnc);
+    user = await repo.insertUser(db, {
+      id: uuidv7(now.getTime()),
+      emailHash: row.emailHash,
+      emailEnc: row.emailEnc,
+      emailDomain: emailDomain(email),
+      state: 'pending_details',
+      verificationLevel: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    isNew = true;
+  }
+  return {
+    kind: 'ok',
+    userId: user.id,
+    isNew,
+    needsDetails: user.state === 'pending_details',
+    nextPath: row.nextPath,
+    audience: row.audience as Audience,
+  };
+}
+
+/** Creates a session and returns the raw token for the cookie. Only its hash is stored. */
+export async function startSession(deps: Deps, userId: string, meta: { ipPrefix: string; userAgent: string }): Promise<string> {
+  const now = deps.now();
+  const token = randomToken(32);
+  await deps.db.transaction(async (tx) => {
+    await repo.insertSession(tx, {
+      id: uuidv7(now.getTime()),
+      tokenHash: await deps.keys.hash('session', token),
+      userId,
+      createdAt: now,
+      lastSeenAt: now,
+      expiresAt: new Date(now.getTime() + SESSION_DAYS * DAY),
+      ipPrefixHash: await deps.keys.hash('ip-prefix', meta.ipPrefix),
+      userAgent: summariseAgent(meta.userAgent),
+    });
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.started', target: `user:${userId}` }, now);
+  });
+  return token;
+}
+
+export async function endSession(deps: Deps, token: string): Promise<void> {
+  await repo.revokeSessionByHash(deps.db, await deps.keys.hash('session', token), deps.now());
+}
+
+/** Looks up the viewer for a session token; slides the 30-day idle timeout at most once an hour. */
+export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer | null> {
+  const now = deps.now();
+  const found = await repo.findLiveSession(deps.db, await deps.keys.hash('session', token), now);
+  if (!found) return null;
+  const { session, user } = found;
+  if (now.getTime() - session.lastSeenAt.getTime() > 60 * MIN) {
+    await repo.touchSession(deps.db, session.id, now, new Date(now.getTime() + SESSION_DAYS * DAY));
+  }
+  const email = await deps.keys.decrypt(user.emailEnc);
+  return {
+    id: user.id,
+    sessionId: session.id,
+    displayName: user.displayName,
+    displayStyle: user.displayStyle,
+    emailDomain: user.emailDomain,
+    emailMasked: maskEmail(email),
+    state: user.state as Viewer['state'],
+    kind: user.kind as Viewer['kind'],
+    verificationLevel: user.verificationLevel,
+    createdAt: user.createdAt,
+    companyName: user.companyName,
+  };
+}
+
+export async function completeDetails(deps: Deps, userId: string, d: DetailsOk): Promise<void> {
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    await repo.updateUser(tx, userId, {
+      displayName: d.name,
+      displayStyle: d.displayStyle,
+      companyName: d.companyName,
+      companyWebsite: d.companyWebsite,
+      newsletter: d.newsletter,
+      state: 'active',
+      termsAcceptedAt: now,
+      updatedAt: now,
+    });
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.created', target: `user:${userId}`, detail: { newsletter: d.newsletter } }, now);
+  });
+}
+
+export async function listMySessions(deps: Deps, userId: string) {
+  return repo.listSessions(deps.db, userId, deps.now());
+}
+
+export async function endOtherSession(deps: Deps, userId: string, sessionId: string): Promise<void> {
+  await repo.revokeSessionById(deps.db, userId, sessionId, deps.now());
+}
+
+/** Readable device summary, e.g. "Chrome on Android". Never the full user-agent string. */
+function summariseAgent(ua: string): string {
+  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad|iOS/.test(ua) ? 'iPhone or iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'an unknown device';
+  return `${browser} on ${os}`;
+}
+
+/** Deletes finished sign-in records (hourly housekeeping). Returns how many of each went. */
+export async function sweepIdentity(deps: Deps): Promise<{ codes: number; pauses: number; sessions: number }> {
+  const now = deps.now().getTime();
+  const codes = await repo.deleteSpentCodes(deps.db, new Date(now - RETENTION.spentCodeGraceMin * MIN));
+  const pauses = await repo.deleteEndedPauses(deps.db, new Date(now));
+  const sessions = await repo.deleteEndedSessions(deps.db, new Date(now - RETENTION.endedSessionDays * DAY));
+  return { codes, pauses, sessions };
+}

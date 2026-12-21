@@ -1,0 +1,46 @@
+/** Vendors' database access. */
+import { and, eq } from 'drizzle-orm';
+import type { Db } from '../../platform/db/client';
+import { vendorMembers, vendors } from './tables';
+
+export type VendorRow = typeof vendors.$inferSelect;
+export type MemberRow = typeof vendorMembers.$inferSelect;
+
+export async function vendorById(db: Db, id: string): Promise<VendorRow | undefined> {
+  return (await db.select().from(vendors).where(eq(vendors.id, id)).limit(1))[0];
+}
+
+async function vendorByDomain(db: Db, domain: string): Promise<VendorRow | undefined> {
+  return (await db.select().from(vendors).where(eq(vendors.domain, domain)).limit(1))[0];
+}
+
+export async function insertVendor(db: Db, row: typeof vendors.$inferInsert): Promise<VendorRow> {
+  const rows = await db.insert(vendors).values(row).onConflictDoNothing({ target: vendors.domain }).returning();
+  return rows[0] ?? (await vendorByDomain(db, row.domain))!;
+}
+
+export async function membership(db: Db, vendorId: string, userId: string): Promise<MemberRow | undefined> {
+  return (await db.select().from(vendorMembers).where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.userId, userId))).limit(1))[0];
+}
+
+export async function addMember(db: Db, row: typeof vendorMembers.$inferInsert): Promise<void> {
+  await db.insert(vendorMembers).values(row).onConflictDoNothing();
+}
+
+export async function membershipsOf(db: Db, userId: string): Promise<(MemberRow & { vendor: VendorRow })[]> {
+  const rows = await db
+    .select({ m: vendorMembers, v: vendors })
+    .from(vendorMembers)
+    .innerJoin(vendors, eq(vendors.id, vendorMembers.vendorId))
+    .where(eq(vendorMembers.userId, userId));
+  return rows.map((r) => ({ ...r.m, vendor: r.v }));
+}
+
+export async function hasActiveOwner(db: Db, vendorId: string): Promise<boolean> {
+  const rows = await db
+    .select({ u: vendorMembers.userId })
+    .from(vendorMembers)
+    .where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.role, 'owner'), eq(vendorMembers.status, 'active')))
+    .limit(1);
+  return rows.length > 0;
+}

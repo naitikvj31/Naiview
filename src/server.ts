@@ -1,0 +1,70 @@
+/** Local server: Node + PGlite (or DATABASE_URL), console email, files from public/. */
+import { createHash } from 'node:crypto';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { createMiddleware } from 'hono/factory';
+import { createApp, runHousekeeping } from './app';
+import { loadConfig } from './platform/config';
+import { Keyring } from './platform/crypto';
+import { openDatabase } from './platform/db/node';
+import { ConsoleMailer, type Deps, jsonLogger, type Mailer, UnconfiguredMailer } from './platform/deps';
+import type { AppEnv } from './platform/http/context';
+
+// The asset version follows the file contents, so a changed stylesheet is never served from a stale cache.
+const assetHash = createHash('sha256')
+  .update(readFileSync('public/assets/app.css'))
+  .update(readFileSync('public/assets/app.js'))
+  .digest('hex')
+  .slice(0, 10);
+const config = loadConfig({ APP_ENV: 'development', SITE_URL: `http://localhost:${process.env.PORT ?? 8787}`, ASSET_VERSION: assetHash, ...process.env });
+const handle = await openDatabase(process.env.DATABASE_URL, process.env.PGLITE_DIR ?? '.data/pg');
+/** End-to-end tests read sign-in codes from this file. Development only: production never prints mail. */
+function devMailer(): Mailer {
+  const printer = new ConsoleMailer();
+  const file = process.env.MAIL_LOG;
+  return {
+    async send(m) {
+      await printer.send(m);
+      if (file) appendFileSync(file, `${JSON.stringify({ to: m.to, kind: m.kind, text: m.text })}\n`);
+    },
+  };
+}
+
+const log = jsonLogger(process.env.LOG_LEVEL === 'debug' ? 'debug' : 'info');
+const deps: Deps = {
+  db: handle.db,
+  config,
+  keys: await Keyring.create(config.hmacKey, config.encKey),
+  // Codes are printed to the terminal in development; production must configure a real provider.
+  mailer: config.env === 'production' ? new UnconfiguredMailer() : devMailer(),
+  now: () => new Date(),
+  log,
+};
+
+// Versioned files (?v=…) never change, so browsers may keep them for a year.
+const staticFiles = serveStatic({ root: './public' });
+const assets = createMiddleware<AppEnv>(async (c, next) => {
+  const versioned = new URL(c.req.url).searchParams.has('v') || c.req.path.startsWith('/assets/fonts/');
+  const res = await staticFiles(c, next);
+  if (res instanceof Response && res.ok) {
+    res.headers.set('Cache-Control', versioned ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
+    return res;
+  }
+  return res;
+});
+
+const app = createApp(deps, { assets, defer: (p) => void p });
+// Same hourly housekeeping as the Workers cron, so a long-running local or self-hosted server stays tidy too.
+const tidy = () => void runHousekeeping(deps).catch((err) => log('error', 'housekeeping failed', { error: String(err) }));
+setInterval(tidy, 3_600_000).unref();
+const port = Number(process.env.PORT ?? 8787);
+const server = serve({ fetch: app.fetch, port }, () => log('info', 'NaiView is running', { url: config.siteUrl }));
+
+const stop = async () => {
+  server.close();
+  await handle.close();
+  process.exit(0);
+};
+process.on('SIGINT', stop);
+process.on('SIGTERM', stop);

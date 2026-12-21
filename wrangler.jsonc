@@ -1,0 +1,14 @@
+// Cloudflare Workers config (section 12). Secrets (HMAC_KEY, ENC_KEY) are set with `wrangler secret put`, never here.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "naiview",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
+  "triggers": { "crons": ["*/5 * * * *", "7 * * * *"] }, // CRONS in src/app.tsx: deliver events, hourly housekeeping
+  "vars": { "APP_ENV": "production", "SITE_URL": "https://naiview.com", "TRUST_STAGE": "launch", "ASSET_VERSION": "v1" },
+  "observability": { "enabled": true },
+  "send_metrics": false
+}

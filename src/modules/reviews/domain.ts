@@ -1,0 +1,355 @@
+/** Writing a review, step by step (section 48): options, rules and every message. Pure functions only. */
+import type { FieldError } from '../../platform/forms';
+import { charCount, containsContactDetails, mostlyCapitals, tidyText } from '../../platform/text';
+import type { PartRatings, ReportReason } from './tables';
+
+export type Opt = [value: string, label: string];
+
+export const RELATIONSHIP: (company: string) => Opt[] = (company) => [
+  ['use_now', 'I use it now'],
+  ['used_before', 'I used it before'],
+  ['employee', `I work for ${company}`],
+  ['competitor', 'I work for a competitor or reseller'],
+];
+export const ROLES: Opt[] = [
+  ['owner', 'Owner or founder'],
+  ['manager', 'Manager'],
+  ['user', 'Everyday user'],
+  ['admin', 'Admin or IT'],
+  ['consultant', 'Consultant or partner'],
+  ['other', 'Other'],
+];
+export const FREQUENCY: Opt[] = [
+  ['daily', 'Every day'],
+  ['weekly', 'A few times a week'],
+  ['monthly', 'A few times a month'],
+  ['rarely', 'Less often'],
+];
+export const DURATION: Opt[] = [
+  ['lt1m', 'Under 1 month'],
+  ['1_6m', '1–6 months'],
+  ['6_12m', '6–12 months'],
+  ['1_2y', '1–2 years'],
+  ['2y_plus', '2+ years'],
+];
+export const COMPANY_SIZE: Opt[] = [
+  ['1_10', '1–10 people'],
+  ['11_50', '11–50 people'],
+  ['51_200', '51–200 people'],
+  ['201_1000', '201–1,000 people'],
+  ['1000_plus', 'More than 1,000 people'],
+];
+export const INDUSTRY: Opt[] = [
+  ['retail', 'Retail'],
+  ['manufacturing', 'Manufacturing'],
+  ['real_estate', 'Real estate'],
+  ['it', 'IT and software'],
+  ['education', 'Education'],
+  ['healthcare', 'Healthcare'],
+  ['finance', 'Finance and insurance'],
+  ['logistics', 'Logistics'],
+  ['hospitality', 'Hospitality'],
+  ['marketing', 'Marketing and media'],
+  ['services', 'Professional services'],
+  ['other', 'Other'],
+];
+export const PARTS: [keyof PartRatings, string][] = [
+  ['ease_of_use', 'Ease of use'],
+  ['support', 'Quality of support'],
+  ['value', 'Value for money'],
+  ['features', 'Features'],
+  ['setup', 'Ease of setup'],
+];
+/** Star meanings (section 48). */
+export const STAR_WORDS: Record<number, [string, string]> = {
+  5: ['Excellent', 'Hard to fault for what we need'],
+  4: ['Good', 'Works well, with small problems'],
+  3: ['Average', 'Does the job, with clear gaps'],
+  2: ['Below average', 'Works, but problems cost us time'],
+  1: ['Poor', 'Doesn’t do the job for us'],
+};
+export const DISPLAY: Opt[] = [
+  ['full', 'Full name'],
+  ['first_initial', 'First name and initial'],
+  ['anonymous', 'Verified user, with role and company size'],
+];
+
+const LIMITS = {
+  title: [10, 80],
+  likes: [40, 2000],
+  dislikes: [20, 2000],
+  problem: [40, 2000],
+} as const;
+
+export const STEPS = ['About you', 'Stars', 'Likes and dislikes', 'Proof', 'Check and send'] as const;
+
+export interface ReviewForm {
+  relationship: string;
+  role: string;
+  frequency: string;
+  duration: string;
+  companySize: string;
+  industry: string;
+  rating: string;
+  parts: Record<string, string>;
+  recommend: string;
+  title: string;
+  likes: string;
+  dislikes: string;
+  problem: string;
+  proof: string;
+  outsideReward: string;
+  display: string;
+  honest: boolean;
+}
+
+export const EMPTY_FORM: ReviewForm = {
+  relationship: '', role: '', frequency: '', duration: '', companySize: '', industry: '', rating: '',
+  parts: {}, recommend: '', title: '', likes: '', dislikes: '', problem: '', proof: 'none', outsideReward: '',
+  display: '', honest: false,
+};
+
+export interface ValidReview {
+  relationship: 'use_now' | 'used_before';
+  role: string;
+  frequency: string;
+  duration: string;
+  companySize: string | null;
+  industry: string | null;
+  rating: number;
+  parts: PartRatings;
+  recommend: number;
+  title: string;
+  likes: string;
+  dislikes: string;
+  problem: string;
+  display: 'full' | 'first_initial' | 'anonymous';
+}
+
+export interface StepError extends FieldError {
+  step: number;
+}
+
+const has = (opts: Opt[], v: string) => opts.some(([k]) => k === v);
+
+function textRule(errors: StepError[], field: 'title' | 'likes' | 'dislikes' | 'problem', value: string, tooShort: string) {
+  const [min, max] = LIMITS[field];
+  const n = charCount(value);
+  if (n < min) errors.push({ step: 3, field, message: tooShort });
+  else if (n > max) errors.push({ step: 3, field, message: `Keep this under ${max.toLocaleString('en-US')} characters. It has ${n.toLocaleString('en-US')}.` });
+  else if (containsContactDetails(value)) errors.push({ step: 3, field, message: 'Remove phone numbers, email addresses and links. Reviews are public.' });
+  else if (mostlyCapitals(value)) errors.push({ step: 3, field, message: 'Write in normal sentences, not mostly capital letters.' });
+}
+
+/**
+ * Every rule in section 48, enforced on the server with the same messages the form shows.
+ * Errors come back in step order, so "Send" can jump to the first step with a problem.
+ */
+export function validateReview(f: ReviewForm, names: { product: string; company: string }): { ok: true; value: ValidReview } | { ok: false; errors: StepError[] } {
+  const errors: StepError[] = [];
+  const P = names.product;
+
+  // Step 1: about you
+  if (!f.relationship || !has(RELATIONSHIP(names.company), f.relationship)) {
+    errors.push({ step: 1, field: 'relationship', message: `Choose how you know ${P}.` });
+  } else if (f.relationship === 'employee' || f.relationship === 'competitor') {
+    errors.push({
+      step: 1,
+      field: 'relationship',
+      message: `People who work for ${names.company}, a competitor or a reseller can’t review ${P}. Thank you for being honest.`,
+    });
+  }
+  if (!has(ROLES, f.role)) errors.push({ step: 1, field: 'role', message: 'Choose your role with it.' });
+  if (!has(FREQUENCY, f.frequency)) errors.push({ step: 1, field: 'frequency', message: 'Choose how often you use it.' });
+  if (!has(DURATION, f.duration)) errors.push({ step: 1, field: 'duration', message: 'Choose how long you have used it.' });
+  else if (f.duration === 'lt1m') {
+    errors.push({ step: 1, field: 'duration', message: `Use ${P} for at least a month before you review it, so your review can help others.` });
+  }
+  if (f.companySize && !has(COMPANY_SIZE, f.companySize)) errors.push({ step: 1, field: 'companySize', message: 'Choose a company size from the list.' });
+  if (f.industry && !has(INDUSTRY, f.industry)) errors.push({ step: 1, field: 'industry', message: 'Choose an industry from the list.' });
+
+  // Step 2: stars
+  const rating = Number(f.rating);
+  if (!/^[1-5]$/.test(f.rating)) errors.push({ step: 2, field: 'rating', message: 'Choose an overall star rating.' });
+  const parts = {} as PartRatings;
+  for (const [key, label] of PARTS) {
+    const v = f.parts[key] ?? '';
+    if (v === 'na') parts[key] = 0;
+    else if (/^[1-5]$/.test(v)) parts[key] = Number(v);
+    else errors.push({ step: 2, field: `part_${key}`, message: `Rate ${label.toLowerCase()}, or choose Didn’t use it.` });
+  }
+  const recommend = Number(f.recommend);
+  if (!/^(10|[0-9])$/.test(f.recommend)) errors.push({ step: 2, field: 'recommend', message: 'Choose how likely you are to recommend it, from 0 to 10.' });
+
+  // Step 3: likes and dislikes
+  const title = tidyText(f.title).replace(/\n+/g, ' ');
+  const likes = tidyText(f.likes);
+  const dislikes = tidyText(f.dislikes);
+  const problem = tidyText(f.problem);
+  textRule(errors, 'title', title, 'Write a title of 10 to 80 characters.');
+  textRule(errors, 'likes', likes, 'Tell us what you like best, in at least 40 characters.');
+  textRule(errors, 'dislikes', dislikes, 'Tell us what you dislike, in at least 20 characters.');
+  textRule(errors, 'problem', problem, 'Tell us what problem it solves for you, in at least 40 characters.');
+
+  // Step 4: proof and outside rewards
+  if (f.proof !== 'none') errors.push({ step: 4, field: 'proof', message: 'Choose a way to show you use it, or skip proof for now.' });
+  if (f.outsideReward !== 'no' && f.outsideReward !== 'yes') {
+    errors.push({ step: 4, field: 'outsideReward', message: 'Tell us whether anyone outside NaiView gave you anything for this review.' });
+  } else if (f.outsideReward === 'yes') {
+    errors.push({ step: 4, field: 'outsideReward', message: 'Reviews with a reward from outside NaiView can’t be published. Thank you for telling us.' });
+  }
+
+  // Step 5: check and send
+  if (!has(DISPLAY, f.display)) errors.push({ step: 5, field: 'display', message: 'Choose how your name shows.' });
+  if (!f.honest) errors.push({ step: 5, field: 'honest', message: 'Tick the box to confirm this review is honest and your own.' });
+
+  if (errors.length) return { ok: false, errors: errors.sort((a, b) => a.step - b.step) };
+  return {
+    ok: true,
+    value: {
+      relationship: f.relationship as ValidReview['relationship'],
+      role: f.role,
+      frequency: f.frequency,
+      duration: f.duration,
+      companySize: f.companySize || null,
+      industry: f.industry || null,
+      rating,
+      parts,
+      recommend,
+      title,
+      likes,
+      dislikes,
+      problem,
+      display: f.display as ValidReview['display'],
+    },
+  };
+}
+
+/** Stars and the 0-10 answer disagree: shown as a warning, never a block (section 48). */
+export function starsDisagree(rating: number, recommend: number): boolean {
+  return (rating >= 4 && recommend <= 4) || (rating <= 2 && recommend >= 8);
+}
+
+export interface Suggestion {
+  key: string;
+  label: string;
+  done: boolean;
+}
+
+/** The five live writing suggestions. They never block sending. */
+export function writingSuggestions(f: Pick<ReviewForm, 'title' | 'likes' | 'dislikes' | 'problem'>): { items: Suggestion[]; label: string; done: number } {
+  const both = `${f.likes} ${f.problem}`;
+  const items: Suggestion[] = [
+    { key: 'example', label: 'Give a real example: a number, a time or a task', done: /\d|\bhours?\b|\bdays?\b|\bweeks?\b|\bminutes?\b|\btask/i.test(both) },
+    { key: 'who', label: 'Say who uses it and what for', done: /\b(we|our|team|i use|my team|sales|staff|accounts|support)\b/i.test(both) },
+    { key: 'dislike', label: 'Name one thing you dislike', done: charCount(f.dislikes) >= 20 },
+    { key: 'clean', label: 'No contact details or links', done: !containsContactDetails([f.title, f.likes, f.dislikes, f.problem].join(' ')) },
+    { key: 'long', label: 'Aim for 300 characters or more in total', done: charCount(f.likes) + charCount(f.dislikes) + charCount(f.problem) >= 300 },
+  ];
+  const done = items.filter((i) => i.done).length;
+  const label = done >= 5 ? 'Very helpful' : done >= 3 ? 'Good' : 'Getting started';
+  return { items, label, done };
+}
+
+export function labelOf(opts: Opt[], v: string | null | undefined): string | null {
+  return opts.find(([k]) => k === v)?.[1] ?? null;
+}
+
+export const REPLY_MIN = 20;
+export const REPLY_MAX = 2000;
+
+/** Reply rate (section 11): shown on the product page, never used in ranking. */
+export const REPLY_RATE = { windowDays: 365, graceDays: 2, minReviews: 3 } as const;
+
+/**
+ * Share of reviews answered within two days, over the last 12 months. A review younger than two days
+ * is left out until its two days are up. Null when too few reviews count for the number to mean much.
+ */
+export function replyRate(rows: { publishedAt: Date; repliedAt: Date | null }[], now: Date): number | null {
+  const day = 86_400_000;
+  const from = now.getTime() - REPLY_RATE.windowDays * day;
+  const to = now.getTime() - REPLY_RATE.graceDays * day;
+  const counted = rows.filter((r) => r.publishedAt.getTime() >= from && r.publishedAt.getTime() <= to);
+  if (counted.length < REPLY_RATE.minReviews) return null;
+  const quick = counted.filter((r) => r.repliedAt && r.repliedAt.getTime() - r.publishedAt.getTime() <= REPLY_RATE.graceDays * day).length;
+  return Math.round((quick / counted.length) * 100);
+}
+
+/** Asking for a review or rating to change, in either word order, within one sentence. */
+const ASKS_FOR_CHANGE =
+  /\b(chang|updat|edit|remov|delet|rais|improv|increas|revis|withdraw|take down)\w*\b[^.!?\n]{0,40}\b(review|rating|stars?)\b|\b(review|rating|stars?)\b[^.!?\n]{0,40}\b(chang|updat|edit|remov|delet|rais|improv|increas|revis|withdraw|take down)/i;
+const OFFERS = /\b(refund|discount|gift|voucher|cash ?back|coupon|credit|reward|compensat\w*|free (month|months|plan|upgrade|subscription|year))\b|₹|\brs\.? ?\d|\binr\b|\$ ?\d/i;
+// "FIR" (a police report) only in capitals: in Hinglish "fir" means "then".
+const THREATS = /\b(sue|suing|legal action|legal notice|lawyer|defamation|police|court)\b/i;
+const POLICE_REPORT = /\bFIR\b/;
+
+/**
+ * Section 11: a business's reply passes the same policy check as reviews. No personal data or contact
+ * details, no threats, and nothing offered in exchange for changing or removing a review. Asking a
+ * reviewer to look again after a fix is fine; paying them to is not.
+ */
+export function checkReply(text: string): FieldError[] {
+  const n = charCount(text);
+  const err = (message: string): FieldError[] => [{ field: 'reply', message }];
+  if (n < REPLY_MIN) return err(`Write at least ${REPLY_MIN} characters.`);
+  if (n > REPLY_MAX) return err(`Keep it under ${REPLY_MAX.toLocaleString('en-US')} characters.`);
+  if (containsContactDetails(text)) return err('Remove phone numbers, emails and links. Buyers reach you through the website buttons on your page.');
+  if (THREATS.test(text) || POLICE_REPORT.test(text)) return err('Replies can’t threaten the reviewer. If a review breaks a rule, report it instead.');
+  if (ASKS_FOR_CHANGE.test(text) && OFFERS.test(text)) return err('Replies can’t offer anything in exchange for changing or removing a review.');
+  if (mostlyCapitals(text)) return err('Write in normal sentence case, not capitals.');
+  return [];
+}
+
+// ---- Reports on published reviews (section 49 K04, section 26) ------------------------------------
+
+/** A review's public id: 8 lowercase letters or digits (randomId(8)). Checked before any lookup. */
+export const isPublicId = (v: string | undefined): v is string => !!v && /^[0-9a-z]{8}$/.test(v);
+
+export const REPORT_MIN = 20;
+export const REPORT_MAX = 500;
+
+/** What each reason means, in the words the form shows. */
+export const REPORT_REASON_TEXT: Record<ReportReason, string> = {
+  fake: 'It looks fake, or the writer never used this product',
+  conflict: 'Written by the business, its staff or a competitor',
+  personal_data: 'It shares someone’s personal details',
+  abuse: 'Threats, hate or harassment',
+  wrong_product: 'It is about a different product or company',
+  other: 'It breaks another review guideline',
+  not_customer: 'The writer was never our customer',
+  duplicate: 'The same person reviewed us more than once',
+  extortion: 'The writer asked for money or favours to change it',
+};
+
+/** Reasons a member of the public can pick, and reasons the reviewed business can pick. */
+export const MEMBER_REASONS = ['fake', 'conflict', 'personal_data', 'abuse', 'wrong_product', 'other'] as const satisfies readonly ReportReason[];
+export const VENDOR_REASONS = ['not_customer', 'conflict', 'duplicate', 'wrong_product', 'personal_data', 'abuse', 'extortion'] as const satisfies readonly ReportReason[];
+
+/** Personal data, threats and extortion are decided within 24 hours (section 26). */
+export function reportPriority(reason: ReportReason): 'urgent' | 'standard' {
+  return reason === 'personal_data' || reason === 'abuse' || reason === 'extortion' ? 'urgent' : 'standard';
+}
+
+/** When the Trust desk must decide: 24 hours for urgent reports, else 5 working days (Monday to Friday, India time). */
+export function reportDueAt(now: Date, priority: 'urgent' | 'standard'): Date {
+  const hour = 3_600_000;
+  if (priority === 'urgent') return new Date(now.getTime() + 24 * hour);
+  const istOffset = 5.5 * hour;
+  let t = now.getTime();
+  let left = 5;
+  while (left > 0) {
+    t += 24 * hour;
+    const weekday = new Date(t + istOffset).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) left--;
+  }
+  return new Date(t);
+}
+
+export function checkReport(input: { reason: string; details: string }, allowed: readonly ReportReason[]): FieldError[] {
+  const errors: FieldError[] = [];
+  if (!(allowed as readonly string[]).includes(input.reason)) errors.push({ field: 'reason', message: 'Choose what is wrong with this review.' });
+  const n = charCount(input.details);
+  if (n < REPORT_MIN) errors.push({ field: 'details', message: `Tell us what is wrong in at least ${REPORT_MIN} characters, so the person checking knows where to look.` });
+  else if (n > REPORT_MAX) errors.push({ field: 'details', message: `Keep it under ${REPORT_MAX} characters.` });
+  return errors;
+}

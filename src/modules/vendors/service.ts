@@ -1,0 +1,76 @@
+/** Vendors use cases: claim a listing, look up a person's role for a listing. */
+import { uuidv7 } from '../../platform/crypto';
+import type { Deps } from '../../platform/deps';
+import type { Viewer } from '../../platform/http/context';
+import { audit, emit } from '../../platform/store';
+import { type ListingRow, listingsOfVendor, markClaimed } from '../catalog';
+import { checkClaimEmail, type VendorRole } from './domain';
+import * as repo from './repo';
+
+export type ClaimResult =
+  | { kind: 'claimed' }
+  | { kind: 'already_member' }
+  | { kind: 'requested' }
+  | { kind: 'free_email' }
+  | { kind: 'wrong_domain' }
+  | { kind: 'not_claimable' };
+
+export async function claimListing(deps: Deps, viewer: Viewer, listing: ListingRow): Promise<ClaimResult> {
+  const check = checkClaimEmail(viewer.emailDomain, listing.websiteDomain);
+  if (check !== 'ok') return { kind: check };
+  if (listing.state !== 'unclaimed' && listing.state !== 'claimed') return { kind: 'not_claimable' };
+  const now = deps.now();
+
+  if (listing.state === 'claimed' && listing.vendorId) {
+    const m = await repo.membership(deps.db, listing.vendorId, viewer.id);
+    if (m && m.status === 'active') return { kind: 'already_member' };
+    if (m) return { kind: 'requested' };
+    // A second person from the same domain becomes a join request the owner approves (section 7).
+    await deps.db.transaction(async (tx) => {
+      await repo.addMember(tx, { vendorId: listing.vendorId!, userId: viewer.id, role: 'editor', status: 'requested', createdAt: now });
+      await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'vendor.join_requested', target: `listing:${listing.id}` }, now);
+      await emit(tx, 'vendor.join_requested', { vendorId: listing.vendorId, userId: viewer.id }, now);
+    });
+    return { kind: 'requested' };
+  }
+
+  return deps.db.transaction(async (tx) => {
+    const vendor = await repo.insertVendor(tx, {
+      id: uuidv7(now.getTime()),
+      name: listing.companyName,
+      domain: listing.websiteDomain,
+      verifiedAt: now,
+      createdAt: now,
+    });
+    if (!(await markClaimed(tx, listing.id, vendor.id, now))) return { kind: 'not_claimable' } as ClaimResult;
+    const existing = await repo.membership(tx, vendor.id, viewer.id);
+    if (!existing) {
+      const hasOwner = await repo.hasActiveOwner(tx, vendor.id);
+      await repo.addMember(tx, { vendorId: vendor.id, userId: viewer.id, role: hasOwner ? 'editor' : 'owner', status: hasOwner ? 'requested' : 'active', createdAt: now });
+    }
+    await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'listing.claimed', target: `listing:${listing.id}`, detail: { domain: listing.websiteDomain } }, now);
+    await emit(tx, 'listing.claimed', { listingId: listing.id, vendorId: vendor.id }, now);
+    return { kind: 'claimed' } as ClaimResult;
+  });
+}
+
+/** The viewer's active role for the vendor that owns this listing, or null. */
+export async function roleFor(deps: Deps, userId: string, listing: ListingRow): Promise<VendorRole | null> {
+  if (!listing.vendorId) return null;
+  const m = await repo.membership(deps.db, listing.vendorId, userId);
+  return m && m.status === 'active' ? (m.role as VendorRole) : null;
+}
+
+export async function provedDomain(deps: Deps, vendorId: string | null): Promise<string | null> {
+  if (!vendorId) return null;
+  const v = await repo.vendorById(deps.db, vendorId);
+  return v?.verifiedAt ? v.domain : null;
+}
+
+export async function myListings(deps: Deps, userId: string) {
+  const out: { listing: ListingRow; role: VendorRole; status: string }[] = [];
+  for (const m of await repo.membershipsOf(deps.db, userId)) {
+    for (const l of await listingsOfVendor(deps.db, m.vendorId)) out.push({ listing: l, role: m.role as VendorRole, status: m.status });
+  }
+  return out;
+}

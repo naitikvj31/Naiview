@@ -1,0 +1,108 @@
+import { createMiddleware } from 'hono/factory';
+import { HTTPException } from 'hono/http-exception';
+import { randomId, randomToken, timingSafeEqual } from '../crypto';
+import type { Deps } from '../deps';
+import { type AppEnv, putCookie, readCookie } from './context';
+
+export function provideDeps(deps: Deps) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    c.set('deps', deps);
+    c.set('viewer', null);
+    const incoming = c.req.header('x-request-id');
+    c.set('requestId', incoming && /^[A-Za-z0-9-]{8,64}$/.test(incoming) ? incoming : randomId(12));
+    await next();
+    c.header('X-Request-Id', c.var.requestId);
+  });
+}
+
+/** Section 15 headers. Scripts and styles come only from our own files: no inline code anywhere. */
+export const securityHeaders = createMiddleware<AppEnv>(async (c, next) => {
+  await next();
+  const prod = c.var.deps.config.env === 'production';
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "object-src 'none'",
+    ...(prod ? ['upgrade-insecure-requests'] : []),
+  ].join('; ');
+  const h = c.res.headers;
+  h.set('Content-Security-Policy', csp);
+  h.set('X-Content-Type-Options', 'nosniff');
+  h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()');
+  h.set('Cross-Origin-Opener-Policy', 'same-origin');
+  h.set('Cross-Origin-Resource-Policy', 'same-origin');
+  h.set('X-Frame-Options', 'DENY');
+  if (prod) h.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+  if (!h.has('Cache-Control')) h.set('Cache-Control', 'private, no-store');
+});
+
+/**
+ * One address per page: no trailing slash, lower case. Old or odd forms answer 301,
+ * so search engines see one canonical URL (section 16).
+ */
+export const canonicalPaths = createMiddleware<AppEnv>(async (c, next) => {
+  if (c.req.method === 'GET' || c.req.method === 'HEAD') {
+    const url = new URL(c.req.url);
+    let path = url.pathname;
+    if (path.length > 1 && path.endsWith('/')) path = path.replace(/\/+$/, '') || '/';
+    if (/^\/(products|categories|compare)\//.test(path.toLowerCase()) && path !== path.toLowerCase()) path = path.toLowerCase();
+    if (path !== url.pathname) return c.redirect(path + url.search, 301);
+  }
+  await next();
+});
+
+const CSRF_COOKIE = 'nv_csrf';
+
+/** Returns this browser's CSRF token, creating the cookie on first use. Put it in every form. */
+export function csrfToken(c: import('./context').Ctx): string {
+  const existing = c.var.csrf || readCookie(c, CSRF_COOKIE);
+  if (existing && /^[A-Za-z0-9_-]{43}$/.test(existing)) {
+    c.set('csrf', existing);
+    return existing;
+  }
+  const token = randomToken(32);
+  putCookie(c, CSRF_COOKIE, token, { sameSite: 'Strict', httpOnly: true });
+  c.set('csrf', token);
+  return token;
+}
+
+/**
+ * CSRF: SameSite cookies plus a token on every state-changing form (section 15),
+ * plus an Origin check. Applies to every POST, PUT, PATCH and DELETE.
+ */
+export const csrfProtection = createMiddleware<AppEnv>(async (c, next) => {
+  const m = c.req.method;
+  if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return next();
+  const expected = new URL(c.var.deps.config.siteUrl).origin;
+  const origin = c.req.header('origin');
+  const referer = c.req.header('referer');
+  let from: string | null = origin ?? null;
+  if (!from && referer) {
+    try {
+      from = new URL(referer).origin;
+    } catch {
+      from = null;
+    }
+  }
+  if (from !== expected) throw new HTTPException(403, { message: 'origin' });
+  const cookie = readCookie(c, CSRF_COOKIE) ?? '';
+  const type = c.req.header('content-type') ?? '';
+  let sent = '';
+  if (type.startsWith('application/x-www-form-urlencoded') || type.startsWith('multipart/form-data')) {
+    const body = await c.req.parseBody();
+    sent = typeof body['_csrf'] === 'string' ? body['_csrf'] : '';
+  } else {
+    sent = c.req.header('x-csrf-token') ?? '';
+  }
+  if (!cookie || !sent || !timingSafeEqual(cookie, sent)) throw new HTTPException(403, { message: 'csrf' });
+  c.set('csrf', cookie);
+  await next();
+});

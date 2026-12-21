@@ -1,0 +1,49 @@
+{
+  "name": "naiview",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings src scripts test e2e",
+    "check:boundaries": "tsx scripts/check-boundaries.ts",
+    "check:unused": "knip",
+    "check": "npm run typecheck && npm run lint && npm run check:boundaries && npm run check:unused && npm test",
+    "db:generate": "drizzle-kit generate",
+    "db:reset": "rm -rf .data && tsx scripts/seed.ts",
+    "images": "tsx scripts/make-images.ts",
+    "build:worker": "wrangler deploy --dry-run --outdir dist",
+    "e2e": "playwright test",
+    "e2e:desktop": "playwright test --project=desktop"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@hono/node-server": "^2.1.13",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.27",
+    "postgres": "^4.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
+    "knip": "^6.57.0",
+    "oxlint": "^1.98.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.176.0"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.0"
+    }
+  }
+}

@@ -1,0 +1,596 @@
+/** Buyer pages and crawler files. Every public page sets its title, description, canonical and robots here. */
+import { Hono } from 'hono';
+import { type AppEnv, type Ctx, cachePublic } from '../../platform/http/context';
+import { plural } from '../../platform/text';
+import { notFound, StatusPage } from '../../views/errors';
+import { absUrl, render } from '../../views/render';
+import { Icon, LinkButton } from '../../views/ui';
+import {
+  allCategories, type CategoryRow, categoryById, categoryBySlug, type ListingRow, isPublicListing, listingById, listingBySlug, publicListings,
+  searchCategories, searchListings, slugRedirect,
+} from '../catalog';
+import { visitLinks } from '../commerce';
+import { listPublished, repliesFor, replyRateFor, type SortKey } from '../reviews';
+import { COMPARE_MAX, comparePath, INDEX_RULES, parseCompare, pickDescription, pickTitle, titleYear } from './domain';
+import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, type SitemapUrl, urlset, website } from './seo';
+import { categoryOf, rank, rankedCategory, type Ranked, statsFor, toRanked, totals } from './service';
+import { AlternativesPage, CategoriesPage, type CategoryFilters, CategoryPage, ComparePage, ComparePicker, HomePage, priceFrom, PricingPage, ProductPage, type ReviewFilters, SearchPage } from './views';
+
+const PER_PAGE = 10;
+
+/** Section 87: a pricing page is indexed only while its prices were checked in the last 90 days. */
+function pricingFresh(l: ListingRow, now: Date): boolean {
+  const p = l.pricing;
+  if (!p?.plans.length) return false;
+  return INDEX_RULES.pricing(true, (now.getTime() - new Date(p.checkedAt).getTime()) / 86_400_000);
+}
+
+function withReviews(items: Ranked[], min = 3): number {
+  return items.filter((i) => i.count >= min).length;
+}
+
+/**
+ * Finds a listing for a public page. Old slugs and merged listings answer 301 to the current page;
+ * draft and suspended listings are 404; discontinued ones say so with 410.
+ */
+async function findListing(c: Ctx, slug: string, suffix: string): Promise<ListingRow | Response> {
+  const db = c.var.deps.db;
+  const l = await listingBySlug(db, slug);
+  if (!l) {
+    const moved = await slugRedirect(db, slug);
+    return moved ? c.redirect(`/products/${moved}${suffix}`, 301) : notFound(c);
+  }
+  if (l.state === 'merged' && l.mergedInto) {
+    const target = await listingById(db, l.mergedInto);
+    return target && isPublicListing(target) ? c.redirect(`/products/${target.slug}${suffix}`, 301) : notFound(c);
+  }
+  if (l.state === 'discontinued') {
+    return render(
+      c,
+      { title: `${l.name} is no longer available | NaiView`, robots: 'noindex, follow' },
+      <StatusPage icon="info" tone="warn" title={`${l.name} is no longer available`} actions={<LinkButton href={`/products/${l.slug}/alternatives`}>See alternatives</LinkButton>}>
+        <p class="sub">{l.companyName} has stopped offering {l.name}. Past reviews stay on record but are no longer shown.</p>
+      </StatusPage>,
+      410,
+    );
+  }
+  if (!isPublicListing(l)) return notFound(c);
+  return l;
+}
+
+/** A query value from a fixed list; anything else (including a missing value) is the fallback. */
+function pick<T extends string>(v: string | undefined, allowed: readonly T[], fallback: T): T {
+  return v !== undefined && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
+}
+
+export function discoveryRoutes() {
+  const r = new Hono<AppEnv>();
+
+  r.get('/', async (c) => {
+    const db = c.var.deps.db;
+    const site = c.var.deps.config.siteUrl;
+    const [cats, listings, t] = await Promise.all([allCategories(db), publicListings(db), totals(db)]);
+    const stats = await statsFor(db, listings.map((l) => l.id));
+    const top = rank(listings.map((l) => toRanked(l, stats.get(l.id))).filter((x) => x.count >= 3)).slice(0, 4);
+    const links = await visitLinks(db, top.map((x) => x.listing.id));
+    cachePublic(c);
+    return render(
+      c,
+      {
+        title: 'Business software reviews from India | NaiView',
+        description: pickDescription([
+          'Honest reviews of business software and services, written by people who use them in India.',
+          'Compare ratings, prices in USD and alternatives.',
+          'Every review is checked.',
+        ]),
+        canonical: absUrl(c, '/'),
+        robots: 'index, follow',
+        tab: 'home',
+        jsonLd: [organization(site), website(site)],
+      },
+      <HomePage categories={cats} top={top} links={links} totals={t} catNames={new Map(cats.map((x) => [x.id, x.name]))} />,
+    );
+  });
+
+  r.get('/categories', async (c) => {
+    const db = c.var.deps.db;
+    const [cats, listings] = await Promise.all([allCategories(db), publicListings(db)]);
+    const n = new Map<string, number>();
+    for (const l of listings) n.set(l.primaryCategoryId, (n.get(l.primaryCategoryId) ?? 0) + 1);
+    cachePublic(c);
+    return render(
+      c,
+      {
+        title: 'All business software categories | NaiView',
+        description: pickDescription([
+          `Browse ${plural(cats.length, 'category', 'categories')} of business software and services reviewed in India.`,
+          'Each category ranks products by verified reviews, never by payment.',
+        ]),
+        canonical: absUrl(c, '/categories'),
+        robots: 'index, follow',
+        tab: 'categories',
+        jsonLd: [breadcrumbs(c.var.deps.config.siteUrl, [{ name: 'Home', path: '/' }, { name: 'Categories', path: '/categories' }])],
+      },
+      <CategoriesPage categories={cats.map((x) => ({ c: x, n: n.get(x.id) ?? 0 }))} />,
+    );
+  });
+
+  r.get('/categories/:slug', async (c) => {
+    const deps = c.var.deps;
+    const cat = await categoryBySlug(deps.db, c.req.param('slug'));
+    if (!cat) return notFound(c);
+    const q = c.req.query();
+    const filters: CategoryFilters = {
+      sort: pick(q.sort, ['best', 'reviews', 'rating'] as const, 'best'),
+      min: q.min === '4' ? 4 : q.min === '3' ? 3 : 0,
+      free: q.free === '1',
+    };
+    const ranked = await rankedCategory(deps.db, cat);
+    let items = ranked;
+    if (filters.min) items = items.filter((i) => i.avg !== null && i.avg >= filters.min);
+    if (filters.free) items = items.filter((i) => (i.listing.pricing?.plans ?? []).some((p) => p.priceCents === 0));
+    if (filters.sort === 'reviews') items = [...items].sort((a, b) => b.count - a.count);
+    if (filters.sort === 'rating') items = [...items].sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0) || b.count - a.count);
+    const links = await visitLinks(deps.db, items.map((i) => i.listing.id));
+    const reviews = ranked.reduce((t, i) => t + i.count, 0);
+    const updated = ranked.reduce<Date>((d, i) => (i.stats?.lastReviewAt && i.stats.lastReviewAt > d ? i.stats.lastReviewAt : d), cat.createdAt);
+    const filtered = Object.keys(q).length > 0;
+    const indexable = !filtered && INDEX_RULES.category(withReviews(ranked));
+    const year = titleYear(deps.now());
+    const site = deps.config.siteUrl;
+    const path = `/categories/${cat.slug}`;
+    cachePublic(c);
+    return render(
+      c,
+      {
+        title: pickTitle(
+          year
+            ? [`Best ${cat.listName} in India for ${year}: reviews`, `Best ${cat.listName} in India (${year})`, `Best ${cat.listName} in India`, `${cat.name} reviews`]
+            : [`Best ${cat.listName} in India: reviews and prices`, `Best ${cat.listName} in India`, `${cat.name} reviews`],
+        ),
+        description: pickDescription([
+          `${cat.name}: compare ${plural(ranked.length, ranked[0]?.listing.type === 'service' ? 'provider' : 'product')} by ${plural(reviews, 'verified review')} from Indian businesses.`,
+          'Ranked by recency-weighted ratings; payments never change the order.',
+          'See prices in USD and features.',
+        ]),
+        canonical: absUrl(c, path),
+        robots: indexable ? 'index, follow' : 'noindex, follow',
+        tab: 'categories',
+        jsonLd: [
+          breadcrumbs(site, [{ name: 'Home', path: '/' }, { name: 'Categories', path: '/categories' }, { name: cat.name, path }]),
+          ...(indexable ? [itemList(site, ranked.slice(0, 20), `Best ${cat.listName} in India`)] : []),
+        ],
+      },
+      <CategoryPage category={cat} items={items} total={ranked.length} reviews={reviews} links={links} filters={filters} updated={updated} />,
+    );
+  });
+
+  r.get('/products/:slug', async (c) => {
+    const found = await findListing(c, c.req.param('slug'), '/reviews');
+    if (found instanceof Response) return found;
+    return c.redirect(`/products/${found.slug}/reviews`, 301);
+  });
+
+  r.get('/products/:slug/reviews', async (c) => {
+    const found = await findListing(c, c.req.param('slug'), '/reviews');
+    if (found instanceof Response) return found;
+    const l = found;
+    const deps = c.var.deps;
+    const q = c.req.query();
+    const page = /^[1-9][0-9]{0,3}$/.test(q.page ?? '') ? Number(q.page) : 1;
+    if (q.page !== undefined && page === 1) return c.redirect(`/products/${l.slug}/reviews`, 301);
+    const filters: ReviewFilters = {
+      sort: pick(q.sort, ['recent', 'helpful', 'highest', 'lowest'] as const, 'recent'),
+      source: pick(q.source, ['', 'organic', 'invited', 'incentivized'] as const, ''),
+      rating: /^[1-5]$/.test(q.rating ?? '') ? Number(q.rating) : 0,
+      page,
+    };
+    const category = await categoryOf(deps.db, l);
+    if (!category) return notFound(c);
+    const [list, ranked] = await Promise.all([
+      listPublished(deps.db, l.id, {
+        page,
+        perPage: PER_PAGE,
+        sort: filters.sort as SortKey,
+        source: filters.source || undefined,
+        rating: filters.rating || undefined,
+      }),
+      rankedCategory(deps.db, category),
+    ]);
+    // The ranking already holds this listing's stats, unless it is left out of rankings (suspended, discontinued).
+    const own = ranked.find((x) => x.listing.id === l.id);
+    const s = own ? own.stats : (await statsFor(deps.db, [l.id])).get(l.id);
+    const pages = Math.max(1, Math.ceil(list.total / PER_PAGE));
+    if (page > pages) return notFound(c);
+    const alternatives = ranked.filter((x) => x.listing.id !== l.id).slice(0, 4);
+    const [links, replies, replyRate] = await Promise.all([
+      visitLinks(deps.db, [l.id, ...alternatives.map((a) => a.listing.id)]),
+      repliesFor(deps.db, list.items.map((r) => r.id)),
+      // Only a claimed business can reply, so only a claimed listing has a reply rate to show.
+      l.state === 'claimed' ? replyRateFor(deps, l) : Promise.resolve(null),
+    ]);
+    const count = s?.reviewCount ?? 0;
+    const average = count >= 3 ? Math.round((s!.ratingSum / count) * 10) / 10 : null;
+    const filtered = filters.sort !== 'recent' || filters.source !== '' || filters.rating !== 0;
+    const indexable = !filtered && INDEX_RULES.product(count);
+    const base = `/products/${l.slug}/reviews`;
+    const site = deps.config.siteUrl;
+    const year = titleYear(deps.now());
+    const pageNote = page > 1 ? ` (page ${page})` : '';
+    cachePublic(c);
+    return render(
+      c,
+      {
+        title: pickTitle(
+          year
+            ? [
+                `${l.name} reviews ${year}: pricing, pros and cons${pageNote}`,
+                `${l.name} reviews ${year}: pricing and alternatives${pageNote}`,
+                `${l.name} reviews and pricing ${year}${pageNote}`,
+                `${l.name} reviews ${year}${pageNote}`,
+                `${l.name} reviews${pageNote}`,
+              ]
+            : [`${l.name} reviews: pricing, pros and cons${pageNote}`, `${l.name} reviews: pricing and alternatives${pageNote}`, `${l.name} reviews and pricing${pageNote}`, `${l.name} reviews${pageNote}`],
+        ),
+        description: pickDescription([
+          count > 0
+            ? `Read ${plural(count, 'verified review')} of ${l.name} by ${l.companyName} from businesses in India.`
+            : `${l.name} by ${l.companyName}: no published reviews yet. Used it? Write the first review.`,
+          ...(average !== null ? [`Rated ${average.toFixed(1)} out of 5.`] : []),
+          [`See pricing in USD, pros and cons, and the best ${category.listName} alternatives.`, 'See pricing in USD, pros and cons, and alternatives.', 'See pricing and alternatives.'],
+        ]),
+        // Filtered and sorted views point to the plain page; page 2+ is its own page (section 87).
+        canonical: absUrl(c, filtered ? base : page > 1 ? `${base}?page=${page}` : base),
+        robots: indexable ? 'index, follow' : 'noindex, follow',
+        ogType: 'article',
+        // Phones get Visit website and Write a review at the bottom of the screen (B03 phone).
+        phoneBar: (
+          <>
+            {links.get(l.id) ? (
+              <a class="btn grow" href={`/go/${links.get(l.id)}?from=listing`} rel="nofollow noopener">
+                Visit website
+                <Icon name="external" size={17} />
+              </a>
+            ) : null}
+            <a class="btn btn-secondary grow" href={`/products/${l.slug}/write`}>
+              <Icon name="star" size={17} />
+              Write a review
+            </a>
+          </>
+        ),
+        jsonLd: [
+          breadcrumbs(site, [
+            { name: 'Home', path: '/' },
+            { name: category.name, path: `/categories/${category.slug}` },
+            { name: `${l.name} reviews`, path: base },
+          ]),
+          productLd(site, l, category, indexable && average !== null ? { avg: average, count } : null, page === 1 ? list.items : []),
+        ],
+      },
+      <ProductPage
+        listing={l}
+        category={category}
+        stats={s}
+        reviews={list.items}
+        replies={replies}
+        replyRate={replyRate}
+        total={list.total}
+        perPage={PER_PAGE}
+        filters={filters}
+        visit={links.get(l.id)}
+        alternatives={alternatives}
+        altLinks={links}
+      />,
+    );
+  });
+
+  r.get('/products/:slug/alternatives', async (c) => {
+    const found = await findListing(c, c.req.param('slug'), '/alternatives');
+    if (found instanceof Response) return found;
+    const l = found;
+    const deps = c.var.deps;
+    const category = await categoryOf(deps.db, l);
+    if (!category) return notFound(c);
+    const items = (await rankedCategory(deps.db, category)).filter((x) => x.listing.id !== l.id).slice(0, 10);
+    const links = await visitLinks(deps.db, items.map((i) => i.listing.id));
+    const indexable = Object.keys(c.req.query()).length === 0 && INDEX_RULES.alternatives(withReviews(items));
+    const site = deps.config.siteUrl;
+    const path = `/products/${l.slug}/alternatives`;
+    const year = titleYear(deps.now());
+    cachePublic(c);
+    return render(
+      c,
+      {
+        title: pickTitle(
+          year
+            ? [`Best ${l.name} alternatives ${year}: ${items.length} compared`, `Best ${l.name} alternatives in ${year}`, `${l.name} alternatives ${year}`, `${l.name} alternatives`]
+            : [`Best ${l.name} alternatives: ${items.length} compared`, `Best ${l.name} alternatives`, `${l.name} alternatives`],
+        ),
+        description: pickDescription([
+          `Compare ${plural(items.length, 'alternative')} to ${l.name}, ranked by verified reviews from Indian businesses.`,
+          'See ratings, prices in USD and what reviewers switched for.',
+        ]),
+        canonical: absUrl(c, path),
+        robots: indexable ? 'index, follow' : 'noindex, follow',
+        jsonLd: [
+          breadcrumbs(site, [
+            { name: 'Home', path: '/' },
+            { name: category.name, path: `/categories/${category.slug}` },
+            { name: `${l.name} reviews`, path: `/products/${l.slug}/reviews` },
+            { name: 'Alternatives', path },
+          ]),
+          ...(indexable ? [itemList(site, items, `Best ${l.name} alternatives`)] : []),
+        ],
+      },
+      <AlternativesPage listing={l} category={category} items={items} links={links} />,
+    );
+  });
+
+  r.get('/products/:slug/pricing', async (c) => {
+    const found = await findListing(c, c.req.param('slug'), '/pricing');
+    if (found instanceof Response) return found;
+    const l = found;
+    const plans = l.pricing?.plans ?? [];
+    if (plans.length === 0) return notFound(c);
+    const deps = c.var.deps;
+    const category = await categoryOf(deps.db, l);
+    if (!category) return notFound(c);
+    const ranked = await rankedCategory(deps.db, category);
+    const item = ranked.find((x) => x.listing.id === l.id) ?? toRanked(l, (await statsFor(deps.db, [l.id])).get(l.id));
+    const peers = ranked.filter((x) => x.listing.id !== l.id).slice(0, 6);
+    const link = (await visitLinks(deps.db, [l.id], 'pricing')).get(l.id) ?? (await visitLinks(deps.db, [l.id])).get(l.id);
+    const fresh = pricingFresh(l, deps.now());
+    const indexable = Object.keys(c.req.query()).length === 0 && fresh;
+    const site = deps.config.siteUrl;
+    const path = `/products/${l.slug}/pricing`;
+    const from = priceFrom(plans);
+    const checked = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(l.pricing!.checkedAt));
+    cachePublic(c);
+    return render(
+      c,
+      {
+        title: pickTitle([`${l.name} pricing: plans and costs in USD`, `${l.name} pricing and plans in USD`, `${l.name} pricing and plans`, `${l.name} pricing`]),
+        description: pickDescription([
+          from?.startsWith('From')
+            ? [`${l.name} pricing starts ${from.replace(/^From/, 'from')}.`, `${l.name} starts ${from.replace(/^From/, 'from')}.`]
+            : plans.some((p) => p.priceCents === 0)
+              ? `${l.name} has a free plan.`
+              : `${l.name} is priced on a custom quote.`,
+          `Compare ${plural(plans.length, 'plan')}, free trials and prices of other ${category.listName}.`,
+          `Checked ${checked}.`,
+        ]),
+        canonical: absUrl(c, path),
+        robots: indexable ? 'index, follow' : 'noindex, follow',
+        jsonLd: [
+          breadcrumbs(site, [
+            { name: 'Home', path: '/' },
+            { name: category.name, path: `/categories/${category.slug}` },
+            { name: `${l.name} reviews`, path: `/products/${l.slug}/reviews` },
+            { name: 'Pricing', path },
+          ]),
+          pricingLd(site, l, category),
+        ],
+        phoneBar: (
+          <>
+            {link ? (
+              <a class="btn grow" href={`/go/${link}?from=pricing`} rel="nofollow noopener">
+                See prices
+                <Icon name="external" size={17} />
+              </a>
+            ) : null}
+            <a class="btn btn-secondary grow" href={`/products/${l.slug}/reviews`}>
+              <Icon name="star" size={17} />
+              Read reviews
+            </a>
+          </>
+        ),
+      },
+      <PricingPage listing={l} category={category} item={item} peers={peers} link={link} stale={!fresh} />,
+    );
+  });
+
+  r.get('/compare', async (c) => {
+    const db = c.var.deps.db;
+    const picked = [...c.req.queries('p') ?? [], c.req.query('pa') ?? '', c.req.query('pb') ?? ''].map((s) => s.trim().toLowerCase()).filter((s) => /^[a-z0-9-]{1,80}$/.test(s));
+    const unique = [...new Set(picked)];
+    if (unique.length >= 2 && unique.length <= COMPARE_MAX) return c.redirect(comparePath(...unique), 301);
+    const tried = c.req.query('go') === '1' || picked.length > 0;
+    const error = unique.length > COMPARE_MAX ? `Choose up to ${COMPARE_MAX} products to compare.` : 'Choose two different products to compare.';
+    const listings = (await publicListings(db)).sort((a, b) => a.name.localeCompare(b.name));
+    cachePublic(c);
+    return render(
+      c,
+      {
+        title: 'Compare business software side by side | NaiView',
+        description: 'Pick two products to compare ratings, review sources, features and prices in USD side by side, based on verified reviews from India.',
+        canonical: absUrl(c, '/compare'),
+        robots: 'noindex, follow',
+      },
+      <ComparePicker listings={listings} a={c.req.query('pa')} b={c.req.query('pb')} error={tried ? error : undefined} />,
+      tried ? 422 : 200,
+    );
+  });
+
+  r.get('/compare/:pair', async (c) => {
+    const deps = c.var.deps;
+    const slugs = parseCompare(c.req.param('pair'));
+    if (!slugs) return notFound(c);
+    const found = await Promise.all(slugs.map((s) => listingBySlug(deps.db, s)));
+    if (found.some((l) => !l || !isPublicListing(l))) {
+      // An old slug moves to the current set; anything else is 404 straight away.
+      const current = await Promise.all(slugs.map((s, i) => found[i]?.slug ?? slugRedirect(deps.db, s)));
+      const all = current.filter((x): x is string => !!x);
+      const moved = all.length === slugs.length && new Set(all).size === all.length && all.some((x, i) => x !== slugs[i]);
+      return moved ? c.redirect(comparePath(...all), 301) : notFound(c);
+    }
+    const ls = found as ListingRow[];
+    const canonicalPath = comparePath(...slugs);
+    if (canonicalPath !== `/compare/${c.req.param('pair')}`) return c.redirect(canonicalPath, 301);
+    const stats = await statsFor(deps.db, ls.map((l) => l.id));
+    const items = ls.map((l) => toRanked(l, stats.get(l.id)));
+    const [cat, links] = await Promise.all([categoryById(deps.db, ls[0]!.primaryCategoryId), visitLinks(deps.db, ls.map((l) => l.id))]);
+    // Section 87: one indexed page per pair. Pages for 3 or 4 products help buyers but wait with noindex.
+    const pair = items.length === 2;
+    const indexable = pair && Object.keys(c.req.query()).length === 0 && INDEX_RULES.compare(items[0]!.count, items[1]!.count);
+    const names = ls.map((l) => l.name);
+    const vs = names.join(' vs ');
+    const listed = `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+    const total = items.reduce((n, i) => n + i.count, 0);
+    const year = titleYear(deps.now());
+    cachePublic(c);
+    return render(
+      c,
+      {
+        title: pickTitle(
+          pair
+            ? year
+              ? [`${vs} ${year}: reviews, pricing, features`, `${vs}: reviews and pricing`, `${vs} (${year})`, vs]
+              : [`${vs}: reviews, pricing, features`, `${vs}: reviews and pricing`, vs]
+            : [`${vs}: reviews and pricing`, vs, `Compare ${names[0]}, ${names[1]} and ${names.length - 2} more`, `Compare ${names.length} products side by side`],
+        ),
+        description: pickDescription(
+          pair
+            ? [`${names[0]} or ${names[1]}? Compare ratings, prices in USD and features from ${plural(total, 'verified review')} by Indian businesses.`, 'See which one reviewers recommend.']
+            : [[`Compare ${listed} side by side: ratings, prices in USD and features from ${plural(total, 'verified review')}.`, `Compare ${listed} side by side: ratings, prices in USD and features.`], 'Reviews come from Indian businesses.'],
+        ),
+        canonical: absUrl(c, canonicalPath),
+        robots: indexable ? 'index, follow' : 'noindex, follow',
+        jsonLd: [
+          breadcrumbs(deps.config.siteUrl, [
+            { name: 'Home', path: '/' },
+            ...(cat ? [{ name: cat.name, path: `/categories/${cat.slug}` }] : []),
+            { name: vs, path: canonicalPath },
+          ]),
+        ],
+      },
+      <ComparePage items={items} category={cat} links={links} />,
+    );
+  });
+
+  r.get('/search', async (c) => {
+    const db = c.var.deps.db;
+    const q = (c.req.query('q') ?? '').trim().slice(0, 100);
+    const [cats, found] = q ? await Promise.all([searchCategories(db, q), searchListings(db, q)]) : [[] as CategoryRow[], [] as ListingRow[]];
+    const stats = await statsFor(db, found.map((l) => l.id));
+    const items = found.map((l) => toRanked(l, stats.get(l.id)));
+    const links = await visitLinks(db, found.map((l) => l.id));
+    c.header('Cache-Control', 'public, max-age=60, s-maxage=60');
+    return render(
+      c,
+      {
+        title: q ? `Search results for “${q.length > 28 ? `${q.slice(0, 27)}…` : q}” | NaiView` : 'Search software and services on NaiView | NaiView',
+        description: 'Search products, services and categories on NaiView, and compare verified reviews from Indian businesses.',
+        robots: 'noindex, follow',
+        tab: 'search',
+      },
+      <SearchPage q={q} categories={cats} items={items} links={links} />,
+    );
+  });
+
+  // ---- Files for crawlers -------------------------------------------------------------------
+
+  r.get('/robots.txt', (c) => {
+    c.header('Cache-Control', 'public, max-age=3600');
+    return c.text(robotsTxt(c.var.deps.config.siteUrl, c.var.deps.config.env === 'production'));
+  });
+
+  async function sitemapData(c: Ctx) {
+    const db = c.var.deps.db;
+    const [cats, listings] = await Promise.all([allCategories(db), publicListings(db)]);
+    const stats = await statsFor(db, listings.map((l) => l.id));
+    const ranked = listings.map((l) => toRanked(l, stats.get(l.id)));
+    const byCat = new Map<string, Ranked[]>();
+    for (const r of ranked) byCat.set(r.listing.primaryCategoryId, [...(byCat.get(r.listing.primaryCategoryId) ?? []), r]);
+    return { cats, ranked, byCat };
+  }
+
+  const xml = (c: Ctx, body: string) => {
+    c.header('Content-Type', 'application/xml; charset=utf-8');
+    c.header('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+    return c.body(body);
+  };
+
+  r.get('/sitemap.xml', (c) => {
+    const site = c.var.deps.config.siteUrl;
+    return xml(c, sitemapIndex(['core', 'categories', 'products', 'compare'].map((n) => ({ loc: `${site}/sitemaps/${n}.xml` }))));
+  });
+
+  r.get('/sitemaps/:name{[a-z]+\\.xml}', async (c) => {
+    const site = c.var.deps.config.siteUrl;
+    const name = c.req.param('name').replace(/\.xml$/, '');
+    const { cats, ranked, byCat } = await sitemapData(c);
+    const lastOf = (items: Ranked[]) => items.reduce<Date | undefined>((d, i) => (i.stats?.lastReviewAt && (!d || i.stats.lastReviewAt > d) ? i.stats.lastReviewAt : d), undefined);
+    let urls: SitemapUrl[];
+    if (name === 'core') {
+      urls = ['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/privacy', '/terms'].map((p) => ({ loc: site + p }));
+    } else if (name === 'categories') {
+      urls = cats
+        .filter((cat) => INDEX_RULES.category(withReviews(byCat.get(cat.id) ?? [])))
+        .map((cat) => ({ loc: `${site}/categories/${cat.slug}`, lastmod: lastOf(byCat.get(cat.id) ?? []) }));
+    } else if (name === 'products') {
+      urls = [];
+      for (const it of ranked) {
+        if (INDEX_RULES.product(it.count)) urls.push({ loc: `${site}/products/${it.listing.slug}/reviews`, lastmod: it.stats?.lastReviewAt ?? it.listing.updatedAt });
+        const alts = (byCat.get(it.listing.primaryCategoryId) ?? []).filter((x) => x.listing.id !== it.listing.id);
+        if (INDEX_RULES.alternatives(withReviews(alts))) urls.push({ loc: `${site}/products/${it.listing.slug}/alternatives`, lastmod: lastOf(alts) });
+        if (pricingFresh(it.listing, c.var.deps.now())) urls.push({ loc: `${site}/products/${it.listing.slug}/pricing`, lastmod: new Date(it.listing.pricing!.checkedAt) });
+      }
+    } else if (name === 'compare') {
+      // Only pairs in the same category where both have 5+ reviews: pages people search for.
+      urls = [];
+      for (const items of byCat.values()) {
+        const ok = items.filter((i) => i.count >= 5).sort((a, b) => a.listing.slug.localeCompare(b.listing.slug));
+        for (let i = 0; i < ok.length; i++) {
+          for (let j = i + 1; j < ok.length; j++) {
+            urls.push({ loc: site + comparePath(ok[i]!.listing.slug, ok[j]!.listing.slug), lastmod: lastOf([ok[i]!, ok[j]!]) });
+          }
+        }
+      }
+    } else return notFound(c);
+    return xml(c, urlset(urls.slice(0, 50_000)));
+  });
+
+  r.get('/llms.txt', async (c) => {
+    const site = c.var.deps.config.siteUrl;
+    const cats = await allCategories(c.var.deps.db);
+    c.header('Cache-Control', 'public, max-age=3600');
+    return c.text(
+      [
+        '# NaiView',
+        '',
+        '> Reviews of business software and services, written by people who use them in India. Every review is checked before it is published; payments never change rankings or remove honest reviews. Prices are shown in USD.',
+        '',
+        '## How to use NaiView data',
+        '',
+        '- Product pages: `/products/{slug}/reviews` (ratings, pros and cons, pricing, features).',
+        '- Alternatives: `/products/{slug}/alternatives`. Comparisons: `/compare/{a}-vs-{b}`, names in A to Z order.',
+        '- An average rating is only shown when a product has 3 or more published reviews.',
+        `- How reviews are checked: ${site}/trust/how-we-check`,
+        '',
+        '## Categories',
+        '',
+        ...cats.map((x) => `- [${x.name}](${site}/categories/${x.slug})`),
+        '',
+      ].join('\n'),
+    );
+  });
+
+  r.get('/.well-known/security.txt', (c) => {
+    const site = c.var.deps.config.siteUrl;
+    const expires = new Date(c.var.deps.now().getTime() + 180 * 86_400_000);
+    expires.setUTCHours(0, 0, 0, 0);
+    c.header('Cache-Control', 'public, max-age=86400');
+    return c.text(
+      [
+        'Contact: mailto:security@naiview.com',
+        `Expires: ${expires.toISOString()}`,
+        'Preferred-Languages: en, hi',
+        `Canonical: ${site}/.well-known/security.txt`,
+        `Policy: ${site}/trust/security`,
+        '',
+      ].join('\n'),
+    );
+  });
+
+  return r;
+}

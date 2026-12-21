@@ -1,0 +1,95 @@
+import { z } from 'zod';
+
+type AppEnvName = 'development' | 'test' | 'production';
+export type TrustStage = 'launch' | 'learning' | 'steady';
+
+export interface AppConfig {
+  env: AppEnvName;
+  /** Public origin with no trailing slash, e.g. https://naiview.com */
+  siteUrl: string;
+  /** Secure + __Host- cookies. Always true outside local development and tests. */
+  secureCookies: boolean;
+  hmacKey: Uint8Array<ArrayBuffer>;
+  encKey: Uint8Array<ArrayBuffer>;
+  trustStage: TrustStage;
+  /** Changes whenever CSS or JS changes, so browsers can cache assets for a year. */
+  assetVersion: string;
+}
+
+const key32 = z
+  .string()
+  .trim()
+  .transform((s, ctx) => {
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      bytes = Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'must be base64' });
+      return z.NEVER;
+    }
+    if (bytes.length !== 32) {
+      ctx.addIssue({ code: 'custom', message: 'must decode to exactly 32 bytes' });
+      return z.NEVER;
+    }
+    return bytes;
+  });
+
+const EnvSchema = z.object({
+  APP_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  SITE_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:8787'),
+  HMAC_KEY: z.string().optional(),
+  ENC_KEY: z.string().optional(),
+  TRUST_STAGE: z.enum(['launch', 'learning', 'steady']).default('launch'),
+  ASSET_VERSION: z.string().regex(/^[a-z0-9]{1,16}$/).optional(),
+});
+
+/** Development keys are derived from fixed labels. They are refused in production. */
+function devKey(label: string): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(32);
+  const src = new TextEncoder().encode(`naiview-dev-only:${label}`);
+  for (let i = 0; i < 32; i++) out[i] = (src[i % src.length]! * 31 + i * 7) & 0xff;
+  return out;
+}
+
+const DEV_HMAC_KEY = devKey('hmac');
+const DEV_ENC_KEY = devKey('enc');
+
+function sameBytes(a: Uint8Array<ArrayBuffer>, b: Uint8Array<ArrayBuffer>): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
+  const parsed = EnvSchema.safeParse(
+    Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== undefined && v !== '')),
+  );
+  if (!parsed.success) {
+    throw new Error(`Invalid configuration: ${z.prettifyError(parsed.error)}`);
+  }
+  const e = parsed.data;
+  const prod = e.APP_ENV === 'production';
+  const siteUrl = e.SITE_URL.replace(/\/+$/, '');
+
+  let hmacKey = DEV_HMAC_KEY;
+  let encKey = DEV_ENC_KEY;
+  if (e.HMAC_KEY) hmacKey = key32.parse(e.HMAC_KEY);
+  if (e.ENC_KEY) encKey = key32.parse(e.ENC_KEY);
+
+  if (prod) {
+    if (!e.HMAC_KEY || !e.ENC_KEY) throw new Error('HMAC_KEY and ENC_KEY are required in production');
+    if (sameBytes(hmacKey, DEV_HMAC_KEY) || sameBytes(encKey, DEV_ENC_KEY)) {
+      throw new Error('Development keys must never be used in production');
+    }
+    if (sameBytes(hmacKey, encKey)) throw new Error('HMAC_KEY and ENC_KEY must be different');
+    if (!siteUrl.startsWith('https://')) throw new Error('SITE_URL must use https in production');
+  }
+
+  return {
+    env: e.APP_ENV,
+    siteUrl,
+    secureCookies: prod || siteUrl.startsWith('https://'),
+    hmacKey,
+    encKey,
+    trustStage: e.TRUST_STAGE,
+    assetVersion: e.ASSET_VERSION ?? 'v1',
+  };
+}

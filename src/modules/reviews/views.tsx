@@ -1,0 +1,617 @@
+/** Screens B06 (write a review), the sent page, My reviews, reports (K04), and the review card used on product pages. */
+import type { Child } from 'hono/jsx';
+import type { FieldError } from '../../platform/forms';
+import { formatDate } from '../../platform/text';
+import {
+  Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, LogoTile, RadioList, Segmented,
+  SelectField, Stars, TextArea, TextField,
+} from '../../views/ui';
+import {
+  COMPANY_SIZE, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
+  RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, writingSuggestions,
+} from './domain';
+import type { ReplyRow, ReportRow, ReviewRow } from './repo';
+import type { ReportReason } from './tables';
+
+export interface ListingSummary {
+  slug: string;
+  name: string;
+  companyName: string;
+  categoryName: string;
+  logoColor: string;
+  priceNote: string | null;
+}
+
+function Stepper(props: { bad: Set<number> }) {
+  return (
+    <ol class="stepper" aria-label="Steps">
+      {STEPS.map((label, i) => (
+        <li class={`${i === 0 ? 'on' : ''} ${props.bad.has(i + 1) ? 'bad' : ''}`}>
+          <a href={`#step-${i + 1}`}>
+            <span class="dot">{i + 1}</span>
+            <span class="step-label">{label}</span>
+          </a>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Step(props: { n: number; title: string; children: Child }) {
+  return (
+    <section class="wstep" id={`step-${props.n}`} aria-labelledby={`step-${props.n}-title`}>
+      <h2 class="wstep-title" id={`step-${props.n}-title`}>
+        <span class="visually-hidden">Step {props.n} of 5: </span>
+        {props.title}
+      </h2>
+      {props.children}
+    </section>
+  );
+}
+
+function Suggestions(props: { form: ReviewForm }) {
+  const s = writingSuggestions(props.form);
+  return (
+    <div class="stack">
+      <h2 class="h3">Your writing suggestions</h2>
+      <p class="small">These update as you type. They never block sending.</p>
+      <p class="strong" id="sugg-label" aria-live="polite">
+        {s.label} ({s.done} of 5)
+      </p>
+      <span class="sugg-meter" aria-hidden="true">
+        <i id="sugg-meter" class={`w${s.done * 20}`}></i>
+      </span>
+      <ul class="sugg" id="sugg">
+        {s.items.map((it) => (
+          <li data-check={it.key} class={it.done ? 'done' : ''}>
+            <span class="mark">
+              <Icon name="check" size={12} />
+            </span>
+            {it.label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function WritePage(props: {
+  listing: ListingSummary;
+  form: ReviewForm;
+  errors: StepError[];
+  csrf: string;
+  startToken: string;
+  preview?: { displayName: string } | null;
+  notice?: Child;
+}) {
+  const { listing: l, form: f, errors: e } = props;
+  const bad = new Set(e.map((x) => x.step));
+  const action = `/products/${l.slug}/write`;
+  const ratingNum = Number(f.rating);
+  const recNum = f.recommend === '' ? -1 : Number(f.recommend);
+  return (
+    <div class="wrap wrap-form">
+      <div class="stack stack-sm">
+        <h1 class="h1">Write a review of {l.name}</h1>
+        <p class="sub">About 4 minutes, 5 steps. Your name shows as you choose; your email and proof are never public.</p>
+      </div>
+      {props.notice}
+      <div class="two-col">
+        <div class="main">
+          <Card>
+            <Stepper bad={bad} />
+            <ErrorSummary errors={e} title={e.length ? `Fix ${e.length === 1 ? '1 thing' : `${e.length} things`} before you send:` : undefined} />
+            <form method="post" action={action} class="stack stack-lg" novalidate>
+              <CsrfField token={props.csrf} />
+              <input type="hidden" name="t" value={props.startToken} />
+
+              <Step n={1} title={`About you and how you use ${l.name}`}>
+                <Segmented
+                  id="relationship"
+                  legend={`How do you know ${l.name}?`}
+                  hint="Pick one. Employees, competitors and resellers can’t review it."
+                  options={RELATIONSHIP(l.companyName)}
+                  value={f.relationship}
+                  error={errFor(e, 'relationship')}
+                />
+                <div class="fields">
+                  <SelectField id="role" label="Your role with it" options={ROLES} value={f.role} error={errFor(e, 'role')} />
+                  <SelectField id="frequency" label="How often you use it" options={FREQUENCY} value={f.frequency} error={errFor(e, 'frequency')} />
+                </div>
+                <Segmented id="duration" legend="How long have you used it?" options={DURATION} value={f.duration} error={errFor(e, 'duration')} />
+                <div class="fields">
+                  <SelectField id="companySize" label="Company size" options={COMPANY_SIZE} value={f.companySize} error={errFor(e, 'companySize')} optional />
+                  <SelectField id="industry" label="Industry" options={INDUSTRY} value={f.industry} error={errFor(e, 'industry')} optional />
+                </div>
+              </Step>
+
+              <Step n={2} title="Stars">
+                <Segmented
+                  id="rating"
+                  legend="Overall, how would you rate it?"
+                  hint="5 Excellent: hard to fault · 4 Good: small problems · 3 Average: clear gaps · 2 Below average: costs us time · 1 Poor: doesn’t do the job"
+                  options={[5, 4, 3, 2, 1].map((n) => [String(n), `${n} ★ ${STAR_WORDS[n]![0]}`] as [string, string])}
+                  value={f.rating}
+                  error={errFor(e, 'rating')}
+                  class="seg-stars"
+                />
+                <fieldset class="fs">
+                  <legend>Rate each part</legend>
+                  <span class="hint">1 is poor, 5 is excellent. Choose “Didn’t use it” for anything you haven’t used.</span>
+                  <div>
+                    {PARTS.map(([key, label]) => (
+                      <div class="part-row">
+                        <span class="label" id={`l-part_${key}`}>{label}</span>
+                        <div class="stack-xs stack">
+                          <div class={`seg seg-num ${errFor(e, `part_${key}`) ? 'seg-invalid' : ''}`} role="radiogroup" aria-labelledby={`l-part_${key}`} id={`f-part_${key}`}>
+                            {['1', '2', '3', '4', '5', 'na'].map((v) => (
+                              <label>
+                                <input type="radio" name={`part_${key}`} value={v} checked={f.parts[key] === v} />
+                                <span>{v === 'na' ? 'Didn’t use it' : v}</span>
+                              </label>
+                            ))}
+                          </div>
+                          {errFor(e, `part_${key}`) ? (
+                            <span class="err">
+                              <Icon name="alert" size={14} />
+                              {errFor(e, `part_${key}`)}
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </fieldset>
+                <Segmented
+                  id="recommend"
+                  legend="How likely are you to recommend it to a friend or colleague?"
+                  hint="0 is not at all likely, 10 is extremely likely."
+                  options={Array.from({ length: 11 }, (_, i) => [String(i), String(i)] as [string, string])}
+                  value={f.recommend}
+                  error={errFor(e, 'recommend')}
+                  class="seg-num"
+                />
+                <div id="mismatch" hidden={!(ratingNum && recNum >= 0 && starsDisagree(ratingNum, recNum))}>
+                  <Alert tone="warn">Your stars and your 0 to 10 answer point different ways. That’s fine if it’s what you mean; check them once.</Alert>
+                </div>
+              </Step>
+
+              <Step n={3} title="Likes and dislikes">
+                <TextField id="title" label="Title" hint="10 to 80 characters. Sum up your experience." value={f.title} error={errFor(e, 'title')} maxlength={120} />
+                <TextArea id="likes" label="What do you like best?" value={f.likes} error={errFor(e, 'likes')} minChars={40} maxlength={2200} placeholder="For example: The WhatsApp inbox saves our sales team about an hour a day." />
+                <TextArea id="dislikes" label="What do you dislike?" value={f.dislikes} error={errFor(e, 'dislikes')} minChars={20} maxlength={2200} />
+                <TextArea id="problem" label="What problem does it solve for you?" value={f.problem} error={errFor(e, 'problem')} minChars={40} maxlength={2200} />
+              </Step>
+
+              <Step n={4} title="Proof">
+                <Segmented
+                  id="proof"
+                  legend="Show that you use it"
+                  hint="Proof by invoice, work email or LinkedIn is coming soon. Without proof, your review shows “Not verified”."
+                  options={[['none', 'Skip proof for now']]}
+                  value={f.proof || 'none'}
+                  error={errFor(e, 'proof')}
+                />
+                <Segmented
+                  id="outsideReward"
+                  legend="Did anyone outside NaiView give or offer you anything for this review?"
+                  hint="For example a gift card, a discount or a free month from the business or anyone else."
+                  options={[['no', 'No'], ['yes', 'Yes']]}
+                  value={f.outsideReward}
+                  error={errFor(e, 'outsideReward')}
+                />
+              </Step>
+
+              <Step n={5} title="Check and send">
+                <Segmented id="display" legend="How your name shows" options={DISPLAY} value={f.display} error={errFor(e, 'display')} />
+                {props.preview ? <Preview form={f} displayName={props.preview.displayName} productName={l.name} /> : null}
+                <Checkbox
+                  id="honest"
+                  checked={f.honest}
+                  error={errFor(e, 'honest')}
+                  label="I wrote this review myself, about my own experience. Nobody paid me or told me what to write, and I don’t work for this business, a competitor or a reseller."
+                />
+                <div class="form-actions">
+                  <Button kind="secondary" name="intent" value="preview" icon="eye">
+                    Preview
+                  </Button>
+                  <Button name="intent" value="send" iconRight="arrow">
+                    Send review
+                  </Button>
+                </div>
+              </Step>
+            </form>
+          </Card>
+        </div>
+        <div class="side">
+          <Card class="sticky-side">
+            <div class="row row-top">
+              <LogoTile name={l.name} color={l.logoColor} size="sm" />
+              <div class="stack-xs stack grow">
+                <span class="strong">{l.name}</span>
+                <span class="small">
+                  {l.companyName} · {l.categoryName}
+                  {l.priceNote ? ` · ${l.priceNote}` : ''}
+                </span>
+              </div>
+            </div>
+            <Suggestions form={f} />
+            <div class="stack">
+              <h2 class="h3">Not allowed</h2>
+              <ul class="checklist cons">
+                <li>
+                  <Icon name="x" /> Reviewing your employer, a competitor or a partner
+                </li>
+                <li>
+                  <Icon name="x" /> Rewards from outside NaiView
+                </li>
+                <li>
+                  <Icon name="x" /> Phone numbers, emails, links or other people’s names
+                </li>
+              </ul>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Preview(props: { form: ReviewForm; displayName: string; productName: string }) {
+  const f = props.form;
+  return (
+    <div class="preview stack" aria-label="Preview of your review">
+      <p class="small">Preview: this is how your review of {props.productName} will look once it’s checked.</p>
+      <div class="review">
+        <div class="who">
+          <span class="avatar" aria-hidden="true">{initials(props.displayName)}</span>
+          <div class="stack-xs stack">
+            <span class="who-name">{props.displayName}</span>
+            <span class="small">{[labelOf(ROLES, f.role), labelOf(COMPANY_SIZE, f.companySize), labelOf(INDUSTRY, f.industry)].filter(Boolean).join(' · ')}</span>
+          </div>
+        </div>
+        <div class="row row-sm">
+          <Stars rating={Number(f.rating) || 0} />
+          <Chip>Not verified</Chip>
+        </div>
+        <p class="review-title">{f.title}</p>
+        <dl>
+          <div>
+            <dt>What they like</dt>
+            <dd>{f.likes}</dd>
+          </div>
+          <div>
+            <dt>What could be better</dt>
+            <dd>{f.dislikes}</dd>
+          </div>
+          <div>
+            <dt>Problem it solves</dt>
+            <dd>{f.problem}</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+function initials(name: string): string {
+  const parts = name.replace(/\./g, '').split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || 'NV';
+}
+
+const STATUS_COPY: Record<string, { tone: 'ok' | 'info' | 'warn' | 'bad'; title: string; text: string }> = {
+  published: { tone: 'ok', title: 'Your review is live', text: 'Thank you. It now counts in the product’s rating.' },
+  in_review: { tone: 'info', title: 'Thank you. Your review is being checked', text: 'Most reviews are checked within 24 hours. We will email you when it is live, or if we need anything.' },
+  submitted: { tone: 'info', title: 'Thank you. Your review is being checked', text: 'Most reviews are checked within 24 hours. We will email you when it is live, or if we need anything.' },
+  screening: { tone: 'info', title: 'Thank you. Your review is being checked', text: 'Most reviews are checked within 24 hours. We will email you when it is live, or if we need anything.' },
+  needs_info: { tone: 'warn', title: 'We need something from you', text: 'Check your email: we asked for proof or a small fix. The request expires after 14 days.' },
+  rejected: { tone: 'bad', title: 'This review can’t be published', text: 'The reason is below. You can appeal once.' },
+};
+
+export const STATUS_LABEL: Record<string, [string, 'ok' | 'blue' | 'warn' | 'bad' | 'neutral']> = {
+  draft: ['Draft', 'neutral'],
+  submitted: ['Being checked', 'blue'],
+  screening: ['Being checked', 'blue'],
+  in_review: ['Being checked', 'blue'],
+  needs_info: ['Needs your reply', 'warn'],
+  published: ['Live', 'ok'],
+  flagged: ['Live, being checked', 'warn'],
+  rejected: ['Not published', 'bad'],
+  removed: ['Removed', 'bad'],
+  withdrawn: ['Withdrawn', 'neutral'],
+};
+
+export function SentPage(props: { review: ReviewRow; listing: { name: string; slug: string }; reasons: string[] }) {
+  const r = props.review;
+  const copy = STATUS_COPY[r.status] ?? STATUS_COPY.in_review!;
+  return (
+    <div class="status">
+      <span class={`status-ic ${copy.tone === 'bad' ? 'bad' : copy.tone === 'warn' ? 'warn' : ''}`}>
+        <Icon name={copy.tone === 'bad' ? 'alert' : 'check'} size={28} />
+      </span>
+      <h1 class="h1">{copy.title}</h1>
+      <p class="sub">{copy.text}</p>
+      {props.reasons.length ? (
+        <ul class="checklist cons">
+          {props.reasons.map((t) => (
+            <li>
+              <Icon name="x" /> {t}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p class="p">
+        Your reference: <span class="ref">NV-R-{r.publicId.toUpperCase()}</span>
+      </p>
+      <div class="row">
+        <LinkButton href={`/products/${props.listing.slug}/reviews`}>Back to {props.listing.name}</LinkButton>
+        <LinkButton href="/account/reviews" kind="secondary">
+          My reviews
+        </LinkButton>
+      </div>
+    </div>
+  );
+}
+
+export function MyReviewsPage(props: { items: { review: ReviewRow; listingName: string; listingSlug: string }[]; flash?: string }) {
+  return (
+    <div class="wrap wrap-narrow">
+      {props.flash ? <Alert tone="ok" role="status">{props.flash}</Alert> : null}
+      <div class="row row-between">
+        <h1 class="h1">My reviews</h1>
+        <LinkButton href="/write-a-review" icon="star">
+          Write a review
+        </LinkButton>
+      </div>
+      {props.items.length === 0 ? (
+        <Card>
+          <p class="p">You haven’t written a review yet. Reviews help other buyers choose, and every one is checked before it goes live.</p>
+        </Card>
+      ) : (
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Product</th>
+                <th>Your rating</th>
+                <th>Status</th>
+                <th>Written</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.items.map(({ review: r, listingName, listingSlug }) => {
+                const [label, tone] = STATUS_LABEL[r.status] ?? ['Unknown', 'neutral'];
+                return (
+                  <tr>
+                    <td>
+                      <a href={`/reviews/sent/${r.publicId}`}>{listingName}</a>
+                      <div class="small">{r.title}</div>
+                      <a class="small" href={`/products/${listingSlug}/reviews`}>
+                        Product page
+                      </a>
+                    </td>
+                    <td>
+                      <Stars rating={r.rating} size={14} />
+                    </td>
+                    <td>
+                      <Chip tone={tone}>{label}</Chip>
+                    </td>
+                    <td>{formatDate(r.createdAt)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PART_LABEL = Object.fromEntries(PARTS);
+
+/** How a reviewer proved they use the product, in words (section 36). */
+const PROOF_LABEL: Record<string, string> = {
+  work_email: 'work email',
+  linkedin: 'LinkedIn',
+  invoice: 'invoice',
+  order: 'order',
+  vendor_invite: 'vendor invite',
+  screenshot: 'screenshot',
+};
+
+/** One published review, as buyers see it (section 8: what a published review shows). */
+/** "the same day", "1 day later", "12 days later": how long the business took to answer. */
+function replyDelay(review: ReviewRow, reply: ReplyRow): string {
+  const days = Math.floor((reply.createdAt.getTime() - (review.publishedAt ?? review.createdAt).getTime()) / 86_400_000);
+  return days <= 0 ? 'the same day' : `${days === 1 ? '1 day' : `${days} days`} later`;
+}
+
+/** A review as buyers see it, with the business's reply. `children` adds tools below it (the business's reply form). */
+/** `report` is where the Report link goes: the public form by default, the business's own form in its inbox. */
+export function ReviewCard(props: { review: ReviewRow; reply?: ReplyRow; report?: string; children?: Child }) {
+  const r = props.review;
+  const reply = props.reply;
+  const meta = [labelOf(ROLES, r.reviewerRole), labelOf(COMPANY_SIZE, r.companySizeBand), labelOf(INDUSTRY, r.industry)].filter(Boolean).join(' · ');
+  const used = labelOf(DURATION, r.usageDuration);
+  const proof = PROOF_LABEL[r.proofMethod ?? ''] ?? 'proof of use';
+  const parts = Object.entries(r.parts).filter(([, v]) => v > 0);
+  return (
+    <article class="card review" id={`r-${r.publicId}`}>
+      <div class="review-head">
+        <div class="who">
+          <span class="avatar" aria-hidden="true">{initials(r.displayName)}</span>
+          <div class="stack-xs stack">
+            <span class="who-name">{r.displayName}</span>
+            <span class="small">{meta || 'Reviewer'}</span>
+          </div>
+        </div>
+        <div class="chips">
+          {r.verificationLevel >= 3 ? (
+            <Chip tone="ok" icon="shield">
+              Proof of use · {proof}
+            </Chip>
+          ) : r.verificationLevel === 2 ? (
+            <Chip tone="ok" icon="shield">
+              Verified · {proof}
+            </Chip>
+          ) : r.verificationLevel === 1 ? (
+            <Chip icon="check">Email confirmed</Chip>
+          ) : (
+            <Chip>Not verified</Chip>
+          )}
+          {r.source === 'invited' ? <Chip tone="blue">Invited by the business</Chip> : null}
+          {r.source === 'incentivized' ? <Chip tone="warn">Incentivized</Chip> : null}
+        </div>
+      </div>
+      <div class="row row-sm">
+        <Stars rating={r.rating} />
+        <span class="small">
+          {r.publishedAt ? formatDate(r.publishedAt) : ''}
+          {used ? ` · Used for ${used.toLowerCase()}` : ''}
+          {r.editedAt ? ` · Edited ${formatDate(r.editedAt)}` : ''}
+        </span>
+      </div>
+      <h3 class="review-title">{r.title}</h3>
+      <dl>
+        <div>
+          <dt>What they like</dt>
+          <dd>{r.likesText}</dd>
+        </div>
+        <div>
+          <dt>What could be better</dt>
+          <dd>{r.dislikesText}</dd>
+        </div>
+        <div>
+          <dt>Problem it solves</dt>
+          <dd>{r.problemText}</dd>
+        </div>
+      </dl>
+      {parts.length ? (
+        <p class="small">
+          {parts.map(([k, v]) => `${PART_LABEL[k] ?? k} ${v}/5`).join(' · ')} · Would recommend: {r.recommendScore}/10
+        </p>
+      ) : null}
+      {reply ? (
+        <section class="reply" aria-label={`Reply from ${reply.vendorName}`}>
+          <p class="reply-head">
+            <Icon name="chat" size={16} /> Reply from {reply.vendorName}
+            <span class="small">
+              {' '}
+              · {replyDelay(r, reply)}
+              {reply.editedAt ? ` · Edited ${formatDate(reply.editedAt)}` : ''}
+            </span>
+          </p>
+          <p class="reply-body">{reply.body}</p>
+        </section>
+      ) : null}
+      {props.children}
+      <div class="review-foot">
+        <a href={props.report ?? `/reviews/${r.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report this review by ${r.displayName}`}>
+          <Icon name="flag" size={14} /> Report this review
+        </a>
+      </div>
+    </article>
+  );
+}
+
+// ---- Reports (K04) ---------------------------------------------------------------------------------
+
+type Crumb = { name: string; href?: string };
+
+/** The review being reported, short enough to keep the form in view. */
+function ReviewQuote(props: { review: ReviewRow }) {
+  const r = props.review;
+  return (
+    <figure class="card quote">
+      <div class="row row-sm">
+        <Stars rating={r.rating} />
+        <span class="small">
+          {r.displayName}
+          {r.publishedAt ? ` · ${formatDate(r.publishedAt)}` : ''}
+        </span>
+      </div>
+      <blockquote class="review-title">{r.title}</blockquote>
+    </figure>
+  );
+}
+
+export function ReportPage(props: {
+  review: ReviewRow;
+  listingName: string;
+  crumbs: Crumb[];
+  kind: 'member' | 'vendor';
+  reasons: readonly ReportReason[];
+  action: string;
+  back: string;
+  form: { reason: string; details: string };
+  errors: FieldError[];
+  csrf: string;
+}) {
+  const vendor = props.kind === 'vendor';
+  return (
+    <div class="wrap wrap-slim">
+      <Crumbs items={props.crumbs} />
+      <div class="stack stack-sm">
+        <h1 class="h1">{vendor ? 'Report a review to the Trust desk' : 'Report this review'}</h1>
+        <p class="sub">
+          {vendor
+            ? `A person at NaiView checks every report about ${props.listingName}. The review stays up while we check, and a review is never removed for being negative.`
+            : `A person at NaiView checks every report. The review stays up while we check, and the writer is not told who reported it.`}
+        </p>
+      </div>
+      <ReviewQuote review={props.review} />
+      <ErrorSummary errors={props.errors} />
+      <form method="post" action={props.action} class="stack" novalidate>
+        <CsrfField token={props.csrf} />
+        <RadioList
+          id="reason"
+          legend="What is wrong with this review?"
+          options={props.reasons.map((r) => [r, REPORT_REASON_TEXT[r]])}
+          value={props.form.reason}
+          error={errFor(props.errors, 'reason')}
+        />
+        <TextArea
+          id="details"
+          label="What should the person checking look at?"
+          hint={
+            vendor
+              ? `${REPORT_MIN} to ${REPORT_MAX} characters. Only NaiView’s Trust desk reads this. Say what records you checked, for example that no customer by this name or company exists.`
+              : `${REPORT_MIN} to ${REPORT_MAX} characters. Only NaiView’s Trust desk reads this.`
+          }
+          value={props.form.details}
+          error={errFor(props.errors, 'details')}
+          rows={5}
+          maxlength={REPORT_MAX + 100}
+          minChars={REPORT_MIN}
+        />
+        <p class="small">We decide within 5 working days. Reports of personal details, threats or extortion are decided within 24 hours.</p>
+        <div class="form-actions">
+          <LinkButton href={props.back} kind="ghost">
+            Cancel
+          </LinkButton>
+          <Button icon="flag">Send report</Button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function ReportSentPage(props: { report: ReportRow; already: boolean; back: string; backLabel: string }) {
+  const r = props.report;
+  return (
+    <div class="status">
+      <span class="status-ic">
+        <Icon name="check" size={28} />
+      </span>
+      <h1 class="h1">{props.already ? 'You already reported this review' : 'Report sent'}</h1>
+      <p class="sub">
+        {props.already
+          ? `You reported it on ${formatDate(r.createdAt)}: “${REPORT_REASON_TEXT[r.reason]}”. Each person can report a review once.`
+          : 'Thank you. The review stays up while a person at NaiView checks it against our guidelines.'}{' '}
+        {r.status === 'open' ? `We will decide by ${formatDate(r.dueAt)} and tell you what we decided.` : 'We have decided on it and told you what we decided.'}
+      </p>
+      <LinkButton href={props.back}>{props.backLabel}</LinkButton>
+    </div>
+  );
+}

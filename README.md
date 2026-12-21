@@ -1,0 +1,84 @@
+# NaiView
+
+NaiView is a review and reputation platform for software and services, India first. Buyers read and compare verified reviews; businesses claim their page, reply to reviews and add website buttons. Money never changes a rating.
+
+One TypeScript codebase: [Hono](https://hono.dev) renders every page on the server (`hono/jsx`, no client framework) and runs on Cloudflare Workers with PostgreSQL through Hyperdrive. Locally it runs on Node with an in-process PostgreSQL ([PGlite](https://pglite.dev)), so there is nothing to install besides Node.
+
+## Quick start
+
+Needs Node 22 or later (`.nvmrc` pins the version CI uses) and Google Chrome for the browser tests.
+
+```sh
+npm ci
+npm run db:reset   # creates .data/pg and loads the sample data
+npm run dev        # http://localhost:8787
+```
+
+Sign in with any email: the one-time code prints in the terminal. Every company, person and review in the sample data is fictional, on `.example` domains.
+
+`.env.example` lists the settings. Development needs none of them.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Local server with reload |
+| `npm run check` | Typecheck, lint, module boundaries, unused code, unit and route tests. Run before every change is called done. |
+| `npm run e2e` | Playwright in Chrome, desktop and phone. Starts its own seeded server on port 8788. |
+| `npm run db:generate` | Writes a migration after a change to any `tables.ts` |
+| `npm run db:reset` | Deletes the local database and seeds it again |
+| `npm run build:worker` | Bundles the Worker into `dist/` without deploying |
+| `npm run images` | Redraws the logo PNGs and share picture from `public/favicon.svg` |
+
+## Layout
+
+```
+src/
+  app.tsx            composition: middleware, routes, event handlers, cron jobs
+  server.ts          Node entry (development, tests)
+  worker.ts          Cloudflare Workers entry
+  platform/          config, crypto, database, HTTP security, rate limits, outbox, audit log
+  modules/<name>/    tables, domain, repo, service, routes, views, index
+  views/             layout, shared UI components, error pages
+migrations/          SQL written by drizzle-kit; never edit one that has been applied
+scripts/             seed, sample data, boundary check, image generator
+test/                vitest: unit tests and route tests against the real app and database
+e2e/                 Playwright: every user flow in a real browser
+public/              CSS, the one small script, fonts, images
+docs/                PROGRESS.md (state of the build) and decisions/ (why things are the way they are)
+```
+
+### Modules
+
+Each module owns its PostgreSQL schema. Other code imports a module only through its `index.ts`, and only along these lines (`npm run check:boundaries` enforces them):
+
+| Module | Owns | May import |
+| --- | --- | --- |
+| catalog | listings, categories | nothing |
+| identity | accounts, sign-in codes, sessions | nothing |
+| trust | review risk scores, device links, blocklist | nothing |
+| pages | static pages (policies, how we check) | nothing |
+| reviews | reviews, replies, reports | catalog, identity, trust |
+| vendors | businesses, members, claims, dashboard | catalog, identity, reviews |
+| commerce | website buttons, `/go/` links, clicks | catalog, vendors, identity |
+| discovery | rankings, buyer pages, search, SEO, sitemaps | catalog, reviews, commerce |
+
+Modules talk across boundaries with events: a service writes its change and an outbox row in one transaction (`emit`), and `src/app.tsx` wires handlers such as `review.published → refreshListingStats`.
+
+### Security, by default
+
+- Strict Content Security Policy: no inline scripts or styles.
+- Every POST checks the Origin header and a double-submit CSRF token.
+- Responses are `private, no-store` unless a page calls `cachePublic`. Public pages never read the session.
+- Emails are stored encrypted (AES-GCM) with a keyed hash for lookups; IPs only as keyed hashes.
+- Another company's business pages answer 404, not 403.
+- State changes write to a hash-chained audit log.
+- An hourly job deletes sign-in codes, ended sessions, old rate-limit counters and delivered events once their retention runs out (`runHousekeeping` in `src/app.tsx`).
+
+## Deploying
+
+Not deployed yet. `wrangler.jsonc` describes the Worker; before the first deploy it needs a real Hyperdrive id, the `HMAC_KEY` and `ENC_KEY` secrets (`wrangler secret put`), an email provider, and migrations applied to the production database. Production refuses to start with development keys.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs the audit, `npm run check`, the Worker build and the browser tests on every push and pull request, once the code is on GitHub.

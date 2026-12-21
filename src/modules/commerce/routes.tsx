@@ -1,0 +1,270 @@
+/** Commerce HTTP interface: /go/ (screen B05) and a seller's website links (screen C01). */
+import { Hono } from 'hono';
+import { str } from '../../platform/forms';
+import { type AppEnv, type Ctx, clientIp, ipPrefix, readCookie } from '../../platform/http/context';
+import { csrfToken } from '../../platform/http/middleware';
+import { formatDate } from '../../platform/text';
+import { notFound, StatusPage } from '../../views/errors';
+import { render } from '../../views/render';
+import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, LinkButton, SelectField, TextField } from '../../views/ui';
+import type { FieldError } from '../../platform/forms';
+import { type ListingRow, listingBySlug } from '../catalog';
+import { requireViewer } from '../identity';
+import { canEditListing, provedDomain, roleFor } from '../vendors';
+import { COUNTRIES, fromPage, LINK_ID, PURPOSE_LABEL, validateLink } from './domain';
+import * as svc from './service';
+import { LINK_PURPOSES, type LinkPurpose } from './tables';
+
+const NOINDEX = { robots: 'noindex, nofollow' as const };
+
+function noTrack(c: Ctx): boolean {
+  return c.req.header('sec-gpc') === '1' || readCookie(c, 'nv_notrack') === '1' || c.req.query('notrack') === '1';
+}
+
+function goHeaders(c: Ctx) {
+  c.header('X-Robots-Tag', 'noindex, nofollow');
+  c.header('Cache-Control', 'private, no-store');
+}
+
+export function commerceRoutes() {
+  const r = new Hono<AppEnv>();
+
+  // /go?url=… and friends: never an open redirect (section 85).
+  r.get('/go', (c) => {
+    goHeaders(c);
+    return render(
+      c,
+      { ...NOINDEX, title: 'Link not accepted | NaiView' },
+      <StatusPage icon="lock" tone="bad" title="NaiView doesn’t forward web addresses" actions={<LinkButton href="/">Go to the home page</LinkButton>}>
+        <p class="sub">Visit website buttons use a saved link id that a business proved it owns. An address typed into a link is never followed, so nobody can use NaiView to send you to a fake site.</p>
+      </StatusPage>,
+      400,
+    );
+  });
+
+  r.get('/go/:id', async (c) => {
+    goHeaders(c);
+    const id = c.req.param('id');
+    if (!LINK_ID.test(id)) return notFound(c);
+    const deps = c.var.deps;
+    const ua = (c.req.header('user-agent') ?? '').slice(0, 400);
+    const res = await svc.resolveGo(deps, id, {
+      from: fromPage(c.req.query('from')),
+      country: (c.req.header('cf-ipcountry') ?? '').toUpperCase().slice(0, 2) || null,
+      tracked: !noTrack(c),
+      userAgent: ua,
+      purposeHeader: c.req.header('purpose') ?? null,
+      secPurpose: c.req.header('sec-purpose') ?? null,
+      visitorHash: await deps.keys.hash('visitor', `${ipPrefix(clientIp(c))}|${ua}`),
+    });
+    if (res.kind === 'missing') return notFound(c);
+    const l = res.listing;
+    if (res.kind === 'proved') return c.redirect(res.url, 302);
+    if (res.kind === 'stopped') {
+      return render(
+        c,
+        { ...NOINDEX, title: 'We stopped this link | NaiView' },
+        <StatusPage icon="lock" tone="bad" title="We stopped this link" actions={<LinkButton href={`/products/${l.slug}/alternatives`}>See alternatives to {l.name}</LinkButton>}>
+          <p class="sub">This link was switched off to keep you safe. You can still read {l.name}’s reviews on NaiView.</p>
+        </StatusPage>,
+        410,
+      );
+    }
+    if (res.kind === 'paused') {
+      c.header('Retry-After', '3600');
+      return render(
+        c,
+        { ...NOINDEX, title: 'Website not answering | NaiView' },
+        <StatusPage
+          icon="clock"
+          tone="warn"
+          title={`${l.name}’s website isn’t answering`}
+          actions={
+            <>
+              <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary">
+                Read reviews
+              </LinkButton>
+              <LinkButton href={`/products/${l.slug}/alternatives`}>See alternatives</LinkButton>
+            </>
+          }
+        >
+          <p class="sub">We check every link daily, and this one has failed for 3 days. We’ve told {l.companyName}. Try again later.</p>
+        </StatusPage>,
+        503,
+      );
+    }
+    const host = new URL(res.url).hostname;
+    return render(
+      c,
+      { ...NOINDEX, title: 'Check this website before you go | NaiView', description: 'This website has not been confirmed by its business yet. Check the address before you continue.' },
+      <StatusPage
+        icon="alert"
+        tone="warn"
+        title="Check before you go"
+        actions={
+          <>
+            <a class="btn" href={res.url} rel="nofollow noopener noreferrer">
+              Continue to {host}
+            </a>
+            <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary">
+              Back to {l.name}
+            </LinkButton>
+          </>
+        }
+      >
+        <p class="sub">
+          {l.name} hasn’t proved that it owns {host} yet, so NaiView can’t vouch for this address. Make sure it’s the site you expect before you sign in or pay. NaiView adds no tags to this link.
+        </p>
+      </StatusPage>,
+    );
+  });
+
+  async function loadEditable(c: Ctx): Promise<{ listing: ListingRow; canEdit: boolean } | null> {
+    const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
+    if (!l) return null;
+    const role = await roleFor(c.var.deps, c.var.viewer!.id, l);
+    if (!role) return null;
+    return { listing: l, canEdit: canEditListing(role) };
+  }
+
+  async function linksPage(c: Ctx, l: ListingRow, canEdit: boolean, form: { url: string; purpose: string; country: string; campaign: string }, errors: FieldError[], status: 200 | 422 = 200, flash?: string) {
+    const deps = c.var.deps;
+    const [links, counts, proved] = await Promise.all([svc.linksOf(deps.db, l.id), svc.clickCounts(deps, l.id), provedDomain(deps, l.vendorId)]);
+    const csrf = csrfToken(c);
+    const site = c.var.deps.config.siteUrl.replace(/^https?:\/\//, '');
+    return render(
+      c,
+      { ...NOINDEX, title: `Website links for ${l.name} | NaiView`, area: 'business' },
+      <div class="wrap">
+        <div class="stack stack-sm">
+          <a href={`/business/listings/${l.slug}`} class="small">
+            ← {l.name} dashboard
+          </a>
+          <h1 class="h1">Website links</h1>
+          <p class="sub">
+            Every Visit website, Pricing and Free trial button goes through NaiView first, so visits can be counted and checked. Links must be on {proved ?? 'your proved domain'}.
+          </p>
+        </div>
+        {flash ? <Alert tone="ok" role="status">{flash}</Alert> : null}
+        <Card>
+          <h2 class="h2">Your links</h2>
+          {links.length === 0 ? (
+            <p class="p">No links yet. Add your website below so buyers can visit it from your listing.</p>
+          ) : (
+            <div class="tbl-wrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Button</th>
+                    <th>Country</th>
+                    <th>Address</th>
+                    <th>Status</th>
+                    <th class="num">Visits (30 days)</th>
+                    <th>
+                      <span class="visually-hidden">Action</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {links.map((k) => {
+                    const n = counts.get(k.id) ?? { all: 0, counted: 0 };
+                    return (
+                      <tr>
+                        <td class="strong">{PURPOSE_LABEL[k.purpose]}</td>
+                        <td>{COUNTRIES.find(([x]) => x === k.country)?.[1] ?? k.country}</td>
+                        <td>
+                          {k.url}
+                          <div class="small">
+                            <code>{k.id}</code> · {site}/go/{k.id} · added {formatDate(k.createdAt)}
+                          </div>
+                        </td>
+                        <td>
+                          <Chip tone={k.status === 'active' ? 'ok' : k.status === 'paused' ? 'warn' : 'neutral'}>{k.status === 'active' ? 'Live' : k.status === 'paused' ? 'Paused' : 'Stopped'}</Chip>
+                        </td>
+                        <td class="num">
+                          {n.counted.toLocaleString('en-US')}
+                          <div class="small">{(n.all - n.counted).toLocaleString('en-US')} not counted</div>
+                        </td>
+                        <td class="num">
+                          {canEdit && k.status !== 'stopped' ? (
+                            <form method="post" action={`/business/listings/${l.slug}/links/${k.id}/stop`}>
+                              <CsrfField token={csrf} />
+                              <Button kind="secondary" size="sm">
+                                Stop
+                              </Button>
+                            </form>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p class="small">Not counted: crawlers, link previews, prefetches, and a second click from the same device within 30 seconds.</p>
+        </Card>
+        {canEdit ? (
+          <Card>
+            <h2 class="h2">Add a link</h2>
+            <ErrorSummary errors={errors} />
+            <form method="post" action={`/business/listings/${l.slug}/links`} class="stack" novalidate>
+              <CsrfField token={csrf} />
+              <div class="fields">
+                <SelectField id="purpose" label="Button" options={LINK_PURPOSES.map((p) => [p, PURPOSE_LABEL[p as LinkPurpose]] as [string, string])} value={form.purpose} error={errFor(errors, 'purpose')} />
+                <SelectField id="country" label="Country" options={COUNTRIES} value={form.country} error={errFor(errors, 'country')} />
+              </div>
+              <TextField id="url" label="Web address" type="url" hint={`Starts with https:// and is on ${proved ?? 'your proved domain'}. No short links and no utm_ tags: NaiView adds them.`} value={form.url} error={errFor(errors, 'url')} maxlength={2100} placeholder={`https://${proved ?? 'yourcompany.com'}/`} />
+              <TextField id="campaign" label="Campaign name" optional hint="2 to 40 lowercase letters, numbers, - or _. Replaces utm_campaign." value={form.campaign} error={errFor(errors, 'campaign')} maxlength={60} />
+              <div class="form-actions">
+                <Button>Add link</Button>
+              </div>
+            </form>
+          </Card>
+        ) : (
+          <Alert tone="info">Your role can see links but not change them. Ask an owner, admin or editor.</Alert>
+        )}
+      </div>,
+      status,
+    );
+  }
+
+  const blank = { url: '', purpose: 'visit_website', country: 'ALL', campaign: '' };
+
+  r.get('/business/listings/:slug/links', requireViewer('business'), async (c) => {
+    const found = await loadEditable(c);
+    if (!found) return notFound(c);
+    const done = c.req.query('done');
+    const flash = done === 'added' ? 'Link added. It works on your listing straight away.' : done === 'stopped' ? 'Link stopped. Buttons using it are hidden now.' : undefined;
+    return linksPage(c, found.listing, found.canEdit, blank, [], 200, flash);
+  });
+
+  r.post('/business/listings/:slug/links', requireViewer('business'), async (c) => {
+    const found = await loadEditable(c);
+    if (!found) return notFound(c);
+    if (!found.canEdit) return notFound(c);
+    const l = found.listing;
+    const body = await c.req.parseBody();
+    const form = { url: str(body, 'url', 2100), purpose: str(body, 'purpose', 30), country: str(body, 'country', 3), campaign: str(body, 'campaign', 60) };
+    const existing = await svc.linksOf(c.var.deps.db, l.id);
+    const checked = validateLink(form, {
+      companyName: l.companyName,
+      provedDomain: await provedDomain(c.var.deps, l.vendorId),
+      taken: existing.filter((k) => k.status !== 'stopped').map((k) => ({ purpose: k.purpose, country: k.country })),
+    });
+    if (!checked.ok) return linksPage(c, l, true, form, checked.errors, 422);
+    await svc.createLink(c.var.deps, l, c.var.viewer!.id, checked.value);
+    // Post/Redirect/Get, so refreshing the page never adds the link twice.
+    return c.redirect(`/business/listings/${l.slug}/links?done=added`, 303);
+  });
+
+  r.post('/business/listings/:slug/links/:id/stop', requireViewer('business'), async (c) => {
+    const found = await loadEditable(c);
+    if (!found || !found.canEdit) return notFound(c);
+    const id = c.req.param('id');
+    if (!LINK_ID.test(id) || !(await svc.stopLink(c.var.deps, found.listing, c.var.viewer!.id, id))) return notFound(c);
+    return c.redirect(`/business/listings/${found.listing.slug}/links?done=stopped`, 303);
+  });
+
+  return r;
+}

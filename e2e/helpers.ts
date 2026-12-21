@@ -1,0 +1,118 @@
+/** Shared steps for the end-to-end suite: sign in with the emailed code, and watch every page for problems. */
+import { expect, type Page, type TestInfo } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+
+const MAIL_LOG = '.data/e2e-mail.log';
+
+function mailLines(): { to: string; kind: string; text: string }[] {
+  if (!existsSync(MAIL_LOG)) return [];
+  return readFileSync(MAIL_LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+}
+
+/** How many emails have been sent so far; pass it to codeFor to wait for the next one. */
+export const mailCount = () => mailLines().length;
+
+/** Waits for a new sign-in email to this address and returns its 6-digit code. */
+export async function codeFor(email: string, before: number): Promise<string> {
+  for (let i = 0; i < 50; i++) {
+    const mine = mailLines().slice(before).filter((m) => m.to === email);
+    const code = mine.length ? /\b(\d{6})\b/.exec(mine[mine.length - 1]!.text)?.[1] : undefined;
+    if (code) return code;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`no code was emailed to ${email}`);
+}
+
+/** A different client address per test, so sign-in rate limits behave as for separate people. */
+export async function asNewVisitor(page: Page, info: TestInfo) {
+  const n = (info.workerIndex * 1000 + info.testId.length * 7 + Date.now()) % 250;
+  await page.context().setExtraHTTPHeaders({ 'cf-connecting-ip': `198.51.100.${n}` });
+}
+
+/** Signs in from the sign-in page the browser is on (or opens it). New accounts fill in their details. */
+export async function signIn(page: Page, email: string, opts: { as?: 'member' | 'business'; name?: string; company?: string } = {}) {
+  if (!new URL(page.url()).pathname.startsWith('/signin')) await page.goto(`/signin?as=${opts.as ?? 'member'}`);
+  const before = mailLines().length;
+  await page.locator('input[name=email]').fill(email);
+  await page.locator('form[action="/signin"] button[type=submit]').click();
+  await expect(page).toHaveURL(/\/signin\/code/);
+  await page.locator('input[name=code]').fill(await codeFor(email, before));
+  await page.locator('form[action="/signin/code"] button[type=submit]').click();
+  await page.waitForLoadState('domcontentloaded');
+  if (new URL(page.url()).pathname === '/account/details') {
+    await page.locator('#f-name').fill(opts.name ?? 'Test Person');
+    await page.locator('label:has(input[name=display][value=first_initial])').click();
+    if (await page.locator('#f-company').count()) {
+      await page.locator('#f-company').fill(opts.company ?? 'Test Company');
+      await page.locator('#f-website').fill(email.split('@')[1]!);
+    }
+    await page.locator('#f-terms').check();
+    await page.locator('#f-adult').check();
+    await page.locator('form[action="/account/details"] button[type=submit]').click();
+    await page.waitForLoadState('domcontentloaded');
+  }
+}
+
+/**
+ * Collects console errors (including blocked-by-CSP messages), uncaught script errors and failed
+ * same-origin requests. Call `expectClean()` at the end of a test.
+ */
+export function watch(page: Page) {
+  const problems: string[] = [];
+  page.on('console', (m) => {
+    // Chrome logs every 4xx page as "Failed to load resource". Forms answer 422 and missing pages 404
+    // on purpose; 5xx answers and broken assets are caught from the responses below instead.
+    if (m.type() === 'error' && !/Failed to load resource: the server responded with a status of 4\d\d/.test(m.text())) problems.push(`console: ${m.text()}`);
+  });
+  page.on('pageerror', (e) => problems.push(`script: ${e.message}`));
+  page.on('response', (r) => {
+    const u = new URL(r.url());
+    if (u.hostname === 'localhost' && r.status() >= 500) problems.push(`HTTP ${r.status()} ${u.pathname}`);
+    if (u.hostname === 'localhost' && u.pathname.startsWith('/assets/') && r.status() >= 400) problems.push(`asset ${r.status()} ${u.pathname}`);
+  });
+  return {
+    problems,
+    expectClean: () => expect(problems, problems.join('\n')).toEqual([]),
+  };
+}
+
+/** Basic page checks every screen must pass: one h1, a language, labelled fields, nothing wider than the screen. */
+export async function checkPage(page: Page) {
+  const r = await page.evaluate(() => {
+    const unlabelled = Array.from(document.querySelectorAll('input:not([type=hidden]), select, textarea'))
+      .filter((el) => {
+        const f = el as HTMLInputElement;
+        return !(f.labels && f.labels.length) && !f.getAttribute('aria-label') && !f.getAttribute('aria-labelledby');
+      })
+      .map((el) => (el as HTMLInputElement).name || el.id);
+    return {
+      h1: document.querySelectorAll('h1').length,
+      lang: document.documentElement.lang,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      unlabelled,
+      imgsWithoutAlt: Array.from(document.images).filter((i) => !i.hasAttribute('alt')).length,
+    };
+  });
+  expect(r.h1, 'exactly one h1').toBe(1);
+  expect(r.lang).toBe('en-IN');
+  expect(r.overflow, 'page wider than the screen').toBeLessThanOrEqual(0);
+  expect(r.unlabelled, 'fields without a label').toEqual([]);
+  expect(r.imgsWithoutAlt).toBe(0);
+}
+
+const OUTSIDE = /^https:\/\/[^/]*\.example\//;
+
+/**
+ * Runs an action that should send the browser to a business's own website, and returns the address
+ * the browser asked for. The sample sites end in .example, which never resolves, so the page itself
+ * fails to load; what matters is where NaiView sent the visitor. (Playwright routes cannot answer a
+ * request that follows a redirect, so the request is watched instead of faked.)
+ */
+export async function outsideVisit(page: Page, action: () => Promise<unknown>): Promise<URL> {
+  const failed = page.waitForEvent('requestfailed', { predicate: (r) => OUTSIDE.test(r.url()), timeout: 10_000 });
+  const [req] = await Promise.all([page.waitForRequest(OUTSIDE), action().catch(() => undefined)]);
+  // Let Chrome finish showing its "site can't be reached" page, so the next step starts clean.
+  await failed.catch(() => undefined);
+  await page.waitForLoadState('load').catch(() => undefined);
+  return new URL(req.url());
+}

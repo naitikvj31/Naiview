@@ -1,0 +1,172 @@
+# NaiView build progress
+
+Read this first when resuming. Update it after every finished step.
+
+## Goal (from the founder, 2026-12-20)
+
+- Build the real NaiView product code, matching the design canvas screens and the blueprint exactly.
+- Then loop: test as every kind of user (buyer, reviewer, seller, agency, admin), find bugs, fix, optimise, and repeat until everything works and looks like the designs.
+- Never compromise security.
+- Order the founder asked for (2026-12-20 23:00):
+  1. Write the code first.
+  2. Then loop: test, fix and clean up the codebase. "Humans and robots make mistakes before perfection."
+  3. Then Playwright: drive a real browser A to Z through every flow discussed, for every user type.
+- `sitemap.xml` and `robots.txt` are explicitly wanted.
+- Keep the codebase clean: small modules, no dead code, no commented-out code, clear names.
+
+Sources of truth:
+- Blueprint doc (sections 1 to 91). Ask the founder for access.
+- Design canvas, every screen and email. Ask the founder for access.
+
+## Decisions
+
+- One TypeScript codebase. Hono serves both the API and the public pages, as server-rendered JSX with no client framework. The blueprint said Astro; Hono JSX keeps one Worker, can be tested without a browser and ships almost no JavaScript. Record this in `docs/decisions/0001-hono-jsx.md` and update doc section 12.
+- Business pages are server-rendered for now. The React dashboard comes when it needs rich interactivity.
+- PostgreSQL through Drizzle: PGlite in-process for development and tests, postgres.js with Hyperdrive in production. One PostgreSQL schema per module.
+- Strict CSP: no inline scripts or styles. Bar widths use `.w0`–`.w100` classes.
+- URLs follow section 87:
+  - `/products/{slug}/reviews`, with `/products/{slug}` answering 301 to it
+  - `/products/{slug}/alternatives` and `/products/{slug}/pricing`
+  - `/categories/{slug}`
+  - `/compare/{a}-vs-{b}`, A to Z; the reverse order answers 301
+  - `/go/lnk_XXXXX`
+- Launch trust stage: a person checks every review, so screening never auto-publishes at launch (section 10).
+
+## Done
+
+- [x] Project, dependencies, tsconfig, vitest, drizzle config, `.env.example`
+- [x] Platform layer
+  - [x] config: production refuses development keys
+  - [x] crypto: HMAC Keyring, AES-GCM, UUIDv7, random codes
+  - [x] text checks: contact details, capitals, free and throwaway email domains, domain matching, safe next path
+  - [x] store: rate limits, outbox, hash-chained audit log
+  - [x] HTTP: context, cookies, security headers, canonical paths, CSRF
+- [x] Tables for every module, plus migration `migrations/0000_init.sql`
+- [x] UI components (`src/views/ui.tsx`) and layout (`src/views/layout.tsx`)
+- [x] `public/assets/app.css` (design tokens, phone layout at 760px and below), `app.js` (counters, suggestions, resend timer, compare bar), `favicon.svg`, Inter fonts
+- [x] `src/views/render.tsx`, `src/views/errors.tsx` (404, 403 and csrf, 429, 500, each with a reference)
+- [x] `src/platform/forms.ts` (FieldError, `str`, `bool`)
+- [x] identity module: domain, repo, service, views, routes, index. Code sign-in, details, account, sessions, sign out. Exports `withViewer`, `requireViewer(as)` and `takeFlash`.
+- [x] catalog: repo and index (`list_name` column added to categories, so the migration must be regenerated: delete `migrations/` and run `npx drizzle-kit generate --name init`)
+- [x] reviews/domain.ts: options, section 48 validation, `writingSuggestions`, `starsDisagree`
+- [x] trust module (rules-v0 scoring, device links, blocklist, risk_scores)
+- [x] reviews module: repo, service (submit, then screen), views (B06 with Preview, sent page, My reviews, ReviewCard), routes, index
+- [x] discovery: domain (score, index rules, title and description pickers), service (listing_stats refresh and rerank), views (home, categories, category, product, alternatives, compare, picker, search), routes and index.
+- [x] vendors module: claim (work email at the listing's domain), business home and dashboard, `roleFor` and `provedDomain`
+- [x] commerce module: `/go/` with all 5 cases (proved 302 with tags, unproved warning, paused 503, stopped 410, sponsored cpc), bot/prefetch/repeat filtering, Sec-GPC and cookie opt-out; seller links page C01 with every rule
+- [x] discovery routes: every buyer page with titles (30-60), descriptions (70-155), canonical, index rules, JSON-LD (Organization, WebSite, BreadcrumbList, ItemList, SoftwareApplication/Service with rating only when indexable); sitemap index + 4 sitemaps (indexable pages only); robots.txt (Disallow all outside production); llms.txt; security.txt
+- [x] pages module: how we check, guidelines, security, privacy and terms (draft for a lawyer), privacy choices (visit tags on or off)
+- [x] `src/platform/events.ts` (outbox drain with claim, retry and dead letter), `src/app.tsx`, `src/server.ts`, `src/worker.ts`, `wrangler.jsonc`, `public/_headers`
+- [x] `scripts/sample-data.ts` (shared by seed and tests), `scripts/seed.ts`, `scripts/check-boundaries.ts`
+- [x] Tests: 73 passing (unit: ranking worked example, templates, link rules, claim rules, trust rules, crypto, audit chain, rate limits; routes: SEO and index rules, redirects, crawler files, headers, XSS escaping, /go/ cases, sign-in, pause, open redirect, CSRF, sign-out, review write flow, own-company block, claim, join request, IDOR 404, link rules)
+- Bugs found and fixed by tests on 2026-12-21: review filters marked every product page noindex (pick() bug); device cookie over 400 days crashed the write-a-review form; compare pairs with a missing product redirected before answering 404; static files returned 500
+- [x] Visual pass against the canvas (2026-12-21): home, category, product and write-a-review match `shots/ref` at 1440 and 390. Fixed: feature list spacing, sources card overflow, Apply button showing next to auto-submitting selects, hero widths, tile and row listing cards, stale CSS after edits (asset URLs now carry a content hash in development).
+- [x] Write-a-review shows one step at a time with Continue and Back (`app.js` section 10). Without JavaScript all five steps show on one page and the form still works. A server error opens the step that holds the field.
+- [x] Playwright end-to-end suite (`e2e/`, `npm run e2e`): 80 tests in real Chrome at 1440x900 and on a Pixel 7 screen, against a fresh seeded database on port 8788 (`.data/e2e`). Sign-in codes are read from `.data/e2e-mail.log`.
+  - `buyer.spec.ts`: search, category sort and filters, compare bar, product page, alternatives, Visit website (tagged redirect, warning page), privacy choices on and off, 404
+  - `reviewer.spec.ts`: sign in by emailed code, new-account details, five steps with Back, a server error that reopens step 3, preview, send, My reviews, sign out; a wrong code refused, then the right one accepted
+  - `business.spec.ts`: claim with a work email, link refused with reasons, link added, refresh never adds it twice, new link works on `/go/`, stop answers 410, another company's pages answer 404; a personal email cannot claim
+  - `security.spec.ts`: headers, no cookies on cached pages, session cookie flags, open redirects, script injection, CSRF, 64 KB body limit, `/go/` takes IDs only, robots outside production
+  - `pages.spec.ts`: 23 pages on both screens; one h1, labelled fields, no sideways scrolling, alt text, title and description rules, JSON-LD parses, skip link first; every internal link answers below 400
+  - Last run: 73 passed, 7 skipped (screen-independent checks run on desktop only).
+- Bugs found by the browser run on 2026-12-21, all fixed:
+  - Compare bar never appeared: the checkboxes join the form through `form="compare-form"`, which the script did not look for.
+  - Searching "accounting" found no products: search now also matches the category name.
+  - Adding a website link and refreshing could add it twice: adding and stopping now redirect (Post/Redirect/Get) with a message.
+  - The links page always showed "naiview.com/go/…" instead of the real site address, and did not show the link ID.
+  - `/trust/security` description was 157 characters (limit 155). `/signin`, `/search`, privacy choices and the `/go/` warning page had no description; several titles were under 30 characters.
+  - The privacy choices message now says whether tags are on or off.
+
+- [x] Loop round 1 (2026-12-21, after the browser suite):
+  - ADR `docs/decisions/0001-hono-jsx.md`; blueprint doc now says Hono JSX in all five places it said Astro (rev 189).
+  - `scripts/make-images.ts` draws `public/assets/logo-512.png` (Organization logo), `public/apple-touch-icon.png` and the share picture `public/assets/og-v1.png` from `public/favicon.svg` with Chrome. Every page has og:image (1200x630), og:locale `en_IN` and a large Twitter card. A new share picture gets a new file name, because `/assets/` is cached for a year.
+  - `clientIp` trusts only `cf-connecting-ip` in production and checks its shape; `x-real-ip` counts only in development (3 unit tests).
+  - `/products/{slug}/pricing` (section 87): plan cards, quick answers, prices next to up to 6 products in the same category, value-for-money rating, the business's own Pricing link (else Visit website), phone bar. Indexed only while prices were checked in the last 90 days, with an older-prices warning otherwise; 404 when no prices are published. JSON-LD has one Offer per priced plan and no rating (no stars for pricing pages). Listed in the products sitemap. The product page links to it.
+  - Checks: 79 unit and route tests, 78 browser tests (8 skipped), Worker build 315 KiB gzip.
+- [x] Compare 2 to 4 products (2026-12-21): `/compare/a-vs-b-vs-c[-vs-d]`, slugs A to Z, other orders answer 301. Only pairs are indexed (section 87: one page per pair); 3 or 4 wait with noindex, follow. Each column has "Remove {name}", which leads to the set without it. On phones the label column and group headings stay in view while the products scroll sideways.
+  - Bug fixed: the compare bar allows 4 products, but `/compare` kept only the first 2 and dropped the rest silently. More than 4 now gets "Choose up to 4 products to compare." (422).
+  - Checks: 81 unit and route tests, 78 browser tests (8 skipped).
+- [x] Titles carry the year only from 1 February, India time (section 87: after January's data refresh). `titleYear()` in discovery/domain.ts, with separate title choices for January, because `pickTitle` takes the longest title that fits.
+- [x] `/for-businesses` (screens S01 and J03): why list, how claiming works, what works today and what comes next, plans Free $0 / Starter $200 / Growth $600 / Scale $1,000 a month with "Opening soon" on paid plans, what money never buys. Public, cached and indexed; it is a separate address from `/business`, which stays private to each signed-in person, so a cache can never mix the two. Header and footer link to it.
+  - Copy fixed so it promises only what is built: claim pages and sign-in no longer promise replies to reviews or saved lists (replies are next).
+  - SEO bug fixed: the core sitemap listed `/business/claim`, which is noindex. It now lists only indexable pages, adding `/for-businesses`, `/trust/security`, `/privacy` and `/terms`.
+  - Checks: 85 unit and route tests, 80 browser tests (8 skipped).
+
+- [x] Business replies to reviews (section 11, screen S09, 2026-12-21):
+  - `/business/listings/{slug}/reviews`: tabs "Needs reply (N)" and "All", 20 a page, newest first. Owners, admins and editors get a reply box under each live review; viewers see replies only. Another company's listing, or a buyer account, gets 404.
+  - One public reply per review. Editing keeps every version (`reviews.vendor_reply_versions`) and the public page says "Edited". Each post or edit is in the audit log and the outbox (`reply.published`, `reply.updated`). 30 replies an hour per business.
+  - Same policy check as reviews (`checkReply`): 20 to 2,000 characters, no phone numbers, emails or links, no threats (legal action, lawyer, police, FIR in capitals only, because "fir" is ordinary Hinglish), nothing offered for changing a review, no shouting. A refused reply comes back with the text kept, the reason under the box, and the page scrolled to that review.
+  - Public: "Reply from {company} · N days later" under the review on the product page.
+  - Reply rate in the product page's Company card: share of reviews answered within 2 days over the last 12 months. Only reviews that arrived after the claim count (new column `catalog.listings.claimed_at`, migration 0002, backfilled from the business's verification date), a review younger than 2 days waits its turn, and fewer than 3 counted reviews show nothing. Never used in ranking.
+  - Dashboard card "Reviews and replies" with the count waiting. `/for-businesses` and sign-in now list replies under what works today.
+  - Checks: 98 unit and route tests, 80 browser tests (8 skipped).
+
+- [x] Reports on published reviews (section 49 K04, section 26, 2026-12-21):
+  - Every review card has "Report this review" (rel nofollow). Members use `/reviews/{id}/report`; the business uses `/business/listings/{slug}/reviews/{id}/report` from its inbox, with its own reasons (not a customer, duplicate, extortion and so on). The writer can't report their own review; someone with an email at the business's domain is sent to the business account instead.
+  - A reason and 20 to 500 characters. One report per person per review (unique index), 10 a day per person. Stored in `reviews.review_reports` (migration 0003) with a deadline: 24 hours for personal details, threats and extortion, else 5 working days (Monday to Friday, India time). Audit log and outbox event `review.reported`.
+  - Security decision: a report never hides a review by itself, or anyone could hide an honest review by picking "personal details". Urgent reports get the 24-hour deadline and a person decides.
+  - `robots.txt` now blocks all of `/reviews/` (report and sent pages).
+  - Checks: 112 unit and route tests, 82 browser tests (8 skipped).
+- [x] Engineering pass (2026-12-21), measured before changing anything:
+  - Database round trips per page (counted on PGlite): business reviews inbox 10 → 6, business dashboard 6 → 5, product page 10 → 8. `listPublished` returns rows and total in one query (`count(*) over()`); `replyCounts` gives both inbox counts in one query; the product page takes its own stats from the category ranking it already loads. Other pages: 0 to 5 queries. Not done on purpose: joining catalog listings with discovery stats would save one more round trip but cross a module's tables.
+  - Bug fixed: a `flagged` review is live on public pages, but reports and the reply rate only counted `published`, so its Report link would have answered 404 once the moderation desk flags anything. One rule now (`isLive`), with a regression test.
+  - Review public ids are checked in one place (`isPublicId`); `findByPublicId` refuses anything else without a query. Duplicate report-page code removed.
+  - Worker build: 326 KiB gzip.
+  - Found: the project sat on the Mac's Desktop, which iCloud Drive syncs. iCloud had made 50 conflict copies ("file 2.ext"), including a second copy of the dev database folder. Removed (all generated); the project moved out of iCloud in the next pass.
+  - Requirement for the moderation desk: public pages are cached at the edge for 5 minutes (`s-maxage=300`) and nothing purges them yet. Removing a review for personal data must purge its product, category and compare pages (section 26 says within a minute).
+
+- [x] Codebase pass (2026-12-21, founder: "ekdum proper codebase"):
+  - Moved to `~/Developer/naiview`, out of iCloud (it had started making conflict copies of `.data/e2e` again). Copied with rsync, diffed identical (108 files), reinstalled from the lockfile, every check rerun there. Now a git repository; README.md for developers, `.nvmrc`, CI workflow (`.github/workflows/ci.yml`, untested until the code is on GitHub).
+  - Gap found: the cron only delivered events, so nothing was ever deleted. Sign-in codes (each with an encrypted email) stayed after use or expiry, against the blueprint's "deleted after use or expiry"; `deleteExpiredCodes` existed but nothing called it. Rate-limit counters, ended sessions, sign-in pauses and delivered events also grew for ever. Added hourly housekeeping (`runHousekeeping`, cron `7 * * * *`, also hourly on the Node server): codes 1 hour after use or expiry, ended pauses, sessions 30 days after they end, rate-limit windows that have closed, delivered events after 7 days (failed ones stay for a person). `hitLimit` now refuses windows over 1 day, so the cleanup can't cut a live window. A test keeps `wrangler.jsonc` and `CRONS` in step. 5 tests.
+  - `npm run check` now also runs oxlint (0 warnings) and knip (unused files, exports and dependencies), and typechecks `e2e/` and `playwright.config.ts`, which were outside the typecheck before (they were clean).
+  - Removed dead code: 6 unused functions (`findUserById`, `latestPublishedAcross`, `peekLimit`, `cachePrivate`, `looksLikeIndianMobile`, the old `deleteExpiredCodes`), 1 unused package (`@fontsource-variable/inter`; the fonts are already in `public/assets/fonts`). 33 symbols used only inside their own file are no longer exported, and module `index.ts` files export only what other modules use.
+  - "Which listing states are public" was written in 3 places that disagreed (an unused constant even listed suspended and discontinued). One rule now: `isPublicListing` in catalog.
+  - Icon names are typed (`IconName`), so a misspelt icon fails the typecheck instead of quietly showing a box; names from data go through `iconName()`.
+  - `npm audit`: production 0; development had 4 moderate (an old esbuild inside drizzle-kit, only reachable through esbuild's dev server, which drizzle-kit never starts). Overridden to esbuild 0.25; drizzle-kit still reports "No schema changes". Now 0 everywhere, and CI fails on any moderate or worse.
+  - Checks: 117 unit and route tests, 82 browser tests (8 skipped), Worker 326.6 KiB gzip.
+
+## Module wiring plan (no import cycles)
+
+- catalog imports nothing.
+- identity imports nothing.
+- trust imports nothing. Reviews passes trust a plain signals object; trust returns the score, codes and decision, and stores `risk_scores`, `device_links` and `blocklist`.
+- reviews imports catalog, identity and trust. It runs the write flow, the sent page and `/account/reviews`. Its public queries are `publishedFacts(listingId)` and `listPublished(listingId, opts)`.
+- discovery imports catalog and reviews. It owns `listing_stats` and the adjusted score, plus every buyer page:
+  - home, `/categories`, category, product reviews, alternatives, compare and search
+  - SEO title and description templates, JSON-LD, `sitemap.xml`, `robots.txt`, `llms.txt`
+- vendors imports catalog and identity: claim and the business dashboard.
+- commerce imports catalog, vendors and identity: `/go/`, website links (C01) and clicks.
+- Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
+- Trailing slash: `canonicalPaths` sends 301s to the version without the slash.
+- Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
+
+## Next
+
+1. Moderation desk for staff (passkeys, Cloudflare Access in production): the reports queue with deadlines, decisions with a statement of reasons, emails to both sides, and edge-cache purge when a review comes down.
+   - It is also what sets listings to suspended or discontinued. The blueprint keeps those pages public with a banner (ProductPage already has both banners) but `isPublicListing` hides them today. Open them then, and decide whether they take new reviews and appear in search.
+2. Then the loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
+
+## Loop backlog (after the first slice)
+
+- Turnstile
+- email provider adapter (Amazon SES)
+- feature thumbs
+- proof uploads
+- one-time review links and invites
+- helpful votes
+- Hindi pages
+- React dashboard
+- Ask NaiView
+- Lighthouse performance budget
+- OWASP ZAP baseline
+- end-user test scripts for each persona
+
+## Commands
+
+```
+cd ~/Developer/naiview
+npm run check        # typecheck, lint, module boundaries, unused code, tests
+npm run dev          # http://localhost:8787, sign-in codes print in this terminal
+npm run db:generate  # after changing any tables.ts
+npm run e2e          # Playwright in Chrome, desktop and phone (starts its own server on :8788)
+```

@@ -1,0 +1,288 @@
+/** Screens U01 (sign in, code, new account) and U02 (account). */
+import type { Child } from 'hono/jsx';
+import type { FieldError } from '../../platform/forms';
+import type { Viewer } from '../../platform/http/context';
+import { formatDate } from '../../platform/text';
+import {
+  Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, Icon, KeyValue, LinkButton, Logo, Segmented, TextField,
+} from '../../views/ui';
+import type { Audience } from './domain';
+
+function AuthShell(props: { children: Child }) {
+  return (
+    <div class="auth">
+      <div class="auth-intro">
+        <Logo />
+        <h1 class="h1">Sign in or create an account</h1>
+        <p class="sub">Use a 6-digit code sent to your email. Business accounts use an email at the company’s own domain.</p>
+        <ul class="checklist">
+          <li>
+            <Icon name="check" /> Buyers and reviewers: write reviews and follow their checks
+          </li>
+          <li>
+            <Icon name="check" /> Businesses: claim your listing, reply to reviews and manage website buttons
+          </li>
+          <li>
+            <Icon name="check" /> The same steps create a new account
+          </li>
+        </ul>
+      </div>
+      <Card class="auth-card">{props.children}</Card>
+    </div>
+  );
+}
+
+function AudienceTabs(props: { current: Audience | 'team'; next: string | null }) {
+  const q = props.next ? `&next=${encodeURIComponent(props.next)}` : '';
+  const tabs: [Audience | 'team', string, string][] = [
+    ['member', 'Buyer or reviewer', `/signin?as=member${q}`],
+    ['business', 'Business', `/signin?as=business${q}`],
+    ['team', 'NaiView team', '/signin?as=team'],
+  ];
+  return (
+    <nav class="auth-tabs" aria-label="Who are you?">
+      {tabs.map(([k, label, href]) => (
+        <a href={href} aria-current={props.current === k ? 'page' : undefined}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+export function SignInPage(props: { audience: Audience | 'team'; next: string | null; email?: string; error?: string; info?: string; csrf: string }) {
+  if (props.audience === 'team') {
+    return (
+      <AuthShell>
+        <AudienceTabs current="team" next={props.next} />
+        <h2 class="h2-lg">NaiView team</h2>
+        <p class="p">
+          Staff never sign in here. The staff console has its own address, works only with a passkey on a company device, and sits behind an
+          extra access check. Nobody from NaiView will ever ask you for a sign-in code.
+        </p>
+        <LinkButton href="/signin" kind="secondary">
+          Back to sign in
+        </LinkButton>
+      </AuthShell>
+    );
+  }
+  const biz = props.audience === 'business';
+  return (
+    <AuthShell>
+      <AudienceTabs current={props.audience} next={props.next} />
+      <h2 class="h2-lg">{biz ? 'Sign in to your business account' : 'Sign in or create an account'}</h2>
+      <p class="p">{biz ? 'Use your work email, for example you@patangcrm.in. We send a 6-digit code.' : 'Use your email address. We send a 6-digit code.'}</p>
+      {props.info ? <Alert tone="info">{props.info}</Alert> : null}
+      <form method="post" action="/signin" class="stack" novalidate>
+        <CsrfField token={props.csrf} />
+        <input type="hidden" name="as" value={props.audience} />
+        {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
+        <TextField
+          id="email"
+          label={biz ? 'Work email' : 'Email or mobile number'}
+          type="email"
+          value={props.email}
+          error={props.error}
+          autocomplete="email"
+          inputmode="email"
+          maxlength={254}
+          placeholder={biz ? 'you@company.com' : 'you@company.com or 98765 43210'}
+          autofocus
+        />
+        <Button size="lg" block>
+          Send code
+        </Button>
+      </form>
+      <p class="small">Protected by rate limits: at most 5 codes an hour per email. NaiView will never call you to ask for a code.</p>
+    </AuthShell>
+  );
+}
+
+export function CodePage(props: { masked: string; error?: string; info?: string; resendAt: Date; note?: string; csrf: string }) {
+  return (
+    <AuthShell>
+      <h2 class="h2-lg">Enter your code</h2>
+      <p class="p" role="status">
+        {props.info ?? `We sent a 6-digit code to ${props.masked}. It works for 10 minutes.`}
+      </p>
+      {props.note ? <Alert tone="warn">{props.note}</Alert> : null}
+      <form method="post" action="/signin/code" class="stack" novalidate>
+        <CsrfField token={props.csrf} />
+        <TextField
+          id="code"
+          label="6-digit code"
+          error={props.error}
+          autocomplete="one-time-code"
+          inputmode="numeric"
+          maxlength={12}
+          pattern="[0-9 ]*"
+          class="code-field"
+          autofocus
+        />
+        <Button size="lg" block>
+          Continue
+        </Button>
+      </form>
+      <form method="post" action="/signin/resend" class="row">
+        <CsrfField token={props.csrf} />
+        <button type="submit" class="linkish" data-wait-until={String(props.resendAt.getTime())}>
+          Resend code
+        </button>
+        <a href="/signin" class="small">
+          Use a different email
+        </a>
+      </form>
+    </AuthShell>
+  );
+}
+
+export interface DetailsValues {
+  name: string;
+  display: string;
+  company: string;
+  website: string;
+  terms: boolean;
+  adult: boolean;
+  newsletter: boolean;
+}
+
+export function DetailsPage(props: { audience: Audience; values: DetailsValues; errors: FieldError[]; next: string; csrf: string; summaryTitle?: string }) {
+  const v = props.values;
+  const e = props.errors;
+  return (
+    <AuthShell>
+      <h2 class="h2-lg">A few details</h2>
+      <p class="p">Your email is never shown. Choose how your name appears on reviews.</p>
+      <ErrorSummary errors={e} title={props.summaryTitle} />
+      <form method="post" action="/account/details" class="stack" novalidate>
+        <CsrfField token={props.csrf} />
+        <input type="hidden" name="next" value={props.next} />
+        <input type="hidden" name="as" value={props.audience} />
+        <TextField id="name" label="Your name" value={v.name} error={errFor(e, 'name')} autocomplete="name" maxlength={80} />
+        <Segmented
+          id="display"
+          legend="How your name shows on reviews"
+          value={v.display}
+          error={errFor(e, 'display')}
+          options={[
+            ['full', 'Full name'],
+            ['first_initial', 'First name and initial'],
+            ['initials', 'Initials'],
+          ]}
+        />
+        {props.audience === 'business' ? (
+          <>
+            <TextField id="company" label="Company name" value={v.company} error={errFor(e, 'company')} autocomplete="organization" maxlength={100} />
+            <TextField id="website" label="Company website" value={v.website} error={errFor(e, 'website')} placeholder="patangcrm.in" maxlength={200} autocomplete="url" />
+          </>
+        ) : null}
+        <Checkbox
+          id="terms"
+          checked={v.terms}
+          error={errFor(e, 'terms')}
+          label={
+            <>
+              I agree to the <a href="/terms">Terms</a> and the <a href="/privacy">Privacy Policy</a>.
+            </>
+          }
+        />
+        <Checkbox id="adult" checked={v.adult} error={errFor(e, 'adult')} label="I am 18 or older." />
+        <Checkbox id="newsletter" checked={v.newsletter} label="Send me the monthly NaiView buyer’s guide. (Optional; you can stop it any time.)" />
+        <Button size="lg" block>
+          Create my account
+        </Button>
+      </form>
+    </AuthShell>
+  );
+}
+
+export function AccountPage(props: {
+  viewer: Viewer;
+  sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null }[];
+  flash?: string;
+  csrf: string;
+}) {
+  const v = props.viewer;
+  return (
+    <div class="wrap wrap-narrow">
+      {props.flash ? <Alert tone="ok" role="status">{props.flash}</Alert> : null}
+      <div class="stack-sm stack">
+        <h1 class="h1">Your account</h1>
+        <p class="sub">Signed in as {v.emailMasked}. Your email is never shown on NaiView.</p>
+      </div>
+      <div class="two-col">
+        <div class="main">
+          <Card>
+            <h2 class="h2">Profile</h2>
+            <KeyValue
+              rows={[
+                ['Name', v.displayName ?? '—'],
+                ['Name on reviews', v.displayStyle === 'full' ? 'Full name' : v.displayStyle === 'initials' ? 'Initials' : 'First name and initial'],
+                ['Member since', formatDate(v.createdAt)],
+                ['Sign-in check', v.verificationLevel >= 1 ? 'Email confirmed' : 'Not confirmed'],
+              ]}
+            />
+          </Card>
+          <Card>
+            <h2 class="h2">Signed-in devices</h2>
+            <p class="p">Sign out of any device you don’t recognise.</p>
+            <div class="tbl-wrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Device</th>
+                    <th>Last active</th>
+                    <th>
+                      <span class="visually-hidden">Action</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {props.sessions.map((s) => (
+                    <tr>
+                      <td>
+                        {s.userAgent ?? 'A browser'}
+                        {s.id === v.sessionId ? <span class="small"> · this device</span> : null}
+                      </td>
+                      <td>{formatDate(s.lastSeenAt)}</td>
+                      <td class="num">
+                        {s.id === v.sessionId ? null : (
+                          <form method="post" action={`/account/sessions/${s.id}/end`}>
+                            <CsrfField token={props.csrf} />
+                            <Button kind="secondary" size="sm">
+                              Sign out
+                            </Button>
+                          </form>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+        <div class="side">
+          <Card>
+            <h2 class="h2">Your activity</h2>
+            <LinkButton href="/account/reviews" kind="secondary" icon="star" block>
+              My reviews
+            </LinkButton>
+            <LinkButton href="/business" kind="secondary" icon="box" block>
+              My business listings
+            </LinkButton>
+            <LinkButton href="/privacy/choices" kind="secondary" icon="lock" block>
+              Privacy choices
+            </LinkButton>
+            <form method="post" action="/signout">
+              <CsrfField token={props.csrf} />
+              <Button kind="ghost" icon="logout" block>
+                Sign out
+              </Button>
+            </form>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,269 @@
+/** Identity HTTP interface: sign in, code, new-account details, account, sign out. */
+import { Hono } from 'hono';
+import { createMiddleware } from 'hono/factory';
+import { bool, str } from '../../platform/forms';
+import { type AppEnv, type Ctx, clientIp, dropCookie, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
+import { csrfToken } from '../../platform/http/middleware';
+import { hitLimit } from '../../platform/store';
+import { safeNextPath } from '../../platform/text';
+import { forbidden, tooMany } from '../../views/errors';
+import { render } from '../../views/render';
+import { type Audience, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
+import * as svc from './service';
+import { AccountPage, CodePage, DetailsPage, type DetailsValues, SignInPage } from './views';
+
+const SIGNIN_DESCRIPTION = 'Sign in to NaiView with a one-time code sent to your email. Write reviews, follow their checks and manage your business listing.';
+
+const SID = 'nv_sid';
+const CHAL = 'nv_chal';
+const HINT = 'nv_signed_in';
+const FLASH = 'nv_flash';
+
+const FLASHES: Record<string, string> = {
+  welcome_back: MSG.welcomeBack,
+  signed_out: MSG.signedOut,
+};
+
+/** Loads the signed-in viewer when a session cookie is present. Public cached pages never use this. */
+export const withViewer = createMiddleware<AppEnv>(async (c, next) => {
+  const token = readCookie(c, SID);
+  if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) {
+    const viewer = await svc.viewerFromToken(c.var.deps, token);
+    if (viewer) c.set('viewer', viewer);
+    else {
+      dropCookie(c, SID);
+      dropHint(c);
+    }
+  }
+  await next();
+});
+
+function signInUrl(c: Ctx, as: Audience = 'member') {
+  const url = new URL(c.req.url);
+  const next = safeNextPath(url.pathname + url.search);
+  return `/signin?as=${as}&next=${encodeURIComponent(next)}`;
+}
+
+/** Requires a signed-in, active account. New accounts finish their details first. */
+export function requireViewer(as: Audience = 'member') {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    const v = c.var.viewer;
+    if (!v) return c.redirect(signInUrl(c, as), 303);
+    if (v.state === 'suspended' || v.state === 'banned') return forbidden(c);
+    if (v.state === 'pending_details') {
+      const url = new URL(c.req.url);
+      return c.redirect(`/account/details?next=${encodeURIComponent(safeNextPath(url.pathname + url.search))}`, 303);
+    }
+    await next();
+  });
+}
+
+function setHint(c: Ctx) {
+  putCookie(c, HINT, '1', { httpOnly: false, maxAgeSec: SESSION_DAYS * 86400 });
+}
+function dropHint(c: Ctx) {
+  dropCookie(c, HINT);
+}
+
+export function takeFlash(c: Ctx): string | undefined {
+  const key = readCookie(c, FLASH);
+  if (!key) return undefined;
+  dropCookie(c, FLASH);
+  if (key.startsWith('welcome_new:')) {
+    const first = decodeURIComponent(key.slice('welcome_new:'.length)).slice(0, 40);
+    return MSG.welcomeNew(first);
+  }
+  return FLASHES[key];
+}
+
+function setFlash(c: Ctx, key: string) {
+  putCookie(c, FLASH, key, { maxAgeSec: 120 });
+}
+
+function audienceOf(v: string | undefined): Audience | 'team' {
+  return v === 'business' ? 'business' : v === 'team' ? 'team' : 'member';
+}
+
+function nextOrNull(v: string | undefined | null): string | null {
+  const p = safeNextPath(v, '');
+  return p ? p : null;
+}
+
+export function identityRoutes() {
+  const r = new Hono<AppEnv>();
+
+  r.get('/signin', (c) => {
+    const audience = audienceOf(c.req.query('as'));
+    if (c.var.viewer && c.var.viewer.state !== 'pending_details') {
+      return c.redirect(safeNextPath(c.req.query('next'), '/account'), 303);
+    }
+    return render(
+      c,
+      { title: 'Sign in or create an account | NaiView', robots: 'noindex, follow', area: 'bare', description: SIGNIN_DESCRIPTION },
+      <SignInPage audience={audience} next={nextOrNull(c.req.query('next'))} csrf={csrfToken(c)} />,
+    );
+  });
+
+  r.post('/signin', async (c) => {
+    const body = await c.req.parseBody();
+    const as = audienceOf(str(body, 'as', 20));
+    const audience: Audience = as === 'business' ? 'business' : 'member';
+    const next = nextOrNull(str(body, 'next', 600));
+    const raw = str(body, 'email', 320);
+    const csrf = csrfToken(c);
+    const show = (error: string, status: 422 | 429 = 422) =>
+      render(c, { title: 'Sign in or create an account | NaiView', robots: 'noindex, follow', area: 'bare', description: SIGNIN_DESCRIPTION }, <SignInPage audience={audience} next={next} email={raw} error={error} csrf={csrf} />, status);
+
+    const parsed = parseSignInInput(raw, audience);
+    if (!parsed.ok) return show(parsed.error);
+
+    const result = await svc.requestCode(c.var.deps, { email: parsed.email, audience, nextPath: next, ip: clientIp(c) });
+    if (result.kind === 'error') return show(result.message, result.message === MSG.paused ? 422 : 429);
+
+    putCookie(c, CHAL, result.challenge, { maxAgeSec: 15 * 60 });
+    if (parsed.personalNote) putCookie(c, FLASH, 'personal_note', { maxAgeSec: 900 });
+    return c.redirect('/signin/code', 303);
+  });
+
+  r.get('/signin/code', async (c) => {
+    const challenge = readCookie(c, CHAL);
+    const view = challenge ? await svc.describeChallenge(c.var.deps, challenge) : null;
+    if (!view) return c.redirect('/signin', 303);
+    const note = readCookie(c, FLASH) === 'personal_note' ? MSG.personalEmailNote : undefined;
+    return render(c, { title: 'Enter your code | NaiView', robots: 'noindex, nofollow', area: 'bare' }, <CodePage masked={view.masked} resendAt={view.resendAt} note={note} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/signin/code', async (c) => {
+    const deps = c.var.deps;
+    const challenge = readCookie(c, CHAL);
+    if (!challenge) return c.redirect('/signin', 303);
+    const view = await svc.describeChallenge(deps, challenge);
+    if (!view) {
+      return render(c, { title: 'Sign in | NaiView', robots: 'noindex, nofollow', area: 'bare' }, <SignInPage audience="member" next={null} info={MSG.noChallenge} csrf={csrfToken(c)} />, 410);
+    }
+    const ipHit = await hitLimit(deps.db, `otp-verify-ip:${await deps.keys.hash('ip', clientIp(c))}`, OTP.verifiesPerMinutePerIp, 60, deps.now());
+    if (!ipHit.ok) return tooMany(c, ipHit.retryAfterSec, 'code tries');
+
+    const body = await c.req.parseBody();
+    const csrf = csrfToken(c);
+    const again = (error: string, status: 410 | 422 | 423 = 422) =>
+      render(c, { title: 'Enter your code | NaiView', robots: 'noindex, nofollow', area: 'bare' }, <CodePage masked={view.masked} resendAt={view.resendAt} error={error} csrf={csrf} />, status);
+
+    const code = parseCode(str(body, 'code', 20));
+    if (!code) return again(MSG.codeShort);
+
+    const result = await svc.verifyCode(deps, challenge, code);
+    if (result.kind === 'wrong') return again(result.message);
+    if (result.kind === 'expired') return again(result.message, 410);
+    if (result.kind === 'paused') {
+      dropCookie(c, CHAL);
+      return render(c, { title: 'Sign-in paused | NaiView', robots: 'noindex, nofollow', area: 'bare' }, <SignInPage audience={view.audience} next={null} info={result.message} csrf={csrf} />, 423);
+    }
+    if (result.kind === 'gone') {
+      dropCookie(c, CHAL);
+      return render(c, { title: 'Sign in | NaiView', robots: 'noindex, nofollow', area: 'bare' }, <SignInPage audience={view.audience} next={null} info={result.message} csrf={csrf} />, 410);
+    }
+
+    const old = readCookie(c, SID);
+    if (old) await svc.endSession(deps, old);
+    const token = await svc.startSession(deps, result.userId, { ipPrefix: ipPrefix(clientIp(c)), userAgent: c.req.header('user-agent') ?? '' });
+    putCookie(c, SID, token, { maxAgeSec: SESSION_DAYS * 86400 });
+    setHint(c);
+    dropCookie(c, CHAL);
+    dropCookie(c, FLASH);
+
+    const fallback = result.audience === 'business' ? '/business' : '/account';
+    const next = safeNextPath(result.nextPath, fallback);
+    if (result.needsDetails) {
+      return c.redirect(`/account/details?next=${encodeURIComponent(next)}${result.audience === 'business' ? '&as=business' : ''}`, 303);
+    }
+    setFlash(c, 'welcome_back');
+    return c.redirect(next, 303);
+  });
+
+  r.post('/signin/resend', async (c) => {
+    const deps = c.var.deps;
+    const challenge = readCookie(c, CHAL);
+    if (!challenge) return c.redirect('/signin', 303);
+    const view = await svc.describeChallenge(deps, challenge);
+    const csrf = csrfToken(c);
+    const result = await svc.resendCode(deps, challenge, clientIp(c));
+    if (result.kind === 'error') {
+      if (!view) {
+        return render(c, { title: 'Sign in | NaiView', robots: 'noindex, nofollow', area: 'bare' }, <SignInPage audience="member" next={null} info={result.message} csrf={csrf} />, 410);
+      }
+      return render(c, { title: 'Enter your code | NaiView', robots: 'noindex, nofollow', area: 'bare' }, <CodePage masked={view.masked} resendAt={view.resendAt} info={result.message} csrf={csrf} />, 429);
+    }
+    putCookie(c, CHAL, result.challenge, { maxAgeSec: 15 * 60 });
+    const fresh = await svc.describeChallenge(deps, result.challenge);
+    return render(
+      c,
+      { title: 'Enter your code | NaiView', robots: 'noindex, nofollow', area: 'bare' },
+      <CodePage masked={result.masked} resendAt={fresh?.resendAt ?? deps.now()} info={MSG.resent(result.masked)} csrf={csrf} />,
+    );
+  });
+
+  const detailsMeta = { title: 'A few details | NaiView', robots: 'noindex, nofollow' as const, area: 'bare' as const };
+
+  r.get('/account/details', (c) => {
+    const v = c.var.viewer;
+    if (!v) return c.redirect(signInUrl(c), 303);
+    const next = safeNextPath(c.req.query('next'), '/account');
+    if (v.state !== 'pending_details') return c.redirect(next, 303);
+    const audience: Audience = c.req.query('as') === 'business' ? 'business' : 'member';
+    const values: DetailsValues = { name: '', display: 'first_initial', company: '', website: '', terms: false, adult: false, newsletter: false };
+    return render(c, detailsMeta, <DetailsPage audience={audience} values={values} errors={[]} next={next} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/account/details', async (c) => {
+    const v = c.var.viewer;
+    if (!v) return c.redirect('/signin', 303);
+    const body = await c.req.parseBody();
+    const next = safeNextPath(str(body, 'next', 600), '/account');
+    if (v.state !== 'pending_details') return c.redirect(next, 303);
+    const audience: Audience = str(body, 'as', 20) === 'business' ? 'business' : 'member';
+    const values: DetailsValues = {
+      name: str(body, 'name', 200),
+      display: str(body, 'display', 20),
+      company: str(body, 'company', 200),
+      website: str(body, 'website', 300),
+      terms: bool(body, 'terms'),
+      adult: bool(body, 'adult'),
+      newsletter: bool(body, 'newsletter'),
+    };
+    const checked = validateDetails(
+      { name: values.name, displayStyle: values.display, companyName: values.company, companyWebsite: values.website, terms: values.terms, adult: values.adult, newsletter: values.newsletter },
+      audience,
+    );
+    if (!checked.ok) {
+      const title = checked.errors.length > 1 ? MSG.several(checked.errors.length) : undefined;
+      return render(c, detailsMeta, <DetailsPage audience={audience} values={values} errors={checked.errors} next={next} csrf={csrfToken(c)} summaryTitle={title} />, 422);
+    }
+    await svc.completeDetails(c.var.deps, v.id, checked.value);
+    setFlash(c, `welcome_new:${encodeURIComponent(checked.value.name.split(' ')[0] ?? '')}`);
+    return c.redirect(next, 303);
+  });
+
+  r.get('/account', requireViewer(), async (c) => {
+    const v = c.var.viewer!;
+    const sessions = await svc.listMySessions(c.var.deps, v.id);
+    return render(c, { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <AccountPage viewer={v} sessions={sessions} flash={takeFlash(c)} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/account/sessions/:id/end', requireViewer(), async (c) => {
+    const id = c.req.param('id');
+    if (/^[0-9a-f-]{36}$/.test(id)) await svc.endOtherSession(c.var.deps, c.var.viewer!.id, id);
+    return c.redirect('/account', 303);
+  });
+
+  r.post('/signout', async (c) => {
+    const token = readCookie(c, SID);
+    if (token) await svc.endSession(c.var.deps, token);
+    dropCookie(c, SID);
+    dropHint(c);
+    setFlash(c, 'signed_out');
+    return c.redirect('/', 303);
+  });
+
+  return r;
+}
