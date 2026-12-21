@@ -12,10 +12,17 @@ import { createApp, runScheduled } from './app';
 import { type AppConfig, loadConfig } from './platform/config';
 import { Keyring } from './platform/crypto';
 import { createPostgresDb } from './platform/db/client';
-import { type Deps, jsonLogger, UnconfiguredMailer } from './platform/deps';
+import { type Deps, type FileStore, jsonLogger, UnconfiguredMailer } from './platform/deps';
+
+interface Bucket {
+  put(key: string, value: Uint8Array): Promise<unknown>;
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  delete(key: string): Promise<void>;
+}
 
 interface Env {
   ADMIN_URL: string;
+  PROOFS: Bucket;
   HYPERDRIVE: { connectionString: string };
   APP_ENV?: string;
   SITE_URL?: string;
@@ -42,10 +49,19 @@ async function base(env: Env) {
   return cached;
 }
 
+const bucketFiles = (bucket: Bucket): FileStore => ({
+  put: async (key, bytes) => void (await bucket.put(key, bytes)),
+  get: async (key) => {
+    const file = await bucket.get(key);
+    return file ? new Uint8Array(await file.arrayBuffer()) : null;
+  },
+  delete: (key) => bucket.delete(key),
+});
+
 async function open(env: Env): Promise<{ deps: Deps; close: () => Promise<void> }> {
   const { config, keys } = await base(env);
   const handle = createPostgresDb(env.HYPERDRIVE.connectionString, { max: 1 });
-  const deps: Deps = { db: handle.db, config, keys, mailer: new UnconfiguredMailer(), now: () => new Date(), log: jsonLogger('info') };
+  const deps: Deps = { db: handle.db, config, keys, mailer: new UnconfiguredMailer(), files: bucketFiles(env.PROOFS), now: () => new Date(), log: jsonLogger('info') };
   return { deps, close: handle.close };
 }
 

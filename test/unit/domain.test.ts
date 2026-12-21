@@ -3,7 +3,7 @@ import { classifyClick, taggedUrl, validateLink } from '../../src/modules/commer
 import { adjustedScore, checkDescription, checkTitle, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, promiseState, rankByNeeds, recencyWeight, titleYear } from '../../src/modules/discovery/domain';
 import { robotsTxt } from '../../src/modules/discovery/seo';
 import { badgeCode, claimLine } from '../../src/modules/promises/domain';
-import { checkReply, checkReport, MEMBER_REASONS, replyRate, reportDueAt, reportPriority, VENDOR_REASONS } from '../../src/modules/reviews/domain';
+import { checkAppeal, checkDecision, checkReply, checkReport, describeFile, MEMBER_REASONS, proofTypeOf, replyRate, reportDueAt, reportPriority, VENDOR_REASONS } from '../../src/modules/reviews/domain';
 import { scoreSignals, type Signals } from '../../src/modules/trust/domain';
 import { checkClaimEmail } from '../../src/modules/vendors/domain';
 import { containsContactDetails, hostBelongsTo, safeNextPath } from '../../src/platform/text';
@@ -191,6 +191,45 @@ describe('safety helpers', () => {
     expect(titleYear(new Date('2026-12-31T20:00:00Z'))).toBeNull(); // 1 Jan 2027 01:30 in India
     expect(titleYear(new Date('2027-01-15T06:00:00Z'))).toBeNull();
     expect(titleYear(new Date('2027-01-31T20:00:00Z'))).toBe('2027'); // 1 Feb 01:30 in India
+  });
+});
+
+describe('proof of use and decisions (sections 9 and 26)', () => {
+  const head = (...b: number[]) => new Uint8Array([...b, 0, 0, 0, 0, 0, 0, 0, 0]);
+  it('knows a file by its first bytes', () => {
+    expect(proofTypeOf(head(0x25, 0x50, 0x44, 0x46, 0x2d))).toBe('application/pdf');
+    expect(proofTypeOf(head(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a))).toBe('image/png');
+    expect(proofTypeOf(head(0xff, 0xd8, 0xff))).toBe('image/jpeg');
+    expect(proofTypeOf(new TextEncoder().encode('RIFF1234WEBPVP8 '))).toBe('image/webp');
+    for (const other of ['RIFF1234WAVEfmt ', 'GIF89a', 'MZ', '<svg>', ' %PDF-1.7', '']) expect(proofTypeOf(new TextEncoder().encode(other))).toBeNull();
+  });
+  it('says what a file is without its name', () => {
+    expect(describeFile({ contentType: 'application/pdf', size: 210_000 })).toBe('PDF, 210 KB');
+    expect(describeFile({ contentType: 'image/jpeg', size: 1_250_000 })).toMatch(/^JPG picture, 1\.[23] MB$/);
+    expect(describeFile({ contentType: 'image/png', size: 12 })).toBe('PNG picture, 1 KB');
+  });
+
+  const form = { action: '', proof: '', fixReason: '', rejectReason: '', note: '', teamNote: '' };
+  const fields = (f: Partial<typeof form>, ctx = { hasProof: false, appeal: false }) => {
+    const res = checkDecision({ ...form, ...f }, { ...ctx, product: 'Saral Sales' });
+    return res.ok ? [] : res.errors.map((e) => e.field);
+  };
+  it('needs a reason for every no', () => {
+    expect(fields({ action: 'publish' })).toEqual([]);
+    expect(fields({ action: 'fix' })).toEqual(['fixReason']);
+    expect(fields({ action: 'reject', fixReason: 'no_proof' })).toEqual(['rejectReason']);
+    expect(fields({ action: 'publish' }, { hasProof: true, appeal: false })).toEqual(['proof']);
+    expect(fields({ action: 'reject', rejectReason: 'fake' }, { hasProof: true, appeal: false })).toEqual([]);
+    expect(fields({ action: 'publish', note: 'x'.repeat(5000) })).toEqual(['note']);
+  });
+  it('answers an appeal in words, and never with another request', () => {
+    const appeal = { hasProof: false, appeal: true };
+    expect(fields({ action: 'fix', note: 'Please change the second paragraph.' }, appeal)).toEqual(['action']);
+    expect(fields({ action: 'reject', note: 'No.' }, appeal)).toEqual(['note']);
+    expect(fields({ action: 'reject', note: 'The review is about a different product.' }, appeal)).toEqual([]);
+    expect(checkAppeal('too short')).toHaveLength(1);
+    expect(checkAppeal('We use it every day in our shop.')).toEqual([]);
+    expect(checkAppeal('x'.repeat(1001))).toHaveLength(1);
   });
 });
 

@@ -37,6 +37,12 @@ export async function updateReview(db: Db, id: string, set: Partial<typeof revie
   await db.update(reviews).set(set).where(eq(reviews.id, id));
 }
 
+/** Updates the review only if it still has this status. Returns whether it did. */
+export async function updateIfStatus(db: Db, id: string, status: ReviewStatus, set: Partial<typeof reviews.$inferInsert>): Promise<boolean> {
+  const rows = await db.update(reviews).set(set).where(and(eq(reviews.id, id), eq(reviews.status, status))).returning({ id: reviews.id });
+  return rows.length > 0;
+}
+
 export async function findOpenByAuthor(db: Db, listingId: string, authorId: string): Promise<ReviewRow | undefined> {
   return (
     await db

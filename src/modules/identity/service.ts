@@ -248,6 +248,12 @@ export async function recipientOf(deps: Pick<Deps, 'db' | 'keys'>, userId: strin
   return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails };
 }
 
+/** What a moderator may know about a reviewer's account. Never the address itself, only its domain. */
+export async function accountFacts(deps: Pick<Deps, 'db'>, userId: string): Promise<{ createdAt: Date; emailDomain: string } | null> {
+  const user = await repo.findUserById(deps.db, userId);
+  return user ? { createdAt: user.createdAt, emailDomain: user.emailDomain } : null;
+}
+
 export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean }> {
   const user = await repo.findUserById(deps.db, userId);
   return { replies: user?.replyEmails ?? true };

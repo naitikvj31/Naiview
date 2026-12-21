@@ -3,6 +3,9 @@ import { appeal, at, define, excerpt, guidelines, hi, inventory, lit, mask, md, 
 
 const row = inventory('C');
 
+/** The moderator's own words, when they added any. */
+const fromModerator = (note: string | undefined): Block[] => (note ? [{ kind: 'quote', body: note, by: 'From the moderator' }] : []);
+
 const C01 = define({
   ...row('C01', 'Review received', 'Now', 'Reviewer', 'A review is sent'),
   sample: { firstName: 'Aarav', product: 'LedgerLeaf', reviewId: 'R-8F2K' },
@@ -23,7 +26,7 @@ const C01 = define({
 
 const C02 = define({
   ...row('C02', 'Review published', 'Desk', 'Reviewer', 'A review goes live'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', reviewId: 'R-8F2K', proofLabel: 'Verified · invoice', reviewPath: '/products/ledgerleaf/reviews#r-R-8F2K' },
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', reviewId: 'R-8F2K', proofLabel: 'Proof of use · invoice', reviewPath: '/products/ledgerleaf/reviews#r-R-8F2K' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `Your review of ${v.product} is live`,
@@ -41,7 +44,7 @@ const C02 = define({
 
 const C03 = define({
   ...row('C03', 'Needs more proof', 'Desk', 'Reviewer', 'A moderator asks for proof; 14 days to answer'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', due: '4 Jan 2027', proofPath: '/account/reviews/R-8F2K/proof', reviewId: 'R-8F2K', decisionId: 'D-2H7P' },
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', due: '4 Jan 2027', proofPath: '/account/reviews/8f2k04xa/fix', reviewId: 'R-8F2K', decisionId: 'D-2H7P', moderatorNote: undefined as string | undefined },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `Can you show us you use ${v.product}?`,
@@ -49,11 +52,12 @@ const C03 = define({
     blocks: [
       { kind: 'h', text: 'One more step before we publish' },
       hi(v.firstName),
-      { kind: 'p', text: md`We need proof that you use ${v.product} before your review goes live. It’s saved until then. Any one of these works:` },
-      { kind: 'list', items: ['An invoice or bill (we blur amounts and personal details)', 'An order number', 'A work email at the company that uses it', 'A screenshot of you signed in'] },
+      { kind: 'p', text: md`We need proof that you use ${v.product} before your review goes live. It’s saved until then. Either of these works:` },
+      { kind: 'list', items: ['An invoice, bill or receipt. You can hide the prices.', 'A screenshot of you signed in to it'] },
+      ...fromModerator(v.moderatorNote),
       { kind: 'facts', rows: [['Add proof by', v.due]] },
       { kind: 'button', label: 'Add proof', href: at(ctx.siteUrl, v.proofPath) },
-      { kind: 'small', text: 'We delete proof files 30 days after checking them and keep only the result.' },
+      { kind: 'small', text: 'Only the moderator opens the file. We delete it as soon as they decide.' },
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
     ],
   }),
@@ -61,7 +65,7 @@ const C03 = define({
 
 const C04 = define({
   ...row('C04', 'Proof reminder (proposed)', 'Desk', 'Reviewer', '3 days before the 14 days end'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', due: '4 Jan 2027', proofPath: '/account/reviews/R-8F2K/proof', reviewId: 'R-8F2K' },
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', due: '4 Jan 2027', proofPath: '/account/reviews/8f2k04xa/fix', reviewId: 'R-8F2K' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `3 days left to add proof for your ${v.product} review`,
@@ -77,16 +81,22 @@ const C04 = define({
 });
 
 const C05 = define({
-  ...row('C05', 'Proof time ended', 'Desk', 'Reviewer', '14 days pass with no proof'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', writePath: '/products/ledgerleaf/write', reviewId: 'R-8F2K' },
+  ...row('C05', 'Time to answer ended', 'Desk', 'Reviewer', '14 days pass with no proof, or 30 with no change'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', asked: 'proof' as 'proof' | 'change', writePath: '/products/ledgerleaf/write', reviewId: 'R-8F2K' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `Your review of ${v.product} wasn’t published`,
-    preheader: 'The 14 days to add proof have passed.',
+    preheader: v.asked === 'proof' ? 'The 14 days to add proof have passed.' : 'The 30 days to change it have passed.',
     blocks: [
-      { kind: 'h', text: 'The time to add proof has run out' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we didn’t get proof that you use ${v.product} within 14 days, so your review wasn’t published.` },
-      { kind: 'p', text: 'This doesn’t count against you. If you still use it, write a new review and add proof when you send it.' },
+      { kind: 'h', text: v.asked === 'proof' ? 'The time to add proof has run out' : 'The time to change your review has run out' },
+      {
+        kind: 'p',
+        text:
+          v.asked === 'proof'
+            ? md`Hi ${v.firstName}, we didn’t get proof that you use ${v.product} within 14 days, so your review wasn’t published.`
+            : md`Hi ${v.firstName}, we asked for one change to your review of ${v.product} and didn’t get it within 30 days, so it wasn’t published.`,
+      },
+      { kind: 'p', text: v.asked === 'proof' ? 'This doesn’t count against you. If you still use it, write a new review and add proof when you send it.' : 'This doesn’t count against you. If you still use it, you can write a new review.' },
       { kind: 'button', label: 'Write a new review', href: at(ctx.siteUrl, v.writePath) },
       sign(`Review ${v.reviewId}`),
     ],
@@ -94,7 +104,7 @@ const C05 = define({
 });
 
 /** Section 26: the reason text each reason code puts into an email. */
-const REASON_TEXT = {
+export const REVIEW_REASON_TEXT = {
   personal_info: 'it includes a phone number or other contact details.',
   no_proof: 'we couldn’t confirm you use the product.',
   wrong_product: 'it seems to be about a different product or company.',
@@ -110,9 +120,11 @@ const C06 = define({
   sample: {
     firstName: 'Aarav',
     product: 'LedgerLeaf',
-    reasonText: REASON_TEXT.personal_info as string,
+    reasonText: REVIEW_REASON_TEXT.personal_info as string,
     moderatorNote: 'Please take out the sales manager’s mobile number in your third answer.' as string | undefined,
-    fixPath: '/account/reviews/R-8F2K/fix',
+    proofAccepted: false,
+    due: '20 Jan 2027',
+    fixPath: '/account/reviews/8f2k04xa/fix',
     appealPath: '/appeals/new?d=D-5K1W',
     reviewId: 'R-8F2K',
     decisionId: 'D-5K1W',
@@ -125,8 +137,9 @@ const C06 = define({
       { kind: 'h', text: 'Your review needs one change' },
       hi(v.firstName),
       { kind: 'p', text: md`Thanks for reviewing ${v.product}. We can’t publish it yet because ${v.reasonText}` },
-      { kind: 'p', text: 'Change that part and send it again. The rest of your review and your proof are saved.' },
-      ...(v.moderatorNote ? [{ kind: 'quote', body: v.moderatorNote, by: 'From the moderator' } as Block] : []),
+      { kind: 'p', text: `Change that part and send it again. The rest of your review is saved.${v.proofAccepted ? ' Your proof was accepted and the file is deleted, so you won’t need it again.' : ''}` },
+      ...fromModerator(v.moderatorNote),
+      { kind: 'facts', rows: [['Send it by', v.due]] },
       { kind: 'button', label: 'Fix my review', href: at(ctx.siteUrl, v.fixPath) },
       appeal(ctx, v.appealPath),
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
@@ -136,7 +149,7 @@ const C06 = define({
 
 const C07 = define({
   ...row('C07', 'We can’t publish your review', 'Desk', 'Reviewer', 'Rejected with a final reason'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', reasonText: REASON_TEXT.conflict as string, appealPath: '/appeals/new?d=D-6N3R', reviewId: 'R-8F2K', decisionId: 'D-6N3R' },
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', reasonText: REVIEW_REASON_TEXT.conflict as string, moderatorNote: undefined as string | undefined, appealPath: '/appeals/new?d=D-6N3R', reviewId: 'R-8F2K', decisionId: 'D-6N3R' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `We can’t publish your review of ${v.product}`,
@@ -145,6 +158,7 @@ const C07 = define({
       { kind: 'h', text: 'We can’t publish your review' },
       hi(v.firstName),
       { kind: 'p', text: md`Thanks for reviewing ${v.product}. We can’t publish it because ${v.reasonText} The same ${guidelines(ctx)} apply to every review on NaiView.` },
+      ...fromModerator(v.moderatorNote),
       appeal(ctx, v.appealPath),
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
     ],
@@ -362,7 +376,7 @@ const C19 = define({
   sample: {
     firstName: 'Aarav',
     product: 'LedgerLeaf',
-    reasonText: REASON_TEXT.incentive_hidden as string,
+    reasonText: REVIEW_REASON_TEXT.incentive_hidden as string,
     publicNote: 'A review was removed here on 21 Dec 2026 because the writer got something for it and didn’t say so.',
     appealPath: '/appeals/new?d=D-3M8J',
     reviewId: 'R-8F2K',
@@ -408,6 +422,7 @@ const C21 = define({
     outcome: 'overturned' as 'overturned' | 'partly' | 'upheld',
     explanation: 'Your invoice shows your company bought LedgerLeaf in March 2026, so the first decision was wrong. Your review is now live.',
     reviewPath: '/products/ledgerleaf/reviews#r-R-8F2K',
+    fix: undefined as { path: string; due: string } | undefined,
     appealId: 'P-6W4D',
   },
   build: (v, ctx) => {
@@ -423,7 +438,10 @@ const C21 = define({
         { kind: 'notice', tone: v.outcome === 'upheld' ? 'warn' : 'ok', text: 'Someone not involved in the first decision reviewed your appeal.' },
         { kind: 'p', text: lit(v.explanation) },
         ...(v.outcome === 'upheld'
-          ? [{ kind: 'small', text: 'This was your one appeal, so the decision is final.' } as Block]
+          ? [
+                ...(v.fix ? [{ kind: 'p', text: `You can still make the change we asked for, until ${v.fix.due}.` } as Block, { kind: 'button', label: 'Fix my review', href: at(ctx.siteUrl, v.fix.path) } as Block] : []),
+                { kind: 'small', text: 'This was your one appeal, so the decision is final.' } as Block,
+              ]
           : [{ kind: 'button', label: 'See your review', href: at(ctx.siteUrl, v.reviewPath) } as Block]),
         sign(`Appeal ${v.appealId}`),
       ],

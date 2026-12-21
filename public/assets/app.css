@@ -525,6 +525,19 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .sugg li.done .mark { background: var(--ok); }
 .sugg-meter { height: 8px; border-radius: 999px; background: var(--gray-bg); overflow: hidden; }
 .sugg-meter > i { display: block; height: 100%; background: var(--teal); }
+.proof { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.proof-file { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--teal); border-radius: 8px; background: var(--teal50); font-size: 14px; }
+.proof-file > svg { color: var(--teal-d); flex: none; }
+.proof-pick { position: relative; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; min-height: 52px; padding: 8px 14px; border: 1px dashed var(--muted); border-radius: 8px; background: var(--white); font-size: 14px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.proof-pick:hover { border-color: var(--teal); }
+.proof-pick:focus-within { outline: 3px solid #5fb3ae; outline-offset: 2px; }
+.proof-pick.bad { border-color: var(--bad); }
+.proof-pick.picked { border-style: solid; border-color: var(--teal); background: var(--teal50); }
+.proof-pick input { max-width: 100%; font: inherit; font-weight: 400; }
+/* With the script on, the whole box is the button and the label says which file was picked. */
+.proof-pick.js input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.proof-lock { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 21px; color: var(--label); }
+.proof-lock svg { flex: none; margin-top: 1px; }
 .preview { border: 1px dashed var(--field); border-radius: var(--radius); padding: 16px; background: var(--paper); }
 .sticky-side { position: sticky; top: 16px; }
 
@@ -570,9 +583,27 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .desk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .desk-stats .card { gap: 4px; }
 .desk-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.desk-table { background: var(--white); }
+.desk-table .chip { align-self: flex-start; }
 .risk { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .risk .bar { width: 60px; min-width: 60px; flex: none; }
-.bar-high > i { background: var(--warn); }
+.risk-high .bar > i { background: var(--warn); }
+.late { color: var(--bad); font-weight: 600; }
+.risk-list { list-style: none; margin: 0; padding: 0; }
+.risk-list li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+.risk-list li:first-child { border-top: 0; padding-top: 0; }
+.risk-list .line { display: block; margin-top: 2px; }
+.desk-words { display: grid; gap: 12px; margin: 0; }
+.desk-words dt { font-size: 13px; font-weight: 600; color: var(--slate); }
+.desk-words dd { margin: 2px 0 0; font-size: 15px; line-height: 23px; overflow-wrap: anywhere; }
+.pre { white-space: pre-line; }
+.proof-card { border-color: var(--teal); }
+.decide-side { gap: 16px; }
+.choices { display: flex; flex-direction: column; gap: 14px; }
+.mail-text { margin: 0; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 13px/20px var(--mono, ui-monospace, monospace); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+/* Only the questions the picked decision needs. */
+.decide .when-fix, .decide .when-reject, .decide .when-email { display: none; }
+.decide:has([name='action'][value='fix']:checked) :is(.when-fix, .when-email), .decide:has([name='action'][value='reject']:checked) :is(.when-reject, .when-email) { display: block; }
 
 @media (max-width: 1100px) {
   .desk-grid { grid-template-columns: minmax(0, 1fr); }
@@ -586,6 +617,10 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
   .desk-top .desk-out { padding: 6px; }
   .desk-main { padding: 16px 16px 28px; }
   .desk-head .h1 { font-size: 24px; line-height: 31px; }
+  .desk-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .desk-stats .card { padding: 12px; }
+  .desk-table .stack { align-items: flex-end; }
+  .desk-table .chip { align-self: flex-end; }
   /* Tables become one card per row, each cell labelled. */
   .tbl-cards thead { display: none; }
   .tbl-cards, .tbl-cards tbody, .tbl-cards tr, .tbl-cards td { display: block; width: 100%; }

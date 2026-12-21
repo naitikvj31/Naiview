@@ -24,6 +24,7 @@ import { emailsL } from './groups/l-legal';
 import { emailsM } from './groups/m-news';
 
 export { GROUPS } from './kit';
+export { REVIEW_REASON_TEXT } from './groups/c-reviews';
 
 /** All designed emails, in inventory order. Keys are what code uses: EMAILS.A01.build(...). */
 export const EMAILS = {

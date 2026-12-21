@@ -149,6 +149,15 @@ Sources of truth:
   - Speed, old and new code side by side on 4,017 products and 176,106 reviews: category 3.8 and 3.9 ms, 1,000-product category 7.8 and 7.8, 20,000-review product 16.2 and 16.0. Need pages 4 to 11 ms, matching 4 needs over 1,000 products 15 ms. 200 requests a second: 0 of 5,900 failed, 95% within 11 ms. Building number formatters once gave back the time the new parts cost.
   - Checks: 395 tests, 484 browser tests on desktop and phone.
 
+- [x] Proof of use and the review desk (`docs/decisions/0003-proof-and-the-review-desk.md`, migration 0008), 2026-12-21
+  - Reviewers can attach an invoice or a screenshot on the last step. The picker refuses wrong files at once and shrinks big photos, which also drops the place a phone hides in them.
+  - Desk (screens A03 and A04): the queue, one review at a time, publish, ask for a change, or don't publish. The email is shown before it goes. Two people never get the same review.
+  - Reviewers can change a review and send it again (`/account/reviews/{id}/fix`), and appeal once (`/appeals/new?d=D-…`). Emails C03, C05, C06, C07, C20 and C21 are sent for real now.
+  - Bugs found by the new tests: the email preview answered 500; the review preview said "Not verified" to people whose email is confirmed. Also closed before it happened: PostgreSQL may run the subquery that picks the next review twice, which would have claimed two.
+  - Speed on 4,017 products and 176,106 reviews: every public page within 0.4 ms of the code before. With 20,000 reviews waiting, a senior's queue took 292 ms; one index brought it to 0.5 ms.
+  - The browser suite takes 1.1 minutes instead of 2: the emails share one window.
+  - Checks: 418 tests, 486 browser tests on desktop and phone.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.
@@ -168,9 +177,9 @@ Sources of truth:
 ## Next
 
 0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, A02’s new-device detection, and sending each Later email when its feature is built. Group J (support cases) is a separate team’s work.
-1. Moderation desk for staff (passkeys, Cloudflare Access in production): the reports queue with deadlines, decisions with a statement of reasons, emails to both sides, and edge-cache purge when a review comes down.
+1. Desk, second part: the reports queue with deadlines, emails to both sides, and edge-cache purge when a review comes down; a screen to manage needs; the C04 reminder; filters once the queue is long.
    - It is also what sets listings to suspended or discontinued. The blueprint keeps those pages public with a banner (ProductPage already has both banners) but `isPublicListing` hides them today. Open them then, and decide whether they take new reviews and appear in search.
-2. Proof of use, together with the desk (founder, 2026-12-21): a reviewer can attach an invoice or a screenshot; only the moderator checking that review can open it; it is deleted as soon as they decide. The review keeps a label, never the file.
+2. Finish the four audits: Lighthouse SEO in production mode, and ZAP on the new pages.
 3. Then the loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)

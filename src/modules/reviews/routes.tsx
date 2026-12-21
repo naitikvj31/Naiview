@@ -1,10 +1,10 @@
-/** Reviews HTTP interface: pick a product, write (5 steps), sent page, My reviews. */
+/** Reviews HTTP interface: pick a product, write (5 steps), sent page, My reviews, changing a review, appeals and reports. */
 import { Hono } from 'hono';
 import { randomToken } from '../../platform/crypto';
 import { bool, type FieldError, str } from '../../platform/forms';
 import { type AppEnv, type Ctx, clientIp, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
-import { formatUsd } from '../../platform/text';
+import { displayNameFor, formatUsd } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
@@ -12,9 +12,11 @@ import { categoryById, firstListings, type ListingRow, listingBySlug, listingsBy
 import { requireViewer, takeFlash } from '../identity';
 import { REASON_TEXT } from '../trust';
 import { EMPTY_FORM, isPublicId, MEMBER_REASONS, PARTS, type ReviewForm, type StepError, validateReview } from './domain';
+import { decisionFor, fileAppeal, reviewByDecision } from './moderation';
+import { draftProof, dropDraftProof, proofFor, saveDraftProof } from './proofs';
 import { findByPublicId, isLive, type ReviewRow } from './repo';
 import * as svc from './service';
-import { type ListingSummary, MyReviewsPage, ReportPage, ReportSentPage, SentPage, WritePage } from './views';
+import { AppealPage, type FixRequest, type ListingSummary, MyReviewsPage, ReportPage, ReportSentPage, SentPage, WritePage } from './views';
 
 const DEVICE = 'nv_did';
 const ONE_YEAR = 365 * 86400;
@@ -75,6 +77,36 @@ function readForm(body: Record<string, unknown>, needs: NeedRow[]): ReviewForm {
     display: str(body, 'display', 20),
     honest: bool(body, 'honest'),
   };
+}
+
+/** A sent review back in the form, to change it. The honesty tick is asked again. */
+function formOf(review: ReviewRow, needs: NeedRow[], fullName: string | null): ReviewForm {
+  const answer = (id: string) => (review.needAnswers[id] === undefined ? '' : review.needAnswers[id] ? 'yes' : 'no');
+  return {
+    relationship: review.relationship,
+    role: review.reviewerRole,
+    frequency: review.usageFrequency,
+    duration: review.usageDuration,
+    companySize: review.companySizeBand ?? '',
+    industry: review.industry ?? '',
+    needs: Object.fromEntries(needs.map((n) => [n.id, answer(n.id)])),
+    rating: String(review.rating),
+    parts: Object.fromEntries(PARTS.map(([k]) => [k, review.parts[k] === 0 ? 'na' : String(review.parts[k])])),
+    recommend: String(review.recommendScore),
+    title: review.title,
+    likes: review.likesText,
+    dislikes: review.dislikesText,
+    problem: review.problemText,
+    outsideReward: review.outsideReward,
+    display: !fullName || review.displayName === 'Anonymous reviewer' ? 'anonymous' : review.displayName === displayNameFor(fullName, 'full') ? 'full' : 'first_initial',
+    honest: false,
+  };
+}
+
+/** The file a form carries, or null when none was chosen. */
+function fileIn(body: Record<string, unknown>): File | null {
+  const f = body.proof;
+  return f instanceof File && f.size > 0 ? f : null;
 }
 
 function writable(l: ListingRow | undefined): l is ListingRow {
@@ -164,40 +196,179 @@ export function reviewRoutes() {
         errors={[]}
         csrf={csrfToken(c)}
         startToken={await startToken(c)}
+        proof={await draftProof(c.var.deps.db, viewer.id, l.id)}
         notice={flash ? <Alert tone="ok" role="status">{flash}</Alert> : undefined}
       />,
     );
   });
 
-  r.post('/products/:slug/write', requireViewer(), async (c) => {
+  /** Handles the form for a new review, and for one being changed after a moderator asked (`fix`). */
+  async function handleForm(c: Ctx, l: ListingRow, fix?: { review: ReviewRow; request: FixRequest }) {
     const deps = c.var.deps;
-    const l = await listingBySlug(deps.db, c.req.param('slug'));
-    if (!writable(l)) return notFound(c);
     const viewer = c.var.viewer!;
     const body = await c.req.parseBody();
     const [sum, needs] = await Promise.all([summary(c, l), needsOf(deps.db, l.primaryCategoryId)]);
     const form = readForm(body, needs);
-    const intent = str(body, 'intent', 10) === 'preview' ? 'preview' : 'send';
+    const intent = str(body, 'intent', 12);
     const token = str(body, 't', 80);
+    const again = async (errors: StepError[], o: { preview?: { displayName: string }; at?: number } = {}) =>
+      render(
+        c,
+        meta(l.name),
+        <WritePage
+          listing={sum}
+          needs={needs}
+          form={form}
+          errors={errors}
+          csrf={csrfToken(c)}
+          startToken={token || (await startToken(c))}
+          proof={await draftProof(deps.db, viewer.id, l.id)}
+          fix={fix?.request}
+          {...o}
+        />,
+        errors.length ? 422 : 200,
+      );
+
+    if (intent === 'drop_proof') {
+      await dropDraftProof(deps, viewer.id, l.id);
+      return again([], { at: 5 });
+    }
+    // The file is kept first: whatever else is wrong with the form, nobody has to choose it twice.
+    const file = fileIn(body);
+    const fileError = file ? await saveDraftProof(deps, { authorId: viewer.id, listingId: l.id }, file) : null;
     const checked = validateReview(form, { product: l.name, company: l.companyName }, needs.map((n) => n.id));
-    const again = async (errors: StepError[], preview: { displayName: string } | null = null) =>
-      render(c, meta(l.name), <WritePage listing={sum} needs={needs} form={form} errors={errors} csrf={csrfToken(c)} startToken={token || (await startToken(c))} preview={preview} />, errors.length ? 422 : 200);
+    const errors = checked.ok ? [] : checked.errors;
+    if (fileError) errors.push({ step: 5, field: 'proof', message: fileError });
+    else if (fix?.request.wantsProof && intent !== 'preview' && !(await draftProof(deps.db, viewer.id, l.id))) {
+      errors.push({ step: 5, field: 'proof', message: `Add a file that shows you use ${l.name}.` });
+    }
+    if (!checked.ok || errors.length) return again(errors);
+    if (intent === 'preview') return again([], { preview: { displayName: svc.displayFor(viewer, checked.value.display) } });
 
-    if (!checked.ok) return again(checked.errors);
-    if (intent === 'preview') return again([], { displayName: svc.displayFor(viewer, checked.value.display) });
-
-    const result = await svc.submitReview(deps, {
+    const sending = {
       viewer,
       listing: l,
       review: checked.value,
       formSeconds: await formSeconds(c, token),
       ipPrefix: ipPrefix(clientIp(c)),
       deviceId: deviceId(c),
-    });
+    };
+    const result = fix ? await svc.resubmitReview(deps, fix.review, sending) : await svc.submitReview(deps, sending);
     if (result.kind === 'own_company') return c.redirect(`/products/${l.slug}/write`, 303);
-    if (result.kind === 'already') return c.redirect(`/reviews/sent/${result.publicId}`, 303);
     if (result.kind === 'rate_limited') return tooMany(c, result.retryAfterSec, 'reviews');
+    // A double click sends the file twice; the review already has the first one.
+    if (result.kind === 'already') await dropDraftProof(deps, viewer.id, l.id);
     return c.redirect(`/reviews/sent/${result.publicId}`, 303);
+  }
+
+  r.post('/products/:slug/write', requireViewer(), async (c) => {
+    const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
+    return writable(l) ? handleForm(c, l) : notFound(c);
+  });
+
+  // ---- Changing a review after a moderator asked (C03, C06) -----------------------------------------
+
+  async function openRequest(c: Ctx): Promise<{ listing: ListingRow; fix: { review: ReviewRow; request: FixRequest } } | { goTo: string } | null> {
+    const deps = c.var.deps;
+    const id = c.req.param('publicId');
+    const review = isPublicId(id) ? await svc.findMine(deps, c.var.viewer!.id, id) : undefined;
+    if (!review) return null;
+    if (review.status !== 'needs_info') return { goTo: `/reviews/sent/${review.publicId}` };
+    const [[listing], d] = await Promise.all([listingsByIds(deps.db, [review.listingId]), decisionFor(deps, review)]);
+    if (!writable(listing) || !d) return null;
+    const request = {
+      action: `/account/reviews/${review.publicId}/fix`,
+      reasonText: d.reasonText,
+      note: d.note,
+      due: d.replyBy,
+      wantsProof: d.reason === 'no_proof' && review.verificationLevel < 3,
+      proven: review.verificationLevel >= 3,
+    };
+    return { listing, fix: { review, request } };
+  }
+
+  r.get('/account/reviews/:publicId/fix', requireViewer(), async (c) => {
+    const found = await openRequest(c);
+    if (!found) return notFound(c);
+    if ('goTo' in found) return c.redirect(found.goTo, 303);
+    const { listing, fix } = found;
+    const viewer = c.var.viewer!;
+    const [sum, needs, proof] = await Promise.all([summary(c, listing), needsOf(c.var.deps.db, listing.primaryCategoryId), draftProof(c.var.deps.db, viewer.id, listing.id)]);
+    return render(
+      c,
+      meta(listing.name),
+      <WritePage
+        listing={sum}
+        needs={needs}
+        form={formOf(fix.review, needs, viewer.displayName)}
+        errors={[]}
+        csrf={csrfToken(c)}
+        startToken={await startToken(c)}
+        proof={proof}
+        fix={fix.request}
+        at={fix.request.wantsProof ? 5 : 4}
+      />,
+    );
+  });
+
+  r.post('/account/reviews/:publicId/fix', requireViewer(), async (c) => {
+    const found = await openRequest(c);
+    if (!found) return notFound(c);
+    return 'goTo' in found ? c.redirect(found.goTo, 303) : handleForm(c, found.listing, found.fix);
+  });
+
+  // ---- One appeal (C06, C07) ------------------------------------------------------------------------
+
+  async function appealTarget(c: Ctx) {
+    const deps = c.var.deps;
+    const review = await reviewByDecision(deps.db, c.var.viewer!.id, c.req.query('d') ?? '');
+    if (!review) return null;
+    const [[listing], decision] = await Promise.all([listingsByIds(deps.db, [review.listingId]), decisionFor(deps, review)]);
+    return listing && decision ? { review, listing, decision } : null;
+  }
+
+  const appealPage = async (c: Ctx, t: NonNullable<Awaited<ReturnType<typeof appealTarget>>>, body = '', errors: FieldError[] = []) =>
+    render(
+      c,
+      { title: 'Ask us to look again | NaiView', robots: 'noindex, nofollow' },
+      <AppealPage
+        decision={t.decision}
+        listingName={t.listing.name}
+        body={body}
+        errors={errors}
+        csrf={csrfToken(c)}
+        proof={await draftProof(c.var.deps.db, t.review.authorId, t.listing.id)}
+        askProof={t.review.verificationLevel < 3}
+      />,
+      errors.length ? 422 : 200,
+    );
+
+  r.get('/appeals/new', requireViewer(), async (c) => {
+    const t = await appealTarget(c);
+    if (!t) return notFound(c);
+    return t.decision.canAppeal ? appealPage(c, t) : c.redirect(`/reviews/sent/${t.review.publicId}`, 303);
+  });
+
+  r.post('/appeals/new', requireViewer(), async (c) => {
+    const deps = c.var.deps;
+    const t = await appealTarget(c);
+    if (!t) return notFound(c);
+    const done = () => c.redirect(`/reviews/sent/${t.review.publicId}`, 303);
+    if (!t.decision.canAppeal) return done();
+    const form = await c.req.parseBody();
+    const body = str(form, 'body', 2000);
+    const who = { authorId: t.review.authorId, listingId: t.listing.id };
+    if (str(form, 'intent', 12) === 'drop_proof') {
+      await dropDraftProof(deps, who.authorId, who.listingId);
+      return appealPage(c, t, body);
+    }
+    const file = t.review.verificationLevel < 3 ? fileIn(form) : null;
+    const fileError = file ? await saveDraftProof(deps, who, file) : null;
+    if (fileError) return appealPage(c, t, body, [{ field: 'proof', message: fileError }]);
+    const result = await fileAppeal(deps, t.review, body);
+    if (result.kind === 'invalid') return appealPage(c, t, body, result.errors);
+    if (result.kind === 'too_many') return tooMany(c, result.retryAfterSec, 'appeals');
+    return done();
   });
 
   // ---- Reports (K04). Anyone signed in may report a live review, except its writer and the business it is about,
@@ -304,12 +475,12 @@ export function reviewRoutes() {
     if (!isPublicId(id)) return notFound(c);
     const review = await svc.findMine(c.var.deps, c.var.viewer!.id, id);
     if (!review) return notFound(c);
-    const [l] = await listingsByIds(c.var.deps.db, [review.listingId]);
+    const [[l], decision, proof] = await Promise.all([listingsByIds(c.var.deps.db, [review.listingId]), decisionFor(c.var.deps, review), proofFor(c.var.deps.db, review.id)]);
     const reasons = review.status === 'rejected' ? review.reasonCodes.map((code) => REASON_TEXT[code]).filter((t): t is string => !!t) : [];
     return render(
       c,
       { title: 'Your review | NaiView', robots: 'noindex, nofollow' },
-      <SentPage review={review} listing={{ name: l?.name ?? 'the product', slug: l?.slug ?? '' }} reasons={reasons} />,
+      <SentPage review={review} listing={{ name: l?.name ?? 'the product', slug: l?.slug ?? '' }} reasons={reasons} decision={decision} hasProof={!!proof} />,
     );
   });
 

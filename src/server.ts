@@ -1,6 +1,8 @@
 /** Local server: Node + PGlite (or DATABASE_URL), console email, files from public/. */
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createMiddleware } from 'hono/factory';
@@ -8,7 +10,7 @@ import { createApp, runHousekeeping } from './app';
 import { loadConfig } from './platform/config';
 import { Keyring } from './platform/crypto';
 import { openDatabase } from './platform/db/node';
-import { ConsoleMailer, type Deps, jsonLogger, type Mailer, UnconfiguredMailer } from './platform/deps';
+import { ConsoleMailer, type Deps, type FileStore, jsonLogger, type Mailer, UnconfiguredMailer } from './platform/deps';
 import type { AppEnv } from './platform/http/context';
 
 // The asset version follows the file contents, so a changed stylesheet is never served from a stale cache.
@@ -32,6 +34,18 @@ function devMailer(): Mailer {
   };
 }
 
+/** Proof files, already encrypted, in a folder next to the local database. */
+function folderFiles(dir: string): FileStore {
+  return {
+    put: async (key, bytes) => {
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, key), bytes);
+    },
+    get: (key) => readFile(join(dir, key)).then((b) => new Uint8Array(b), () => null),
+    delete: (key) => rm(join(dir, key), { force: true }),
+  };
+}
+
 const log = jsonLogger(process.env.LOG_LEVEL === 'debug' ? 'debug' : 'info');
 const deps: Deps = {
   db: handle.db,
@@ -39,6 +53,7 @@ const deps: Deps = {
   keys: await Keyring.create(config.hmacKey, config.encKey),
   // Codes are printed to the terminal in development; production must configure a real provider.
   mailer: config.env === 'production' ? new UnconfiguredMailer() : devMailer(),
+  files: folderFiles(`${process.env.PGLITE_DIR ?? '.data/pg'}-proofs`),
   now: () => new Date(),
   log,
 };

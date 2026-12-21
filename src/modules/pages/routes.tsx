@@ -42,7 +42,7 @@ export function pageRoutes() {
       'Every review on NaiView is checked before it is published. See the checks we run, what proof of use means, and why payments never change rankings.',
       <Article crumbs="How we check reviews" title="How we check every review" lead="Nobody sees a review until we have checked it. Here is what we look at.">
         <h2 class="h2">1. Who is writing</h2>
-        <p class="p">Every reviewer signs in with a one-time code sent to their email, and the review says “Email confirmed”. Soon reviewers will also be able to show a work email, a LinkedIn profile or an invoice, and the review will name the proof.</p>
+        <p class="p">Every reviewer signs in with a one-time code sent to their email, and the review says “Email confirmed”. They can also add an invoice or a screenshot. Only the moderator opens the file, and we delete it as soon as they decide. If it shows real use, the review says “Proof of use”.</p>
         <h2 class="h2">2. What they wrote</h2>
         <p class="p">It should describe real use in enough detail to help someone choose. We don’t accept contact details, links or copied text. If it reads like a sales pitch, or mentions a reward, we look closer.</p>
         <h2 class="h2">3. Signals of fake reviews</h2>
@@ -58,6 +58,8 @@ export function pageRoutes() {
         <p class="p">A business can promise up to 3 of these. With 5 answers or more, the promise is kept if at least 80% say it works, partly kept from 50%, and not kept below that. A business can’t pay for a kept promise, and withdrawing one removes no answers.</p>
         <h2 class="h2">6. Reporting a review</h2>
         <p class="p">If a review looks fake or breaks our guidelines, report it. A person reads every report. Businesses can reply in public, but they can’t edit or hide a review.</p>
+        <h2 class="h2">7. When we say no</h2>
+        <p class="p">If we can’t publish a review, we tell its writer why, or ask for one change. They can appeal once within 30 days, and someone who wasn’t part of the first decision reads it.</p>
       </Article>,
     ),
   );
@@ -97,7 +99,7 @@ export function pageRoutes() {
       <Article crumbs="Security" title="Security" lead="How we protect your account and data, and how to tell us about a problem.">
         <ul class="list">
           <li>Sign-in uses one-time codes; NaiView staff use passkeys only.</li>
-          <li>Emails are stored encrypted; session tokens are stored only as secure hashes.</li>
+          <li>Emails and proof files are stored encrypted; session tokens are stored only as secure hashes.</li>
           <li>All traffic uses HTTPS. Pages block inline scripts with a strict content policy.</li>
           <li>Certifications such as ISO 27001 and SOC 2 are planned, not yet held.</li>
         </ul>
@@ -118,6 +120,7 @@ export function pageRoutes() {
         <ul class="list">
           <li>Your email, to sign you in. Stored encrypted.</li>
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
+          <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
           <li>A shortened IP address and a device cookie. We use them to stop fake reviews and abuse, and to count a website visit only once.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
@@ -125,6 +128,7 @@ export function pageRoutes() {
         <h2 class="h2">How long we keep it</h2>
         <ul class="list">
           <li>Sign-in codes: about an hour after they are used or expire.</li>
+          <li>Proof files: until the moderator decides, and never more than 30 days.</li>
           <li>Records of signed-in devices: 30 days after the session ends.</li>
           <li>Your account and reviews: until you ask us to delete them.</li>
         </ul>

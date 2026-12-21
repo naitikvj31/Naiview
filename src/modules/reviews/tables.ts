@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, numeric, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, numeric, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const reviewsSchema = pgSchema('reviews');
 
@@ -10,6 +10,11 @@ export const REVIEW_STATUSES = [
   'published', 'rejected', 'flagged', 'removed', 'withdrawn',
 ] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+
+/** File types a proof can be, told from the file's first bytes, never from its name. */
+export type ProofType = 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp';
+/** What a moderator saw in a proof file. */
+export type ProofAnswer = 'invoice' | 'screenshot' | 'no';
 
 /** Part ratings: 1..5, or 0 for "Didn't use it" (never counted as zero in averages). */
 export interface PartRatings {
@@ -159,4 +164,101 @@ export const reviewReports = reviewsSchema.table(
     check('review_reports_priority_ck', sql`${t.priority} in ('urgent','standard')`),
     check('review_reports_status_ck', sql`${t.status} in ('open','upheld','dismissed')`),
   ],
+);
+
+/**
+ * A file that shows the reviewer uses the product. It lives only until a moderator decides: the row goes in the same
+ * transaction as the decision, and with it the only key to the encrypted file.
+ */
+export const reviewProofs = reviewsSchema.table(
+  'review_proofs',
+  {
+    id: uuid('id').primaryKey(),
+    authorId: uuid('author_id').notNull(),
+    listingId: uuid('listing_id').notNull(),
+    /** Null while the review is still being written. */
+    reviewId: uuid('review_id'),
+    contentType: text('content_type').notNull().$type<ProofType>(),
+    size: integer('size').notNull(),
+    storeKey: text('store_key').notNull().unique(),
+    /** The file's own key, encrypted with ENC_KEY. */
+    keyBox: text('key_box').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('review_proofs_one_draft_uq').on(t.authorId, t.listingId).where(sql`${t.reviewId} is null`),
+    uniqueIndex('review_proofs_one_per_review_uq').on(t.reviewId),
+    index('review_proofs_created_idx').on(t.createdAt),
+    check('review_proofs_type_ck', sql`${t.contentType} in ('application/pdf','image/png','image/jpeg','image/webp')`),
+  ],
+);
+
+/** Reviews waiting for a person. A row is added when a review is sent and removed when it is decided. */
+export const reviewQueue = reviewsSchema.table(
+  'review_queue',
+  {
+    reviewId: uuid('review_id').primaryKey(),
+    kind: text('kind').notNull().$type<'new' | 'appeal'>(),
+    /** Only senior moderators and the trust lead see it. */
+    senior: boolean('senior').notNull().default(false),
+    dueAt: ts('due_at').notNull(),
+    createdAt: ts('created_at').notNull(),
+    claimedBy: uuid('claimed_by'),
+    claimedUntil: ts('claimed_until'),
+    /** An appeal never goes to the person who made the first decision. */
+    notFor: uuid('not_for'),
+    /** What a moderator asked a senior. */
+    question: text('question'),
+    askedBy: uuid('asked_by'),
+  },
+  (t) => [index('review_queue_due_idx').on(t.dueAt, t.reviewId), check('review_queue_kind_ck', sql`${t.kind} in ('new','appeal')`)],
+);
+
+export const DECISIONS = ['publish', 'fix', 'reject'] as const;
+export type DecisionAction = (typeof DECISIONS)[number];
+
+/** Every decision a person made about a review, kept so it can be explained and appealed. */
+export const reviewDecisions = reviewsSchema.table(
+  'review_decisions',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    reviewId: uuid('review_id').notNull(),
+    appealId: uuid('appeal_id'),
+    action: text('action').notNull().$type<DecisionAction>(),
+    reason: text('reason'),
+    /** Sent to the reviewer. */
+    note: text('note').notNull().default(''),
+    /** Seen only by staff. */
+    teamNote: text('team_note').notNull().default(''),
+    /** What the proof file showed; null when there was no file. */
+    proof: text('proof').$type<ProofAnswer>(),
+    decidedBy: uuid('decided_by').notNull(),
+    decidedAt: ts('decided_at').notNull(),
+    /** Until when the reviewer can answer. Null once they have, or when nothing was asked. */
+    replyBy: ts('reply_by'),
+  },
+  (t) => [
+    index('review_decisions_review_idx').on(t.reviewId, t.decidedAt),
+    index('review_decisions_staff_idx').on(t.decidedBy, t.decidedAt),
+    index('review_decisions_reply_by_idx').on(t.replyBy).where(sql`${t.replyBy} is not null`),
+    check('review_decisions_action_ck', sql`${t.action} in ('publish','fix','reject')`),
+    check('review_decisions_proof_ck', sql`${t.proof} in ('invoice','screenshot','no')`),
+  ],
+);
+
+/** One appeal per review. */
+export const reviewAppeals = reviewsSchema.table(
+  'review_appeals',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    reviewId: uuid('review_id').notNull().unique(),
+    decisionId: uuid('decision_id').notNull(),
+    body: text('body').notNull(),
+    dueAt: ts('due_at').notNull(),
+    createdAt: ts('created_at').notNull(),
+    outcome: text('outcome').$type<'accepted' | 'upheld'>(),
+  },
+  (t) => [check('review_appeals_outcome_ck', sql`${t.outcome} in ('accepted','upheld')`)],
 );

@@ -33,6 +33,7 @@ const ICONS = {
   logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h10"></path>',
   chat: '<path d="M4 5h16v11H9l-5 4z"></path>',
   flag: '<path d="M5 21V4M5 4h12l-2.5 4.5L17 13H5"></path>',
+  upload: '<path d="M12 19V6M6 12l6-6 6 6"></path>',
   list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path>',
   key: '<circle cx="8" cy="15" r="4"></circle><path d="M11 12l9-9M17 6l3 3M15 8l2 2"></path>',
 } satisfies Record<string, string>;

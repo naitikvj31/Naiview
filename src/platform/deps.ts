@@ -22,6 +22,15 @@ export interface Mailer {
   send(message: MailMessage): Promise<void>;
 }
 
+/** Port for private files. Whatever is stored here is already encrypted. */
+export interface FileStore {
+  put(key: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
+  /** Null when there is no such file. */
+  get(key: string): Promise<Uint8Array<ArrayBuffer> | null>;
+  /** Deleting a file that is already gone is fine. */
+  delete(key: string): Promise<void>;
+}
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type Logger = (level: LogLevel, msg: string, fields?: Record<string, unknown>) => void;
 
@@ -30,6 +39,7 @@ export interface Deps {
   config: AppConfig;
   keys: Keyring;
   mailer: Mailer;
+  files: FileStore;
   now: () => Date;
   log: Logger;
   /** Cloudflare Access signing keys. Tests pass their own; production fetches Access's published keys. */
@@ -67,6 +77,20 @@ export class MemoryMailer implements Mailer {
   /** The newest message to this address, of one of these kinds (template ids such as A01). */
   lastTo(to: string, ...kinds: string[]): MailMessage | undefined {
     return this.sent.findLast((m) => m.to === to && (!kinds.length || kinds.includes(m.kind)));
+  }
+}
+
+/** Keeps files in memory: tests, and scripts that store none. */
+export class MemoryFiles implements FileStore {
+  readonly kept = new Map<string, Uint8Array<ArrayBuffer>>();
+  async put(key: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
+    this.kept.set(key, bytes);
+  }
+  async get(key: string): Promise<Uint8Array<ArrayBuffer> | null> {
+    return this.kept.get(key) ?? null;
+  }
+  async delete(key: string): Promise<void> {
+    this.kept.delete(key);
   }
 }
 

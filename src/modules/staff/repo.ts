@@ -1,5 +1,5 @@
 /** The staff schema's database access. Only this module touches it. */
-import { and, eq, gt, isNull, lt, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { staffChallenges as challenges, staffInvites as invites, staffMembers as members, staffPasskeys as passkeys, staffSessions as sessions } from './tables';
 
@@ -15,6 +15,11 @@ export async function findMemberByEmailHash(db: Db, emailHash: string): Promise<
 export async function findMember(db: Db, id: string): Promise<MemberRow | undefined> {
   const [row] = await db.select().from(members).where(eq(members.id, id)).limit(1);
   return row;
+}
+
+export async function namesOf(db: Db, ids: string[]): Promise<{ id: string; name: string }[]> {
+  if (!ids.length) return [];
+  return db.select({ id: members.id, name: members.name }).from(members).where(inArray(members.id, ids));
 }
 
 export async function insertMember(db: Db, row: typeof members.$inferInsert): Promise<void> {

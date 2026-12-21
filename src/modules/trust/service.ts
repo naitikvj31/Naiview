@@ -1,5 +1,5 @@
 /** Trust use cases: device links, blocklist checks and storing each scoring run. */
-import { and, eq, gt, inArray, ne, or, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, ne, or, isNull } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -49,4 +49,10 @@ export async function scoreReview(deps: Deps, db: Db, reviewId: string, signals:
     at: deps.now(),
   });
   return result;
+}
+
+/** The points behind a review's newest score, highest first. */
+export async function scoreReasons(db: Db, reviewId: string): Promise<{ code: string; points: number }[]> {
+  const [row] = await db.select({ reasons: riskScores.reasonCodes }).from(riskScores).where(eq(riskScores.reviewId, reviewId)).orderBy(desc(riskScores.at)).limit(1);
+  return (row?.reasons ?? []).toSorted((a, b) => b.points - a.points);
 }

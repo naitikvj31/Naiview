@@ -4,7 +4,7 @@ import { createApp, createEventBus } from '../src/app';
 import { loadConfig } from '../src/platform/config';
 import { Keyring } from '../src/platform/crypto';
 import { createPgliteDb } from '../src/platform/db/node';
-import { type Deps, type LogLevel, MemoryMailer } from '../src/platform/deps';
+import { type Deps, type LogLevel, MemoryFiles, MemoryMailer } from '../src/platform/deps';
 
 export const ORIGIN = 'http://localhost';
 export const DESK = 'http://desk.localhost';
@@ -13,6 +13,7 @@ export interface TestEnv {
   app: ReturnType<typeof createApp>;
   deps: Deps;
   mailer: MemoryMailer;
+  files: MemoryFiles;
   clock: { now: Date; advance(ms: number): void };
   sample: SampleSummary;
   logs: { level: LogLevel; msg: string; fields?: Record<string, unknown> }[];
@@ -23,6 +24,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
   const handle = await createPgliteDb();
   const config = loadConfig({ APP_ENV: 'test', SITE_URL: ORIGIN, ...env });
   const mailer = new MemoryMailer();
+  const files = new MemoryFiles();
   const clock = {
     now: new Date('2026-12-21T06:00:00.000Z'),
     advance(ms: number) {
@@ -35,6 +37,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
     config,
     keys: await Keyring.create(config.hmacKey, config.encKey),
     mailer,
+    files,
     now: () => clock.now,
     log: (level, msg, fields) => void logs.push({ level, msg, fields }),
   };
@@ -42,7 +45,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
   const bus = createEventBus();
   await bus.drainAll(deps);
   const app = createApp(deps, { bus, defer: 'inline' });
-  return { app, deps, mailer, clock, sample, logs, close: () => handle.close() };
+  return { app, deps, mailer, files, clock, sample, logs, close: () => handle.close() };
 }
 
 let ipCounter = 10;
@@ -103,6 +106,21 @@ export class Browser {
         ...this.headers,
         ...opts.headers,
       },
+    });
+    this.keep(res);
+    return res;
+  }
+
+  /** Posts a form that can carry a file, as a browser does for multipart forms. */
+  async postForm(path: string, form: Record<string, string>, file?: File): Promise<Response> {
+    if (!this.cookies.has('nv_csrf')) await this.get('/signin');
+    const body = new FormData();
+    for (const [k, v] of Object.entries({ _csrf: this.cookies.get('nv_csrf') ?? '', ...form })) body.set(k, v);
+    if (file) body.set('proof', file);
+    const res = await this.env.app.request(this.url(path), {
+      method: 'POST',
+      body,
+      headers: { origin: this.origin, 'user-agent': 'Mozilla/5.0 (Macintosh) Chrome/130', 'cf-connecting-ip': this.ip, cookie: this.cookieHeader(), ...this.headers },
     });
     this.keep(res);
     return res;

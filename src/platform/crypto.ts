@@ -122,4 +122,24 @@ export class Keyring {
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64urlDecode(iv) }, this.encKey, b64urlDecode(ct));
     return td.decode(pt);
   }
+
+  /**
+   * Encrypts a file with a key of its own. `keyBox` is that key, itself encrypted; it is kept apart from the file,
+   * so deleting it makes every copy of the file unreadable, backups included.
+   */
+  async sealFile(bytes: Uint8Array<ArrayBuffer>): Promise<{ sealed: Uint8Array<ArrayBuffer>; keyBox: string }> {
+    const raw = randomBytes(32);
+    const key = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt']);
+    const iv = randomBytes(12);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
+    const sealed = new Uint8Array(iv.length + ct.length);
+    sealed.set(iv);
+    sealed.set(ct, iv.length);
+    return { sealed, keyBox: await this.encrypt(b64urlEncode(raw)) };
+  }
+
+  async openFile(sealed: Uint8Array<ArrayBuffer>, keyBox: string): Promise<Uint8Array<ArrayBuffer>> {
+    const key = await crypto.subtle.importKey('raw', b64urlDecode(await this.decrypt(keyBox)), { name: 'AES-GCM' }, false, ['decrypt']);
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.slice(0, 12) }, key, sealed.slice(12)));
+  }
 }

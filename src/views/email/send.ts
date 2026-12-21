@@ -16,17 +16,28 @@ function emailContext(config: AppConfig): EmailContext {
 /** The values a template needs: the same shape as its sample. */
 export type EmailValues<K extends EmailKey> = (typeof EMAILS)[K]['sample'];
 
-export async function sendEmail<K extends EmailKey>(
-  deps: Pick<Deps, 'config' | 'mailer'>,
-  to: string,
-  key: K,
-  values: EmailValues<K>,
-): Promise<void> {
-  const ctx = emailContext(deps.config);
-  const build = EMAILS[key].build as (v: EmailValues<K>, c: EmailContext) => EmailSpec;
-  const spec = build(values, ctx);
-  const mail = renderEmail(spec, ctx);
-  await deps.mailer.send({ to, from: mail.from, subject: mail.subject, text: mail.text, html: mail.html, kind: EMAILS[key].id, unsubscribeUrl: spec.unsubscribeHref });
+/** An email that is ready to send: which one, and its values. */
+export type EmailDraft = { [K in EmailKey]: { key: K; values: EmailValues<K> } }[EmailKey];
+
+function build(config: AppConfig, draft: EmailDraft) {
+  const ctx = emailContext(config);
+  const spec = (EMAILS[draft.key].build as (v: EmailDraft['values'], c: EmailContext) => EmailSpec)(draft.values, ctx);
+  return { spec, mail: renderEmail(spec, ctx) };
+}
+
+export async function sendDraft(deps: Pick<Deps, 'config' | 'mailer'>, to: string, draft: EmailDraft): Promise<void> {
+  const { spec, mail } = build(deps.config, draft);
+  await deps.mailer.send({ to, from: mail.from, subject: mail.subject, text: mail.text, html: mail.html, kind: EMAILS[draft.key].id, unsubscribeUrl: spec.unsubscribeHref });
+}
+
+export async function sendEmail<K extends EmailKey>(deps: Pick<Deps, 'config' | 'mailer'>, to: string, key: K, values: EmailValues<K>): Promise<void> {
+  await sendDraft(deps, to, { key, values } as EmailDraft);
+}
+
+/** The words of an email, for staff to read before it goes. */
+export function previewEmail(deps: Pick<Deps, 'config'>, draft: EmailDraft): { subject: string; text: string } {
+  const { mail } = build(deps.config, draft);
+  return { subject: mail.subject, text: mail.text };
 }
 
 const DAY = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });

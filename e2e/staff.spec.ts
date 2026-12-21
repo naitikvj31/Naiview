@@ -1,22 +1,6 @@
 /** The staff desk in a real browser: onboarding with two passkeys, sign-in, role, sign-out (A01, J07). */
-import { type CDPSession, expect, type Page, test } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { checkPage, DATA, DESK } from './helpers';
-
-/** Chrome's own virtual authenticator: a separate "device" each time. */
-async function addDevice(cdp: CDPSession): Promise<string> {
-  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
-    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
-  });
-  return authenticatorId;
-}
-
-function onboardingLink(name: string): string {
-  const log = readFileSync(`${DATA}/staff.log`, 'utf8');
-  const link = new RegExp(`Invitation for ${name}[^\\n]*\\n(http\\S+)`).exec(log)?.[1];
-  if (!link) throw new Error(`no invitation for ${name}`);
-  return link;
-}
+import { expect, type Page, test } from '@playwright/test';
+import { addDevice, checkPage, DESK, onboardingLink } from './helpers';
 
 async function useCompanyAccount(page: Page, email: string) {
   await page.getByLabel('Company email').fill(email);
@@ -59,4 +43,6 @@ test('a new moderator sets up two passkeys, signs in, picks a role and signs out
   await page.getByLabel(/^Moderator/).check();
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page).toHaveURL(`${DESK}/reviews`);
+  await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible();
+  await checkPage(page);
 });

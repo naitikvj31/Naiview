@@ -7,9 +7,14 @@ import { defineConfig, devices } from '@playwright/test';
 /** E2E_PORT gives a second run its own server and database, so desktop and phone can run side by side. */
 const PORT = Number(process.env.E2E_PORT ?? 8788);
 const DATA = `.data/e2e-${PORT}`;
-/** One new staff member per project; the staff spec reads the printed onboarding links. */
-const invite = (user: string, name: string) =>
-  `PGLITE_DIR=${DATA}/pg PORT=${PORT} npx tsx scripts/staff-invite.ts --email ${user}@naiview.com --name "${name}" --roles moderator,senior_moderator`;
+/** The staff the specs sign in as; they read the printed onboarding links. */
+const STAFF = [
+  ['meera', 'Meera Iyer', 'moderator,senior_moderator'],
+  ['kabir', 'Kabir Rao', 'moderator,senior_moderator'],
+  ['asha', 'Asha Nair', 'moderator'],
+  ['dev', 'Dev Menon', 'senior_moderator'],
+] as const;
+const invites = STAFF.map(([user, name, roles]) => `PGLITE_DIR=${DATA}/pg PORT=${PORT} npx tsx scripts/staff-invite.ts --email ${user}@naiview.com --name "${name}" --roles ${roles} >> ${DATA}/staff.log`).join(' && ');
 
 export default defineConfig({
   testDir: './e2e',
@@ -21,6 +26,7 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     channel: 'chrome',
+    actionTimeout: 10_000,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -29,7 +35,7 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Pixel 7'], channel: 'chrome', viewport: { width: 390, height: 844 } } },
   ],
   webServer: {
-    command: `rm -rf ${DATA} && mkdir -p ${DATA} && PGLITE_DIR=${DATA}/pg npx tsx scripts/seed.ts && ${invite('meera', 'Meera Iyer')} > ${DATA}/staff.log && ${invite('kabir', 'Kabir Rao')} >> ${DATA}/staff.log && PGLITE_DIR=${DATA}/pg PORT=${PORT} MAIL_LOG=${DATA}/mail.log LOG_LEVEL=warn npx tsx src/server.ts`,
+    command: `rm -rf ${DATA} && mkdir -p ${DATA} && PGLITE_DIR=${DATA}/pg npx tsx scripts/seed.ts && ${invites} && PGLITE_DIR=${DATA}/pg PORT=${PORT} MAIL_LOG=${DATA}/mail.log LOG_LEVEL=warn npx tsx src/server.ts`,
     url: `http://localhost:${PORT}/`,
     reuseExistingServer: false,
     timeout: 120_000,

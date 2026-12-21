@@ -1,11 +1,11 @@
 /** Shared steps for the end-to-end suite: sign in with the emailed code, and watch every page for problems. */
-import { expect, type Page, type TestInfo } from '@playwright/test';
+import { type CDPSession, expect, type Page, type TestInfo } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 
 const PORT = Number(process.env.E2E_PORT ?? 8788);
 export const ORIGIN = `http://localhost:${PORT}`;
 export const DESK = `http://desk.localhost:${PORT}`;
-export const DATA = `.data/e2e-${PORT}`;
+const DATA = `.data/e2e-${PORT}`;
 const MAIL_LOG = `${DATA}/mail.log`;
 
 function mailLines(): { to: string; kind: string; text: string }[] {
@@ -55,6 +55,63 @@ export async function signIn(page: Page, email: string, opts: { as?: 'member' | 
     await page.locator('form[action="/account/details"] button[type=submit]').click();
     await page.waitForLoadState('domcontentloaded');
   }
+}
+
+const cont = (page: Page, n: number) => page.locator(`#step-${n}`).getByRole('button', { name: 'Continue' });
+export const pick = (page: Page, field: string, value: string) => page.locator(`#f-${field} label:has(input[value="${value}"])`).click();
+
+/** Fills in a whole review, one step at a time, and stops on the last step. The person must be signed in. */
+export async function writeReview(page: Page, slug: string, title: string) {
+  await page.goto(`/products/${slug}/write`);
+  await pick(page, 'relationship', 'use_now');
+  await page.locator('#f-role').selectOption('manager');
+  await page.locator('#f-frequency').selectOption('daily');
+  await pick(page, 'duration', '1_2y');
+  await cont(page, 1).click();
+  await pick(page, 'rating', '4');
+  await pick(page, 'recommend', '8');
+  await cont(page, 2).click();
+  for (const id of await page.locator('[id^="f-part_"]').evaluateAll((els) => els.map((e) => e.id))) await page.locator(`#${id} label:has(input[value="4"])`).click();
+  await cont(page, 3).click();
+  await page.locator('#f-title').fill(title);
+  await page.locator('#f-likes').fill(`${title}. The board is clear, and our five sales people learned it in one afternoon without training.`);
+  await page.locator('#f-dislikes').fill('Reports take a few seconds to load when the pipeline has many deals.');
+  await cont(page, 4).click();
+  await pick(page, 'outsideReward', 'no');
+  await pick(page, 'display', 'first_initial');
+  await page.locator('#f-honest').check();
+}
+
+/** Chrome's own virtual authenticator: a separate "device" each time. */
+export async function addDevice(cdp: CDPSession): Promise<string> {
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  return authenticatorId;
+}
+
+export function onboardingLink(name: string): string {
+  const link = new RegExp(`Invitation for ${name}[^\\n]*\\n(http\\S+)`).exec(readFileSync(`${DATA}/staff.log`, 'utf8'))?.[1];
+  if (!link) throw new Error(`no invitation for ${name}`);
+  return link;
+}
+
+/** A staff member with one role, from the invitation to the desk. The staff spec checks these screens one by one. */
+export async function joinDesk(page: Page, name: string, email: string) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  const first = await addDevice(cdp);
+  await page.goto(onboardingLink(name));
+  await page.getByLabel('Company email').fill(email);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Add a passkey' }).click();
+  await expect(page.getByText('Passkey 1, added')).toBeVisible();
+  await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: first });
+  await addDevice(cdp);
+  await page.getByRole('button', { name: 'Add your second passkey' }).click();
+  await expect(page.getByText('Your two passkeys are saved.')).toBeVisible();
+  await page.getByRole('button', { name: 'Use passkey' }).click();
+  await expect(page).toHaveURL(`${DESK}/reviews`);
 }
 
 /**

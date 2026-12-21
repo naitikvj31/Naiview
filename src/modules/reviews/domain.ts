@@ -1,7 +1,7 @@
 /** Writing a review, step by step (section 48): options, rules and every message. Pure functions only. */
 import type { FieldError } from '../../platform/forms';
 import { charCount, containsContactDetails, mostlyCapitals, num, tidyText } from '../../platform/text';
-import type { PartRatings, ReportReason } from './tables';
+import type { DecisionAction, PartRatings, ProofAnswer, ProofType, ReportReason } from './tables';
 
 export type Opt = [value: string, label: string];
 
@@ -368,6 +368,11 @@ export function checkReport(input: { reason: string; details: string }, allowed:
   return errors;
 }
 
+/** How much a review counts in rankings, by verification level (section 8). */
+export function trustWeight(level: number): number {
+  return [0.5, 0.8, 1.0, 1.2][Math.max(0, Math.min(3, level))]!;
+}
+
 const PROOF_LABEL: Record<string, string> = {
   work_email: 'work email',
   linkedin: 'LinkedIn',
@@ -389,6 +394,121 @@ export function proofLine(r: { verificationLevel: number; proofMethod: string | 
   if (r.verificationLevel === 1) return 'Email confirmed';
   return 'Not verified yet';
 }
+
+// ---- Proof of use ---------------------------------------------------------------------------------
+
+export const PROOF = { maxBytes: 5 * 1024 * 1024, filesPerHour: 20, draftHours: 24, maxDays: 30 } as const;
+
+/** What a file really is, from its first bytes. A name or a declared type can say anything. */
+export function proofTypeOf(b: Uint8Array): ProofType | null {
+  const starts = (sig: number[], at = 0) => sig.every((v, i) => b[at + i] === v);
+  if (starts([0x25, 0x50, 0x44, 0x46, 0x2d])) return 'application/pdf';
+  if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  if (starts([0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (starts([0x52, 0x49, 0x46, 0x46]) && starts([0x57, 0x45, 0x42, 0x50], 8)) return 'image/webp';
+  return null;
+}
+
+const FILE_KIND: Record<ProofType, string> = { 'application/pdf': 'PDF', 'image/png': 'PNG picture', 'image/jpeg': 'JPG picture', 'image/webp': 'WebP picture' };
+
+/** "PDF, 210 KB": all we show of a file. Its name is never kept, because names often hold personal details. */
+export function describeFile(p: { contentType: ProofType; size: number }): string {
+  const size = p.size >= 1_000_000 ? `${(p.size / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(p.size / 1000))} KB`;
+  return `${FILE_KIND[p.contentType]}, ${size}`;
+}
+
+// ---- A person decides ------------------------------------------------------------------------------
+
+export const DESK = {
+  dueHours: 24,
+  claimMinutes: 30,
+  /** Reviews riskier than this go to a senior moderator. */
+  seniorRisk: 60,
+  fixDays: 30,
+  proofDays: 14,
+  appealDays: 30,
+} as const;
+
+/** Reason codes, in the words the desk shows. The email's words for each are in views/email. */
+export const DECISION_REASONS = {
+  personal_info: 'Contact details in the text',
+  no_proof: 'No proof that they use it',
+  off_topic: 'Not about their own experience',
+  abuse: 'Abuse, hate or threats',
+  wrong_product: 'About a different product or company',
+  conflict: 'Works for the business, or competes with it',
+  incentive_hidden: 'Got a reward and didn’t say so',
+  fake: 'Not written by a real user',
+} as const;
+export type DecisionReason = keyof typeof DECISION_REASONS;
+
+/** What a reviewer can put right, and what they can't. */
+export const FIX_REASONS = ['personal_info', 'no_proof', 'off_topic', 'abuse'] as const satisfies readonly DecisionReason[];
+export const REJECT_REASONS = ['fake', 'conflict', 'incentive_hidden', 'wrong_product', 'off_topic', 'abuse'] as const satisfies readonly DecisionReason[];
+
+export interface DecisionForm {
+  action: string;
+  proof: string;
+  fixReason: string;
+  rejectReason: string;
+  note: string;
+  teamNote: string;
+}
+
+export interface ValidDecision {
+  action: DecisionAction;
+  proof: ProofAnswer | null;
+  reason: DecisionReason | null;
+  note: string;
+  teamNote: string;
+}
+
+const NOTE_MAX = 1000;
+
+export function checkDecision(f: DecisionForm, ctx: { hasProof: boolean; appeal: boolean; product: string }): { ok: true; value: ValidDecision } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const allowed: DecisionAction[] = ctx.appeal ? ['publish', 'reject'] : ['publish', 'fix', 'reject'];
+  const action = allowed.find((a) => a === f.action);
+  if (!action) errors.push({ field: 'action', message: 'Choose what happens to this review.' });
+
+  const proof = ctx.hasProof ? ((['invoice', 'screenshot', 'no'] as const).find((a) => a === f.proof) ?? null) : null;
+  if (ctx.hasProof && !proof && action !== 'reject') errors.push({ field: 'proof', message: `Open the proof and say if it shows they use ${ctx.product}.` });
+
+  let reason: DecisionReason | null = null;
+  // An appeal answers in the moderator's own words; the first decision already named the reason.
+  if (!ctx.appeal && action === 'fix') {
+    reason = FIX_REASONS.find((r) => r === f.fixReason) ?? null;
+    if (!reason) errors.push({ field: 'fixReason', message: 'Choose what they need to change.' });
+    else if (reason === 'no_proof' && proof && proof !== 'no') errors.push({ field: 'fixReason', message: 'You said the file shows they use it. Choose another reason.' });
+  }
+  if (!ctx.appeal && action === 'reject') {
+    reason = REJECT_REASONS.find((r) => r === f.rejectReason) ?? null;
+    if (!reason) errors.push({ field: 'rejectReason', message: 'Choose why it can’t be published.' });
+  }
+
+  const note = tidyText(f.note);
+  const teamNote = tidyText(f.teamNote);
+  if (ctx.appeal && charCount(note) < 20) errors.push({ field: 'note', message: 'Explain your answer in at least 20 characters. The reviewer reads it.' });
+  if (charCount(note) > NOTE_MAX) errors.push({ field: 'note', message: `Keep the note under ${num(NOTE_MAX)} characters.` });
+  if (charCount(teamNote) > NOTE_MAX) errors.push({ field: 'teamNote', message: `Keep the note under ${num(NOTE_MAX)} characters.` });
+  if (errors.length || !action) return { ok: false, errors };
+  return { ok: true, value: { action, proof, reason, note, teamNote } };
+}
+
+export const APPEAL_MIN = 20;
+export const APPEAL_MAX = 1000;
+
+export function checkAppeal(body: string): FieldError[] {
+  const n = charCount(body);
+  if (n < APPEAL_MIN) return [{ field: 'body', message: `Tell us what we got wrong, in at least ${APPEAL_MIN} characters.` }];
+  if (n > APPEAL_MAX) return [{ field: 'body', message: `Keep it under ${num(APPEAL_MAX)} characters.` }];
+  return [];
+}
+
+/** How a review, a decision and an appeal are named to people: "R-8F2K04XA". */
+export const reviewRef = (publicId: string): string => `R-${publicId.toUpperCase()}`;
+export const decisionRef = (publicId: string): string => `D-${publicId.toUpperCase()}`;
+export const appealRef = (publicId: string): string => `P-${publicId.toUpperCase()}`;
 
 /** A report's short reference for emails and support, from its id. */
 export function reportRef(id: string): string {

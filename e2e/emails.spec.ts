@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { type EmailContext, type EmailSpec, renderEmail } from '../src/views/email/layout';
 import { EMAILS, type EmailKey } from '../src/views/email/templates';
 
@@ -13,14 +13,24 @@ const ctx = (base: string): EmailContext => ({
   address: 'NaiView, Example Street, India',
 });
 
+// One window for all of them: each email replaces the whole page, so nothing carries over.
+let page: Page;
+test.beforeAll(async ({ browser }, info) => {
+  page = await browser.newPage();
+  expect(page.viewportSize()).toEqual(info.project.use.viewport);
+});
+test.afterAll(() => page.close());
+
 for (const key of Object.keys(EMAILS) as EmailKey[]) {
-  test(`email ${key} reads well on this screen, with images off and in dark mode`, async ({ page, baseURL }) => {
+  test(`email ${key} reads well on this screen, with images off and in dark mode`, async ({ baseURL }) => {
     const t = EMAILS[key];
     const c = ctx(baseURL!);
     const mail = renderEmail((t.build as (v: unknown, x: EmailContext) => EmailSpec)(t.sample, c), c);
     const width = page.viewportSize()!.width;
 
     // Images on: the logo is served by the site.
+    await page.unrouteAll();
+    await page.emulateMedia({ colorScheme: 'light' });
     await page.setContent(mail.html, { waitUntil: 'load' });
     expect(await page.locator('img').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 

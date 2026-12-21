@@ -4,16 +4,17 @@ import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import type { Deps } from './platform/deps';
 import { EventBus, sweepSentEvents } from './platform/events';
-import type { AppEnv } from './platform/http/context';
+import type { AppEnv, Ctx } from './platform/http/context';
 import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders } from './platform/http/middleware';
 import { sweepRateLimits } from './platform/store';
 import { commerceRoutes } from './modules/commerce';
+import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from './modules/identity';
 import { pageRoutes } from './modules/pages';
 import { promiseRoutes } from './modules/promises';
-import { reviewEmailHandlers, reviewRoutes } from './modules/reviews';
-import { accessGate, requireStaff, staffRoutes, sweepStaff } from './modules/staff';
+import { reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
+import { accessGate, staffRoutes, sweepStaff } from './modules/staff';
 import { vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
@@ -25,7 +26,7 @@ export function createEventBus(): EventBus {
   };
   const bus = new EventBus().on('review.published', refresh).on('review.status_changed', refresh);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewEmailHandlers, vendorEmailHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, vendorEmailHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -40,6 +41,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   const counts = {
     ...(await sweepIdentity(deps)),
     ...(await sweepStaff(deps)),
+    ...(await sweepReviews(deps)),
     rateLimits: await sweepRateLimits(deps.db, now),
     sentEvents: await sweepSentEvents(deps.db, now),
   };
@@ -66,10 +68,28 @@ export interface AppOptions {
 }
 
 /** Paths that read the session. Public, cacheable pages never do, so they can't leak one person's page to another. */
-const SIGNED_IN_PATHS = ['/signin', '/signin/*', '/signout', '/account', '/account/*', '/business', '/business/*', '/products/:slug/write', '/reviews/*', '/write-a-review'];
+const SIGNED_IN_PATHS = ['/signin', '/signin/*', '/signout', '/account', '/account/*', '/business', '/business/*', '/products/:slug/write', '/reviews/*', '/write-a-review', '/appeals/*'];
 
 /** Forms are small; anything bigger is refused before it is parsed (section 15). */
 const smallBodies = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.text('Too large', 413) });
+
+/** Forms that can carry a proof file: 5 MB, and room for the text around it. */
+const fileBodies = bodyLimit({
+  maxSize: 5.5 * 1024 * 1024,
+  onError: (c) =>
+    render(
+      c as Ctx,
+      { title: 'That file is too big | NaiView', robots: 'noindex, nofollow' },
+      <StatusPage icon="alert" tone="warn" title="That file is too big">
+        <p class="sub">Go back and choose one under 5 MB. What you wrote is still in the form.</p>
+      </StatusPage>,
+      413,
+    ),
+});
+const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/fix|appeals\/new)$/;
+
+/** Only someone signed in may send a large body, and only to a form that takes a file. Needs withViewer before it. */
+const bodyLimits: MiddlewareHandler<AppEnv> = (c, next) => (c.var.viewer && FILE_FORMS.test(c.req.path) ? fileBodies : smallBodies)(c, next);
 
 /** Runs waiting events after every request that may have changed something. */
 function drainAfterWrites(deps: Deps, bus: EventBus, opts: AppOptions): MiddlewareHandler<AppEnv> {
@@ -118,9 +138,9 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.get('/favicon.ico', (c) => c.redirect('/favicon.svg', 301));
   app.use('*', refuseNul);
   app.use('*', canonicalPaths);
-  app.use('*', smallBodies);
-  app.use('*', csrfProtection('public'));
   for (const p of SIGNED_IN_PATHS) app.use(p, withViewer);
+  app.use('*', bodyLimits);
+  app.use('*', csrfProtection('public'));
   app.use('*', drainAfterWrites(deps, bus, opts));
 
   app.route('/', discoveryRoutes());
@@ -157,8 +177,7 @@ function createDesk(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.use('*', drainAfterWrites(deps, bus, opts));
 
   app.route('/', staffRoutes());
-  // The desk opens on the review queue.
-  app.get('/', requireStaff(), (c) => c.redirect('/reviews', 303));
+  app.route('/', deskRoutes());
 
   handleErrors(app, deps);
   return app;

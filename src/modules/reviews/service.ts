@@ -10,18 +10,15 @@ import { listingById, type ListingRow } from '../catalog';
 import { emailStopPath, recipientOf } from '../identity';
 import { hasIncentiveLanguage, isBlocked, linkDevice, otherAccountsOnDevice, scoreReview } from '../trust';
 import {
-  checkReply, checkReport, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, type ValidReview, VENDOR_REASONS,
+  checkReply, checkReport, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, reviewRef, trustWeight, type ValidReview, VENDOR_REASONS,
 } from './domain';
+import { closeUnanswered, enqueue, moderationHandlers, settleQueue, stopClock } from './moderation';
+import { attachProof, dropProofOf, proofHandlers, sweepProofs } from './proofs';
 import * as repo from './repo';
 import type { ReportRow, ReviewRow } from './repo';
 import type { ReportReason, ReviewStatus } from './tables';
 
 const SUBMITS_PER_HOUR = 3;
-
-/** Trust weight by verification level (section 8). */
-function trustWeight(level: number): number {
-  return [0.5, 0.8, 1.0, 1.2][Math.max(0, Math.min(3, level))]!;
-}
 
 export function isOwnCompany(viewer: Pick<Viewer, 'emailDomain'>, listing: Pick<ListingRow, 'websiteDomain'>): boolean {
   return hostBelongsTo(viewer.emailDomain, listing.websiteDomain);
@@ -38,10 +35,44 @@ export type SubmitResult =
   | { kind: 'already'; publicId: string }
   | { kind: 'rate_limited'; retryAfterSec: number };
 
-export async function submitReview(
-  deps: Deps,
-  input: { viewer: Viewer; listing: ListingRow; review: ValidReview; formSeconds: number | null; ipPrefix: string; deviceId: string | null },
-): Promise<SubmitResult> {
+interface Sending {
+  viewer: Viewer;
+  listing: ListingRow;
+  review: ValidReview;
+  formSeconds: number | null;
+  ipPrefix: string;
+  deviceId: string | null;
+}
+
+/** What the writer says, as columns: the same for a new review and for one sent again after a fix. */
+function contentOf(viewer: Viewer, review: ValidReview) {
+  return {
+    rating: review.rating,
+    parts: review.parts,
+    needAnswers: review.needAnswers,
+    recommendScore: review.recommend,
+    title: review.title,
+    likesText: review.likes,
+    dislikesText: review.dislikes,
+    problemText: review.problem,
+    relationship: review.relationship,
+    usageDuration: review.duration,
+    usageFrequency: review.frequency,
+    reviewerRole: review.role,
+    companySizeBand: review.companySize,
+    industry: review.industry,
+    outsideReward: 'no',
+    displayName: displayFor(viewer, review.display),
+  };
+}
+
+const origin = async (keys: Deps['keys'], input: Sending) => ({
+  formSeconds: input.formSeconds,
+  ipPrefixHash: await keys.hash('ip-prefix', input.ipPrefix),
+  deviceHash: input.deviceId ? await keys.hash('device', input.deviceId) : null,
+});
+
+export async function submitReview(deps: Deps, input: Sending): Promise<SubmitResult> {
   const { db, keys } = deps;
   const { viewer, listing, review } = input;
   const now = deps.now();
@@ -55,12 +86,12 @@ export async function submitReview(
 
   const id = uuidv7(now.getTime());
   const publicId = randomId(8);
-  const ipPrefixHash = await keys.hash('ip-prefix', input.ipPrefix);
-  const deviceHash = input.deviceId ? await keys.hash('device', input.deviceId) : null;
+  const from = await origin(keys, input);
   const level = Math.min(viewer.verificationLevel, 1);
 
+  let hasProof = false;
   try {
-    await db.transaction(async (tx) => {
+    hasProof = await db.transaction(async (tx) => {
       await repo.insertReview(tx, {
         id,
         publicId,
@@ -68,33 +99,18 @@ export async function submitReview(
         authorId: viewer.id,
         status: 'submitted',
         source: 'organic',
-        rating: review.rating,
-        parts: review.parts,
-        needAnswers: review.needAnswers,
-        recommendScore: review.recommend,
-        title: review.title,
-        likesText: review.likes,
-        dislikesText: review.dislikes,
-        problemText: review.problem,
-        relationship: review.relationship,
-        usageDuration: review.duration,
-        usageFrequency: review.frequency,
-        reviewerRole: review.role,
-        companySizeBand: review.companySize,
-        industry: review.industry,
-        outsideReward: 'no',
+        ...contentOf(viewer, review),
         verificationLevel: level,
         proofMethod: null,
-        displayName: displayFor(viewer, review.display),
         trustWeight: trustWeight(level),
-        formSeconds: input.formSeconds,
-        ipPrefixHash,
-        deviceHash,
+        ...from,
         createdAt: now,
         updatedAt: now,
       });
       await repo.recordStatus(tx, { reviewId: id, from: null, to: 'submitted', actorId: viewer.id, actorKind: 'user' }, now);
+      await enqueue(tx, id, now);
       await emit(tx, 'review.submitted', { reviewId: id, listingId: listing.id }, now);
+      return attachProof(tx, { authorId: viewer.id, listingId: listing.id, reviewId: id });
     });
   } catch (err) {
     // The unique index allows one open review per person per product; a double click lands here.
@@ -103,14 +119,36 @@ export async function submitReview(
     throw err;
   }
 
-  const status = await screen(deps, { id, listing, viewer, review, ipPrefixHash, deviceHash, formSeconds: input.formSeconds });
+  const status = await screen(deps, { id, listing, viewer, review, ...from, hasProof });
   return { kind: 'ok', publicId, status };
+}
+
+/** The writer changed what a moderator asked for. The review goes through every check again, keeping any proof already accepted. */
+export async function resubmitReview(deps: Deps, before: ReviewRow, input: Sending): Promise<SubmitResult> {
+  const { db, keys } = deps;
+  const { viewer, listing, review } = input;
+  const now = deps.now();
+  const limit = await hitLimit(db, `review-submit:${viewer.id}`, SUBMITS_PER_HOUR, 3600, now);
+  if (!limit.ok) return { kind: 'rate_limited', retryAfterSec: limit.retryAfterSec };
+  const from = await origin(keys, input);
+  const hasProof = await db.transaction(async (tx) => {
+    // A second click finds the review already sent and changes nothing.
+    if (!(await repo.updateIfStatus(tx, before.id, 'needs_info', { ...contentOf(viewer, review), ...from, status: 'submitted', updatedAt: now }))) return null;
+    await repo.recordStatus(tx, { reviewId: before.id, from: 'needs_info', to: 'submitted', actorId: viewer.id, actorKind: 'user' }, now);
+    await stopClock(tx, before.id);
+    await enqueue(tx, before.id, now);
+    await emit(tx, 'review.submitted', { reviewId: before.id, listingId: listing.id }, now);
+    return attachProof(tx, { authorId: viewer.id, listingId: listing.id, reviewId: before.id });
+  });
+  if (hasProof === null) return { kind: 'already', publicId: before.publicId };
+  const status = await screen(deps, { id: before.id, listing, viewer, review, ...from, hasProof });
+  return { kind: 'ok', publicId: before.publicId, status };
 }
 
 /** Gathers signals, scores them and moves the review on. A failure leaves it "submitted" for a person. */
 async function screen(
   deps: Deps,
-  r: { id: string; listing: ListingRow; viewer: Viewer; review: ValidReview; ipPrefixHash: string; deviceHash: string | null; formSeconds: number | null },
+  r: { id: string; listing: ListingRow; viewer: Viewer; review: ValidReview; ipPrefixHash: string; deviceHash: string | null; formSeconds: number | null; hasProof: boolean },
 ): Promise<ReviewStatus> {
   const { db, keys } = deps;
   const now = deps.now();
@@ -155,7 +193,8 @@ async function screen(
         verificationLevel: Math.min(r.viewer.verificationLevel, 1),
       });
 
-      const to: ReviewStatus = result.decision;
+      // A proof file is worth nothing until someone looks at it, so a review that has one always goes to a person.
+      const to: ReviewStatus = r.hasProof && result.decision === 'published' ? 'in_review' : result.decision;
       const hardCode = result.decision === 'rejected' ? (result.reasons[0]?.code ?? null) : null;
       await repo.updateReview(tx, r.id, {
         status: to,
@@ -165,6 +204,8 @@ async function screen(
         updatedAt: now,
       });
       await repo.recordStatus(tx, { reviewId: r.id, from: 'screening', to, actorId: null, actorKind: 'system', reasonCode: hardCode }, now);
+      await settleQueue(tx, r.id, { needsPerson: to === 'in_review', risk: result.score });
+      if (to === 'rejected') await dropProofOf(tx, r.id, now);
       await emit(tx, 'review.scored', { reviewId: r.id, score: result.score, decision: to }, now);
       if (to === 'published') await emit(tx, 'review.published', { reviewId: r.id, listingId: r.listing.id }, now);
       return to;
@@ -301,14 +342,17 @@ type EmailHandler = (deps: Deps, p: Record<string, unknown>) => Promise<void>;
 const reviewPath = (slug: string, publicId: string) => `/products/${slug}/reviews#r-${publicId}`;
 const REPLY_EXCERPT = 400;
 
-/** The reviews module's emails (blueprint section 91, group C and D), sent from the outbox after each change. */
-export const reviewEmailHandlers: Record<string, EmailHandler> = {
+/** What follows a change to a review: its emails (blueprint section 91, groups C and D) and deleting proof files. */
+export const reviewHandlers: Record<string, EmailHandler> = {
+  ...proofHandlers,
+  ...moderationHandlers,
+
   // C01 Review received. Checks may already have published it (C02 then) or turned it down, so look first.
   'review.submitted': async (deps, p) => {
     const r = await repo.findById(deps.db, String(p.reviewId));
     if (!r || repo.isLive(r.status) || r.status === 'rejected' || r.status === 'withdrawn') return;
     const [to, listing] = await Promise.all([recipientOf(deps, r.authorId), listingById(deps.db, r.listingId)]);
-    if (to && listing) await sendEmail(deps, to.email, 'C01', { firstName: to.firstName, product: listing.name, reviewId: r.publicId });
+    if (to && listing) await sendEmail(deps, to.email, 'C01', { firstName: to.firstName, product: listing.name, reviewId: reviewRef(r.publicId) });
   },
 
   // C02 Review published.
@@ -317,7 +361,7 @@ export const reviewEmailHandlers: Record<string, EmailHandler> = {
     if (!r || !repo.isLive(r.status)) return;
     const [to, listing] = await Promise.all([recipientOf(deps, r.authorId), listingById(deps.db, r.listingId)]);
     if (!to || !listing) return;
-    await sendEmail(deps, to.email, 'C02', { firstName: to.firstName, product: listing.name, reviewId: r.publicId, proofLabel: proofLine(r), reviewPath: reviewPath(listing.slug, r.publicId) });
+    await sendEmail(deps, to.email, 'C02', { firstName: to.firstName, product: listing.name, reviewId: reviewRef(r.publicId), proofLabel: proofLine(r), reviewPath: reviewPath(listing.slug, r.publicId) });
   },
 
   // C12 {business} replied to your review. Optional: the reviewer can stop it with one click.
@@ -354,3 +398,7 @@ export const reviewEmailHandlers: Record<string, EmailHandler> = {
   },
 };
 
+/** Hourly: proof files past their time, and requests nobody answered. */
+export async function sweepReviews(deps: Deps): Promise<Record<string, number>> {
+  return { proofFiles: await sweepProofs(deps), unansweredReviews: await closeUnanswered(deps) };
+}

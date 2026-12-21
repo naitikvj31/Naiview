@@ -272,6 +272,11 @@ export async function endStaffSession(deps: Deps, viewer: StaffViewer): Promise<
   await repo.updateSession(deps.db, viewer.sessionId, { revokedAt: deps.now() });
 }
 
+/** Names by member id, for showing who has a piece of work. */
+export async function namesOf(deps: Pick<Deps, 'db'>, ids: string[]): Promise<Map<string, string>> {
+  return new Map((await repo.namesOf(deps.db, ids)).map((m) => [m.id, m.name]));
+}
+
 export async function sweepStaff(deps: Deps): Promise<Record<string, number>> {
   const r = await repo.sweep(deps.db, deps.now());
   return { staffChallenges: r.challenges, staffSessions: r.sessions };

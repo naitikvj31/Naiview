@@ -59,11 +59,13 @@ Each module owns its PostgreSQL schema. Other code imports a module only through
 | identity | accounts, sign-in codes, sessions | nothing |
 | trust | review risk scores, device links, blocklist | nothing |
 | pages | static pages (policies, how we check) | nothing |
-| reviews | reviews, replies, reports | catalog, identity, trust |
+| reviews | reviews, replies, reports, proof files, the queue, decisions, appeals | catalog, identity, trust |
 | vendors | businesses, members, claims, dashboard | catalog, identity, reviews |
 | commerce | website buttons, `/go/` links, clicks | catalog, vendors, identity |
 | discovery | rankings, needs, buyer pages, search, SEO, sitemaps | catalog, reviews, commerce |
 | promises | what a business promises, its badge | catalog, identity, vendors, discovery |
+| staff | team accounts, passkeys, roles | nothing |
+| desk | the team's screens: queue and decisions (no tables) | staff, reviews, catalog, identity, trust |
 
 Modules talk across boundaries with events: a service writes its change and an outbox row in one transaction (`emit`), and `src/app.tsx` wires handlers such as `review.published → refreshListingStats`.
 
@@ -73,13 +75,14 @@ Modules talk across boundaries with events: a service writes its change and an o
 - Every POST checks the Origin header and a double-submit CSRF token.
 - Responses are `private, no-store` unless a page calls `cachePublic`. Public pages never read the session.
 - Emails are stored encrypted (AES-GCM) with a keyed hash for lookups; IPs only as keyed hashes.
+- Proof files have a key each, open only for the moderator holding the review, and are deleted with the decision.
 - Another company's business pages answer 404, not 403.
 - State changes write to a hash-chained audit log.
-- An hourly job deletes sign-in codes, ended sessions, old rate-limit counters and delivered events once their retention runs out (`runHousekeeping` in `src/app.tsx`).
+- An hourly job deletes sign-in codes, ended sessions, old rate-limit counters, delivered events and leftover proof files once their retention runs out (`runHousekeeping` in `src/app.tsx`).
 
 ## Deploying
 
-Not deployed yet. `wrangler.jsonc` describes the Worker; before the first deploy it needs a real Hyperdrive id, the `HMAC_KEY` and `ENC_KEY` secrets (`wrangler secret put`), an email provider, and migrations applied to the production database. Production refuses to start with development keys.
+Not deployed yet. `wrangler.jsonc` describes the Worker; before the first deploy it needs a real Hyperdrive id, a private R2 bucket `naiview-proofs` that deletes files after 31 days, the `HMAC_KEY` and `ENC_KEY` secrets (`wrangler secret put`), an email provider, and migrations applied to the production database. Production refuses to start with development keys.
 
 ## Continuous integration
 

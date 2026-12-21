@@ -8,6 +8,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
+  // Proof files, encrypted before they get here. Set the bucket to delete anything older than 31 days, as a second net.
+  "r2_buckets": [{ "binding": "PROOFS", "bucket_name": "naiview-proofs" }],
   // Public pages are cached in front of PublicSite only. The default entry stays uncached: src/worker.ts says why.
   "cache": { "enabled": true },
   "exports": {

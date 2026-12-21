@@ -1,8 +1,7 @@
 /** A reviewer, start to finish: sign in with an emailed code, write a review one step at a time, send it, see it in My reviews, sign out. */
 import { expect, type Page, test } from '@playwright/test';
-import { asNewVisitor, checkPage, codeFor, mailCount, signIn, watch } from './helpers';
+import { asNewVisitor, checkPage, codeFor, mailCount, pick, signIn, watch } from './helpers';
 
-const pick = (page: Page, field: string, value: string) => page.locator(`#f-${field} label:has(input[value="${value}"])`).click();
 const step = (page: Page, n: number) => page.locator(`#step-${n}`);
 const cont = (page: Page, n: number) => step(page, n).getByRole('button', { name: 'Continue' });
 

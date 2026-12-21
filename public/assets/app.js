@@ -199,6 +199,51 @@
   autosubmit(document);
   $$('[data-js-hide]').forEach((el) => { el.hidden = true; });
 
+  // 9b. Proof file: say what was picked, refuse at once what the server would refuse, and shrink big photos first.
+  //     Shrinking sends less over a slow connection, and drops the place and time a phone hides inside its photos.
+  const proof = $('#f-proof');
+  if (proof) {
+    const box = proof.closest('.proof-pick');
+    const label = $('[data-proof-label]', box);
+    const error = $('#proof-error');
+    const first = label.textContent;
+    box.classList.add('js');
+    const size = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
+    const smaller = async (file) => {
+      const picture = await createImageBitmap(file);
+      const scale = Math.min(1, 2200 / Math.max(picture.width, picture.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(picture.width * scale);
+      canvas.height = Math.round(picture.height * scale);
+      canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((done) => { canvas.toBlob(done, 'image/jpeg', 0.85); });
+      return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '.jpg'), { type: 'image/jpeg' }) : file;
+    };
+    proof.addEventListener('change', async () => {
+      let file = proof.files[0];
+      if (file && /^image\//.test(file.type) && file.size > 1e6) {
+        try {
+          file = await smaller(file);
+          const list = new DataTransfer();
+          list.items.add(file);
+          proof.files = list.files;
+        } catch {
+          // The browser can't read this picture; the checks below and the server's decide.
+        }
+      }
+      let wrong = '';
+      if (file && !/\.(pdf|jpe?g|png|webp)$/i.test(file.name)) wrong = 'We can open only PDF, JPG, PNG and WebP files.';
+      else if (file && file.size > 5 * 1024 * 1024) wrong = 'This file is over 5 MB. Add a smaller one.';
+      if (wrong) proof.value = '';
+      const ok = file && !wrong;
+      label.textContent = ok ? `${file.name}, ${size(file.size)}` : first;
+      box.classList.toggle('picked', !!ok);
+      box.classList.toggle('bad', !!wrong);
+      error.hidden = !wrong;
+      $('[data-proof-error]', error).textContent = wrong;
+    });
+  }
+
   // 10. Write-a-review form, one step at a time (screen B06). Without this script every step shows
   //     on one page and the form still works. All fields stay in the form, so the server sees everything.
   const steps = $$('form .wstep');
@@ -273,7 +318,8 @@
     });
     const firstBad = dots.findIndex((li) => li.classList.contains('bad'));
     const preview = $('.preview', last);
-    show(firstBad >= 0 ? firstBad : preview ? steps.length - 1 : 0, false);
+    const asked = Number(form.getAttribute('data-open') || 0) - 1;
+    show(firstBad >= 0 ? firstBad : preview ? steps.length - 1 : Math.max(asked, 0), false);
     document.documentElement.classList.add('js-steps');
   }
 })();

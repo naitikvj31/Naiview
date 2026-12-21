@@ -1,17 +1,19 @@
 /** Screens B06 (write a review), the sent page, My reviews, reports (K04), and the review card used on product pages. */
 import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
-import { formatDate } from '../../platform/text';
+import { formatDate, num } from '../../platform/text';
 import {
   Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, LogoTile, RadioList, Segmented,
   SelectField, Stars, TextArea, TextField,
 } from '../../views/ui';
 import {
-  COMPANY_SIZE, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
+  APPEAL_MAX, APPEAL_MIN, COMPANY_SIZE, describeFile, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
   RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, writingSuggestions,
-  proofOf,
+  proofOf, reviewRef,
 } from './domain';
 import type { NeedRow } from '../catalog';
+import type { DecisionView } from './moderation';
+import type { ProofRow } from './proofs';
 import type { ReplyRow, ReportRow, ReviewRow } from './repo';
 import type { ReportReason } from './tables';
 
@@ -77,6 +79,69 @@ function Suggestions(props: { form: ReviewForm }) {
   );
 }
 
+/** Adding a proof file: on the review form, when changing a review, and with an appeal. */
+function ProofField(props: { title: string; text: string; proof?: ProofRow; error?: string }) {
+  return (
+    <section class="proof" aria-labelledby="proof-title">
+      <div>
+        <h3 class="h3" id="proof-title">
+          {props.title} <span class="opt">(optional)</span>
+        </h3>
+        <p class="p" id="h-proof">
+          {props.text}
+        </p>
+      </div>
+      {props.proof ? (
+        <div class="proof-file">
+          <Icon name="file" size={22} />
+          <span class="grow">
+            <span class="strong">File added.</span> {describeFile(props.proof)}
+          </span>
+          <Button kind="ghost" size="sm" name="intent" value="drop_proof">
+            Remove
+          </Button>
+        </div>
+      ) : null}
+      <label class={`proof-pick ${props.error ? 'bad' : ''}`}>
+        <Icon name="upload" />
+        <span data-proof-label aria-live="polite">
+          {props.proof ? 'Choose another file' : 'Choose a file'}
+        </span>
+        <input
+          type="file"
+          id="f-proof"
+          name="proof"
+          accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+          aria-invalid={props.error ? 'true' : undefined}
+          aria-describedby="h-proof proof-rules proof-error"
+        />
+      </label>
+      <span class="err" id="proof-error" hidden={!props.error}>
+        <Icon name="alert" size={14} />
+        <span data-proof-error>{props.error}</span>
+      </span>
+      <p class="small" id="proof-rules">
+        PDF, JPG, PNG or WebP, up to 5 MB. You can hide prices and bank details first.
+      </p>
+      <p class="proof-lock">
+        <Icon name="lock" />
+        <span>Only our moderator opens it. We delete the file as soon as they decide.</span>
+      </p>
+    </section>
+  );
+}
+
+/** What a moderator asked for, when the form changes a review that was already sent. */
+export interface FixRequest {
+  action: string;
+  reasonText: string;
+  note: string;
+  due: Date | null;
+  wantsProof: boolean;
+  /** Proof was accepted before: no need to ask again. */
+  proven: boolean;
+}
+
 export function WritePage(props: {
   listing: ListingSummary;
   needs: NeedRow[];
@@ -86,25 +151,38 @@ export function WritePage(props: {
   startToken: string;
   preview?: { displayName: string } | null;
   notice?: Child;
+  proof?: ProofRow;
+  fix?: FixRequest;
+  /** The step to open first; the script otherwise opens the first one with a problem. */
+  at?: number;
 }) {
-  const { listing: l, form: f, errors: e } = props;
+  const { listing: l, form: f, errors: e, fix } = props;
   const bad = new Set(e.map((x) => x.step));
-  const action = `/products/${l.slug}/write`;
+  const action = fix?.action ?? `/products/${l.slug}/write`;
   const ratingNum = Number(f.rating);
   const recNum = f.recommend === '' ? -1 : Number(f.recommend);
   return (
     <div class="wrap wrap-form">
       <div class="stack stack-sm">
-        <h1 class="h1">Write a review of {l.name}</h1>
-        <p class="sub">About 4 minutes, 5 steps. Your name shows as you choose; your email is never public.</p>
+        <h1 class="h1">{fix ? `Change your review of ${l.name}` : `Write a review of ${l.name}`}</h1>
+        <p class="sub">
+          {fix ? 'Everything you wrote is still here. Change what is asked and send it again.' : 'About 4 minutes, 5 steps. Your name shows as you choose; your email is never public.'}
+        </p>
       </div>
+      {fix ? (
+        <Alert tone="warn" title={fix.wantsProof ? `Show us you use ${l.name}` : 'What to change'}>
+          <p>We can’t publish your review yet because {fix.reasonText}</p>
+          {fix.note ? <p>From the moderator: “{fix.note}”</p> : null}
+          {fix.due ? <p>Send it by {formatDate(fix.due)}.</p> : null}
+        </Alert>
+      ) : null}
       {props.notice}
       <div class="two-col">
         <div class="main">
           <Card>
             <Stepper bad={bad} />
             <ErrorSummary errors={e} title={e.length ? `Fix ${e.length === 1 ? '1 thing' : `${e.length} things`} before you send:` : undefined} />
-            <form method="post" action={action} class="stack stack-lg" novalidate>
+            <form method="post" action={action} class="stack stack-lg" enctype="multipart/form-data" data-open={props.at} novalidate>
               <CsrfField token={props.csrf} />
               <input type="hidden" name="t" value={props.startToken} />
 
@@ -211,7 +289,16 @@ export function WritePage(props: {
               </Step>
 
               <Step n={5} title="Check and send">
-                <p class="small">Your review will show “Email confirmed”. Showing proof, such as an invoice, is coming soon.</p>
+                {fix?.proven ? (
+                  <Alert tone="ok">Your proof was accepted and the file is deleted. You don’t need to add it again.</Alert>
+                ) : (
+                  <ProofField
+                    title="Show you use it"
+                    text={`Add an invoice, a receipt, or a screenshot of your ${l.name} account. Once checked, your review says “Proof of use”.`}
+                    proof={props.proof}
+                    error={errFor(e, 'proof')}
+                  />
+                )}
                 <Segmented
                   id="outsideReward"
                   legend="Did anyone outside NaiView give or offer you anything for this review?"
@@ -233,7 +320,7 @@ export function WritePage(props: {
                     Preview
                   </Button>
                   <Button name="intent" value="send" iconRight="arrow">
-                    Send review
+                    {fix ? 'Send it again' : 'Send review'}
                   </Button>
                 </div>
               </Step>
@@ -289,7 +376,7 @@ function Preview(props: { form: ReviewForm; displayName: string; productName: st
         </div>
         <div class="row row-sm">
           <Stars rating={Number(f.rating) || 0} />
-          <Chip>Not verified</Chip>
+          <Chip icon="check">Email confirmed</Chip>
         </div>
         <p class="review-title">{f.title}</p>
         <dl>
@@ -323,7 +410,7 @@ const STATUS_COPY: Record<string, { tone: 'ok' | 'info' | 'warn' | 'bad'; title:
   in_review: { tone: 'info', title: 'Thank you. Your review is being checked', text: 'Most reviews are checked within 24 hours. We will email you when it is live, or if we need anything.' },
   submitted: { tone: 'info', title: 'Thank you. Your review is being checked', text: 'Most reviews are checked within 24 hours. We will email you when it is live, or if we need anything.' },
   screening: { tone: 'info', title: 'Thank you. Your review is being checked', text: 'Most reviews are checked within 24 hours. We will email you when it is live, or if we need anything.' },
-  needs_info: { tone: 'warn', title: 'We need something from you', text: 'Check your email: we asked for proof or a small fix. The request expires after 14 days.' },
+  needs_info: { tone: 'warn', title: 'We need something from you', text: 'Check your email: we asked for proof or a small change.' },
   rejected: { tone: 'bad', title: 'This review can’t be published', text: 'The reason is below. If you think we got it wrong, write to trust@naiview.com with your review number.' },
 };
 
@@ -340,17 +427,41 @@ export const STATUS_LABEL: Record<string, [string, 'ok' | 'blue' | 'warn' | 'bad
   withdrawn: ['Withdrawn', 'neutral'],
 };
 
-export function SentPage(props: { review: ReviewRow; listing: { name: string; slug: string }; reasons: string[] }) {
+/** What this person sees about one of their reviews: where it is, what we asked for, and what they can do next. */
+export function SentPage(props: { review: ReviewRow; listing: { name: string; slug: string }; reasons: string[]; decision: DecisionView | null; hasProof: boolean }) {
   const r = props.review;
-  const copy = STATUS_COPY[r.status] ?? STATUS_COPY.in_review!;
+  const d = props.decision;
+  const appealing = d?.appeal && !d.appeal.decided;
+  const copy = { ...(STATUS_COPY[r.status] ?? STATUS_COPY.in_review!) };
+  const asked = r.status === 'needs_info' && d;
+  const refused = r.status === 'rejected' && d;
+  if (asked) {
+    copy.title = d.reason === 'no_proof' ? `Show us you use ${props.listing.name}` : 'Your review needs one change';
+    copy.text = `We can’t publish it yet because ${d.reasonText}`;
+  } else if (refused) {
+    copy.text = `We can’t publish it because ${d.reasonText}`;
+  } else if (appealing) {
+    copy.title = 'Your appeal is in';
+    copy.text = `Someone who wasn’t involved in the first decision will answer by ${formatDate(d.appeal!.dueAt)}.`;
+  } else if (r.status === 'published' && r.proofMethod) {
+    copy.text = `It shows “Proof of use · ${proofOf(r)}” and counts in the product’s rating. The file you added is deleted.`;
+  }
   return (
     <div class="status">
       <span class={`status-ic ${copy.tone === 'bad' ? 'bad' : copy.tone === 'warn' ? 'warn' : ''}`}>
-        <Icon name={copy.tone === 'bad' ? 'alert' : 'check'} size={28} />
+        <Icon name={copy.tone === 'bad' || copy.tone === 'warn' ? 'alert' : 'check'} size={28} />
       </span>
       <h1 class="h1">{copy.title}</h1>
       <p class="sub">{copy.text}</p>
-      {props.reasons.length ? (
+      {(asked || refused) && d.note ? <p class="p">From the moderator: “{d.note}”</p> : null}
+      {asked && d.replyBy ? <p class="p">Send it by {formatDate(d.replyBy)}.</p> : null}
+      {props.hasProof ? (
+        <p class="proof-lock">
+          <Icon name="lock" />
+          <span>Your file is waiting for the moderator. We delete it as soon as they decide.</span>
+        </p>
+      ) : null}
+      {props.reasons.length && !d ? (
         <ul class="checklist cons">
           {props.reasons.map((t) => (
             <li>
@@ -359,15 +470,67 @@ export function SentPage(props: { review: ReviewRow; listing: { name: string; sl
           ))}
         </ul>
       ) : null}
+      {refused && d.appeal?.decided ? <p class="p">We read your appeal, and the decision is final.</p> : null}
       <p class="p">
-        Your reference: <span class="ref">NV-R-{r.publicId.toUpperCase()}</span>
+        Your reference: <span class="ref">{reviewRef(r.publicId)}</span>
       </p>
       <div class="row">
-        <LinkButton href={`/products/${props.listing.slug}/reviews`}>Back to {props.listing.name}</LinkButton>
+        {asked ? <LinkButton href={`/account/reviews/${r.publicId}/fix`}>{d.reason === 'no_proof' ? 'Add proof' : 'Change my review'}</LinkButton> : null}
+        {d?.canAppeal && refused ? <LinkButton href={`/appeals/new?d=${d.ref}`}>Ask us to look again</LinkButton> : null}
+        <LinkButton href={`/products/${props.listing.slug}/reviews`} kind={asked || refused ? 'secondary' : 'primary'}>
+          Back to {props.listing.name}
+        </LinkButton>
         <LinkButton href="/account/reviews" kind="secondary">
           My reviews
         </LinkButton>
       </div>
+      {asked && d.canAppeal && d.reason !== 'no_proof' ? (
+        <p class="small">
+          Think we got this wrong? <a href={`/appeals/new?d=${d.ref}`}>Ask us to look again</a>.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** One appeal against a decision about your own review. */
+export function AppealPage(props: { decision: DecisionView; listingName: string; body: string; errors: FieldError[]; csrf: string; proof?: ProofRow; askProof: boolean }) {
+  const d = props.decision;
+  return (
+    <div class="wrap wrap-slim">
+      <div class="stack stack-sm">
+        <p class="small">
+          Decision {d.ref} · {props.listingName}
+        </p>
+        <h1 class="h1">Ask us to look again</h1>
+        <p class="sub">Someone who wasn’t involved reads your appeal and answers within 5 working days. You can appeal once.</p>
+      </div>
+      <Alert tone="warn" title="Why it wasn’t published">
+        <p>We couldn’t publish it because {d.reasonText}</p>
+        {d.note ? <p>From the moderator: “{d.note}”</p> : null}
+      </Alert>
+      <ErrorSummary errors={props.errors} />
+      <form method="post" action={`/appeals/new?d=${d.ref}`} class="stack stack-lg" enctype="multipart/form-data" novalidate>
+        <CsrfField token={props.csrf} />
+        <TextArea
+          id="body"
+          label="What did we get wrong?"
+          hint={`${APPEAL_MIN} to ${num(APPEAL_MAX)} characters`}
+          value={props.body}
+          error={errFor(props.errors, 'body')}
+          rows={5}
+          maxlength={APPEAL_MAX + 200}
+          minChars={APPEAL_MIN}
+        />
+        {props.askProof ? (
+          <ProofField title="Add proof" text={`An invoice, a receipt, or a screenshot of your ${props.listingName} account can help.`} proof={props.proof} error={errFor(props.errors, 'proof')} />
+        ) : null}
+        <div class="form-actions">
+          <Button name="intent" value="send">
+            Send appeal
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

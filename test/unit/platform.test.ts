@@ -64,6 +64,23 @@ describe('keyring', async () => {
   });
 });
 
+describe('proof files', async () => {
+  const mine = await Keyring.create(randomBytes(32), randomBytes(32));
+  const file = new TextEncoder().encode('%PDF-1.7 invoice');
+
+  it('gives every file its own key, and opens it only whole and with that key', async () => {
+    const [a, b] = [await mine.sealFile(file), await mine.sealFile(file)];
+    expect(a.sealed).not.toEqual(b.sealed);
+    expect(await mine.openFile(a.sealed, a.keyBox)).toEqual(file);
+    await expect(mine.openFile(a.sealed, b.keyBox)).rejects.toThrow();
+    const changed = a.sealed.slice();
+    changed[20]! ^= 1;
+    await expect(mine.openFile(changed, a.keyBox)).rejects.toThrow();
+    const other = await Keyring.create(randomBytes(32), randomBytes(32));
+    await expect(other.openFile(a.sealed, a.keyBox)).rejects.toThrow();
+  });
+});
+
 describe('audit log and rate limits', async () => {
   const handle = await createPgliteDb();
   const db = handle.db;
