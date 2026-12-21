@@ -508,7 +508,7 @@ const C26 = define({
     firstName: 'Kavya',
     product: 'LedgerLeaf',
     question: 'Does it file GST returns for more than one GSTIN?',
-    answer: 'Yes. We run two GSTINs, Maharashtra and Karnataka, from one account and file both each month.',
+    answer: 'Yes. We run two GSTINs from one account and file both each month.',
     by: 'Aarav S. · Finance lead · Verified user',
     path: '/products/ledgerleaf/questions/Q-7T2B',
     stopPath: '/emails/stop/sample-token',

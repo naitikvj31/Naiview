@@ -85,7 +85,7 @@ const H04 = define({
 
 const H05 = define({
   ...row('H05', 'New demo booked', 'Later', 'Host', 'The buyer books'),
-  sample: { ...DEMO, firstName: 'Rahul', other: 'Kavya Nair of Northwind Traders', forHost: true, wants: 'GST filing for two states' },
+  sample: { ...DEMO, firstName: 'Rahul', other: 'Kavya Nair of Northwind Traders', forHost: true, wants: 'GST filing for two GSTINs' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `New ${v.product} demo: ${v.when}`,
@@ -218,7 +218,7 @@ const H12 = define({
 
 const H13 = define({
   ...row('H13', 'Refund requested', 'Later', 'Seller', '“Not as described”, within 14 days'),
-  sample: { ...ORDER, firstName: 'Nikhil', reason: 'The listing says GST filing for two states. Only one state works on this plan.', replyBy: '26 Dec 2026' },
+  sample: { ...ORDER, firstName: 'Nikhil', reason: 'The listing says it files for two GSTINs. This plan files for only one.', replyBy: '26 Dec 2026' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.buyer} asked for a refund on order ${v.orderId}`,
@@ -236,7 +236,7 @@ const H13 = define({
 
 const H14 = define({
   ...row('H14', 'Dispute decided', 'Later', 'Buyer and seller', 'Full, partial or no refund, with reasons'),
-  sample: { ...ORDER, firstName: 'Kavya', refund: 60, reasons: 'The listing promised two states. The plan sold covers one, so half the price is refunded.' },
+  sample: { ...ORDER, firstName: 'Kavya', refund: 60, reasons: 'The listing promised two GSTINs. The plan sold covers one, so half the price is refunded.' },
   build: (v) => ({
     stream: 'billing',
     subject: `Order ${v.orderId}: the dispute is decided`,

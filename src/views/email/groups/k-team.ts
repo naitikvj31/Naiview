@@ -41,7 +41,7 @@ const K02 = define({
 
 const K03 = define({
   ...team('K03', 'Approve a new device', 'Their lead', 'A staff member signs in from a new device'),
-  sample: { leadName: 'Ishaan', person: 'Ananya Iyer', device: 'Chrome on Mac', place: 'Bengaluru, India (approximate)', when: '21 Dec 2026, 10:05 am IST', path: '/staff/devices/V3N8' },
+  sample: { leadName: 'Ishaan', person: 'Ananya Iyer', device: 'Chrome on Mac', place: 'India', when: '21 Dec 2026, 10:05 am IST', path: '/staff/devices/V3N8' },
   build: (v, ctx) => ({
     stream: 'team',
     subject: `${v.person} needs a new device approved`,
@@ -204,7 +204,7 @@ const K12 = define({
 
 const K13 = define({
   ...team('K13', 'Legal order received', 'Grievance officer', 'The 36-hour clock starts'),
-  sample: { firstName: 'Farah', from: 'A district court in Pune', about: 'Two reviews of Brightdesk Labs', received: '21 Dec 2026, 10:00 am IST', due: '22 Dec 2026, 10:00 pm IST', path: '/staff/legal/LO-0007' },
+  sample: { firstName: 'Farah', from: 'A district court in India', about: 'Two reviews of Brightdesk Labs', received: '21 Dec 2026, 10:00 am IST', due: '22 Dec 2026, 10:00 pm IST', path: '/staff/legal/LO-0007' },
   build: (v, ctx) => ({
     stream: 'team',
     subject: `Legal order received: act by ${v.due}`,

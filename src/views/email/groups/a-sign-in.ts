@@ -34,7 +34,7 @@ const A01hi = define({
 
 const A02 = define({
   ...row('A02', 'New sign-in', 'Now', 'Account holder', 'A device or country not seen before signs in'),
-  sample: { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Chrome on Windows', place: 'Pune, India (approximate)', securePath: '/account/secure', confirmPath: '/account/this-was-me' },
+  sample: { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Chrome on Windows', place: 'India', securePath: '/account/secure', confirmPath: '/account/this-was-me' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'New sign-in to your NaiView account',
@@ -51,7 +51,7 @@ const A02 = define({
 });
 
 /** Where a change came from, as most security emails show it. */
-const SEEN = { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Chrome on Windows', place: 'Pune, India (approximate)' };
+const SEEN = { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Chrome on Windows', place: 'India' };
 const seen = (v: typeof SEEN): Block => ({ kind: 'facts', rows: [['When', v.when], ['Device', v.device], ['Place', v.place]] });
 
 const A03 = define({

@@ -1,4 +1,4 @@
-/** Test harness: in-memory PostgreSQL with the sample data, a fixed clock, and a cookie-keeping browser. */
+/** Test setup: in-memory PostgreSQL with the sample data, a fixed clock, and a cookie-keeping browser. */
 import { seedSampleData, type SampleSummary } from '../scripts/sample-data';
 import { createApp, createEventBus } from '../src/app';
 import { loadConfig } from '../src/platform/config';

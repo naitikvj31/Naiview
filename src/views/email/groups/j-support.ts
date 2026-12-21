@@ -34,6 +34,7 @@ const J02 = define({
     subject: `[${v.caseId}] ${v.about}`,
     preheader: `${v.agent}: “${excerpt(v.reply)}”`,
     blocks: [
+      { kind: 'h', text: `${v.agent} from Support replied` },
       { kind: 'quote', body: v.reply, by: `${v.agent}, NaiView Support` },
       { kind: 'button2', label: 'See the whole case', href: caseLink(ctx.siteUrl, v.caseId) },
     ],
@@ -193,6 +194,7 @@ const J12 = define({
     subject: `[${v.caseId}] ${v.from} replied`,
     preheader: `“${excerpt(v.reply)}”`,
     blocks: [
+      { kind: 'h', text: 'A new reply on your case' },
       { kind: 'quote', body: v.reply, by: v.from },
       { kind: 'facts', rows: [['Reply by', v.due]] },
       { kind: 'button', label: 'Open the case', href: at(ctx.adminUrl, `/support/cases/${v.caseId}`) },

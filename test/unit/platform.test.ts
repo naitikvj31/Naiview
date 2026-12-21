@@ -17,7 +17,7 @@ describe('configuration', () => {
     expect(() => loadConfig({ APP_ENV: 'production', SITE_URL: 'http://naiview.com', HMAC_KEY: k, ENC_KEY: b64(randomBytes(32)) })).toThrow(/https/);
     const prod = { APP_ENV: 'production', SITE_URL: 'https://naiview.com/', HMAC_KEY: k, ENC_KEY: b64(randomBytes(32)) };
     expect(() => loadConfig(prod)).toThrow(/MAIL_POSTAL_ADDRESS/);
-    const ok = loadConfig({ ...prod, MAIL_POSTAL_ADDRESS: 'NaiView, 1 Example Road, Pune 411001, India' });
+    const ok = loadConfig({ ...prod, MAIL_POSTAL_ADDRESS: 'NaiView, 1 Example Road, India' });
     expect(ok.siteUrl).toBe('https://naiview.com');
     expect(ok.secureCookies).toBe(true);
   });

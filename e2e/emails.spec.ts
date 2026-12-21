@@ -10,7 +10,7 @@ const ctx = (base: string): EmailContext => ({
   siteUrl: 'https://naiview.com',
   adminUrl: 'https://admin.naiview.com',
   logoUrl: `${base}/brand/email-logo.png`,
-  address: 'NaiView, Example Street, Pune 411001, India',
+  address: 'NaiView, Example Street, India',
 });
 
 for (const key of Object.keys(EMAILS) as EmailKey[]) {

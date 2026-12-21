@@ -4,7 +4,7 @@ const row = inventory('L');
 
 const L01 = define({
   ...row('L01', 'Content disabled by a legal order', 'Later', 'Reviewer', 'A court or government order, unless the order forbids telling'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', authority: 'a district court in Pune', orderDate: '18 Dec 2026', where: 'India', appealPath: '/appeals/new?d=D-1L7G', decisionId: 'D-1L7G' },
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', authority: 'a district court in India', orderDate: '18 Dec 2026', where: 'India', appealPath: '/appeals/new?d=D-1L7G', decisionId: 'D-1L7G' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `Your review of ${v.product} is hidden in ${v.where} by a legal order`,
