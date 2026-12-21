@@ -1,0 +1,1 @@
+ALTER TABLE "identity"."users" ADD COLUMN "reply_emails" boolean DEFAULT true NOT NULL;

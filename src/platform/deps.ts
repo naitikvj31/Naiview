@@ -4,9 +4,15 @@ import type { Db } from './db/client';
 
 export interface MailMessage {
   to: string;
+  /** The NaiView sender, "Name <address>". */
+  from: string;
   subject: string;
+  /** Plain-text twin of the HTML, with the same words and links. */
   text: string;
-  /** Tag for logs and tests, never the content. */
+  html: string;
+  /** One-click unsubscribe link (RFC 8058), for optional emails only. The provider adapter sets List-Unsubscribe from it. */
+  unsubscribeUrl?: string;
+  /** The template id, such as A01: for logs and tests, never the content. */
   kind: string;
 }
 
@@ -42,7 +48,7 @@ export function jsonLogger(minLevel: LogLevel = 'info'): Logger {
 /** Development mailer: prints the message so you can copy the code. Never used in production. */
 export class ConsoleMailer implements Mailer {
   async send(m: MailMessage): Promise<void> {
-    console.log(`\n──── email (${m.kind}) to ${m.to} ────\nSubject: ${m.subject}\n\n${m.text}\n────────────────────────────\n`);
+    console.log(`\n──── email ${m.kind} to ${m.to} ────\nFrom: ${m.from}\nSubject: ${m.subject}\n\n${m.text}\n────────────────────────────\n`);
   }
 }
 
@@ -54,6 +60,10 @@ export class MemoryMailer implements Mailer {
   }
   last(): MailMessage | undefined {
     return this.sent[this.sent.length - 1];
+  }
+  /** The newest message to this address, of one of these kinds (template ids such as A01). */
+  lastTo(to: string, ...kinds: string[]): MailMessage | undefined {
+    return this.sent.findLast((m) => m.to === to && (!kinds.length || kinds.includes(m.kind)));
   }
 }
 

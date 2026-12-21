@@ -1,5 +1,5 @@
 /** Identity's database access. Only this module touches the identity schema. */
-import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { loginCodes, loginPauses, sessions, users } from './tables';
 
@@ -9,6 +9,11 @@ export type LoginCodeRow = typeof loginCodes.$inferSelect;
 export async function findUserByEmailHash(db: Db, emailHash: string): Promise<UserRow | undefined> {
   const rows = await db.select().from(users).where(eq(users.emailHash, emailHash)).limit(1);
   return rows[0];
+}
+
+export async function findUserById(db: Db, id: string): Promise<UserRow | undefined> {
+  const [row] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return row;
 }
 
 export async function insertUser(db: Db, row: typeof users.$inferInsert): Promise<UserRow> {
@@ -132,4 +137,14 @@ export async function listSessions(db: Db, userId: string, now: Date) {
 
 export async function revokeSessionById(db: Db, userId: string, id: string, now: Date): Promise<void> {
   await db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.id, id), eq(sessions.userId, userId), isNull(sessions.revokedAt)));
+}
+
+/** Ends every live session of this person except one. Returns how many ended. */
+export async function revokeOtherSessions(db: Db, userId: string, keepId: string, now: Date): Promise<number> {
+  const ended = await db
+    .update(sessions)
+    .set({ revokedAt: now })
+    .where(and(eq(sessions.userId, userId), ne(sessions.id, keepId), isNull(sessions.revokedAt), gt(sessions.expiresAt, now)))
+    .returning({ one: sql<number>`1` });
+  return ended.length;
 }

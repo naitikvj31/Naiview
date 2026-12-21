@@ -5,9 +5,13 @@ import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { charCount, displayNameFor, hostBelongsTo, isDisposableEmailDomain, jaccard, shingles, tidyText } from '../../platform/text';
-import type { ListingRow } from '../catalog';
+import { emailDate, sendEmail } from '../../views/email/send';
+import { listingById, type ListingRow } from '../catalog';
+import { emailStopPath, recipientOf } from '../identity';
 import { hasIncentiveLanguage, isBlocked, linkDevice, otherAccountsOnDevice, scoreReview } from '../trust';
-import { checkReply, checkReport, MEMBER_REASONS, REPLY_RATE, replyRate, reportDueAt, reportPriority, type ValidReview, VENDOR_REASONS } from './domain';
+import {
+  checkReply, checkReport, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, type ValidReview, VENDOR_REASONS,
+} from './domain';
 import * as repo from './repo';
 import type { ReportRow, ReviewRow } from './repo';
 import type { ReportReason, ReviewStatus } from './tables';
@@ -290,3 +294,62 @@ export async function fileReport(
 export async function reportOf(deps: Pick<Deps, 'db'>, reviewId: string, reporterId: string): Promise<ReportRow | undefined> {
   return repo.reportBy(deps.db, reviewId, reporterId);
 }
+
+type EmailHandler = (deps: Deps, p: Record<string, unknown>) => Promise<void>;
+
+const reviewPath = (slug: string, publicId: string) => `/products/${slug}/reviews#r-${publicId}`;
+const REPLY_EXCERPT = 400;
+
+/** The reviews module's emails (blueprint section 91, group C and D), sent from the outbox after each change. */
+export const reviewEmailHandlers: Record<string, EmailHandler> = {
+  // C01 Review received. Checks may already have published it (C02 then) or turned it down, so look first.
+  'review.submitted': async (deps, p) => {
+    const r = await repo.findById(deps.db, String(p.reviewId));
+    if (!r || repo.isLive(r.status) || r.status === 'rejected' || r.status === 'withdrawn') return;
+    const [to, listing] = await Promise.all([recipientOf(deps, r.authorId), listingById(deps.db, r.listingId)]);
+    if (to && listing) await sendEmail(deps, to.email, 'C01', { firstName: to.firstName, product: listing.name, reviewId: r.publicId });
+  },
+
+  // C02 Review published.
+  'review.published': async (deps, p) => {
+    const r = await repo.findById(deps.db, String(p.reviewId));
+    if (!r || !repo.isLive(r.status)) return;
+    const [to, listing] = await Promise.all([recipientOf(deps, r.authorId), listingById(deps.db, r.listingId)]);
+    if (!to || !listing) return;
+    await sendEmail(deps, to.email, 'C02', { firstName: to.firstName, product: listing.name, reviewId: r.publicId, proofLabel: proofLine(r), reviewPath: reviewPath(listing.slug, r.publicId) });
+  },
+
+  // C12 {business} replied to your review. Optional: the reviewer can stop it with one click.
+  'reply.published': async (deps, p) => {
+    const r = await repo.findById(deps.db, String(p.reviewId));
+    const reply = r ? await repo.replyOf(deps.db, r.id) : undefined;
+    if (!r || !reply || reply.status !== 'published' || !repo.isLive(r.status)) return;
+    const [to, listing] = await Promise.all([recipientOf(deps, r.authorId), listingById(deps.db, r.listingId)]);
+    if (!to?.replyEmails || !listing) return;
+    const text = [...reply.body].length > REPLY_EXCERPT ? `${[...reply.body].slice(0, REPLY_EXCERPT).join('').trimEnd()}…` : reply.body;
+    await sendEmail(deps, to.email, 'C12', {
+      firstName: to.firstName,
+      business: reply.vendorName,
+      product: listing.name,
+      reply: text,
+      reviewPath: reviewPath(listing.slug, r.publicId),
+      stopPath: await emailStopPath(deps, r.authorId, 'replies'),
+    });
+  },
+
+  // D01 Report received.
+  'review.reported': async (deps, p) => {
+    const report = await repo.findReport(deps.db, String(p.reportId));
+    if (!report) return;
+    const [to, listing] = await Promise.all([recipientOf(deps, report.reporterId), listingById(deps.db, report.listingId)]);
+    if (!to || !listing) return;
+    await sendEmail(deps, to.email, 'D01', {
+      firstName: to.firstName,
+      product: listing.name,
+      reportId: reportRef(report.id),
+      reason: REPORT_REASON_TEXT[report.reason],
+      due: emailDate(report.dueAt),
+    });
+  },
+};
+

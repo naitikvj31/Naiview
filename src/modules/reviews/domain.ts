@@ -353,3 +353,30 @@ export function checkReport(input: { reason: string; details: string }, allowed:
   else if (n > REPORT_MAX) errors.push({ field: 'details', message: `Keep it under ${REPORT_MAX} characters.` });
   return errors;
 }
+
+const PROOF_LABEL: Record<string, string> = {
+  work_email: 'work email',
+  linkedin: 'LinkedIn',
+  invoice: 'invoice',
+  order: 'order',
+  vendor_invite: 'vendor invite',
+  screenshot: 'screenshot',
+};
+
+/** How the proof is named on a review's chip: "invoice", "work email"… */
+export function proofOf(r: { proofMethod: string | null }): string {
+  return PROOF_LABEL[r.proofMethod ?? ''] ?? 'proof of use';
+}
+
+/** The proof line an email shows for a published review, in the words of its chip. */
+export function proofLine(r: { verificationLevel: number; proofMethod: string | null }): string {
+  if (r.verificationLevel >= 3) return `Proof of use · ${proofOf(r)}`;
+  if (r.verificationLevel === 2) return `Verified · ${proofOf(r)}`;
+  if (r.verificationLevel === 1) return 'Email confirmed';
+  return 'Not verified yet';
+}
+
+/** A report's short reference for emails and support, from its id. */
+export function reportRef(id: string): string {
+  return `T-${id.replace(/-/g, '').slice(-6).toUpperCase()}`;
+}

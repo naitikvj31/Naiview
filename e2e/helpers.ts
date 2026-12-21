@@ -15,7 +15,7 @@ export const mailCount = () => mailLines().length;
 /** Waits for a new sign-in email to this address and returns its 6-digit code. */
 export async function codeFor(email: string, before: number): Promise<string> {
   for (let i = 0; i < 50; i++) {
-    const mine = mailLines().slice(before).filter((m) => m.to === email);
+    const mine = mailLines().slice(before).filter((m) => m.to === email && (m.kind === 'A01' || m.kind === 'F01'));
     const code = mine.length ? /\b(\d{6})\b/.exec(mine[mine.length - 1]!.text)?.[1] : undefined;
     if (code) return code;
     await new Promise((r) => setTimeout(r, 100));

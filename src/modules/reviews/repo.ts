@@ -54,6 +54,14 @@ export async function findByPublicId(db: Db, publicId: string | undefined): Prom
   return (await db.select().from(reviews).where(eq(reviews.publicId, publicId)).limit(1))[0];
 }
 
+export async function findById(db: Db, id: string): Promise<ReviewRow | undefined> {
+  return (await db.select().from(reviews).where(eq(reviews.id, id)).limit(1))[0];
+}
+
+export async function findReport(db: Db, id: string): Promise<ReportRow | undefined> {
+  return (await db.select().from(reviewReports).where(eq(reviewReports.id, id)).limit(1))[0];
+}
+
 export async function listByAuthor(db: Db, authorId: string): Promise<ReviewRow[]> {
   return db.select().from(reviews).where(eq(reviews.authorId, authorId)).orderBy(desc(reviews.createdAt));
 }

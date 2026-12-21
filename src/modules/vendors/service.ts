@@ -3,7 +3,9 @@ import { uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit } from '../../platform/store';
-import { type ListingRow, listingsOfVendor, markClaimed } from '../catalog';
+import { sendEmail } from '../../views/email/send';
+import { listingById, type ListingRow, listingsOfVendor, markClaimed } from '../catalog';
+import { recipientOf } from '../identity';
 import { checkClaimEmail, type VendorRole } from './domain';
 import * as repo from './repo';
 
@@ -49,7 +51,7 @@ export async function claimListing(deps: Deps, viewer: Viewer, listing: ListingR
       await repo.addMember(tx, { vendorId: vendor.id, userId: viewer.id, role: hasOwner ? 'editor' : 'owner', status: hasOwner ? 'requested' : 'active', createdAt: now });
     }
     await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'listing.claimed', target: `listing:${listing.id}`, detail: { domain: listing.websiteDomain } }, now);
-    await emit(tx, 'listing.claimed', { listingId: listing.id, vendorId: vendor.id }, now);
+    await emit(tx, 'listing.claimed', { listingId: listing.id, vendorId: vendor.id, userId: viewer.id }, now);
     return { kind: 'claimed' } as ClaimResult;
   });
 }
@@ -74,3 +76,18 @@ export async function myListings(deps: Deps, userId: string) {
   }
   return out;
 }
+
+/** The vendors module's emails (blueprint section 91, group F), sent from the outbox after each change. */
+export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  // F02 Your page is claimed: only to the person who became its owner.
+  'listing.claimed': async (deps, p) => {
+    const listing = await listingById(deps.db, String(p.listingId));
+    if (!listing?.vendorId) return;
+    const m = await repo.membership(deps.db, listing.vendorId, String(p.userId));
+    if (m?.status !== 'active' || m.role !== 'owner') return;
+    const to = await recipientOf(deps, String(p.userId));
+    if (!to) return;
+    await sendEmail(deps, to.email, 'F02', { firstName: to.firstName, product: listing.name, business: listing.companyName, listingPath: `/business/listings/${listing.slug}` });
+  },
+};
+

@@ -14,6 +14,10 @@ export interface AppConfig {
   trustStage: TrustStage;
   /** Changes whenever CSS or JS changes, so browsers can cache assets for a year. */
   assetVersion: string;
+  /** Staff console origin, for NaiView team emails. */
+  adminUrl: string;
+  /** Postal address in every email's footer; anti-spam laws ask for one. Required in production. */
+  mailPostalAddress: string;
 }
 
 const key32 = z
@@ -41,6 +45,8 @@ const EnvSchema = z.object({
   ENC_KEY: z.string().optional(),
   TRUST_STAGE: z.enum(['launch', 'learning', 'steady']).default('launch'),
   ASSET_VERSION: z.string().regex(/^[a-z0-9]{1,16}$/).optional(),
+  ADMIN_URL: z.url({ protocol: /^https?$/ }).optional(),
+  MAIL_POSTAL_ADDRESS: z.string().trim().min(10).max(200).optional(),
 });
 
 /** Development keys are derived from fixed labels. They are refused in production. */
@@ -81,6 +87,7 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
     }
     if (sameBytes(hmacKey, encKey)) throw new Error('HMAC_KEY and ENC_KEY must be different');
     if (!siteUrl.startsWith('https://')) throw new Error('SITE_URL must use https in production');
+    if (!e.MAIL_POSTAL_ADDRESS) throw new Error('MAIL_POSTAL_ADDRESS is required in production: every email shows it');
   }
 
   return {
@@ -91,5 +98,7 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
     encKey,
     trustStage: e.TRUST_STAGE,
     assetVersion: e.ASSET_VERSION ?? 'v1',
+    adminUrl: (e.ADMIN_URL ?? siteUrl).replace(/\/+$/, ''),
+    mailPostalAddress: e.MAIL_POSTAL_ADDRESS ?? 'Postal address to be added before launch',
   };
 }

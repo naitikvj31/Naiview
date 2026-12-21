@@ -26,7 +26,7 @@ function devMailer(): Mailer {
   return {
     async send(m) {
       await printer.send(m);
-      if (file) appendFileSync(file, `${JSON.stringify({ to: m.to, kind: m.kind, text: m.text })}\n`);
+      if (file) appendFileSync(file, `${JSON.stringify({ to: m.to, kind: m.kind, subject: m.subject, text: m.text })}\n`);
     },
   };
 }

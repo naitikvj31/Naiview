@@ -1,3 +1,3 @@
 /** Public interface of the identity module. Other modules import only from here. */
 export { identityRoutes, requireViewer, takeFlash, withViewer } from './routes';
-export { sweepIdentity } from './service';
+export { emailStopPath, identityEmailHandlers, recipientOf, sweepIdentity } from './service';

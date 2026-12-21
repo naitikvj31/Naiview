@@ -55,6 +55,8 @@ export const MSG = {
   welcomeNew: (first: string) => `Welcome to NaiView, ${first}. Your account is ready.`,
   welcomeBack: 'Welcome back. You are signed in.',
   signedOut: 'You are signed out.',
+  signedOutOthers: 'You are signed out everywhere else. We emailed you to confirm.',
+  emailsSaved: 'Your email choices are saved.',
 } as const;
 
 export type SignInInput =
@@ -121,14 +123,4 @@ export function validateDetails(input: DetailsInput, audience: Audience): { ok: 
 
   if (errors.length) return { ok: false, errors };
   return { ok: true, value: { name, displayStyle: style!, companyName, companyWebsite, newsletter: input.newsletter } };
-}
-
-export function codeEmail(code: string): { subject: string; text: string } {
-  return {
-    subject: `${code} is your NaiView code`,
-    text:
-      `Use this code to sign in to NaiView: ${code}\n\n` +
-      'It works for the next 10 minutes. If you did not ask for it, you can ignore this email; nobody can sign in without the code.\n\n' +
-      'NaiView will never ask for this code by phone, chat or email.',
-  };
 }

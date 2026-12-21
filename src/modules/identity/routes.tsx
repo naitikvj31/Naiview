@@ -6,11 +6,11 @@ import { type AppEnv, type Ctx, clientIp, dropCookie, ipPrefix, putCookie, readC
 import { csrfToken } from '../../platform/http/middleware';
 import { hitLimit } from '../../platform/store';
 import { safeNextPath } from '../../platform/text';
-import { forbidden, tooMany } from '../../views/errors';
+import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { type Audience, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
 import * as svc from './service';
-import { AccountPage, CodePage, DetailsPage, type DetailsValues, SignInPage } from './views';
+import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, SignInPage } from './views';
 
 const SIGNIN_DESCRIPTION = 'Sign in to NaiView with a one-time code sent to your email. Write reviews, follow their checks and manage your business listing.';
 
@@ -22,6 +22,8 @@ const FLASH = 'nv_flash';
 const FLASHES: Record<string, string> = {
   welcome_back: MSG.welcomeBack,
   signed_out: MSG.signedOut,
+  signed_out_others: MSG.signedOutOthers,
+  emails_saved: MSG.emailsSaved,
 };
 
 /** Loads the signed-in viewer when a session cookie is present. Public cached pages never use this. */
@@ -246,8 +248,36 @@ export function identityRoutes() {
 
   r.get('/account', requireViewer(), async (c) => {
     const v = c.var.viewer!;
-    const sessions = await svc.listMySessions(c.var.deps, v.id);
-    return render(c, { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <AccountPage viewer={v} sessions={sessions} flash={takeFlash(c)} csrf={csrfToken(c)} />);
+    const [sessions, emails] = await Promise.all([svc.listMySessions(c.var.deps, v.id), svc.emailChoices(c.var.deps, v.id)]);
+    return render(c, { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <AccountPage viewer={v} sessions={sessions} emails={emails} flash={takeFlash(c)} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/account/sessions/end-others', requireViewer(), async (c) => {
+    const n = await svc.endOtherSessions(c.var.deps, c.var.viewer!);
+    if (n > 0) setFlash(c, 'signed_out_others');
+    return c.redirect('/account', 303);
+  });
+
+  r.post('/account/emails', requireViewer(), async (c) => {
+    const body = await c.req.parseBody();
+    await svc.setEmailChoice(c.var.deps, c.var.viewer!.id, 'replies', bool(body, 'replies'), 'account');
+    setFlash(c, 'emails_saved');
+    return c.redirect('/account#emails', 303);
+  });
+
+  // One-click stop links in optional emails. Opening the link only asks; the button (or a mail provider's one-click
+  // POST, RFC 8058) makes the change. The signed token is the only key, so no session is needed.
+  r.get('/emails/stop/:token', async (c) => {
+    const token = c.req.param('token');
+    if (!(await svc.readStopToken(c.var.deps, token))) return notFound(c);
+    return render(c, { title: 'Stop reply emails | NaiView', robots: 'noindex, nofollow' }, <EmailStopPage done={false} token={token} />);
+  });
+
+  r.post('/emails/stop/:token', async (c) => {
+    const found = await svc.readStopToken(c.var.deps, c.req.param('token'));
+    if (!found) return notFound(c);
+    await svc.setEmailChoice(c.var.deps, found.userId, found.topic, false, 'link');
+    return render(c, { title: 'Reply emails stopped | NaiView', robots: 'noindex, nofollow' }, <EmailStopPage done token="" />);
   });
 
   r.post('/account/sessions/:id/end', requireViewer(), async (c) => {

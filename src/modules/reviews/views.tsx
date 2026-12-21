@@ -9,6 +9,7 @@ import {
 import {
   COMPANY_SIZE, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
   RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, writingSuggestions,
+  proofOf,
 } from './domain';
 import type { ReplyRow, ReportRow, ReviewRow } from './repo';
 import type { ReportReason } from './tables';
@@ -411,15 +412,6 @@ export function MyReviewsPage(props: { items: { review: ReviewRow; listingName: 
 const PART_LABEL = Object.fromEntries(PARTS);
 
 /** How a reviewer proved they use the product, in words (section 36). */
-const PROOF_LABEL: Record<string, string> = {
-  work_email: 'work email',
-  linkedin: 'LinkedIn',
-  invoice: 'invoice',
-  order: 'order',
-  vendor_invite: 'vendor invite',
-  screenshot: 'screenshot',
-};
-
 /** One published review, as buyers see it (section 8: what a published review shows). */
 /** "the same day", "1 day later", "12 days later": how long the business took to answer. */
 function replyDelay(review: ReviewRow, reply: ReplyRow): string {
@@ -434,7 +426,7 @@ export function ReviewCard(props: { review: ReviewRow; reply?: ReplyRow; report?
   const reply = props.reply;
   const meta = [labelOf(ROLES, r.reviewerRole), labelOf(COMPANY_SIZE, r.companySizeBand), labelOf(INDUSTRY, r.industry)].filter(Boolean).join(' · ');
   const used = labelOf(DURATION, r.usageDuration);
-  const proof = PROOF_LABEL[r.proofMethod ?? ''] ?? 'proof of use';
+  const proof = proofOf(r);
   const parts = Object.entries(r.parts).filter(([, v]) => v > 0);
   return (
     <article class="card review" id={`r-${r.publicId}`}>

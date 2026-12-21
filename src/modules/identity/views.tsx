@@ -6,6 +6,7 @@ import { formatDate } from '../../platform/text';
 import {
   Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, Icon, KeyValue, LinkButton, Logo, Segmented, TextField,
 } from '../../views/ui';
+import { StatusPage } from '../../views/errors';
 import type { Audience } from './domain';
 
 function AuthShell(props: { children: Child }) {
@@ -199,6 +200,7 @@ export function DetailsPage(props: { audience: Audience; values: DetailsValues; 
 export function AccountPage(props: {
   viewer: Viewer;
   sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null }[];
+  emails: { replies: boolean };
   flash?: string;
   csrf: string;
 }) {
@@ -260,6 +262,27 @@ export function AccountPage(props: {
                 </tbody>
               </table>
             </div>
+            {props.sessions.length > 1 ? (
+              <form method="post" action="/account/sessions/end-others">
+                <CsrfField token={props.csrf} />
+                <Button kind="secondary" icon="logout">
+                  Sign out everywhere else
+                </Button>
+              </form>
+            ) : null}
+          </Card>
+          <Card>
+            <h2 class="h2" id="emails">
+              Emails
+            </h2>
+            <p class="p">Emails about your sign-in, your reviews and your reports always come, because they matter for your account.</p>
+            <form method="post" action="/account/emails" class="stack">
+              <CsrfField token={props.csrf} />
+              <Checkbox id="replies" checked={props.emails.replies} label="Email me when a business replies to my review" />
+              <div>
+                <Button kind="secondary">Save email choices</Button>
+              </div>
+            </form>
           </Card>
         </div>
         <div class="side">
@@ -284,5 +307,21 @@ export function AccountPage(props: {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The page a one-click stop link opens (C12 footer). A link only shows the question; the button changes the choice. */
+export function EmailStopPage(props: { done: boolean; token: string }) {
+  return props.done ? (
+    <StatusPage icon="check" tone="teal" title="You won’t get these emails" actions={<LinkButton href="/account#emails" kind="secondary">Email choices</LinkButton>}>
+      <p class="sub">We won’t email you when a business replies to your reviews. Replies still show under your reviews, and you can turn these emails back on in your account.</p>
+    </StatusPage>
+  ) : (
+    <StatusPage icon="mail" tone="teal" title="Stop reply emails?">
+      <p class="sub">We email you when a business replies to one of your reviews. Emails about your sign-in, your reviews and your reports still come.</p>
+      <form method="post" action={`/emails/stop/${props.token}`}>
+        <Button>Stop reply emails</Button>
+      </form>
+    </StatusPage>
   );
 }

@@ -82,6 +82,9 @@ export function csrfToken(c: import('./context').Ctx): string {
 export const csrfProtection = createMiddleware<AppEnv>(async (c, next) => {
   const m = c.req.method;
   if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return next();
+  // One-click stop links: mail providers POST them from elsewhere (RFC 8058). The signed token in the path is the only
+  // key and the route checks it, so a forged request without it can change nothing.
+  if (m === 'POST' && c.req.path.startsWith('/emails/stop/')) return next();
   const expected = new URL(c.var.deps.config.siteUrl).origin;
   const origin = c.req.header('origin');
   const referer = c.req.header('referer');

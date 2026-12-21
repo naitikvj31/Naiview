@@ -24,6 +24,8 @@ export const users = identity.table(
     verificationLevel: smallint('verification_level').notNull().default(0),
     locale: text('locale').notNull().default('en-IN'),
     newsletter: boolean('newsletter').notNull().default(false),
+    /** Email when a business replies to one of this person's reviews (C12). On unless they turn it off. */
+    replyEmails: boolean('reply_emails').notNull().default(true),
     termsAcceptedAt: ts('terms_accepted_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),

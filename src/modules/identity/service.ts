@@ -2,9 +2,10 @@
 import { randomDigits, randomToken, timingSafeEqual, uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
-import { audit, hitLimit } from '../../platform/store';
+import { audit, emit, hitLimit } from '../../platform/store';
 import { emailDomain, maskEmail } from '../../platform/text';
-import { type Audience, codeEmail, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
+import { emailDate, sendEmail } from '../../views/email/send';
+import { type Audience, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
 import * as repo from './repo';
 
 const MIN = 60_000;
@@ -57,8 +58,8 @@ export async function requestCode(
   });
 
   try {
-    const mail = codeEmail(code);
-    await deps.mailer.send({ to: input.email, subject: mail.subject, text: mail.text, kind: 'sign-in-code' });
+    // A business sign-in proves the work address (F01); everyone else gets the plain sign-in code (A01).
+    await sendEmail(deps, input.email, input.audience === 'business' ? 'F01' : 'A01', { code });
   } catch (err) {
     deps.log('error', 'sign-in code email failed', { error: String(err) });
     await repo.deleteLoginCode(db, id);
@@ -199,6 +200,7 @@ export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer
 export async function completeDetails(deps: Deps, userId: string, d: DetailsOk): Promise<void> {
   const now = deps.now();
   await deps.db.transaction(async (tx) => {
+    const before = await repo.findUserById(tx, userId);
     await repo.updateUser(tx, userId, {
       displayName: d.name,
       displayStyle: d.displayStyle,
@@ -210,6 +212,7 @@ export async function completeDetails(deps: Deps, userId: string, d: DetailsOk):
       updatedAt: now,
     });
     await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.created', target: `user:${userId}`, detail: { newsletter: d.newsletter } }, now);
+    if (before?.state === 'pending_details') await emit(tx, 'account.created', { userId }, now);
   });
 }
 
@@ -220,6 +223,73 @@ export async function listMySessions(deps: Deps, userId: string) {
 export async function endOtherSession(deps: Deps, userId: string, sessionId: string): Promise<void> {
   await repo.revokeSessionById(deps.db, userId, sessionId, deps.now());
 }
+
+/** "Sign out everywhere else": ends every other session and emails the person (A20). Returns how many ended. */
+export async function endOtherSessions(deps: Deps, viewer: Pick<Viewer, 'id' | 'sessionId'>): Promise<number> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const count = await repo.revokeOtherSessions(tx, viewer.id, viewer.sessionId, now);
+    await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'session.ended_others', target: `user:${viewer.id}`, detail: { count } }, now);
+    if (count > 0) await emit(tx, 'account.signed_out_elsewhere', { userId: viewer.id, sessionId: viewer.sessionId, count, at: now.toISOString() }, now);
+    return count;
+  });
+}
+
+/** Who an email goes to: the decrypted address and the first name to greet. Null if the account is gone. */
+export async function recipientOf(deps: Pick<Deps, 'db' | 'keys'>, userId: string): Promise<{ email: string; firstName: string; replyEmails: boolean } | null> {
+  const user = await repo.findUserById(deps.db, userId);
+  if (!user) return null;
+  return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails };
+}
+
+export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean }> {
+  const user = await repo.findUserById(deps.db, userId);
+  return { replies: user?.replyEmails ?? true };
+}
+
+/** Optional emails a person can stop with one click. */
+export type EmailTopic = 'replies';
+const TOPICS: EmailTopic[] = ['replies'];
+
+/** A per-person link that stops one optional email without signing in. The signature is the only key. */
+export async function emailStopPath(deps: Pick<Deps, 'keys'>, userId: string, topic: EmailTopic): Promise<string> {
+  return `/emails/stop/${userId}.${topic}.${await deps.keys.sign('email-stop', `${userId}:${topic}`)}`;
+}
+
+export async function readStopToken(deps: Pick<Deps, 'keys'>, token: string): Promise<{ userId: string; topic: EmailTopic } | null> {
+  const m = /^([0-9a-f-]{36})\.([a-z]+)\.([0-9a-f]{32})$/.exec(token);
+  if (!m || !TOPICS.includes(m[2] as EmailTopic)) return null;
+  const [, userId, topic, sig] = m;
+  return (await deps.keys.verify('email-stop', `${userId}:${topic}`, sig!)) ? { userId: userId!, topic: topic as EmailTopic } : null;
+}
+
+export async function setEmailChoice(deps: Deps, userId: string, topic: EmailTopic, on: boolean, via: 'account' | 'link'): Promise<void> {
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    await repo.updateUser(tx, userId, { replyEmails: on, updatedAt: now });
+    await audit(tx, { actorId: userId, actorKind: 'user', action: on ? 'emails.started' : 'emails.stopped', target: `user:${userId}`, detail: { topic, via } }, now);
+  });
+}
+
+/** Identity's own emails, sent from the outbox after the change is saved. */
+export const identityEmailHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  'account.created': async (deps, p) => {
+    const to = await recipientOf(deps, String(p.userId));
+    if (to) await sendEmail(deps, to.email, 'B01', { firstName: to.firstName });
+  },
+  'account.signed_out_elsewhere': async (deps, p) => {
+    const to = await recipientOf(deps, String(p.userId));
+    const kept = (await repo.listSessions(deps.db, String(p.userId), deps.now())).find((s) => s.id === p.sessionId);
+    if (to) {
+      await sendEmail(deps, to.email, 'A20', {
+        firstName: to.firstName,
+        when: emailDate(new Date(String(p.at))),
+        count: Number(p.count),
+        device: kept?.userAgent ?? 'this browser',
+      });
+    }
+  },
+};
 
 /** Readable device summary, e.g. "Chrome on Android". Never the full user-agent string. */
 function summariseAgent(ua: string): string {

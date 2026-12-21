@@ -103,7 +103,7 @@ export class Browser {
     await this.get(`/signin?as=${as}`);
     const sent = await this.post('/signin', { email, as });
     if (sent.status !== 303) throw new Error(`sign-in request failed: ${sent.status}`);
-    const code = /\b(\d{6})\b/.exec(this.env.mailer.last()?.text ?? '')?.[1];
+    const code = /\b(\d{6})\b/.exec(this.env.mailer.lastTo(email, 'A01', 'F01')?.text ?? '')?.[1];
     if (!code) throw new Error('no code was emailed');
     const verified = await this.post('/signin/code', { code });
     const to = verified.headers.get('location') ?? '';

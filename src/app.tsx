@@ -9,10 +9,10 @@ import { canonicalPaths, csrfProtection, provideDeps, securityHeaders } from './
 import { sweepRateLimits } from './platform/store';
 import { commerceRoutes } from './modules/commerce';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
-import { identityRoutes, sweepIdentity, withViewer } from './modules/identity';
+import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from './modules/identity';
 import { pageRoutes } from './modules/pages';
-import { reviewRoutes } from './modules/reviews';
-import { vendorRoutes } from './modules/vendors';
+import { reviewEmailHandlers, reviewRoutes } from './modules/reviews';
+import { vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
@@ -21,7 +21,12 @@ export function createEventBus(): EventBus {
   const refresh = async (deps: Deps, p: Record<string, unknown>) => {
     if (typeof p.listingId === 'string') await refreshListingStats(deps, p.listingId);
   };
-  return new EventBus().on('review.published', refresh).on('review.status_changed', refresh);
+  const bus = new EventBus().on('review.published', refresh).on('review.status_changed', refresh);
+  // Emails go last, after the page data they may link to is up to date.
+  for (const handlers of [identityEmailHandlers, reviewEmailHandlers, vendorEmailHandlers]) {
+    for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
+  }
+  return bus;
 }
 
 /** Cron triggers. wrangler.jsonc must list exactly these; a test checks that. */
