@@ -26,6 +26,8 @@ export const INDEX_RULES = {
   compare: (a: number, b: number) => a >= 5 && b >= 5,
   /** Pricing: published and checked in the last 90 days. */
   pricing: (hasPlans: boolean, checkedDaysAgo: number) => hasPlans && checkedDaysAgo <= 90,
+  /** Best for one need: 4+ products with enough answers. */
+  need: (ranked: number) => ranked >= 4,
 };
 
 /**
@@ -34,12 +36,14 @@ export const INDEX_RULES = {
  */
 export const SITEMAP = { listingsPerFile: 15_000, comparedPerCategory: 20 };
 
+const YEAR_MONTH = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', timeZone: 'Asia/Kolkata' });
+
 /**
  * Section 87: the year goes in a title only after January's data refresh. In January (India time)
  * titles carry no year; from 1 February they carry the current one.
  */
 export function titleYear(now: Date): string | null {
-  const [y, m] = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', timeZone: 'Asia/Kolkata' }).format(now).split('-');
+  const [y, m] = YEAR_MONTH.format(now).split('-');
   return m === '01' ? null : y!;
 }
 
@@ -118,6 +122,54 @@ export function parseCompare(path: string): string[] | null {
   if (parts.length < 2 || parts.length > COMPARE_MAX) return null;
   if (!parts.every((p) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(p))) return null;
   return new Set(parts).size === parts.length ? parts : null;
+}
+
+// ---- Needs: does it do the job? ----------------------------------------------------------------------
+
+export interface NeedAnswers {
+  yes: number;
+  total: number;
+}
+
+export const NEEDS = {
+  /** How many needs a buyer can match at once. */
+  pickMax: 4,
+  /** Answers before a need shows or ranks, so one opinion can't decide it. */
+  minAnswers: 3,
+  /** Answers before a promise counts as kept or not. */
+  promiseAnswers: 5,
+  kept: 0.8,
+  partly: 0.5,
+  /** Pulls a product with few answers toward the category's average share. */
+  priorWeight: 5,
+} as const;
+
+export const enoughAnswers = (n: NeedAnswers | undefined): n is NeedAnswers => (n?.total ?? 0) >= NEEDS.minAnswers;
+
+/** Whether a business keeps what it promised. Only reviewers' answers count. */
+export type PromiseState = 'kept' | 'partly' | 'not_kept' | 'waiting';
+
+export function promiseState(n: NeedAnswers | undefined): PromiseState {
+  if (!n || n.total < NEEDS.promiseAnswers) return 'waiting';
+  const share = n.yes / n.total;
+  return share >= NEEDS.kept ? 'kept' : share >= NEEDS.partly ? 'partly' : 'not_kept';
+}
+
+/**
+ * Orders products by how well they meet every need asked for. Each product comes with one count per need; one that lacks
+ * answers to any of them is left out. Equal scores keep the order they came in, which is the category's own.
+ */
+export function rankByNeeds<T extends { counts: (NeedAnswers | undefined)[] }>(rows: T[], needCount: number): T[] {
+  const means = Array.from({ length: needCount }, (_, i) => {
+    const yes = rows.reduce((t, r) => t + (r.counts[i]?.yes ?? 0), 0);
+    const total = rows.reduce((t, r) => t + (r.counts[i]?.total ?? 0), 0);
+    return total ? yes / total : 0;
+  });
+  return rows
+    .filter((r) => r.counts.length === needCount && r.counts.every(enoughAnswers))
+    .map((r) => ({ r, score: r.counts.reduce((t, n, i) => t + adjustedScore(n!.yes, n!.total, means[i]!, NEEDS.priorWeight), 0) }))
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.r);
 }
 
 export function pct(part: number, whole: number): number {

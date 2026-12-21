@@ -1,7 +1,7 @@
 /** Public interface of the catalog module: listings and categories. */
-export type { CategoryRow, ListingBrief, ListingRow } from './repo';
+export type { CategoryRow, ListingBrief, ListingRow, NeedRow } from './repo';
 export {
-  allCategories, categoryById, categoryBySlug, firstListings, isPublicListing, listingBriefs, listingById, listingBySlug, listingCounts,
-  listingsByIds, listingsOfVendor, markClaimed, publicListingIds, searchCategories, searchListings, slugRedirect,
+  addPromise, allCategories, allNeeds, categoryById, categoryBySlug, firstListings, firstNeeds, isPublicListing, listingBriefs, listingById, listingBySlug, listingCounts,
+  listingsByIds, listingsOfVendor, markClaimed, needsOf, publicListingIds, removePromise, searchCategories, searchListings, searchNeeds, slugRedirect,
 } from './repo';
-export type { PricingPlan } from './tables';
+export { MAX_PROMISES, type PricingPlan } from './tables';

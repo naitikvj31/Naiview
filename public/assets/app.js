@@ -4,6 +4,9 @@
   'use strict';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const autosubmit = (root) => $$('select[data-autosubmit]', root).forEach((sel) => {
+    sel.addEventListener('change', () => sel.form && sel.form.submit());
+  });
 
   // 1. Signed-in hint: a non-secret cookie lets cached public pages say "Account" instead of "Sign in".
   if (/(?:^|;\s*)(?:__Host-)?nv_signed_in=1(?:;|$)/.test(document.cookie)) {
@@ -102,29 +105,98 @@
   });
 
   // 8. Compare bar on category pages (screen B02): pick 2 to 4 products.
-  const cmpForm = $('#compare-form');
-  const bar = $('#compare-bar');
-  if (cmpForm && bar) {
-    const text = $('#compare-text');
-    const go = $('#compare-go');
-    // The checkboxes sit inside each product card and join the form through form="compare-form",
-    // so find them through the form's elements, and listen on the document for their changes.
-    const boxes = () => Array.from(cmpForm.elements).filter((el) => el.name === 'p' && el.type === 'checkbox');
-    const update = () => {
-      const picked = boxes().filter((el) => el.checked);
-      boxes().forEach((el) => { el.disabled = !el.checked && picked.length >= 4; });
-      bar.hidden = picked.length < 2;
-      if (text) text.textContent = `${picked.length} selected to compare: ${picked.map((el) => el.getAttribute('data-name')).join(', ')}`;
-      if (go) go.disabled = picked.length < 2;
+  // The list can be replaced while the page is open (8b), so everything is looked up when it is needed.
+  const compareBar = () => {
+    const form = $('#compare-form');
+    const bar = $('#compare-bar');
+    if (!form || !bar) return;
+    // The checkboxes sit inside each product card and join the form through form="compare-form".
+    const boxes = Array.from(form.elements).filter((el) => el.name === 'p' && el.type === 'checkbox');
+    const chosen = boxes.filter((el) => el.checked);
+    boxes.forEach((el) => { el.disabled = !el.checked && chosen.length >= 4; });
+    bar.hidden = chosen.length < 2;
+    $('#compare-text').textContent = `${chosen.length} selected to compare: ${chosen.map((el) => el.getAttribute('data-name')).join(', ')}`;
+    $('#compare-go').disabled = chosen.length < 2;
+  };
+  document.addEventListener('change', (e) => { if (e.target && e.target.name === 'p') compareBar(); });
+  document.addEventListener('nv:results', compareBar);
+  compareBar();
+
+  // 8b. "What must it do for you?": ticking a need reorders the products without leaving the page. The list comes from the
+  //     same address the form would open, so the page can be shared, reloaded and used without this script.
+  const needsForm = $('#needs-form');
+  if (needsForm) {
+    const needBoxes = $$('input[name="need"]', needsForm);
+    const most = 4;
+    const picks = () => needBoxes.filter((b) => b.checked).length;
+    const limit = () => {
+      const full = picks() >= most;
+      needBoxes.forEach((b) => { b.disabled = full && !b.checked; });
     };
-    document.addEventListener('change', (e) => { if (e.target && e.target.form === cmpForm) update(); });
-    update();
+    const picked = () => $$('input[name="p"]').filter((el) => el.checked).map((el) => el.value);
+    let latest = 0;
+    const load = async () => {
+      const turn = ++latest;
+      const query = new URLSearchParams(new FormData(needsForm)).toString();
+      const url = needsForm.getAttribute('action') + (query ? `?${query}` : '');
+      const box = $('#results');
+      box.setAttribute('aria-busy', 'true');
+      let next;
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(String(res.status));
+        next = new DOMParser().parseFromString(await res.text(), 'text/html').getElementById('results');
+      } catch {
+        next = null;
+      }
+      if (turn !== latest) return;
+      // Anything unexpected: open the page the ordinary way.
+      if (!next) { window.location.assign(url); return; }
+      const compared = picked();
+      const swap = () => {
+        box.replaceWith(document.adoptNode(next));
+        $$('[data-js-hide]', next).forEach((el) => { el.hidden = true; });
+        $$('input[name="p"]', next).forEach((el) => { el.checked = compared.includes(el.value); });
+        autosubmit(next);
+        document.dispatchEvent(new Event('nv:results'));
+        const title = $('h2', next);
+        const first = $('.lcard-name', next);
+        $('#results-status').textContent = picks() ? [title.textContent.trim(), first ? `First: ${first.textContent.trim()}` : 'No product can be ranked yet'].join('. ') : 'All products';
+      };
+      // Each card keeps its name across the change, so the browser slides it to its new place.
+      const name = (root) => $$('.lcard', root).forEach((el) => { const a = $('.lcard-name', el); if (a) el.style.viewTransitionName = `c-${a.getAttribute('href').split('/')[2]}`; });
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (document.startViewTransition && !still) {
+        name(box);
+        document.startViewTransition(() => { swap(); name(next); });
+      } else swap();
+      window.history.replaceState(null, '', url);
+    };
+    needBoxes.forEach((b) => b.addEventListener('change', () => { limit(); load(); }));
+    limit();
   }
 
-  // 9. Auto-submit filter selects (the Apply button stays for no-JS users).
-  $$('select[data-autosubmit]').forEach((sel) => {
-    sel.addEventListener('change', () => sel.form && sel.form.submit());
+  // 8c. Copy buttons next to a read-only box.
+  $$('[data-copy]').forEach((btn) => {
+    const box = document.getElementById(btn.getAttribute('data-copy'));
+    if (!box || !navigator.clipboard) return;
+    btn.hidden = false;
+    const label = btn.textContent;
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(box.value);
+        btn.textContent = 'Copied';
+      } catch {
+        box.focus();
+        box.select();
+        btn.textContent = 'Press Ctrl or ⌘ and C to copy';
+      }
+      setTimeout(() => { btn.textContent = label; }, 2500);
+    });
   });
+
+  // 9. Auto-submit filter selects (the Apply button stays for no-JS users).
+  autosubmit(document);
   $$('[data-js-hide]').forEach((el) => { el.hidden = true; });
 
   // 10. Write-a-review form, one step at a time (screen B06). Without this script every step shows
@@ -184,6 +256,13 @@
       const a = $('a', li);
       if (a) a.addEventListener('click', (ev) => { ev.preventDefault(); show(i, true); });
     });
+    // A stray tap on a link would lose what was typed, so the browser asks first.
+    const form = steps[0].closest('form');
+    const ask = (e) => e.preventDefault();
+    const typed = () => window.addEventListener('beforeunload', ask);
+    if ($('#error-summary') || $('.preview')) typed();
+    form.addEventListener('input', typed);
+    form.addEventListener('submit', () => window.removeEventListener('beforeunload', ask));
     // Error links and the preview jump to the step that holds them.
     $$('#error-summary a[href^="#"]').forEach((a) => {
       a.addEventListener('click', () => {

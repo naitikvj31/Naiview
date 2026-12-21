@@ -11,6 +11,7 @@ import { commerceRoutes } from './modules/commerce';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from './modules/identity';
 import { pageRoutes } from './modules/pages';
+import { promiseRoutes } from './modules/promises';
 import { reviewEmailHandlers, reviewRoutes } from './modules/reviews';
 import { accessGate, requireStaff, staffRoutes, sweepStaff } from './modules/staff';
 import { vendorEmailHandlers, vendorRoutes } from './modules/vendors';
@@ -127,6 +128,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', reviewRoutes());
   app.route('/', vendorRoutes());
   app.route('/', commerceRoutes());
+  app.route('/', promiseRoutes());
   app.route('/', pageRoutes());
 
   handleErrors(app, deps);

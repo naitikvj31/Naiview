@@ -19,6 +19,7 @@ const ALLOWED: Record<string, string[]> = {
   reviews: ['catalog', 'identity', 'trust'],
   commerce: ['catalog', 'vendors', 'identity'],
   discovery: ['catalog', 'reviews', 'commerce'],
+  promises: ['catalog', 'identity', 'vendors', 'discovery'],
   pages: [],
   staff: [],
 };

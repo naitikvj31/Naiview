@@ -7,10 +7,11 @@ import {
   SelectField, Stars, TextArea, TextField,
 } from '../../views/ui';
 import {
-  COMPANY_SIZE, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
+  COMPANY_SIZE, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
   RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, writingSuggestions,
   proofOf,
 } from './domain';
+import type { NeedRow } from '../catalog';
 import type { ReplyRow, ReportRow, ReviewRow } from './repo';
 import type { ReportReason } from './tables';
 
@@ -78,6 +79,7 @@ function Suggestions(props: { form: ReviewForm }) {
 
 export function WritePage(props: {
   listing: ListingSummary;
+  needs: NeedRow[];
   form: ReviewForm;
   errors: StepError[];
   csrf: string;
@@ -94,7 +96,7 @@ export function WritePage(props: {
     <div class="wrap wrap-form">
       <div class="stack stack-sm">
         <h1 class="h1">Write a review of {l.name}</h1>
-        <p class="sub">About 4 minutes, 5 steps. Your name shows as you choose; your email and proof are never public.</p>
+        <p class="sub">About 4 minutes, 5 steps. Your name shows as you choose; your email is never public.</p>
       </div>
       {props.notice}
       <div class="two-col">
@@ -126,7 +128,28 @@ export function WritePage(props: {
                 </div>
               </Step>
 
-              <Step n={2} title="Stars">
+              <Step n={2} title="Does it do the job?">
+                {props.needs.length ? (
+                  <fieldset class="fs">
+                    <legend>What does {l.name} do for you?</legend>
+                    <span class="hint">One tap each. Skip anything you never needed.</span>
+                    <div class="need-asks">
+                      {props.needs.map((n) => (
+                        <div class="need-ask">
+                          <span class="label" id={`l-need_${n.slug}`}>{n.name}</span>
+                          <div class="seg seg-3" role="radiogroup" aria-labelledby={`l-need_${n.slug}`}>
+                            {NEED_ANSWERS.map(([v, t]) => (
+                              <label>
+                                <input type="radio" name={`need_${n.slug}`} value={v} checked={f.needs[n.id] === v} />
+                                <span>{t}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </fieldset>
+                ) : null}
                 <Segmented
                   id="rating"
                   legend="Overall, how would you rate it?"
@@ -136,8 +159,23 @@ export function WritePage(props: {
                   error={errFor(e, 'rating')}
                   class="seg-stars"
                 />
+                <Segmented
+                  id="recommend"
+                  legend="Would you recommend it to a business like yours?"
+                  hint="0 is never, 10 is without a doubt."
+                  options={Array.from({ length: 11 }, (_, i) => [String(i), String(i)] as [string, string])}
+                  value={f.recommend}
+                  error={errFor(e, 'recommend')}
+                  class="seg-num"
+                />
+                <div id="mismatch" hidden={!(ratingNum && recNum >= 0 && starsDisagree(ratingNum, recNum))}>
+                  <Alert tone="warn">Your stars and your 0 to 10 answer point different ways. That’s fine if it’s what you mean; check them once.</Alert>
+                </div>
+              </Step>
+
+              <Step n={3} title="Rate each part">
                 <fieldset class="fs">
-                  <legend>Rate each part</legend>
+                  <legend>How good is it at each of these?</legend>
                   <span class="hint">1 is poor, 5 is excellent. Choose “Didn’t use it” for anything you haven’t used.</span>
                   <div>
                     {PARTS.map(([key, label]) => (
@@ -163,36 +201,17 @@ export function WritePage(props: {
                     ))}
                   </div>
                 </fieldset>
-                <Segmented
-                  id="recommend"
-                  legend="How likely are you to recommend it to a friend or colleague?"
-                  hint="0 is not at all likely, 10 is extremely likely."
-                  options={Array.from({ length: 11 }, (_, i) => [String(i), String(i)] as [string, string])}
-                  value={f.recommend}
-                  error={errFor(e, 'recommend')}
-                  class="seg-num"
-                />
-                <div id="mismatch" hidden={!(ratingNum && recNum >= 0 && starsDisagree(ratingNum, recNum))}>
-                  <Alert tone="warn">Your stars and your 0 to 10 answer point different ways. That’s fine if it’s what you mean; check them once.</Alert>
-                </div>
               </Step>
 
-              <Step n={3} title="Likes and dislikes">
+              <Step n={4} title="In your words">
                 <TextField id="title" label="Title" hint="10 to 80 characters. Sum up your experience." value={f.title} error={errFor(e, 'title')} maxlength={120} />
-                <TextArea id="likes" label="What do you like best?" value={f.likes} error={errFor(e, 'likes')} minChars={40} maxlength={2200} placeholder="For example: The WhatsApp inbox saves our sales team about an hour a day." />
-                <TextArea id="dislikes" label="What do you dislike?" value={f.dislikes} error={errFor(e, 'dislikes')} minChars={20} maxlength={2200} />
-                <TextArea id="problem" label="What problem does it solve for you?" value={f.problem} error={errFor(e, 'problem')} minChars={40} maxlength={2200} />
+                <TextArea id="likes" label="What does it do well for you?" value={f.likes} error={errFor(e, 'likes')} minChars={40} maxlength={2200} placeholder="For example: The WhatsApp inbox saves our sales team about an hour a day." />
+                <TextArea id="dislikes" label="Where does it let you down?" value={f.dislikes} error={errFor(e, 'dislikes')} minChars={20} maxlength={2200} />
+                <TextArea id="problem" label="What changed after you started using it?" value={f.problem} error={errFor(e, 'problem')} maxlength={2200} optional />
               </Step>
 
-              <Step n={4} title="Proof">
-                <Segmented
-                  id="proof"
-                  legend="Show that you use it"
-                  hint="Proof by invoice, work email or LinkedIn is coming soon. Until then your review shows “Email confirmed”."
-                  options={[['none', 'Skip proof for now']]}
-                  value={f.proof || 'none'}
-                  error={errFor(e, 'proof')}
-                />
+              <Step n={5} title="Check and send">
+                <p class="small">Your review will show “Email confirmed”. Showing proof, such as an invoice, is coming soon.</p>
                 <Segmented
                   id="outsideReward"
                   legend="Did anyone outside NaiView give or offer you anything for this review?"
@@ -201,9 +220,6 @@ export function WritePage(props: {
                   value={f.outsideReward}
                   error={errFor(e, 'outsideReward')}
                 />
-              </Step>
-
-              <Step n={5} title="Check and send">
                 <Segmented id="display" legend="How your name shows" options={DISPLAY} value={f.display} error={errFor(e, 'display')} />
                 {props.preview ? <Preview form={f} displayName={props.preview.displayName} productName={l.name} /> : null}
                 <Checkbox
@@ -278,17 +294,19 @@ function Preview(props: { form: ReviewForm; displayName: string; productName: st
         <p class="review-title">{f.title}</p>
         <dl>
           <div>
-            <dt>What they like</dt>
+            <dt>Does well</dt>
             <dd>{f.likes}</dd>
           </div>
           <div>
-            <dt>What could be better</dt>
+            <dt>Lets them down</dt>
             <dd>{f.dislikes}</dd>
           </div>
-          <div>
-            <dt>Problem it solves</dt>
-            <dd>{f.problem}</dd>
-          </div>
+          {f.problem.trim() ? (
+            <div>
+              <dt>What changed</dt>
+              <dd>{f.problem}</dd>
+            </div>
+          ) : null}
         </dl>
       </div>
     </div>
@@ -421,8 +439,9 @@ function replyDelay(review: ReviewRow, reply: ReplyRow): string {
  * A published review as buyers see it, with the business's reply (section 8). `children` adds tools below it, such as
  * the business's reply form; `report` is where its Report link goes: the public form, or the business's own in its inbox.
  */
-export function ReviewCard(props: { review: ReviewRow; reply?: ReplyRow; report?: string; children?: Child }) {
+export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string; children?: Child }) {
   const r = props.review;
+  const answered = (props.needs ?? []).filter((n) => r.needAnswers[n.id] !== undefined);
   const reply = props.reply;
   const meta = [labelOf(ROLES, r.reviewerRole), labelOf(COMPANY_SIZE, r.companySizeBand), labelOf(INDUSTRY, r.industry)].filter(Boolean).join(' · ');
   const used = labelOf(DURATION, r.usageDuration);
@@ -467,18 +486,32 @@ export function ReviewCard(props: { review: ReviewRow; reply?: ReplyRow; report?
       <h3 class="review-title">{r.title}</h3>
       <dl>
         <div>
-          <dt>What they like</dt>
+          <dt>Does well</dt>
           <dd>{r.likesText}</dd>
         </div>
         <div>
-          <dt>What could be better</dt>
+          <dt>Lets them down</dt>
           <dd>{r.dislikesText}</dd>
         </div>
-        <div>
-          <dt>Problem it solves</dt>
-          <dd>{r.problemText}</dd>
-        </div>
+        {r.problemText ? (
+          <div>
+            <dt>What changed</dt>
+            <dd>{r.problemText}</dd>
+          </div>
+        ) : null}
       </dl>
+      {answered.length ? (
+        <ul class="chips need-answers" aria-label="Does it do the job?">
+          {answered.map((n) => (
+            <li>
+              <Chip tone={r.needAnswers[n.id] ? 'ok' : 'neutral'} icon={r.needAnswers[n.id] ? 'check' : 'x'}>
+                <span class="visually-hidden">{r.needAnswers[n.id] ? 'Works: ' : 'Doesn’t work: '}</span>
+                {n.name}
+              </Chip>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {parts.length ? (
         <p class="small">
           {parts.map(([k, v]) => `${PART_LABEL[k] ?? k} ${v}/5`).join(' · ')} · Would recommend: {r.recommendScore}/10

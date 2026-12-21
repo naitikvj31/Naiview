@@ -165,15 +165,26 @@ export function safeNextPath(input: string | undefined | null, fallback = '/'): 
   }
 }
 
+// Building a formatter costs far more than using one, and a list page formats hundreds of values, so each is built once.
+const WHOLE = new Intl.NumberFormat('en-US');
+const CENTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+/** 1200 as "1,200". */
+export const num = (n: number): string => WHOLE.format(n);
+
 export function formatUsd(cents: number): string {
   const dollars = cents / 100;
-  return `$${Number.isInteger(dollars) ? dollars.toLocaleString('en-US') : dollars.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `$${Number.isInteger(dollars) ? num(dollars) : CENTS.format(dollars)}`;
 }
 
-export function formatDate(d: Date, timeZone = 'Asia/Kolkata'): string {
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(d);
-}
+/** "21 Dec 2026", in India's time zone. */
+export const formatDate = (d: Date): string => DAY.format(d);
+
+/** "Dec 2026", in India's time zone. */
+export const formatMonth = (d: Date): string => MONTH.format(d);
 
 export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+  return `${num(n)} ${n === 1 ? one : many}`;
 }

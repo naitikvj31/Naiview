@@ -10,6 +10,7 @@ The blueprint doc and the design canvas are the sources of truth. When the code 
 - Copy promises only what is built. Unbuilt features say "Coming next" or "Opening soon". Certifications are "Planned", never claimed.
 - Money is in US dollars, internal costs included. Plans: Free $0, Starter $200, Growth $600, Scale $1,000 a month; a year costs 10 months. An Indian GSTIN adds 18% GST.
 - Sample data is fictional, on `.example` domains. No real competitor names anywhere in the product. Places are "India", never a city or state.
+- Everything is our own work. Never copy words, questions, badge names, screens, data or reviews from another review site, and never import their reviews. Before naming a badge or writing a question, check that no one else already uses it.
 - Members may use passwords. Staff sign in without one, with passkeys.
 
 ## How changes are made

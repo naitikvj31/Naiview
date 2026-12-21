@@ -96,6 +96,7 @@ export async function countByNetworkSince(db: Db, listingId: string, ipPrefixHas
 export interface ReviewFact {
   rating: number;
   parts: PartRatings;
+  needAnswers: Record<string, boolean>;
   recommendScore: number;
   source: string;
   verificationLevel: number;
@@ -108,6 +109,7 @@ export async function publishedFacts(db: Db, listingId: string): Promise<ReviewF
     .select({
       rating: reviews.rating,
       parts: reviews.parts,
+      needAnswers: reviews.needAnswers,
       recommendScore: reviews.recommendScore,
       source: reviews.source,
       verificationLevel: reviews.verificationLevel,

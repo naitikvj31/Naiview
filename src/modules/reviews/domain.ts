@@ -1,6 +1,6 @@
 /** Writing a review, step by step (section 48): options, rules and every message. Pure functions only. */
 import type { FieldError } from '../../platform/forms';
-import { charCount, containsContactDetails, mostlyCapitals, tidyText } from '../../platform/text';
+import { charCount, containsContactDetails, mostlyCapitals, num, tidyText } from '../../platform/text';
 import type { PartRatings, ReportReason } from './tables';
 
 export type Opt = [value: string, label: string];
@@ -54,11 +54,11 @@ export const INDUSTRY: Opt[] = [
   ['other', 'Other'],
 ];
 export const PARTS: [keyof PartRatings, string][] = [
-  ['ease_of_use', 'Ease of use'],
-  ['support', 'Quality of support'],
+  ['ease_of_use', 'Everyday use'],
+  ['support', 'Support'],
   ['value', 'Value for money'],
   ['features', 'Features'],
-  ['setup', 'Ease of setup'],
+  ['setup', 'Getting started'],
 ];
 /** Star meanings (section 48). */
 export const STAR_WORDS: Record<number, [string, string]> = {
@@ -78,10 +78,17 @@ const LIMITS = {
   title: [10, 80],
   likes: [40, 2000],
   dislikes: [20, 2000],
-  problem: [40, 2000],
+  problem: [0, 2000],
 } as const;
 
-export const STEPS = ['About you', 'Stars', 'Likes and dislikes', 'Proof', 'Check and send'] as const;
+export const STEPS = ['About you', 'What works', 'Rate each part', 'In your words', 'Check and send'] as const;
+
+/** One tap per need. A need left blank or never needed is not an answer. */
+export const NEED_ANSWERS: Opt[] = [
+  ['yes', 'Works'],
+  ['no', 'Doesn’t work'],
+  ['na', 'Didn’t need it'],
+];
 
 export interface ReviewForm {
   relationship: string;
@@ -90,6 +97,8 @@ export interface ReviewForm {
   duration: string;
   companySize: string;
   industry: string;
+  /** By need id. */
+  needs: Record<string, string>;
   rating: string;
   parts: Record<string, string>;
   recommend: string;
@@ -97,15 +106,14 @@ export interface ReviewForm {
   likes: string;
   dislikes: string;
   problem: string;
-  proof: string;
   outsideReward: string;
   display: string;
   honest: boolean;
 }
 
 export const EMPTY_FORM: ReviewForm = {
-  relationship: '', role: '', frequency: '', duration: '', companySize: '', industry: '', rating: '',
-  parts: {}, recommend: '', title: '', likes: '', dislikes: '', problem: '', proof: 'none', outsideReward: '',
+  relationship: '', role: '', frequency: '', duration: '', companySize: '', industry: '', needs: {}, rating: '',
+  parts: {}, recommend: '', title: '', likes: '', dislikes: '', problem: '', outsideReward: '',
   display: '', honest: false,
 };
 
@@ -116,6 +124,7 @@ export interface ValidReview {
   duration: string;
   companySize: string | null;
   industry: string | null;
+  needAnswers: Record<string, boolean>;
   rating: number;
   parts: PartRatings;
   recommend: number;
@@ -135,17 +144,17 @@ const has = (opts: Opt[], v: string) => opts.some(([k]) => k === v);
 function textRule(errors: StepError[], field: 'title' | 'likes' | 'dislikes' | 'problem', value: string, tooShort: string) {
   const [min, max] = LIMITS[field];
   const n = charCount(value);
-  if (n < min) errors.push({ step: 3, field, message: tooShort });
-  else if (n > max) errors.push({ step: 3, field, message: `Keep this under ${max.toLocaleString('en-US')} characters. It has ${n.toLocaleString('en-US')}.` });
-  else if (containsContactDetails(value)) errors.push({ step: 3, field, message: 'Remove phone numbers, email addresses and links. Reviews are public.' });
-  else if (mostlyCapitals(value)) errors.push({ step: 3, field, message: 'Write in normal sentences, not mostly capital letters.' });
+  if (n < min) errors.push({ step: 4, field, message: tooShort });
+  else if (n > max) errors.push({ step: 4, field, message: `Keep this under ${num(max)} characters. It has ${num(n)}.` });
+  else if (containsContactDetails(value)) errors.push({ step: 4, field, message: 'Remove phone numbers, email addresses and links. Reviews are public.' });
+  else if (mostlyCapitals(value)) errors.push({ step: 4, field, message: 'Write in normal sentences, not mostly capital letters.' });
 }
 
 /**
  * Every rule in section 48, enforced on the server with the same messages the form shows.
  * Errors come back in step order, so "Send" can jump to the first step with a problem.
  */
-export function validateReview(f: ReviewForm, names: { product: string; company: string }): { ok: true; value: ValidReview } | { ok: false; errors: StepError[] } {
+export function validateReview(f: ReviewForm, names: { product: string; company: string }, needIds: string[] = []): { ok: true; value: ValidReview } | { ok: false; errors: StepError[] } {
   const errors: StepError[] = [];
   const P = names.product;
 
@@ -168,38 +177,42 @@ export function validateReview(f: ReviewForm, names: { product: string; company:
   if (f.companySize && !has(COMPANY_SIZE, f.companySize)) errors.push({ step: 1, field: 'companySize', message: 'Choose a company size from the list.' });
   if (f.industry && !has(INDUSTRY, f.industry)) errors.push({ step: 1, field: 'industry', message: 'Choose an industry from the list.' });
 
-  // Step 2: stars
+  // Step 2: does it do the job? Needs are optional; only this category's needs count.
+  const needAnswers: Record<string, boolean> = {};
+  for (const id of needIds) {
+    const v = f.needs[id];
+    if (v === 'yes' || v === 'no') needAnswers[id] = v === 'yes';
+  }
   const rating = Number(f.rating);
   if (!/^[1-5]$/.test(f.rating)) errors.push({ step: 2, field: 'rating', message: 'Choose an overall star rating.' });
+  const recommend = Number(f.recommend);
+  if (!/^(10|[0-9])$/.test(f.recommend)) errors.push({ step: 2, field: 'recommend', message: 'Choose how strongly you recommend it, from 0 to 10.' });
+
+  // Step 3: each part
   const parts = {} as PartRatings;
   for (const [key, label] of PARTS) {
     const v = f.parts[key] ?? '';
     if (v === 'na') parts[key] = 0;
     else if (/^[1-5]$/.test(v)) parts[key] = Number(v);
-    else errors.push({ step: 2, field: `part_${key}`, message: `Rate ${label.toLowerCase()}, or choose Didn’t use it.` });
+    else errors.push({ step: 3, field: `part_${key}`, message: `Rate ${label.toLowerCase()}, or choose Didn’t use it.` });
   }
-  const recommend = Number(f.recommend);
-  if (!/^(10|[0-9])$/.test(f.recommend)) errors.push({ step: 2, field: 'recommend', message: 'Choose how likely you are to recommend it, from 0 to 10.' });
 
-  // Step 3: likes and dislikes
+  // Step 4: in the reviewer's words
   const title = tidyText(f.title).replace(/\n+/g, ' ');
   const likes = tidyText(f.likes);
   const dislikes = tidyText(f.dislikes);
   const problem = tidyText(f.problem);
   textRule(errors, 'title', title, 'Write a title of 10 to 80 characters.');
-  textRule(errors, 'likes', likes, 'Tell us what you like best, in at least 40 characters.');
-  textRule(errors, 'dislikes', dislikes, 'Tell us what you dislike, in at least 20 characters.');
-  textRule(errors, 'problem', problem, 'Tell us what problem it solves for you, in at least 40 characters.');
+  textRule(errors, 'likes', likes, 'Tell us what it does well, in at least 40 characters.');
+  textRule(errors, 'dislikes', dislikes, 'Tell us where it lets you down, in at least 20 characters.');
+  textRule(errors, 'problem', problem, '');
 
-  // Step 4: proof and outside rewards
-  if (f.proof !== 'none') errors.push({ step: 4, field: 'proof', message: 'Choose a way to show you use it, or skip proof for now.' });
+  // Step 5: outside rewards, name and send
   if (f.outsideReward !== 'no' && f.outsideReward !== 'yes') {
-    errors.push({ step: 4, field: 'outsideReward', message: 'Tell us whether anyone outside NaiView gave you anything for this review.' });
+    errors.push({ step: 5, field: 'outsideReward', message: 'Tell us whether anyone outside NaiView gave you anything for this review.' });
   } else if (f.outsideReward === 'yes') {
-    errors.push({ step: 4, field: 'outsideReward', message: 'Reviews with a reward from outside NaiView can’t be published. Thank you for telling us.' });
+    errors.push({ step: 5, field: 'outsideReward', message: 'Reviews with a reward from outside NaiView can’t be published. Thank you for telling us.' });
   }
-
-  // Step 5: check and send
   if (!has(DISPLAY, f.display)) errors.push({ step: 5, field: 'display', message: 'Choose how your name shows.' });
   if (!f.honest) errors.push({ step: 5, field: 'honest', message: 'Tick the box to confirm this review is honest and your own.' });
 
@@ -213,6 +226,7 @@ export function validateReview(f: ReviewForm, names: { product: string; company:
       duration: f.duration,
       companySize: f.companySize || null,
       industry: f.industry || null,
+      needAnswers,
       rating,
       parts,
       recommend,
@@ -242,7 +256,7 @@ export function writingSuggestions(f: Pick<ReviewForm, 'title' | 'likes' | 'disl
   const items: Suggestion[] = [
     { key: 'example', label: 'Give a real example: a number, a time or a task', done: /\d|\bhours?\b|\bdays?\b|\bweeks?\b|\bminutes?\b|\btask/i.test(both) },
     { key: 'who', label: 'Say who uses it and what for', done: /\b(we|our|team|i use|my team|sales|staff|accounts|support)\b/i.test(both) },
-    { key: 'dislike', label: 'Name one thing you dislike', done: charCount(f.dislikes) >= 20 },
+    { key: 'dislike', label: 'Name one thing that lets you down', done: charCount(f.dislikes) >= 20 },
     { key: 'clean', label: 'No contact details or links', done: !containsContactDetails([f.title, f.likes, f.dislikes, f.problem].join(' ')) },
     { key: 'long', label: 'Aim for 300 characters or more in total', done: charCount(f.likes) + charCount(f.dislikes) + charCount(f.problem) >= 300 },
   ];
@@ -292,7 +306,7 @@ export function checkReply(text: string): FieldError[] {
   const n = charCount(text);
   const err = (message: string): FieldError[] => [{ field: 'reply', message }];
   if (n < REPLY_MIN) return err(`Write at least ${REPLY_MIN} characters.`);
-  if (n > REPLY_MAX) return err(`Keep it under ${REPLY_MAX.toLocaleString('en-US')} characters.`);
+  if (n > REPLY_MAX) return err(`Keep it under ${num(REPLY_MAX)} characters.`);
   if (containsContactDetails(text)) return err('Remove phone numbers, emails and links. Buyers reach you through the website buttons on your page.');
   if (THREATS.test(text) || POLICE_REPORT.test(text)) return err('Replies can’t threaten the reviewer. If a review breaks a rule, report it instead.');
   if (ASKS_FOR_CHANGE.test(text) && OFFERS.test(text)) return err('Replies can’t offer anything in exchange for changing or removing a review.');

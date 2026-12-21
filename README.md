@@ -62,7 +62,8 @@ Each module owns its PostgreSQL schema. Other code imports a module only through
 | reviews | reviews, replies, reports | catalog, identity, trust |
 | vendors | businesses, members, claims, dashboard | catalog, identity, reviews |
 | commerce | website buttons, `/go/` links, clicks | catalog, vendors, identity |
-| discovery | rankings, buyer pages, search, SEO, sitemaps | catalog, reviews, commerce |
+| discovery | rankings, needs, buyer pages, search, SEO, sitemaps | catalog, reviews, commerce |
+| promises | what a business promises, its badge | catalog, identity, vendors, discovery |
 
 Modules talk across boundaries with events: a service writes its change and an outbox row in one transaction (`emit`), and `src/app.tsx` wires handlers such as `review.published → refreshListingStats`.
 

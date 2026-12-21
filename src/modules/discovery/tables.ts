@@ -9,6 +9,12 @@ export interface SumCount {
   count: number;
 }
 
+/** Reviewers' answers to one need. */
+export interface NeedCount {
+  yes: number;
+  total: number;
+}
+
 /** Read model: nothing is computed on page view (section 13). */
 export const listingStats = discovery.table('listing_stats', {
   listingId: uuid('listing_id').primaryKey(),
@@ -20,6 +26,8 @@ export const listingStats = discovery.table('listing_stats', {
   weightTotal: numeric('weight_total', { precision: 12, scale: 3, mode: 'number' }).notNull().default(0),
   starCounts: jsonb('star_counts').notNull().$type<[number, number, number, number, number]>().default([0, 0, 0, 0, 0]),
   parts: jsonb('parts').notNull().$type<Record<string, SumCount>>().default({}),
+  /** Answers by need id. */
+  needs: jsonb('needs').notNull().$type<Record<string, NeedCount>>().default({}),
   promoters: integer('promoters').notNull().default(0),
   sources: jsonb('sources').notNull().$type<Record<string, SumCount>>().default({}),
   verifiedCount: integer('verified_count').notNull().default(0),

@@ -1,13 +1,13 @@
 /** A buyer, start to finish: search, category, filters, compare, product page, website visit. */
 import { expect, test } from '@playwright/test';
-import { checkPage, outsideVisit, watch } from './helpers';
+import { checkPage, ORIGIN, outsideVisit, watch } from './helpers';
 
 const phone = (name: string) => name === 'phone';
 
 test('home page and search', async ({ page }, info) => {
   const w = watch(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Choose software and services');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Find the right tool for the job');
   await checkPage(page);
   const search = page.locator('form.big-search input[name=q]');
   await search.fill('crm');
@@ -61,6 +61,68 @@ test('category page: sort, filter and compare two products', async ({ page }) =>
   await expect(page).toHaveURL(/\/compare\/patang-crm-vs-saral-sales$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Patang CRM vs Saral Sales');
   await checkPage(page);
+  w.expectClean();
+});
+
+test('pick what it must do: the list reorders on the same page', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/categories/crm');
+  const names = () => page.locator('.lcard .lcard-name').allTextContents();
+  const need = (name: string) => page.locator('#needs-form').getByRole('checkbox', { name });
+  const before = await names();
+  await page.evaluate(() => { document.documentElement.dataset.same = 'yes'; });
+  await page.locator('label.compare-check:has(input[value="saral-sales"])').click();
+
+  await need('Works with Tally').check();
+  await expect(page).toHaveURL(/\/categories\/crm\?need=tally$/);
+  await expect(page.locator('#results h2').first()).toHaveText('Best for teams that use Tally');
+  await expect(page.locator('#results-status')).toContainText('First: ');
+  expect(await names()).not.toEqual(before);
+  await expect(page.locator('.lcard .works').first()).toContainText(/Works for \d+ of \d+/);
+  // Same page, not a reload, and the product ticked for comparing stays ticked.
+  expect(await page.evaluate(() => document.documentElement.dataset.same)).toBe('yes');
+  await expect(page.locator('input[name=p][value="saral-sales"]')).toBeChecked();
+  await checkPage(page);
+
+  for (const n of ['GST-ready quotes', 'Usable in Hindi', 'Field team on mobile']) await need(n).check();
+  await expect(page.locator('#results h2').first()).toHaveText('Best for all 4 needs');
+  await expect(need('WhatsApp follow-ups')).toBeDisabled();
+  await need('Usable in Hindi').uncheck();
+  await expect(need('WhatsApp follow-ups')).toBeEnabled();
+  await expect(page.locator('#results h2').first()).toHaveText('Best for all 3 needs');
+
+  // The address holds the choice, so the same list opens again or on someone else's screen.
+  const chosen = await names();
+  await page.reload();
+  expect(await names()).toEqual(chosen);
+  await expect(need('Works with Tally')).toBeChecked();
+  await page.getByRole('link', { name: 'Clear needs' }).click();
+  await expect(page).toHaveURL(/\/categories\/crm$/);
+  expect(await names()).toEqual(before);
+  w.expectClean();
+});
+
+test('needs work without JavaScript', async ({ browser }) => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false });
+  const page = await ctx.newPage();
+  await page.goto(`${ORIGIN}/categories/crm`);
+  await page.locator('#needs-form input[value="tally"]').check();
+  await page.getByRole('button', { name: 'Show the best match' }).click();
+  await expect(page).toHaveURL(/need=tally$/);
+  await expect(page.getByRole('heading', { name: 'Best for teams that use Tally' })).toBeVisible();
+  await ctx.close();
+});
+
+test('from the home page to the best product for one need', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'WhatsApp follow-ups' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Best CRM software for WhatsApp follow-ups in India');
+  await expect(page.locator('.winner')).toContainText('Patang CRM');
+  await checkPage(page);
+  await page.getByRole('link', { name: /Works with Tally/ }).click();
+  await expect(page).toHaveURL(/need=whatsapp-follow-ups&need=tally$/);
+  await expect(page.getByRole('heading', { name: 'Best for both needs' })).toBeVisible();
   w.expectClean();
 });
 

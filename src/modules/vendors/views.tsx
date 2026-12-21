@@ -1,12 +1,13 @@
 /** Business pages: the public page for businesses and the reviews inbox. */
+import { num } from '../../platform/text';
 import { Alert, Button, Card, Chip, Crumbs, CsrfField, Icon, LinkButton, TextArea } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { REPLY_MAX, REPLY_MIN, type ReplyRow, ReviewCard, type ReviewRow } from '../reviews';
 
 /** Plans and prices decided for launch (blueprint section 22), in USD a month. Only Free is open today. */
 const PLANS: { name: string; usd: number; line: string }[] = [
-  { name: 'Free', usd: 0, line: 'Claim your page, add website buttons and see their clicks.' },
-  { name: 'Starter', usd: 200, line: 'Review invites, badges and a widget for your website.' },
+  { name: 'Free', usd: 0, line: 'Claim your page, make promises, get badges and see your clicks.' },
+  { name: 'Starter', usd: 200, line: 'Review invites and a review widget for your website.' },
   { name: 'Growth', usd: 600, line: 'Demo booking, buyer interest and the API.' },
   { name: 'Scale', usd: 1000, line: 'Many products, single sign-on and priority help.' },
 ];
@@ -38,6 +39,21 @@ export function ForBusinessesPage() {
       <div class="two-col">
         <div class="main">
           <Card>
+            <h2 class="h2">Make a promise. Let reviewers prove it.</h2>
+            <ol class="steps-list">
+              <li>
+                <strong>You promise.</strong> Pick up to 3 things buyers ask for, such as “WhatsApp follow-ups” or “Works with Tally”.
+              </li>
+              <li>
+                <strong>Reviewers answer.</strong> Everyone who reviews you says whether it works for them. The “no” answers show too, which is why people believe the “yes”.
+              </li>
+              <li>
+                <strong>You use the proof.</strong> A kept promise shows on your page, on the page buyers open when they need exactly that, and as a badge on your own website.
+              </li>
+            </ol>
+          </Card>
+
+          <Card>
             <h2 class="h2">How claiming works</h2>
             <p class="small">Free. About 3 minutes if your email matches your website.</p>
             <ol class="steps-list">
@@ -61,6 +77,9 @@ export function ForBusinessesPage() {
                 <ul class="checklist">
                   <li>
                     <Icon name="check" /> A verified business badge on your page
+                  </li>
+                  <li>
+                    <Icon name="check" /> Up to 3 public promises, checked by reviewers’ answers, and a badge for each one you keep
                   </li>
                   <li>
                     <Icon name="check" /> Website buttons with click counts, tagged so your analytics show NaiView
@@ -94,7 +113,7 @@ export function ForBusinessesPage() {
                 <div class="plan-card plan-tile">
                   <h3 class="h3">{p.name}</h3>
                   <p class="plan-price">
-                    ${p.usd.toLocaleString('en-US')}
+                    ${num(p.usd)}
                     <span class="small"> a month</span>
                   </p>
                   <p class="small">{p.line}</p>
@@ -157,8 +176,8 @@ export function ReviewsInboxPage(props: {
   const l = props.listing;
   const base = `/business/listings/${l.slug}/reviews`;
   const tabs: [InboxTab, string][] = [
-    ['needs', `Needs reply (${props.counts.needs.toLocaleString('en-US')})`],
-    ['all', `All (${props.counts.all.toLocaleString('en-US')})`],
+    ['needs', `Needs reply (${num(props.counts.needs)})`],
+    ['all', `All (${num(props.counts.all)})`],
   ];
   return (
     <div class="wrap">
@@ -195,7 +214,7 @@ export function ReviewsInboxPage(props: {
                       id={`reply-${r.publicId}`}
                       name="reply"
                       label={reply ? 'Edit your public reply' : 'Your public reply'}
-                      hint={`${REPLY_MIN} to ${REPLY_MAX.toLocaleString('en-US')} characters. Sign it with your first name if you like.`}
+                      hint={`${REPLY_MIN} to ${num(REPLY_MAX)} characters. Sign it with your first name if you like.`}
                       value={refused?.text ?? reply?.body ?? ''}
                       error={refused?.message}
                       rows={4}

@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { str } from '../../platform/forms';
 import { type AppEnv, type Ctx, clientIp, ipPrefix, readCookie } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
-import { formatDate } from '../../platform/text';
+import { formatDate, num } from '../../platform/text';
 import { notFound, StatusPage } from '../../views/errors';
 import { render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, LinkButton, SelectField, TextField } from '../../views/ui';
@@ -182,8 +182,8 @@ export function commerceRoutes() {
                           <Chip tone={k.status === 'active' ? 'ok' : k.status === 'paused' ? 'warn' : 'neutral'}>{k.status === 'active' ? 'Live' : k.status === 'paused' ? 'Paused' : 'Stopped'}</Chip>
                         </td>
                         <td class="num">
-                          {n.counted.toLocaleString('en-US')}
-                          <div class="small">{(n.all - n.counted).toLocaleString('en-US')} not counted</div>
+                          {num(n.counted)}
+                          <div class="small">{num(n.all - n.counted)} not counted</div>
                         </td>
                         <td class="num">
                           {canEdit && k.status !== 'stopped' ? (

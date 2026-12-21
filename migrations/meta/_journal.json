@@ -50,6 +50,13 @@
       "when": 1797864039419,
       "tag": "0006_login_networks",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797866198728,
+      "tag": "0007_needs",
+      "breakpoints": true
     }
   ]
 }

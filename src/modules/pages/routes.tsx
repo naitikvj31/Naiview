@@ -53,7 +53,10 @@ export function pageRoutes() {
           <h3 class="h3">What money can’t buy</h3>
           <p class="p">Businesses will be able to pay for tools such as review invites. They can never pay to remove an honest review, change a rating or move up a ranking. If we ever show a sponsored place, it will say “Sponsored”.</p>
         </Card>
-        <h2 class="h2">5. Reporting a review</h2>
+        <h2 class="h2">5. Does it do the job?</h2>
+        <p class="p">In each category we ask every reviewer the same few questions about what buyers need, such as “Works with Tally”. They answer works, doesn’t work, or didn’t need it. A count shows once 3 people have answered, and it always includes the people who said no.</p>
+        <p class="p">A business can promise up to 3 of these. With 5 answers or more, the promise is kept if at least 80% say it works, partly kept from 50%, and not kept below that. A business can’t pay for a kept promise, and withdrawing one removes no answers.</p>
+        <h2 class="h2">6. Reporting a review</h2>
         <p class="p">If a review looks fake or breaks our guidelines, report it. A person reads every report. Businesses can reply in public, but they can’t edit or hide a review.</p>
       </Article>,
     ),

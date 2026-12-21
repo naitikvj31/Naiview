@@ -37,35 +37,49 @@ test('write a review from the product page', async ({ page }, info) => {
   await expect(page.locator('#f-role')).toHaveValue('manager');
   await cont(page, 1).click();
 
+  // One tap per need; the rest can stay blank.
+  await page.locator('[name="need_whatsapp-follow-ups"][value="yes"]').check();
+  await page.locator('[name="need_tally"][value="no"]').check();
   await pick(page, 'rating', '4');
+  await pick(page, 'recommend', '8');
+
+  // Leaving with a half-written review asks first; staying keeps everything.
+  const asked = page.waitForEvent('dialog');
+  const leaving = page.locator('footer').getByRole('link', { name: 'Terms' }).click({ noWaitAfter: true });
+  const dialog = await asked;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await leaving;
+  await expect(page).toHaveURL(/\/write$/);
+  await expect(page.locator('#mismatch')).toBeHidden();
+  await cont(page, 2).click();
+
   for (const part of ['ease_of_use', 'support', 'value', 'features']) await page.locator(`#f-part_${part} label:has(input[value="4"])`).click();
   const others = await page.locator('[id^="f-part_"]').evaluateAll((els) => els.map((e) => e.id));
   for (const id of others.filter((x) => !/ease_of_use|support|value|features/.test(x))) await page.locator(`#${id} label:has(input[value="na"])`).click();
-  await pick(page, 'recommend', '8');
-  await expect(page.locator('#mismatch')).toBeHidden();
-  await cont(page, 2).click();
+  await cont(page, 3).click();
 
   await page.locator('#f-title').fill('Good pipeline view for a small sales team');
   await page.locator('#f-likes').fill('The pipeline board is clear and our five sales people learned it in one afternoon without training.');
   await page.locator('#f-dislikes').fill('Too short');
-  await page.locator('#f-problem').fill('We stopped losing follow-ups that used to live in WhatsApp chats and paper diaries.');
-  await cont(page, 3).click();
-  await expect(page.locator('#f-proof input[value=none]')).toBeChecked();
-  await pick(page, 'outsideReward', 'no');
   await cont(page, 4).click();
+  await pick(page, 'outsideReward', 'no');
   await pick(page, 'display', 'first_initial');
   await page.locator('#f-honest').check();
   await page.getByRole('button', { name: 'Send review' }).click();
 
-  // The server finds the short "dislikes" answer, and the form opens on the step that holds it.
+  // The server finds the short answer, and the form opens on the step that holds it.
   await expect(page.locator('#error-summary')).toBeVisible();
-  await expect(page.locator('#error-summary')).toContainText(/dislike/i);
-  await expect(step(page, 3)).toBeVisible();
+  await expect(page.locator('#error-summary')).toContainText('Tell us where it lets you down');
+  await expect(step(page, 4)).toBeVisible();
   await expect(step(page, 1)).toBeHidden();
   await expect(page.locator('#f-title')).toHaveValue('Good pipeline view for a small sales team');
   await page.locator('#f-dislikes').fill('Reports take a few seconds to load when the pipeline has many deals.');
-  await cont(page, 3).click();
-  await cont(page, 4).click();
+  await step(page, 4).getByRole('button', { name: 'Back' }).click();
+  await step(page, 3).getByRole('button', { name: 'Back' }).click();
+  await expect(page.locator('[name="need_whatsapp-follow-ups"][value="yes"]')).toBeChecked();
+  await expect(page.locator('[name="need_tally"][value="no"]')).toBeChecked();
+  for (const n of [2, 3, 4]) await cont(page, n).click();
   await expect(page.locator('#f-honest')).toBeChecked();
 
   await page.getByRole('button', { name: 'Preview' }).click();

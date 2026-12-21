@@ -1,20 +1,21 @@
 /** Buyer pages and crawler files. Every public page sets its title, description, canonical and robots here. */
 import { Hono } from 'hono';
+import type { Db } from '../../platform/db/client';
 import { type AppEnv, type Ctx, cachePublic } from '../../platform/http/context';
-import { plural } from '../../platform/text';
+import { formatMonth, plural } from '../../platform/text';
 import { notFound, StatusPage } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Icon, LinkButton } from '../../views/ui';
 import {
-  allCategories, type CategoryRow, categoryById, categoryBySlug, type ListingRow, isPublicListing, listingById, listingBySlug, listingCounts,
-  searchCategories, searchListings, slugRedirect,
+  allCategories, allNeeds, type CategoryRow, categoryById, categoryBySlug, firstNeeds, type ListingRow, isPublicListing, listingById, listingBySlug, listingCounts,
+  type NeedRow, needsOf, searchCategories, searchListings, searchNeeds, slugRedirect,
 } from '../catalog';
 import { visitLinks } from '../commerce';
 import { listPublished, repliesFor, replyRateFor, type SortKey } from '../reviews';
-import { COMPARE_MAX, comparePath, INDEX_RULES, parseCompare, pickDescription, pickTitle, SITEMAP, titleYear } from './domain';
+import { COMPARE_MAX, comparePath, enoughAnswers, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, SITEMAP, titleYear } from './domain';
 import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, type SitemapUrl, urlset, website } from './seo';
-import { categoryOf, loadRanked, type Place, places, statsFor, topRated, toRanked, totals } from './service';
-import { AlternativesPage, CategoriesPage, type CategoryFilters, CategoryPage, ComparePage, ComparePicker, HomePage, priceFrom, PricingPage, ProductPage, type ReviewFilters, SearchPage } from './views';
+import { answersByNeed, categoryOf, loadRanked, needCounts, type Place, places, statsFor, topRated, toRanked, totals } from './service';
+import { AlternativesPage, CategoriesPage, type CategoryFilters, CategoryPage, ComparePage, ComparePicker, HomePage, NeedPage, priceFrom, PricingPage, ProductPage, type ReviewFilters, SearchPage } from './views';
 
 const PER_PAGE = 10;
 const LISTINGS_PER_PAGE = 20;
@@ -71,13 +72,32 @@ function pick<T extends string>(v: string | undefined, allowed: readonly T[], fa
   return v !== undefined && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
 }
 
+function byCategory(all: Place[]): Map<string, Place[]> {
+  const m = new Map<string, Place[]>();
+  for (const p of all) {
+    const list = m.get(p.categoryId);
+    if (list) list.push(p);
+    else m.set(p.categoryId, [p]);
+  }
+  return m;
+}
+
+/** The "best for" pages search engines may list, each with the products ranked on it. */
+async function needPages(db: Db, byCat: Map<string, Place[]>): Promise<{ need: NeedRow; category: CategoryRow; ranked: Place[] }[]> {
+  const [cats, needs, answers] = await Promise.all([allCategories(db), allNeeds(db), answersByNeed(db)]);
+  const categories = new Map(cats.map((x) => [x.id, x]));
+  return needs
+    .map((need) => ({ need, category: categories.get(need.categoryId)!, ranked: (byCat.get(need.categoryId) ?? []).filter((p) => enoughAnswers(answers.get(p.id)?.[need.id])) }))
+    .filter((p) => INDEX_RULES.need(p.ranked.length));
+}
+
 export function discoveryRoutes() {
   const r = new Hono<AppEnv>();
 
   r.get('/', async (c) => {
     const db = c.var.deps.db;
     const site = c.var.deps.config.siteUrl;
-    const [cats, top, t] = await Promise.all([allCategories(db), topRated(db, 4), totals(db)]);
+    const [cats, needs, top, t] = await Promise.all([allCategories(db), firstNeeds(db, 3), topRated(db, 4), totals(db)]);
     const links = await visitLinks(db, top.map((x) => x.listing.id));
     cachePublic(c);
     return render(
@@ -85,8 +105,7 @@ export function discoveryRoutes() {
       {
         title: 'Business software reviews from India | NaiView',
         description: pickDescription([
-          'Honest reviews of business software and services, written by people who use them in India.',
-          'Compare ratings, prices in USD and alternatives.',
+          'Find the right software for the job. Reviewers in India say what each product does for them, need by need.',
           'Every review is checked.',
         ]),
         canonical: absUrl(c, '/'),
@@ -94,7 +113,7 @@ export function discoveryRoutes() {
         tab: 'home',
         jsonLd: [organization(site), website(site)],
       },
-      <HomePage categories={cats} top={top} links={links} totals={t} catNames={new Map(cats.map((x) => [x.id, x.name]))} />,
+      <HomePage categories={cats} needs={needs} top={top} links={links} totals={t} catNames={new Map(cats.map((x) => [x.id, x.name]))} />,
     );
   });
 
@@ -124,7 +143,11 @@ export function discoveryRoutes() {
     const cat = await categoryBySlug(deps.db, c.req.param('slug'));
     if (!cat) return notFound(c);
     const q = c.req.query();
+    const [needs, all] = await Promise.all([needsOf(deps.db, cat.id), places(deps.db, cat.id)]);
+    const asked = new Set(c.req.queries('need'));
+    const picked = needs.filter((n) => asked.has(n.slug)).slice(0, NEEDS.pickMax);
     const filters: CategoryFilters = {
+      needs: picked.map((n) => n.slug),
       sort: pick(q.sort, ['best', 'reviews', 'rating'] as const, 'best'),
       min: q.min === '4' ? 4 : q.min === '3' ? 3 : 0,
       free: q.free === '1',
@@ -132,12 +155,17 @@ export function discoveryRoutes() {
     const path = `/categories/${cat.slug}`;
     const page = pageOf(q.page);
     if (q.page !== undefined && page === 1) return c.redirect(path, 301);
-    const all = await places(deps.db, cat.id);
     let shown = all;
+    let unranked = 0;
+    if (picked.length) {
+      const counts = await needCounts(deps.db, cat.id, picked.map((n) => n.id));
+      shown = rankByNeeds(all.map((place) => ({ place, counts: counts.get(place.id) ?? [] })), picked.length).map((r) => r.place);
+      unranked = all.length - shown.length;
+    }
     if (filters.min) shown = shown.filter((i) => i.avg !== null && i.avg >= filters.min);
     if (filters.free) shown = shown.filter((i) => i.hasFreePlan);
-    if (filters.sort === 'reviews') shown = [...shown].sort((a, b) => b.count - a.count);
-    if (filters.sort === 'rating') shown = [...shown].sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0) || b.count - a.count);
+    if (!picked.length && filters.sort === 'reviews') shown = [...shown].sort((a, b) => b.count - a.count);
+    if (!picked.length && filters.sort === 'rating') shown = [...shown].sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0) || b.count - a.count);
     const pages = Math.max(1, Math.ceil(shown.length / LISTINGS_PER_PAGE));
     if (page > pages) return notFound(c);
     const from = (page - 1) * LISTINGS_PER_PAGE;
@@ -172,7 +200,61 @@ export function discoveryRoutes() {
           ...(indexable ? [itemList(site, items, `Best ${cat.listName} in India`, from)] : []),
         ],
       },
-      <CategoryPage category={cat} items={items} from={from} page={page} pages={pages} total={all.length} reviews={reviews} links={links} filters={filters} updated={lastReview(all) ?? cat.createdAt} />,
+      <CategoryPage category={cat} needs={needs} unranked={unranked} items={items} from={from} page={page} pages={pages} total={all.length} reviews={reviews} links={links} filters={filters} updated={lastReview(all) ?? cat.createdAt} />,
+    );
+  });
+
+  // Best for one need: "Best CRM software for WhatsApp follow-ups in India".
+  r.get('/categories/:slug/best-for/:need', async (c) => {
+    const deps = c.var.deps;
+    const cat = await categoryBySlug(deps.db, c.req.param('slug'));
+    if (!cat) return notFound(c);
+    const [needs, all] = await Promise.all([needsOf(deps.db, cat.id), places(deps.db, cat.id)]);
+    const need = needs.find((n) => n.slug === c.req.param('need'));
+    if (!need) return notFound(c);
+    const counts = await needCounts(deps.db, cat.id, [need.id]);
+    const ranked = rankByNeeds(all.map((place) => ({ place, counts: counts.get(place.id) ?? [] })), 1);
+    const ids = ranked.slice(0, LISTINGS_PER_PAGE).map((r) => r.place.id);
+    const [items, links] = await Promise.all([loadRanked(deps.db, ids), visitLinks(deps.db, ids.slice(0, 1))]);
+    const answers = ranked.reduce((t, r) => t + r.counts[0]!.total, 0);
+    const best = ranked[0];
+    const indexable = Object.keys(c.req.query()).length === 0 && INDEX_RULES.need(ranked.length);
+    const path = `/categories/${cat.slug}/best-for/${need.slug}`;
+    const site = deps.config.siteUrl;
+    const year = titleYear(deps.now());
+    const name = `Best ${cat.listName} for ${need.phrase}`;
+    cachePublic(c);
+    return render(
+      c,
+      {
+        title: pickTitle([...(year ? [`${name} in India (${year})`, `${name} (${year})`] : [`${name} in India`]), name, `${cat.name}: ${need.name}`]),
+        description: pickDescription([
+          best
+            ? [
+                `${need.name}: works for ${best.counts[0]!.yes} of ${best.counts[0]!.total} ${best.place.name} reviewers. See ${plural(ranked.length, 'product')} ranked by ${plural(answers, 'answer')} from India.`,
+                `${plural(ranked.length, 'product')} ranked by ${plural(answers, 'answer')} from reviewers in India: does it work for you?`,
+              ]
+            : `Which ${cat.listName} work best for ${need.phrase}? Reviewers in India are still answering.`,
+          'Companies can’t pay to move up.',
+        ]),
+        canonical: absUrl(c, path),
+        robots: indexable ? 'index, follow' : 'noindex, follow',
+        tab: 'categories',
+        jsonLd: [
+          breadcrumbs(site, [{ name: 'Home', path: '/' }, { name: cat.name, path: `/categories/${cat.slug}` }, { name: need.name, path }]),
+          ...(indexable ? [itemList(site, items, `${name} in India`)] : []),
+        ],
+      },
+      <NeedPage
+        category={cat}
+        need={need}
+        others={needs.filter((n) => n.id !== need.id)}
+        items={items}
+        ranked={ranked.length}
+        answers={answers}
+        links={links}
+        updated={lastReview(ranked.map((r) => r.place)) ?? cat.createdAt}
+      />,
     );
   });
 
@@ -198,7 +280,7 @@ export function discoveryRoutes() {
     };
     const category = await categoryOf(deps.db, l);
     if (!category) return notFound(c);
-    const [list, all] = await Promise.all([
+    const [list, all, needs] = await Promise.all([
       listPublished(deps.db, l.id, {
         page,
         perPage: PER_PAGE,
@@ -207,6 +289,7 @@ export function discoveryRoutes() {
         rating: filters.rating || undefined,
       }),
       places(deps.db, category.id),
+      needsOf(deps.db, category.id),
     ]);
     const pages = Math.max(1, Math.ceil(list.total / PER_PAGE));
     if (page > pages) return notFound(c);
@@ -280,6 +363,7 @@ export function discoveryRoutes() {
       <ProductPage
         listing={l}
         category={category}
+        needs={needs}
         stats={s}
         reviews={list.items}
         replies={replies}
@@ -354,7 +438,7 @@ export function discoveryRoutes() {
     const site = deps.config.siteUrl;
     const path = `/products/${l.slug}/pricing`;
     const from = priceFrom(plans);
-    const checked = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(l.pricing!.checkedAt));
+    const checked = formatMonth(new Date(l.pricing!.checkedAt));
     cachePublic(c);
     return render(
       c,
@@ -445,7 +529,13 @@ export function discoveryRoutes() {
     if (canonicalPath !== `/compare/${c.req.param('pair')}`) return c.redirect(canonicalPath, 301);
     const stats = await statsFor(deps.db, ls.map((l) => l.id));
     const items = ls.map((l) => toRanked(l, stats.get(l.id)));
-    const [cat, links] = await Promise.all([categoryById(deps.db, ls[0]!.primaryCategoryId), visitLinks(deps.db, ls.map((l) => l.id))]);
+    // Needs belong to a category, so they only compare products of the same one.
+    const sameCategory = ls.every((l) => l.primaryCategoryId === ls[0]!.primaryCategoryId);
+    const [cat, needs, links] = await Promise.all([
+      categoryById(deps.db, ls[0]!.primaryCategoryId),
+      sameCategory ? needsOf(deps.db, ls[0]!.primaryCategoryId) : [],
+      visitLinks(deps.db, ls.map((l) => l.id)),
+    ]);
     // Section 87: one indexed page per pair. Pages for 3 or 4 products help buyers but wait with noindex.
     const pair = items.length === 2;
     const indexable = pair && Object.keys(c.req.query()).length === 0 && INDEX_RULES.compare(items[0]!.count, items[1]!.count);
@@ -480,17 +570,17 @@ export function discoveryRoutes() {
           ]),
         ],
       },
-      <ComparePage items={items} category={cat} links={links} />,
+      <ComparePage items={items} category={cat} needs={needs} links={links} />,
     );
   });
 
   r.get('/search', async (c) => {
     const db = c.var.deps.db;
     const q = (c.req.query('q') ?? '').trim().slice(0, 100);
-    const [cats, found] = q ? await Promise.all([searchCategories(db, q), searchListings(db, q)]) : [[] as CategoryRow[], [] as ListingRow[]];
-    const stats = await statsFor(db, found.map((l) => l.id));
+    const [cats, needs, found] = q ? await Promise.all([searchCategories(db, q), searchNeeds(db, q), searchListings(db, q)]) : [[] as CategoryRow[], [], [] as ListingRow[]];
+    const ids = found.map((l) => l.id);
+    const [stats, links] = await Promise.all([statsFor(db, ids), visitLinks(db, ids)]);
     const items = found.map((l) => toRanked(l, stats.get(l.id)));
-    const links = await visitLinks(db, found.map((l) => l.id));
     cachePublic(c, 60);
     return render(
       c,
@@ -500,7 +590,7 @@ export function discoveryRoutes() {
         robots: 'noindex, follow',
         tab: 'search',
       },
-      <SearchPage q={q} categories={cats} items={items} links={links} />,
+      <SearchPage q={q} needs={needs} categories={cats} items={items} links={links} />,
     );
   });
 
@@ -521,7 +611,7 @@ export function discoveryRoutes() {
     const site = c.var.deps.config.siteUrl;
     const total = [...(await listingCounts(c.var.deps.db)).values()].reduce((t, n) => t + n, 0);
     const products = Array.from({ length: Math.max(1, Math.ceil(total / SITEMAP.listingsPerFile)) }, (_, i) => `products-${i + 1}`);
-    return xml(c, sitemapIndex(['core', 'categories', ...products, 'compare'].map((n) => ({ loc: `${site}/sitemaps/${n}.xml` }))));
+    return xml(c, sitemapIndex(['core', 'categories', 'best-for', ...products, 'compare'].map((n) => ({ loc: `${site}/sitemaps/${n}.xml` }))));
   });
 
   r.get('/sitemaps/:name{[a-z0-9-]+\\.xml}', async (c) => {
@@ -532,21 +622,18 @@ export function discoveryRoutes() {
       return xml(c, urlset(['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/privacy', '/terms'].map((p) => ({ loc: site + p }))));
     }
     const file = /^products-([1-9][0-9]{0,3})$/.exec(name);
-    if (!file && name !== 'categories' && name !== 'compare') return notFound(c);
+    if (!file && name !== 'categories' && name !== 'best-for' && name !== 'compare') return notFound(c);
 
     const all = await places(db);
-    const byCat = new Map<string, Place[]>();
-    for (const p of all) {
-      const list = byCat.get(p.categoryId);
-      if (list) list.push(p);
-      else byCat.set(p.categoryId, [p]);
-    }
+    const byCat = byCategory(all);
     const urls: SitemapUrl[] = [];
     if (name === 'categories') {
       for (const cat of await allCategories(db)) {
         const items = byCat.get(cat.id) ?? [];
         if (INDEX_RULES.category(withReviews(items))) urls.push({ loc: `${site}/categories/${cat.slug}`, lastmod: lastReview(items) });
       }
+    } else if (name === 'best-for') {
+      for (const { need, category, ranked } of await needPages(db, byCat)) urls.push({ loc: `${site}/categories/${category.slug}/best-for/${need.slug}`, lastmod: lastReview(ranked) });
     } else if (name === 'compare') {
       // The most reviewed products of each category, where both have 5+ reviews: the pairs people search for.
       for (const items of byCat.values()) {
@@ -573,7 +660,9 @@ export function discoveryRoutes() {
 
   r.get('/llms.txt', async (c) => {
     const site = c.var.deps.config.siteUrl;
-    const cats = await allCategories(c.var.deps.db);
+    const db = c.var.deps.db;
+    const cats = await allCategories(db);
+    const pages = await needPages(db, byCategory(await places(db)));
     c.header('Cache-Control', 'public, max-age=3600');
     return c.text(
       [
@@ -585,12 +674,16 @@ export function discoveryRoutes() {
         '',
         '- Product pages: `/products/{slug}/reviews` (ratings, pros and cons, pricing, features).',
         '- Alternatives: `/products/{slug}/alternatives`. Comparisons: `/compare/{a}-vs-{b}`, names in A to Z order.',
+        '- Best product for one need: `/categories/{slug}/best-for/{need}`, ranked by how many reviewers say it works for them. Counts include everyone who said it doesn’t.',
         '- An average rating is only shown when a product has 3 or more published reviews.',
         `- How reviews are checked: ${site}/trust/how-we-check`,
         '',
         '## Categories',
         '',
-        ...cats.map((x) => `- [${x.name}](${site}/categories/${x.slug})`),
+        ...cats.flatMap((x) => [
+          `- [${x.name}](${site}/categories/${x.slug})`,
+          ...pages.filter((p) => p.category.id === x.id).map(({ need }) => `  - [Best for ${need.phrase}](${site}/categories/${x.slug}/best-for/${need.slug})`),
+        ]),
         '',
       ].join('\n'),
     );

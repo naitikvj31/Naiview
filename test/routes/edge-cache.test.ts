@@ -16,7 +16,7 @@ async function publicPaths(b: Browser): Promise<string[]> {
   const locs = async (path: string) => [...(await (await b.get(path)).text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!.replace(ORIGIN, ''));
   const files = await locs('/sitemap.xml');
   const listed = (await Promise.all(files.map(locs))).flat();
-  return [...new Set(['/sitemap.xml', ...files, ...listed, '/compare', '/compare?category=crm', '/categories/crm?sort=rating', '/search?q=crm', '/search', '/privacy/choices', '/write-a-review', '/signin', '/business/claim', '/robots.txt', '/llms.txt', '/go/lnk_SARAL1', '/account', '/business', '/no-such-page'])];
+  return [...new Set(['/sitemap.xml', ...files, ...listed, '/compare', '/compare?category=crm', '/categories/crm?sort=rating', '/search?q=crm', '/search', '/privacy/choices', '/write-a-review', '/signin', '/business/claim', '/robots.txt', '/llms.txt', '/go/lnk_SARAL1', '/account', '/business', '/no-such-page', '/categories/crm?need=tally', '/categories/crm?need=tally&need=hindi&min=4', '/badge/patang-crm/whatsapp-follow-ups.svg', '/badge/patang-crm/tally.svg'])];
 }
 
 describe('pages Cloudflare may keep', () => {

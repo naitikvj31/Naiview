@@ -70,6 +70,7 @@ export async function submitReview(
         source: 'organic',
         rating: review.rating,
         parts: review.parts,
+        needAnswers: review.needAnswers,
         recommendScore: review.recommend,
         title: review.title,
         likesText: review.likes,

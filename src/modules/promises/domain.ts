@@ -1,0 +1,22 @@
+/** The words a business may use about a need its reviewers answered. Pure functions only. */
+import { formatDate, num } from '../../platform/text';
+
+const ATTR: Record<string, string> = { '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' };
+const attr = (s: string) => s.replace(/[&"<>]/g, (ch) => ATTR[ch]!);
+
+export const BADGE = { width: 300, height: 84 } as const;
+
+export const badgePath = (listing: string, need: string): string => `/badge/${listing}/${need}.svg`;
+
+/**
+ * The code a business pastes on its website. The badge itself decides what to show, so the alt text makes no claim. The
+ * link is nofollow: search engines ask that of links handed out inside a widget.
+ */
+export function badgeCode(site: string, l: { slug: string; name: string }, need: string): string {
+  return `<a href="${site}/products/${l.slug}/reviews" rel="nofollow"><img src="${site}${badgePath(l.slug, need)}" width="${BADGE.width}" height="${BADGE.height}" alt="${attr(l.name)} on NaiView" loading="lazy"></a>`;
+}
+
+/** A line for adverts and proposals. It carries its source and date, which advertising rules expect of a claim. */
+export function claimLine(product: string, need: string, answers: { yes: number; total: number }, now: Date): string {
+  return `“${need}” works for ${num(answers.yes)} of ${num(answers.total)} reviewers. Source: NaiView reviews of ${product}, ${formatDate(now)}.`;
+}

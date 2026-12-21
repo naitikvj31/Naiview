@@ -8,7 +8,7 @@ import { formatUsd } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
-import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, searchListings } from '../catalog';
+import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, type NeedRow, needsOf, searchListings } from '../catalog';
 import { requireViewer, takeFlash } from '../identity';
 import { REASON_TEXT } from '../trust';
 import { EMPTY_FORM, isPublicId, MEMBER_REASONS, PARTS, type ReviewForm, type StepError, validateReview } from './domain';
@@ -55,7 +55,7 @@ async function summary(c: Ctx, l: ListingRow): Promise<ListingSummary> {
   return { slug: l.slug, name: l.name, companyName: l.companyName, categoryName: cat?.name ?? '', logoColor: l.logoColor, priceNote: priceNote(l) };
 }
 
-function readForm(body: Record<string, unknown>): ReviewForm {
+function readForm(body: Record<string, unknown>, needs: NeedRow[]): ReviewForm {
   return {
     relationship: str(body, 'relationship', 30),
     role: str(body, 'role', 30),
@@ -63,6 +63,7 @@ function readForm(body: Record<string, unknown>): ReviewForm {
     duration: str(body, 'duration', 30),
     companySize: str(body, 'companySize', 30),
     industry: str(body, 'industry', 30),
+    needs: Object.fromEntries(needs.map((n) => [n.id, str(body, `need_${n.slug}`, 3)])),
     rating: str(body, 'rating', 2),
     parts: Object.fromEntries(PARTS.map(([k]) => [k, str(body, `part_${k}`, 3)])),
     recommend: str(body, 'recommend', 3),
@@ -70,7 +71,6 @@ function readForm(body: Record<string, unknown>): ReviewForm {
     likes: str(body, 'likes', 6000),
     dislikes: str(body, 'dislikes', 6000),
     problem: str(body, 'problem', 6000),
-    proof: str(body, 'proof', 20) || 'none',
     outsideReward: str(body, 'outsideReward', 5),
     display: str(body, 'display', 20),
     honest: bool(body, 'honest'),
@@ -131,7 +131,7 @@ export function reviewRoutes() {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
     if (!writable(l)) return notFound(c);
     const viewer = c.var.viewer!;
-    const sum = await summary(c, l);
+    const [sum, needs] = await Promise.all([summary(c, l), needsOf(c.var.deps.db, l.primaryCategoryId)]);
     if (svc.isOwnCompany(viewer, l)) {
       return render(
         c,
@@ -159,6 +159,7 @@ export function reviewRoutes() {
       meta(l.name),
       <WritePage
         listing={sum}
+        needs={needs}
         form={EMPTY_FORM}
         errors={[]}
         csrf={csrfToken(c)}
@@ -174,13 +175,13 @@ export function reviewRoutes() {
     if (!writable(l)) return notFound(c);
     const viewer = c.var.viewer!;
     const body = await c.req.parseBody();
-    const form = readForm(body);
+    const [sum, needs] = await Promise.all([summary(c, l), needsOf(deps.db, l.primaryCategoryId)]);
+    const form = readForm(body, needs);
     const intent = str(body, 'intent', 10) === 'preview' ? 'preview' : 'send';
     const token = str(body, 't', 80);
-    const sum = await summary(c, l);
-    const checked = validateReview(form, { product: l.name, company: l.companyName });
+    const checked = validateReview(form, { product: l.name, company: l.companyName }, needs.map((n) => n.id));
     const again = async (errors: StepError[], preview: { displayName: string } | null = null) =>
-      render(c, meta(l.name), <WritePage listing={sum} form={form} errors={errors} csrf={csrfToken(c)} startToken={token || (await startToken(c))} preview={preview} />, errors.length ? 422 : 200);
+      render(c, meta(l.name), <WritePage listing={sum} needs={needs} form={form} errors={errors} csrf={csrfToken(c)} startToken={token || (await startToken(c))} preview={preview} />, errors.length ? 422 : 200);
 
     if (!checked.ok) return again(checked.errors);
     if (intent === 'preview') return again([], { displayName: svc.displayFor(viewer, checked.value.display) });

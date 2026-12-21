@@ -1,10 +1,11 @@
 /** Catalog's database access. Only this module touches the catalog schema. */
 import { and, asc, count, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { categories, listings, slugHistory } from './tables';
+import { categories, listings, MAX_PROMISES, needs, slugHistory } from './tables';
 
 export type CategoryRow = typeof categories.$inferSelect;
 export type ListingRow = typeof listings.$inferSelect;
+export type NeedRow = typeof needs.$inferSelect;
 
 /**
  * States whose page a buyer can open and that appear in lists, search and sitemaps. Drafts never; merged ones redirect.
@@ -145,6 +146,58 @@ export async function markClaimed(db: Db, listingId: string, vendorId: string, n
     .update(listings)
     .set({ vendorId, state: 'claimed', claimedAt: now, updatedAt: now })
     .where(and(eq(listings.id, listingId), eq(listings.state, 'unclaimed')))
+    .returning({ id: listings.id });
+  return rows.length === 1;
+}
+
+// ---- Needs and promises ------------------------------------------------------------------------------
+
+/** A category's needs, in the order buyers and reviewers see them. */
+export async function needsOf(db: Db, categoryId: string): Promise<NeedRow[]> {
+  return db.select().from(needs).where(eq(needs.categoryId, categoryId)).orderBy(asc(needs.sort), asc(needs.name));
+}
+
+export async function allNeeds(db: Db): Promise<NeedRow[]> {
+  return db.select().from(needs).orderBy(asc(needs.sort), asc(needs.name));
+}
+
+/** The needs of the first few categories that have any, for the home page. */
+export async function firstNeeds(db: Db, categoryLimit: number): Promise<NeedRow[]> {
+  const first = db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(inArray(categories.id, db.select({ id: needs.categoryId }).from(needs)))
+    .orderBy(asc(categories.sort), asc(categories.name))
+    .limit(categoryLimit);
+  return db.select().from(needs).where(inArray(needs.categoryId, first)).orderBy(asc(needs.sort), asc(needs.name));
+}
+
+export async function searchNeeds(db: Db, q: string, limit = 6): Promise<{ need: NeedRow; category: CategoryRow }[]> {
+  const p = likePattern(q);
+  return db
+    .select({ need: needs, category: categories })
+    .from(needs)
+    .innerJoin(categories, eq(categories.id, needs.categoryId))
+    .where(or(ilike(needs.name, p), ilike(needs.phrase, p)))
+    .orderBy(asc(categories.sort), asc(needs.sort))
+    .limit(limit);
+}
+
+/** Adds a promise if there is room. One statement, so two clicks at once can't pass the limit. */
+export async function addPromise(db: Db, listingId: string, needId: string): Promise<boolean> {
+  const rows = await db
+    .update(listings)
+    .set({ promises: sql`array_append(${listings.promises}, ${needId}::uuid)` })
+    .where(and(eq(listings.id, listingId), eq(listings.state, 'claimed'), sql`cardinality(${listings.promises}) < ${MAX_PROMISES}`, sql`not (${needId}::uuid = any(${listings.promises}))`))
+    .returning({ id: listings.id });
+  return rows.length === 1;
+}
+
+export async function removePromise(db: Db, listingId: string, needId: string): Promise<boolean> {
+  const rows = await db
+    .update(listings)
+    .set({ promises: sql`array_remove(${listings.promises}, ${needId}::uuid)` })
+    .where(and(eq(listings.id, listingId), sql`${needId}::uuid = any(${listings.promises})`))
     .returning({ id: listings.id });
   return rows.length === 1;
 }

@@ -159,7 +159,7 @@ const G07 = define({
 
 const G08 = define({
   ...row('G08', 'Product badge earned', 'Later', 'Owner and admins', 'A product badge is earned'),
-  sample: { ...OWNER, badge: 'Top rated in Accounting, Winter 2026', basis: '4.6 stars from 128 verified reviews' },
+  sample: { ...OWNER, badge: 'Promise kept: GST returns', basis: '18 of 20 reviewers saying it works' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.product} earned a badge: ${v.badge}`,
@@ -175,7 +175,7 @@ const G08 = define({
 
 const G09 = define({
   ...row('G09', 'Product badge removed', 'Later', 'Owner', 'Review gating or fake reviews found'),
-  sample: { ...OWNER, badge: 'Top rated in Accounting, Winter 2026', reason: 'we found reviews collected only from happy customers', appealPath: '/appeals/new?c=S-3B6T', caseId: 'S-3B6T' },
+  sample: { ...OWNER, badge: 'Promise kept: GST returns', reason: 'we found reviews collected only from happy customers', appealPath: '/appeals/new?c=S-3B6T', caseId: 'S-3B6T' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `We removed a badge from ${v.product}`,
@@ -191,7 +191,7 @@ const G09 = define({
 
 const G10 = define({
   ...row('G10', 'You won an award', 'Later', 'Owner', 'Under embargo until the announcement'),
-  sample: { ...OWNER, award: 'Best Accounting Software for Small Teams 2027', basis: '212 verified reviews in 2026', announce: '15 Jan 2027, 10:00 am IST' },
+  sample: { ...OWNER, award: 'Best Accounting Software for Small Teams 2027', basis: '212 reviews in 2026', announce: '15 Jan 2027, 10:00 am IST' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.product} won a NaiView award`,

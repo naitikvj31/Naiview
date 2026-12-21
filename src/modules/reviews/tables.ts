@@ -31,6 +31,8 @@ export const reviews = reviewsSchema.table(
     source: text('source').notNull().default('organic'),
     rating: smallint('rating').notNull(),
     parts: jsonb('parts').notNull().$type<PartRatings>(),
+    /** Does it do the job? By need id: true when it works, false when it doesn't. Needs the reviewer never had are left out. */
+    needAnswers: jsonb('need_answers').notNull().$type<Record<string, boolean>>().default({}),
     recommendScore: smallint('recommend_score').notNull(),
     title: text('title').notNull(),
     likesText: text('likes_text').notNull(),

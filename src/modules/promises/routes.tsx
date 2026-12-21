@@ -1,0 +1,91 @@
+/** Promises HTTP interface: the business's promises page and the public badge. */
+import { Hono } from 'hono';
+import { str } from '../../platform/forms';
+import { type AppEnv, type Ctx, cachePublic } from '../../platform/http/context';
+import { csrfToken } from '../../platform/http/middleware';
+import { formatMonth } from '../../platform/text';
+import { notFound } from '../../views/errors';
+import { render } from '../../views/render';
+import { categoryById, isPublicListing, listingBySlug, MAX_PROMISES, needsOf, slugRedirect } from '../catalog';
+import { promiseState, statsFor } from '../discovery';
+import { requireViewer } from '../identity';
+import { canEditListing, roleFor } from '../vendors';
+import { badgePath } from './domain';
+import * as svc from './service';
+import { Badge, PromisesPage } from './views';
+
+const FLASH = {
+  made: { tone: 'ok', text: 'Promise made. It shows on your page within a few minutes.' },
+  withdrawn: { tone: 'ok', text: 'Promise withdrawn. Reviewers’ answers stay on your page.' },
+  full: { tone: 'warn', text: `You already have ${MAX_PROMISES} promises. Withdraw one to make another.` },
+} as const;
+
+export function promiseRoutes() {
+  const r = new Hono<AppEnv>();
+
+  /** The listing and whether this person may change it. Another company's listing is null, which answers 404. */
+  async function mine(c: Ctx) {
+    const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
+    const role = l ? await roleFor(c.var.deps, c.var.viewer!.id, l) : null;
+    return l && role ? { listing: l, canEdit: canEditListing(role) } : null;
+  }
+
+  r.get('/business/listings/:slug/promises', requireViewer('business'), async (c) => {
+    const found = await mine(c);
+    if (!found) return notFound(c);
+    const deps = c.var.deps;
+    const l = found.listing;
+    const [rows, category] = await Promise.all([svc.standings(deps, l), categoryById(deps.db, l.primaryCategoryId)]);
+    const done = c.req.query('done') ?? '';
+    return render(
+      c,
+      { title: `${l.name} promises | NaiView`, robots: 'noindex, nofollow', area: 'business' },
+      <PromisesPage
+        listing={l}
+        categoryName={category?.listName ?? 'products like yours'}
+        rows={rows}
+        canEdit={found.canEdit}
+        csrf={csrfToken(c)}
+        site={deps.config.siteUrl}
+        now={deps.now()}
+        flash={Object.hasOwn(FLASH, done) ? FLASH[done as keyof typeof FLASH] : undefined}
+      />,
+    );
+  });
+
+  r.post('/business/listings/:slug/promises', requireViewer('business'), async (c) => {
+    const found = await mine(c);
+    if (!found?.canEdit) return notFound(c);
+    const body = await c.req.parseBody();
+    const action = str(body, 'action', 10);
+    if (action !== 'make' && action !== 'withdraw') return notFound(c);
+    const result = await svc.changePromise(c.var.deps, found.listing, c.var.viewer!.id, str(body, 'need', 80), action === 'make');
+    if (result === 'unknown') return notFound(c);
+    return c.redirect(`/business/listings/${found.listing.slug}/promises?done=${result}`, 303);
+  });
+
+  // Loads on other people's websites, so it reads no cookie and names no visitor.
+  r.get('/badge/:slug/:file{[a-z0-9-]+\\.svg}', async (c) => {
+    const { db } = c.var.deps;
+    const slug = c.req.param('slug');
+    const needSlug = c.req.param('file').replace(/\.svg$/, '');
+    const l = await listingBySlug(db, slug);
+    if (!l) {
+      const moved = await slugRedirect(db, slug);
+      return moved ? c.redirect(badgePath(moved, needSlug), 301) : notFound(c);
+    }
+    if (!isPublicListing(l)) return notFound(c);
+    const [needs, stats] = await Promise.all([needsOf(db, l.primaryCategoryId), statsFor(db, [l.id])]);
+    const need = needs.find((n) => n.slug === needSlug);
+    const s = stats.get(l.id);
+    const a = need ? s?.needs[need.id] : undefined;
+    const kept = need && a && l.promises.includes(need.id) && promiseState(a) === 'kept';
+    cachePublic(c, 3600);
+    c.header('Cache-Control', 'public, max-age=3600');
+    c.header('Content-Type', 'image/svg+xml; charset=utf-8');
+    const month = formatMonth(c.var.deps.now());
+    return c.body((<Badge product={l.name} reviews={s?.reviewCount ?? 0} kept={kept ? { need: need.name, ...a, month } : null} />).toString());
+  });
+
+  return r;
+}

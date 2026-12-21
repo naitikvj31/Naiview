@@ -111,7 +111,7 @@ export function RatingLine(props: { avg: number | null; count: number; size?: nu
     <span class="rating-line">
       <Stars rating={props.avg} size={props.size ?? 16} />
       <strong>{props.avg.toFixed(1)}</strong>
-      <span class="muted">({props.count.toLocaleString('en-US')} {props.count === 1 ? 'review' : 'reviews'})</span>
+      <span class="muted">({num(props.count)} {props.count === 1 ? 'review' : 'reviews'})</span>
     </span>
   );
 }
@@ -214,6 +214,32 @@ export function Bar(props: { pct: number; tone?: 'star' | 'teal' }) {
   );
 }
 
+/**
+ * One box per reviewer who answered: filled when it works for them. Past 20 answers, 20 boxes share them out. The boxes
+ * are drawn by CSS from the two classes, so a long list of products stays light on a phone.
+ */
+function Strip(props: { yes: number; total: number }) {
+  const { yes, total } = props;
+  // Rounding never hides the one reviewer who disagrees.
+  const filled = total <= 20 ? yes : Math.min(yes < total ? 19 : 20, Math.max(yes > 0 ? 1 : 0, Math.round((yes / total) * 20)));
+  return <span class={`strip n${Math.min(total, 20)} y${filled}`} aria-hidden="true"></span>;
+}
+
+/** "Works for 12 of 13", with the boxes. */
+export function WorksFor(props: { name?: string; yes: number; total: number }) {
+  return (
+    <span class="works">
+      <span class="works-line">
+        {props.name ? <span class="strong">{props.name}</span> : null}
+        <span>
+          Works for <strong>{num(props.yes)}</strong> of {num(props.total)}
+        </span>
+      </span>
+      <Strip yes={props.yes} total={props.total} />
+    </span>
+  );
+}
+
 export function Alert(props: { tone: 'info' | 'ok' | 'warn' | 'bad' | 'teal'; title?: string; children?: Child; role?: 'alert' | 'status' }) {
   const icon = props.tone === 'ok' ? 'check' : props.tone === 'info' ? 'info' : props.tone === 'teal' ? 'shield' : 'alert';
   return (
@@ -229,6 +255,7 @@ export function Alert(props: { tone: 'info' | 'ok' | 'warn' | 'bad' | 'teal'; ti
 
 export type { FieldError } from '../platform/forms';
 import type { FieldError } from '../platform/forms';
+import { num } from '../platform/text';
 
 /** "Fix 3 things" box at the top of a form; each item jumps to its field (section 28). */
 export function ErrorSummary(props: { errors: FieldError[]; title?: string }) {
@@ -304,12 +331,12 @@ export function TextField(props: {
 
 export function TextArea(props: {
   id: string; label: string; value?: string; hint?: string; error?: string; rows?: number; maxlength?: number;
-  minChars?: number; placeholder?: string;
+  minChars?: number; placeholder?: string; optional?: boolean;
   /** Field name, when several forms on one page need different ids for the same field. */
   name?: string;
 }) {
   return (
-    <FieldShell id={props.id} label={props.label} hint={props.hint} error={props.error}>
+    <FieldShell id={props.id} label={props.label} hint={props.hint} error={props.error} optional={props.optional}>
       <textarea
         id={`f-${props.id}`}
         name={props.name ?? props.id}

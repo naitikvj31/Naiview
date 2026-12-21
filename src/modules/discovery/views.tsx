@@ -1,10 +1,10 @@
 /** Buyer screens: B01 home, categories, B02 category, B03 product, B08 alternatives, B14 compare, search. */
 import type { Child } from 'hono/jsx';
-import { formatDate, formatUsd, plural } from '../../platform/text';
-import { Alert, Bar, Card, Chip, Crumbs, Icon, iconName, KeyValue, LinkButton, LogoTile, RatingLine, SelectField, Stars } from '../../views/ui';
-import type { CategoryRow, ListingRow, PricingPlan } from '../catalog';
+import { formatDate, formatUsd, num, plural } from '../../platform/text';
+import { Alert, Bar, Card, Chip, Crumbs, Icon, iconName, KeyValue, LinkButton, LogoTile, RatingLine, SelectField, Stars, WorksFor } from '../../views/ui';
+import type { CategoryRow, ListingRow, NeedRow, PricingPlan } from '../catalog';
 import { PARTS, REPLY_RATE, type ReplyRow, ReviewCard, type ReviewRow } from '../reviews';
-import { avg, comparePath, pct } from './domain';
+import { avg, comparePath, enoughAnswers, NEEDS, pct, promiseState, type PromiseState } from './domain';
 import type { Place, Ranked, StatsRow } from './service';
 
 export type LinkMap = Map<string, string>;
@@ -29,16 +29,43 @@ export function priceFrom(plans: PricingPlan[] | undefined): string | null {
   return null;
 }
 
+const PROMISE: Record<PromiseState, { label: string; tone: 'ok' | 'warn' | 'bad' | 'neutral'; icon: 'check' | 'info' | 'x' | 'clock' }> = {
+  kept: { label: 'Promise kept', tone: 'ok', icon: 'check' },
+  partly: { label: 'Partly kept', tone: 'warn', icon: 'info' },
+  not_kept: { label: 'Promise not kept', tone: 'bad', icon: 'x' },
+  waiting: { label: 'Waiting for answers', tone: 'neutral', icon: 'clock' },
+};
+
+/** A promise and whether reviewers say it is kept. */
+export function PromiseChip(props: { state: PromiseState }) {
+  const p = PROMISE[props.state];
+  return (
+    <Chip tone={p.tone} icon={p.icon}>
+      {p.label}
+    </Chip>
+  );
+}
+
+/** What a card says about needs: the ones the buyer picked, or the two this product meets best. */
+function cardNeeds(stats: StatsRow | undefined, needs: NeedRow[], picked: NeedRow[]) {
+  const counted = (picked.length ? picked : needs).flatMap((n) => {
+    const a = stats?.needs[n.id];
+    return enoughAnswers(a) ? [{ n, a }] : [];
+  });
+  return picked.length ? counted : counted.sort((x, y) => y.a.yes / y.a.total - x.a.yes / x.a.total || y.a.total - x.a.total).slice(0, 2);
+}
+
 /**
  * Listing card. "tile" is the compact home-page card (B01); "row" is the ranked card on
  * category and alternatives pages (B02, B08) with a rank, compare box and Visit website first.
  */
-function ListingCard(props: { item: Ranked; rank?: number; link?: string; from: string; compare?: boolean; categoryName?: string; variant?: 'tile' | 'row' }) {
+function ListingCard(props: { item: Ranked; rank?: number; link?: string; from: string; compare?: boolean; categoryName?: string; variant?: 'tile' | 'row'; needs?: NeedRow[]; picked?: NeedRow[] }) {
   const { listing: l, avg: a, count } = props.item;
   const tile = props.variant === 'tile';
+  const answers = cardNeeds(props.item.stats, props.needs ?? [], props.picked ?? []);
   const meta = [tile ? (props.categoryName ?? l.companyName) : l.companyName, cityOf(l)].filter(Boolean).join(' · ');
   return (
-    <Card class={tile ? 'lcard lcard-tile' : 'lcard'}>
+    <Card class={tile ? 'lcard lcard-tile' : 'lcard'} id={props.picked?.length ? `m-${l.slug}` : undefined}>
       <div class="lcard-head">
         {props.rank ? <span class="rank">#{props.rank}</span> : null}
         <LogoTile name={l.name} color={l.logoColor} />
@@ -52,6 +79,13 @@ function ListingCard(props: { item: Ranked; rank?: number; link?: string; from: 
       </div>
       {tile ? <RatingLine avg={a} count={count} size={15} /> : null}
       <p class="p lcard-tag">{l.tagline}</p>
+      {answers.length ? (
+        <div class="lcard-needs">
+          {answers.map(({ n, a: x }) => (
+            <WorksFor name={n.name} yes={x.yes} total={x.total} />
+          ))}
+        </div>
+      ) : null}
       {l.state === 'claimed' ? (
         <div class="chips">
           <Chip tone="ok" icon="shield">
@@ -97,17 +131,17 @@ function catColumns(n: number): number {
   return Math.min(5, Math.ceil(n / Math.ceil(n / 5)));
 }
 
-export function HomePage(props: { categories: CategoryRow[]; top: Ranked[]; links: LinkMap; totals: { reviews: number; listings: number }; catNames: Map<string, string> }) {
+export function HomePage(props: { categories: CategoryRow[]; needs: NeedRow[]; top: Ranked[]; links: LinkMap; totals: { reviews: number; listings: number }; catNames: Map<string, string> }) {
   return (
     <div class="wrap">
       <section class="hero">
         <div class="hero-main">
-          <span class="chip chip-teal">
+          <span class="chip chip-teal self-start">
             <Icon name="shield" size={14} />
             Every review checked before it goes live
           </span>
-          <h1 class="h1-hero">Choose software and services on proof, not ads</h1>
-          <p class="lead">Real customers write the reviews, and a person checks each one before it goes live. Compare, shortlist and decide in one place. Always free for buyers.</p>
+          <h1 class="h1-hero">Find the right tool for the job</h1>
+          <p class="lead">Say what you need. See which products do it, by the people who use them. Always free for buyers.</p>
           <form method="get" action="/search" class="big-search" role="search">
             <label class="box">
               <Icon name="search" />
@@ -148,6 +182,31 @@ export function HomePage(props: { categories: CategoryRow[]; top: Ranked[]; link
         </div>
       </section>
 
+      {props.needs.length ? (
+        <section class="stack" aria-labelledby="jobs">
+          <h2 class="h2-lg" id="jobs">
+            Start with what you need
+          </h2>
+          <div class="job-grid">
+            {props.categories
+              .map((cat) => ({ cat, list: props.needs.filter((n) => n.categoryId === cat.id).slice(0, 4) }))
+              .filter((g) => g.list.length)
+              .map(({ cat, list }) => (
+                <Card class="card-tight">
+                  <h3 class="h3">{cat.name}</h3>
+                  <ul class="job-links">
+                    {list.map((n) => (
+                      <li>
+                        <a href={needPath(cat, n)}>{n.name}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              ))}
+          </div>
+        </section>
+      ) : null}
+
       <section class="stack" aria-labelledby="browse">
         <h2 class="h2-lg" id="browse">
           Browse by category
@@ -168,7 +227,7 @@ export function HomePage(props: { categories: CategoryRow[]; top: Ranked[]; link
         <section class="stack" aria-labelledby="top">
           <div class="row row-between">
             <h2 class="h2-lg" id="top">
-              Top rated by reviewers
+              Highest rated by reviewers
             </h2>
             <a href="/categories">See all categories</a>
           </div>
@@ -186,8 +245,8 @@ export function HomePage(props: { categories: CategoryRow[]; top: Ranked[]; link
         </h2>
         <div class="steps-3">
           {[
-            ['Search or browse', 'Find products by category, need or name. Rankings come only from reviews: money never changes the order.'],
-            ['Compare on proof', 'See ratings by company size, what reviewers like and dislike, and where each review came from.'],
+            ['Say what you need', 'Pick what the product must do. We rank the options by how many reviewers say it works for them.'],
+            ['Compare on answers', 'See who says yes, who says no, and whether each company keeps its promises. Money never changes the order.'],
             ['Decide and share back', 'Visit the website, then come back and review what you chose, so the next buyer decides faster.'],
           ].map(([t, d], i) => (
             <Card>
@@ -253,13 +312,48 @@ function Pager(props: { label: string; page: number; pages: number; href: (page:
 }
 
 export interface CategoryFilters {
+  /** Slugs of the needs to match, at most NEEDS.pickMax. */
+  needs: string[];
   sort: 'best' | 'reviews' | 'rating';
   min: 0 | 3 | 4;
   free: boolean;
 }
 
+const needPath = (category: CategoryRow, need: NeedRow): string => `/categories/${category.slug}/best-for/${need.slug}`;
+
+/** The boxes a buyer ticks. With JavaScript the list below reorders at once; without it, a button does the same. */
+function NeedPicker(props: { category: CategoryRow; needs: NeedRow[]; filters: CategoryFilters }) {
+  const f = props.filters;
+  return (
+    <Card class="needs-pick">
+      <form method="get" action={`/categories/${props.category.slug}`} id="needs-form" class="stack">
+        <fieldset class="fs">
+          <legend class="h2">What must it do for you?</legend>
+          <span class="hint">Pick up to {NEEDS.pickMax}. We rank by how many reviewers say it works for them.</span>
+          <div class="picks">
+            {props.needs.map((n) => (
+              <label class="pick">
+                <input type="checkbox" name="need" value={n.slug} checked={f.needs.includes(n.slug)} />
+                <span>{n.name}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {f.min ? <input type="hidden" name="min" value={String(f.min)} /> : null}
+        {f.free ? <input type="hidden" name="free" value="1" /> : null}
+        <button type="submit" class="btn btn-sm self-start" data-js-hide>
+          Show the best match
+        </button>
+      </form>
+    </Card>
+  );
+}
+
 export function CategoryPage(props: {
   category: CategoryRow;
+  needs: NeedRow[];
+  /** Products left out because too few reviewers answered the picked needs. */
+  unranked: number;
   items: Ranked[];
   /** How many came on earlier pages, so rank numbers carry on. */
   from: number;
@@ -273,8 +367,10 @@ export function CategoryPage(props: {
 }) {
   const c = props.category;
   const f = props.filters;
+  const picked = props.needs.filter((n) => f.needs.includes(n.slug));
   const href = (page: number) => {
     const p = new URLSearchParams();
+    for (const n of f.needs) p.append('need', n);
     if (f.sort !== 'best') p.set('sort', f.sort);
     if (f.min) p.set('min', String(f.min));
     if (f.free) p.set('free', '1');
@@ -287,92 +383,248 @@ export function CategoryPage(props: {
       <div class="stack stack-sm">
         <h1 class="h1">Best {c.listName} in India</h1>
         <p class="sub">
-          Ranked by reviews, weighted for recency and proof of use. Updated {formatDate(props.updated)}. Payments never change this order.
+          Ranked by what reviewers say. Payments never change this order. Updated {formatDate(props.updated)}.
         </p>
       </div>
       {c.description ? <p class="p">{c.description}</p> : null}
-      <div class="list-head">
-        <p class="muted">
-          {plural(props.total, 'product')} · {plural(props.reviews, 'review')}
-        </p>
-        <form method="get" class="sortbox">
-          <SelectField
-            id="sort"
-            label="Sort by"
-            autosubmit
-            value={f.sort}
-            placeholder="Best match"
-            options={[
-              ['reviews', 'Most reviews'],
-              ['rating', 'Highest rated'],
-            ]}
-          />
-          {f.min ? <input type="hidden" name="min" value={String(f.min)} /> : null}
-          {f.free ? <input type="hidden" name="free" value="1" /> : null}
-          <button type="submit" class="btn btn-secondary btn-sm" data-js-hide>
-            Apply
-          </button>
-        </form>
-      </div>
-      <div class="two-col side-260">
-        <div class="main">
-          <form id="compare-form" method="get" action="/compare"></form>
-          {props.items.length === 0 ? (
-            <Card>
-              <p class="p">No products match these filters. Clear a filter to see more.</p>
-            </Card>
+      {props.needs.length ? <NeedPicker category={c} needs={props.needs} filters={f} /> : null}
+      {/* Tells a screen reader what changed when the list reorders. */}
+      <p class="visually-hidden" role="status" id="results-status"></p>
+      <div class="stack stack-lg" id="results">
+        <div class="list-head">
+          {picked.length ? (
+            <h2 class="h2-lg">
+              {picked.length === 1 ? `Best for ${picked[0]!.phrase}` : picked.length === 2 ? 'Best for both needs' : `Best for all ${picked.length} needs`}
+            </h2>
           ) : (
-            props.items.map((it, i) => <ListingCard item={it} rank={f.sort === 'best' ? props.from + i + 1 : undefined} link={props.links.get(it.listing.id)} from="category" compare />)
+            <p class="muted">
+              {plural(props.total, 'product')} · {plural(props.reviews, 'review')}
+                {f.sort === 'best' ? ' · newer reviews and stronger proof count for more' : ''}
+            </p>
           )}
-          <Pager label="Product pages" page={props.page} pages={props.pages} href={href} />
-          <div class="compare-bar" id="compare-bar" hidden>
-            <span id="compare-text">Select 2 to 4 products to compare</span>
-            <button type="submit" class="btn" form="compare-form" id="compare-go">
-              Compare now
-            </button>
-          </div>
-          <noscript>
-            <button type="submit" class="btn btn-secondary" form="compare-form">
-              Compare selected
-            </button>
-          </noscript>
-        </div>
-        <aside class="side">
-          <Card label="Filters">
-            <h2 class="h2">Filters</h2>
-            <form method="get" class="filters">
-              {f.sort !== 'best' ? <input type="hidden" name="sort" value={f.sort} /> : null}
-              <fieldset>
-                <legend class="h3">Rating</legend>
-                <label class="check">
-                  <input type="radio" name="min" value="4" checked={f.min === 4} /> 4 stars and up
-                </label>
-                <label class="check">
-                  <input type="radio" name="min" value="3" checked={f.min === 3} /> 3 stars and up
-                </label>
-                <label class="check">
-                  <input type="radio" name="min" value="0" checked={f.min === 0} /> Any rating
-                </label>
-              </fieldset>
-              <fieldset>
-                <legend class="h3">Price</legend>
-                <label class="check">
-                  <input type="checkbox" name="free" value="1" checked={f.free} /> Free plan available
-                </label>
-              </fieldset>
-              <div class="row">
-                <button type="submit" class="btn btn-sm">
-                  Apply filters
-                </button>
-                <a href={`/categories/${c.slug}`} class="btn btn-ghost btn-sm">
-                  Clear all
-                </a>
-              </div>
+          {picked.length ? (
+            <a class="btn btn-ghost btn-sm" href={`/categories/${c.slug}`}>
+              Clear needs
+            </a>
+          ) : (
+            <form method="get" class="sortbox">
+              <SelectField
+                id="sort"
+                label="Sort by"
+                autosubmit
+                value={f.sort}
+                placeholder="Best match"
+                options={[
+                  ['reviews', 'Most reviews'],
+                  ['rating', 'Highest rated'],
+                ]}
+              />
+              {f.min ? <input type="hidden" name="min" value={String(f.min)} /> : null}
+              {f.free ? <input type="hidden" name="free" value="1" /> : null}
+              <button type="submit" class="btn btn-secondary btn-sm" data-js-hide>
+                Apply
+              </button>
             </form>
-          </Card>
-        </aside>
+          )}
+        </div>
+        <div class="two-col side-260">
+          <div class="main">
+            <form id="compare-form" method="get" action="/compare" hidden></form>
+            {props.items.length === 0 ? (
+              <Card>
+                <p class="p">
+                  {picked.length ? `No product here has ${NEEDS.minAnswers} answers for ${picked.length === 1 ? 'this need' : 'all of these needs'} yet. Pick fewer needs to see more.` : 'No products match these filters. Clear a filter to see more.'}
+                </p>
+              </Card>
+            ) : (
+              props.items.map((it, i) => <ListingCard item={it} rank={f.sort === 'best' ? props.from + i + 1 : undefined} link={props.links.get(it.listing.id)} from="category" compare needs={props.needs} picked={picked} />)
+            )}
+            {picked.length && props.items.length && props.unranked ? (
+              <p class="small">
+                {plural(props.unranked, 'more product')} can’t be ranked yet. Each need takes at least {NEEDS.minAnswers} answers.
+              </p>
+            ) : null}
+            <Pager label="Product pages" page={props.page} pages={props.pages} href={href} />
+            <div class="compare-bar" id="compare-bar" hidden>
+              <span id="compare-text">Select 2 to 4 products to compare</span>
+              <button type="submit" class="btn" form="compare-form" id="compare-go">
+                Compare now
+              </button>
+            </div>
+            <noscript>
+              <button type="submit" class="btn btn-secondary" form="compare-form">
+                Compare selected
+              </button>
+            </noscript>
+          </div>
+          <aside class="side">
+            <Card label="Filters">
+              <h2 class="h2">Filters</h2>
+              <form method="get" class="filters">
+                {f.sort !== 'best' ? <input type="hidden" name="sort" value={f.sort} /> : null}
+                {f.needs.map((n) => (
+                  <input type="hidden" name="need" value={n} />
+                ))}
+                <fieldset>
+                  <legend class="h3">Rating</legend>
+                  <label class="check">
+                    <input type="radio" name="min" value="4" checked={f.min === 4} /> 4 stars and up
+                  </label>
+                  <label class="check">
+                    <input type="radio" name="min" value="3" checked={f.min === 3} /> 3 stars and up
+                  </label>
+                  <label class="check">
+                    <input type="radio" name="min" value="0" checked={f.min === 0} /> Any rating
+                  </label>
+                </fieldset>
+                <fieldset>
+                  <legend class="h3">Price</legend>
+                  <label class="check">
+                    <input type="checkbox" name="free" value="1" checked={f.free} /> Free plan available
+                  </label>
+                </fieldset>
+                <div class="row">
+                  <button type="submit" class="btn btn-sm">
+                    Apply filters
+                  </button>
+                  <a href={`/categories/${c.slug}`} class="btn btn-ghost btn-sm">
+                    Clear all
+                  </a>
+                </div>
+              </form>
+            </Card>
+          </aside>
+        </div>
       </div>
     </div>
+  );
+}
+
+/** The page for one need: the answer first, then everyone who can be ranked. */
+export function NeedPage(props: {
+  category: CategoryRow;
+  need: NeedRow;
+  others: NeedRow[];
+  items: Ranked[];
+  /** How many products have enough answers, including those past the end of this list. */
+  ranked: number;
+  answers: number;
+  links: LinkMap;
+  updated: Date;
+}) {
+  const { category: c, need, items } = props;
+  const best = items[0];
+  const answersOf = (r: Ranked) => r.stats?.needs[need.id] ?? { yes: 0, total: 0 };
+  return (
+    <div class="wrap wrap-narrow">
+      <Crumbs items={[{ name: 'Home', href: '/' }, { name: c.name, href: `/categories/${c.slug}` }, { name: need.name }]} />
+      <div class="stack stack-sm">
+        <h1 class="h1">
+          Best {c.listName} for {need.phrase} in India
+        </h1>
+        <p class="sub">
+          {best
+            ? `Ranked by ${plural(props.answers, 'answer')} to one question: does it work for you? Updated ${formatDate(props.updated)}.`
+            : `Reviewers haven’t answered enough yet. A product shows here once ${NEEDS.minAnswers} of them have said whether it works.`}
+        </p>
+      </div>
+      {best ? (
+        <section class="winner" aria-label="Best result">
+          <LogoTile name={best.listing.name} color={best.listing.logoColor} size="lg" />
+          <div class="stack stack-xs grow">
+            <h2 class="winner-name">{best.listing.name}</h2>
+            <p class="winner-line">
+              {need.name}: works for <strong>{num(answersOf(best).yes)}</strong> of {num(answersOf(best).total)} reviewers
+              {props.ranked > 1 ? `, ranked first of ${num(props.ranked)}` : ''}.
+            </p>
+          </div>
+          <VisitButton linkId={props.links.get(best.listing.id)} from="category" />
+        </section>
+      ) : null}
+      {items.length ? (
+        <ol class="rank-list">
+          {items.map((it, i) => {
+            const a = answersOf(it);
+            return (
+              <li>
+                <div class="rank-who">
+                  <span class="rank">#{i + 1}</span>
+                  <LogoTile name={it.listing.name} color={it.listing.logoColor} size="sm" />
+                  <div class="stack stack-xs">
+                    <a class="lcard-name" href={`/products/${it.listing.slug}/reviews`}>
+                      {it.listing.name}
+                    </a>
+                    <span class="small">{it.avg !== null ? `${it.avg.toFixed(1)} stars from ${plural(it.count, 'review')}` : plural(it.count, 'review')}</span>
+                  </div>
+                </div>
+                <WorksFor yes={a.yes} total={a.total} />
+                <span class="rank-promise">{it.listing.promises.includes(need.id) ? <PromiseChip state={promiseState(a)} /> : <span class="small">No promise made</span>}</span>
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
+      {props.ranked > items.length ? (
+        <LinkButton href={`/categories/${c.slug}?need=${need.slug}`} kind="secondary">
+          See all {num(props.ranked)}
+        </LinkButton>
+      ) : null}
+      {props.others.length ? (
+        <Card>
+          <h2 class="h2">Need more than this?</h2>
+          <p class="p">Add another need and we’ll rank the same products for both.</p>
+          <div class="picks">
+            {props.others.map((n) => (
+              <a class="pill" href={`/categories/${c.slug}?need=${need.slug}&need=${n.slug}`} rel="nofollow">
+                + {n.name}
+              </a>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+      <Card>
+        <h2 class="h2">How this list is made</h2>
+        <p class="p">
+          Every reviewer is asked whether “{need.name}” works for them, and the order comes from those answers. A product with only a few answers is held closer to the average, so it can’t jump to the top. Companies can’t pay to move up.
+        </p>
+        <a href="/trust/how-we-check">How we check reviews</a>
+      </Card>
+    </div>
+  );
+}
+
+/** "Does it do the job?" on a product page: every need with enough answers, and every promise the business made. */
+function JobCard(props: { listing: ListingRow; category: CategoryRow; needs: NeedRow[]; stats: StatsRow | undefined }) {
+  const l = props.listing;
+  const rows = props.needs
+    .map((n) => ({ n, a: props.stats?.needs[n.id], promised: l.promises.includes(n.id) }))
+    .filter((r) => r.promised || enoughAnswers(r.a))
+    .sort((x, y) => Number(enoughAnswers(y.a)) - Number(enoughAnswers(x.a)) || (y.a?.yes ?? 0) / (y.a?.total || 1) - (x.a?.yes ?? 0) / (x.a?.total || 1));
+  if (rows.length === 0) return null;
+  const promised = rows.filter((r) => r.promised).length;
+  return (
+    <Card id="job">
+      <div class="stack stack-xs">
+        <h2 class="h2">Does it do the job?</h2>
+        <p class="small">What reviewers said, need by need.</p>
+      </div>
+      <ul class="job-rows">
+        {rows.map(({ n, a, promised: p }) => (
+          <li>
+            <a class="job-name" href={needPath(props.category, n)}>
+              {n.name}
+            </a>
+            {enoughAnswers(a) ? <WorksFor yes={a.yes} total={a.total} /> : <span class="small">Not enough answers yet</span>}
+            <span class="job-chip">{p ? <PromiseChip state={promiseState(a)} /> : null}</span>
+          </li>
+        ))}
+      </ul>
+      {promised ? (
+        <p class="small">
+          {l.companyName} made {promised === 1 ? 'the promise' : `the ${promised} promises`} marked here. Only reviewers’ answers decide whether a promise is kept.
+        </p>
+      ) : null}
+    </Card>
   );
 }
 
@@ -469,6 +721,7 @@ export interface ReviewFilters {
 export function ProductPage(props: {
   listing: ListingRow;
   category: CategoryRow;
+  needs: NeedRow[];
   stats: StatsRow | undefined;
   reviews: ReviewRow[];
   replies: Map<string, ReplyRow>;
@@ -553,7 +806,7 @@ export function ProductPage(props: {
 
       <nav class="tabs" aria-label="On this page">
         <a href="#ratings" class="on">
-          Reviews ({count.toLocaleString('en-US')})
+          Reviews ({num(count)})
         </a>
         {plans.length ? <a href="#pricing">Pricing</a> : null}
         {attrs.features?.length ? <a href="#features">Features</a> : null}
@@ -563,6 +816,7 @@ export function ProductPage(props: {
 
       <div class="two-col">
         <div class="main">
+          <JobCard listing={l} category={props.category} needs={props.needs} stats={s} />
           <RatingsCard stats={s} name={l.name} />
           {plans.length ? (
             <Card id="pricing">
@@ -613,8 +867,8 @@ export function ProductPage(props: {
           <section class="stack" id="reviews" aria-labelledby="reviews-h">
             <div class="list-head">
               <h2 class="h2-lg" id="reviews-h">
-                Reviews ({props.total.toLocaleString('en-US')}
-                {props.total !== count ? ` of ${count.toLocaleString('en-US')}` : ''})
+                Reviews ({num(props.total)}
+                {props.total !== count ? ` of ${num(count)}` : ''})
               </h2>
               <form method="get" action={`/products/${l.slug}/reviews#reviews`} class="filterbar">
                 <SelectField
@@ -655,7 +909,7 @@ export function ProductPage(props: {
                 </LinkButton>
               </Card>
             ) : (
-              props.reviews.map((r) => <ReviewCard review={r} reply={props.replies.get(r.id)} />)
+              props.reviews.map((r) => <ReviewCard review={r} needs={props.needs} reply={props.replies.get(r.id)} />)
             )}
             <Pager label="Review pages" page={f.page} pages={pages} href={qs} />
           </section>
@@ -815,7 +1069,7 @@ export function PricingPage(props: { listing: ListingRow; category: CategoryRow;
                           <td>{priceFrom(ps) ?? (ps.length ? 'Custom quote' : 'Not published')}</td>
                           <td class="hide-phone">{ps.length ? (ps.some((p) => p.priceCents === 0) ? 'Yes' : 'No') : '—'}</td>
                           <td class="hide-phone">{days ? `${days} days` : ps.length ? 'No' : '—'}</td>
-                          <td class="num">{r.avg !== null ? `${r.avg.toFixed(1)} (${r.count.toLocaleString('en-US')})` : 'Too few reviews'}</td>
+                          <td class="num">{r.avg !== null ? `${r.avg.toFixed(1)} (${num(r.count)})` : 'Too few reviews'}</td>
                         </tr>
                       );
                     })}
@@ -881,8 +1135,9 @@ function ListingCardWithCompare(props: { item: Ranked; rank: number; link: strin
   );
 }
 
-export function ComparePage(props: { items: Ranked[]; category: CategoryRow | undefined; links: LinkMap }) {
+export function ComparePage(props: { items: Ranked[]; category: CategoryRow | undefined; needs: NeedRow[]; links: LinkMap }) {
   const cols = props.items;
+  const needs = props.needs.filter((n) => cols.some((c) => enoughAnswers(c.stats?.needs[n.id])));
   const span = cols.length + 1;
   const row = (label: string, cell: (r: Ranked) => Child) => (
     <tr>
@@ -935,13 +1190,26 @@ export function ComparePage(props: { items: Ranked[]; category: CategoryRow | un
             </tr>
           </thead>
           <tbody>
+            {needs.length ? (
+              <tr class="grp">
+                <th colspan={span}>
+                  <span>Does it do the job?</span>
+                </th>
+              </tr>
+            ) : null}
+            {needs.map((n) =>
+              row(n.name, (r) => {
+                const a = r.stats?.needs[n.id];
+                return enoughAnswers(a) ? <WorksFor yes={a.yes} total={a.total} /> : 'Not enough answers';
+              }),
+            )}
             <tr class="grp">
               <th colspan={span}>
                 <span>Ratings</span>
               </th>
             </tr>
             {row('Overall', (r) => (r.avg !== null ? <span class="row row-sm"><Stars rating={r.avg} size={14} /> {r.avg.toFixed(1)}</span> : 'Not enough reviews'))}
-            {row('Reviews', (r) => r.count.toLocaleString('en-US'))}
+            {row('Reviews', (r) => num(r.count))}
             {PARTS.map(([k, label]) => row(label, part(k)))}
             {row('Would recommend (9 or 10)', (r) => (enough(r) ? `${pct(r.stats!.promoters, r.count)}%` : 'Not enough reviews'))}
             <tr class="grp">
@@ -1012,8 +1280,8 @@ export function ComparePicker(props: { categories: CategoryRow[]; category?: str
   );
 }
 
-export function SearchPage(props: { q: string; categories: CategoryRow[]; items: Ranked[]; links: LinkMap }) {
-  const none = props.q && props.categories.length === 0 && props.items.length === 0;
+export function SearchPage(props: { q: string; needs: { need: NeedRow; category: CategoryRow }[]; categories: CategoryRow[]; items: Ranked[]; links: LinkMap }) {
+  const none = props.q && props.needs.length === 0 && props.categories.length === 0 && props.items.length === 0;
   return (
     <div class="wrap wrap-narrow">
       <form method="get" action="/search" class="big-search" role="search">
@@ -1028,6 +1296,22 @@ export function SearchPage(props: { q: string; categories: CategoryRow[]; items:
       </form>
       {props.q ? <h1 class="h1">Results for “{props.q}”</h1> : <h1 class="h1">Search NaiView</h1>}
       {none ? <Alert tone="info">Nothing matches “{props.q}”. Check the spelling, try a shorter word, or browse categories.</Alert> : null}
+      {props.needs.length ? (
+        <section class="stack">
+          <h2 class="h2">Best for this job</h2>
+          <Card>
+            <ul class="job-links">
+              {props.needs.map(({ need, category }) => (
+                <li>
+                  <a href={needPath(category, need)}>
+                    Best {category.listName} for {need.phrase}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
+      ) : null}
       {props.categories.length ? (
         <section class="stack">
           <h2 class="h2">Categories</h2>

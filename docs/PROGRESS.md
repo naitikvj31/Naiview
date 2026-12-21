@@ -141,13 +141,22 @@ Sources of truth:
   - Open question for the founder: section 91 says paid tools stop after 7 days’ grace (I05, used here, and two other places), but one line in the pricing section says 21 days.
 - [x] Comment pass (2026-12-21): removed 5 doc comments left over from code that had moved or gone (two stacked on one function in each case), a reference to a file that doesn't exist (`canvas lib.py`), and module index headers that only repeated the file name; fixed a stale one (the second email button is a link now, not an outlined button). Every comment left says why, or a rule the code keeps.
 
+- [x] Needs and promises (`docs/decisions/0002-needs-and-promises.md`, migration 0007), 2026-12-21
+  - Buyers tick what a product must do and the category reorders on the same page; works without JavaScript too. New pages: `/categories/{category}/best-for/{need}`, in `sitemaps/best-for.xml` and `llms.txt` once 4 products can be ranked.
+  - Reviewers answer one tap per need. The form steps are now: about you, what works, rate each part, in your words, check and send. Leaving a half-written review asks first.
+  - Businesses promise up to 3 needs (`/business/listings/{slug}/promises`) and get a badge (`/badge/{listing}/{need}.svg`) with a line for adverts.
+  - Our own review questions, part names and badge name replaced wording close to other review sites.
+  - Speed, old and new code side by side on 4,017 products and 176,106 reviews: category 3.8 and 3.9 ms, 1,000-product category 7.8 and 7.8, 20,000-review product 16.2 and 16.0. Need pages 4 to 11 ms, matching 4 needs over 1,000 products 15 ms. 200 requests a second: 0 of 5,900 failed, 95% within 11 ms. Building number formatters once gave back the time the new parts cost.
+  - Checks: 395 tests, 484 browser tests on desktop and phone.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.
 - identity imports nothing.
 - trust imports nothing. Reviews passes trust a plain signals object; trust returns the score, codes and decision, and stores `risk_scores`, `device_links` and `blocklist`.
 - reviews imports catalog, identity and trust. It runs the write flow, the sent page and `/account/reviews`. Its public queries are `publishedFacts(listingId)` and `listPublished(listingId, opts)`.
-- discovery imports catalog and reviews. It owns `listing_stats` and the adjusted score, plus every buyer page:
+- promises imports catalog, identity, vendors and discovery: the promises page and the badge.
+- discovery imports catalog, reviews and commerce. It owns `listing_stats` and the adjusted score, plus every buyer page:
   - home, `/categories`, category, product reviews, alternatives, compare and search
   - SEO title and description templates, JSON-LD, `sitemap.xml`, `robots.txt`, `llms.txt`
 - vendors imports catalog and identity: claim and the business dashboard.
@@ -161,14 +170,14 @@ Sources of truth:
 0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, A02’s new-device detection, and sending each Later email when its feature is built. Group J (support cases) is a separate team’s work.
 1. Moderation desk for staff (passkeys, Cloudflare Access in production): the reports queue with deadlines, decisions with a statement of reasons, emails to both sides, and edge-cache purge when a review comes down.
    - It is also what sets listings to suspended or discontinued. The blueprint keeps those pages public with a banner (ProductPage already has both banners) but `isPublicListing` hides them today. Open them then, and decide whether they take new reviews and appear in search.
-2. Then the loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
+2. Proof of use, together with the desk (founder, 2026-12-21): a reviewer can attach an invoice or a screenshot; only the moderator checking that review can open it; it is deleted as soon as they decide. The review keeps a label, never the file.
+3. Then the loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)
 
 - Turnstile
 - email provider adapter (Amazon SES)
 - feature thumbs
-- proof uploads
 - one-time review links and invites
 - helpful votes
 - Hindi pages

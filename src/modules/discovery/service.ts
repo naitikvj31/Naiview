@@ -5,7 +5,7 @@ import type { Deps } from '../../platform/deps';
 import { type CategoryRow, categoryById, type ListingBrief, listingBriefs, type ListingRow, listingById, listingsByIds, publicListingIds } from '../catalog';
 import { publishedFacts } from '../reviews';
 import { adjustedScore, avg, MIN_REVIEWS_FOR_AVERAGE, recencyWeight } from './domain';
-import { listingStats, type SumCount } from './tables';
+import { listingStats, type NeedCount, type SumCount } from './tables';
 
 export type StatsRow = typeof listingStats.$inferSelect;
 
@@ -18,6 +18,7 @@ export async function refreshListingStats(deps: Deps, listingId: string): Promis
   const facts = await publishedFacts(db, listingId);
   const stars: [number, number, number, number, number] = [0, 0, 0, 0, 0];
   const parts: Record<string, SumCount> = {};
+  const needs: Record<string, NeedCount> = {};
   const sources: Record<string, SumCount> = {};
   let ratingSum = 0;
   let weightedSum = 0;
@@ -41,6 +42,11 @@ export async function refreshListingStats(deps: Deps, listingId: string): Promis
         p.count += 1;
       }
     }
+    for (const [id, works] of Object.entries(f.needAnswers)) {
+      const n = (needs[id] ??= { yes: 0, total: 0 });
+      n.total += 1;
+      if (works) n.yes += 1;
+    }
     const s = (sources[f.source] ??= { sum: 0, count: 0 });
     s.sum += f.rating;
     s.count += 1;
@@ -54,6 +60,7 @@ export async function refreshListingStats(deps: Deps, listingId: string): Promis
     weightTotal: Math.round(weightTotal * 1000) / 1000,
     starCounts: stars,
     parts,
+    needs,
     promoters,
     sources,
     verifiedCount: verified,
@@ -134,6 +141,23 @@ export async function places(db: Db, categoryId?: string): Promise<Place[]> {
       return { ...l, count, avg: count >= MIN_REVIEWS_FOR_AVERAGE ? avg(s!.sum, count) : null, adjusted: s?.adjusted ?? 0, lastReviewAt: s?.lastReviewAt ?? null };
     })
     .sort(byRank);
+}
+
+/** Reviewers' answers to these needs, one count per need, for every product of a category that has any. */
+export async function needCounts(db: Db, categoryId: string, needIds: string[]): Promise<Map<string, (NeedCount | undefined)[]>> {
+  if (needIds.length === 0) return new Map();
+  const picked = sql.join(needIds.map((id) => sql`${listingStats.needs}->${id}::text`), sql`, `);
+  const rows = await db
+    .select({ id: listingStats.listingId, counts: sql<(NeedCount | null)[]>`jsonb_build_array(${picked})` })
+    .from(listingStats)
+    .where(and(inArray(listingStats.listingId, publicListingIds(db, categoryId)), sql`${listingStats.needs} <> '{}'`));
+  return new Map(rows.map((r) => [r.id, r.counts.map((n) => n ?? undefined)]));
+}
+
+/** Every product's answers, for the sitemap. */
+export async function answersByNeed(db: Db): Promise<Map<string, Record<string, NeedCount>>> {
+  const rows = await db.select({ id: listingStats.listingId, needs: listingStats.needs }).from(listingStats).where(sql`${listingStats.needs} <> '{}'`);
+  return new Map(rows.map((r) => [r.id, r.needs]));
 }
 
 /** Whole listings with their stats, in the order of the ids. */

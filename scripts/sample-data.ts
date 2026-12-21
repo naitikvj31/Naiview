@@ -5,7 +5,7 @@
 import { eq } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../src/platform/crypto';
 import type { Deps } from '../src/platform/deps';
-import { categories, listings, type ListingAttributes, type PricingPlan } from '../src/modules/catalog/tables';
+import { categories, listings, type ListingAttributes, needs, type PricingPlan } from '../src/modules/catalog/tables';
 import { outboundLinks } from '../src/modules/commerce/tables';
 import { users } from '../src/modules/identity/tables';
 import { reviews, reviewStatusHistory, type PartRatings } from '../src/modules/reviews/tables';
@@ -50,6 +50,73 @@ export async function seedSampleData(deps: Deps): Promise<SampleSummary> {
     catId.set(c.slug, id);
     await db.insert(categories).values({ id, ...c, sort: i * 10, createdAt: new Date(now - 900 * DAY) });
   }
+
+  // ---- Needs: what buyers of each category ask for. [label, how it reads after "software for", odds that it works] ------
+  // Odds are per product, in the order the products are listed below.
+  const NEEDS: Record<string, [slug: string, name: string, phrase: string, odds: number[]][]> = {
+    crm: [
+      ['whatsapp-follow-ups', 'WhatsApp follow-ups', 'WhatsApp follow-ups', [0.95, 0.8, 0.65, 0.85, 0.3, 0.7]],
+      ['gst-quotes', 'GST-ready quotes', 'GST-ready quotes', [0.75, 0.95, 0.75, 0.5, 0.85, 0.5]],
+      ['field-team', 'Field team on mobile', 'field teams on mobile', [0.85, 0.65, 0.95, 0.65, 0.55, 0.6]],
+      ['quick-start', 'Running within a day', 'getting started within a day', [0.7, 0.92, 0.4, 0.7, 0.3, 0.9]],
+      ['tally', 'Works with Tally', 'teams that use Tally', [0.45, 0.9, 0.7, 0.25, 0.92, 0.2]],
+      ['hindi', 'Usable in Hindi', 'teams that work in Hindi', [0.6, 0.8, 0.65, 0.6, 0.5, 0.6]],
+    ],
+    accounting: [
+      ['gst-returns', 'GST returns', 'GST returns', [0.95, 0.7, 0.9, 0.7, 0.3]],
+      ['e-invoices', 'E-invoices', 'e-invoices', [0.9, 0.6, 0.8, 0.75, 0.2]],
+      ['ca-access', 'Sharing books with a CA', 'sharing books with a CA', [0.85, 0.45, 0.95, 0.6, 0.35]],
+      ['bank-matching', 'Matching bank entries', 'matching bank entries', [0.6, 0.35, 0.7, 0.95, 0.2]],
+      ['shop-billing', 'Quick billing at the counter', 'quick billing at the counter', [0.65, 0.95, 0.4, 0.4, 0.75]],
+      ['phone', 'Running it from a phone', 'running it from a phone', [0.55, 0.9, 0.5, 0.6, 0.9]],
+    ],
+    'hr-payroll': [
+      ['pf-esi', 'PF and ESI filing', 'PF and ESI filing', [0.92, 0.8]],
+      ['shifts', 'Shift attendance', 'shift attendance', [0.6, 0.95]],
+      ['payslips', 'Payslips on WhatsApp', 'payslips on WhatsApp', [0.8, 0.5]],
+      ['leave', 'Leave requests on a phone', 'leave requests on a phone', [0.85, 0.55]],
+      ['contract-staff', 'Contract workers', 'contract workers', [0.5, 0.9]],
+    ],
+    helpdesk: [
+      ['whatsapp-inbox', 'WhatsApp and email together', 'WhatsApp and email together', [0.92]],
+      ['ownership', 'Every ticket has an owner', 'clear ownership of tickets', [0.85]],
+      ['languages', 'Replies in Hindi', 'replies in Hindi', [0.55]],
+    ],
+    'marketing-agencies': [
+      ['leads', 'More leads from ads', 'leads from ads', [0.85, 0.3]],
+      ['google', 'Ranking on Google', 'ranking on Google', [0.7, 0.35]],
+      ['brand', 'Brand and packaging', 'brand and packaging', [0.4, 0.95]],
+      ['clear-reports', 'Reports you can follow', 'reports you can follow', [0.75, 0.6]],
+    ],
+    logistics: [
+      ['on-time', 'On-time delivery', 'on-time delivery', [0.8]],
+      ['small-towns', 'Delivery to small towns', 'delivery to small towns', [0.85]],
+      ['tracking', 'Live tracking', 'live tracking', [0.6]],
+    ],
+  };
+  const needIds = new Map<string, string>();
+  for (const [cat, list] of Object.entries(NEEDS)) {
+    for (const [i, [slug, name, phrase]] of list.entries()) {
+      const id = uuidv7(now - 900 * DAY);
+      needIds.set(`${cat}/${slug}`, id);
+      await db.insert(needs).values({ id, categoryId: catId.get(cat)!, slug, name, phrase, sort: i * 10, createdAt: new Date(now - 900 * DAY) });
+    }
+  }
+  /** Answers have their own generator, so adding needs never changes the sample ratings and texts. */
+  let needState = 7;
+  const needRnd = (): number => (needState = (needState * 48271) % 0x7fffffff) / 0x7fffffff;
+  const answersFor = (cat: string, place: number): Record<string, boolean> =>
+    Object.fromEntries(
+      (NEEDS[cat] ?? []).flatMap(([slug, , , odds]) => {
+        const [skips, works] = [needRnd() < 0.12, needRnd() < (odds[place] ?? 0.5)];
+        return skips ? [] : [[needIds.get(`${cat}/${slug}`)!, works]];
+      }),
+    );
+  const PROMISES: Record<string, string[]> = {
+    'patang-crm': ['crm/whatsapp-follow-ups', 'crm/field-team', 'crm/quick-start'],
+    'meghdoot-crm': ['crm/field-team', 'crm/whatsapp-follow-ups'],
+    'saral-books': ['accounting/gst-returns', 'accounting/ca-access'],
+  };
 
   // ---- Listings -------------------------------------------------------------------------------
   interface L {
@@ -290,6 +357,7 @@ export async function seedSampleData(deps: Deps): Promise<SampleSummary> {
     const text = TEXT[l.cat];
     if (!text) throw new Error(`No sample review text for category ${l.cat}`);
     const titles = TITLES[l.type ?? 'software'];
+    const place = LIST.filter((x) => x.cat === l.cat).indexOf(l);
     for (let k = 0; k < l.reviews; k++) {
       const author = userIds[(li * 7 + k * 3) % userIds.length]!;
       const authorIdx = userIds.indexOf(author);
@@ -304,7 +372,7 @@ export async function seedSampleData(deps: Deps): Promise<SampleSummary> {
       await db.insert(reviews).values({
         id: rid, publicId: randomId(8), listingId: id, authorId: author, status: 'published',
         source: k % 9 === 4 ? 'invited' : k % 13 === 7 ? 'incentivized' : 'organic',
-        rating, parts, recommendScore: Math.min(10, rating * 2 + (rnd() < 0.5 ? 0 : -1)),
+        rating, parts, needAnswers: answersFor(l.cat, place), recommendScore: Math.min(10, rating * 2 + (rnd() < 0.5 ? 0 : -1)),
         title: rating >= 4 ? pickOne(titles.good) : rating === 3 ? pickOne(titles.mid) : pickOne(titles.low),
         likesText: pickOne(text.likes)(l.name, feature), dislikesText: pickOne(text.dislikes)(l.name), problemText: pickOne(text.problems),
         relationship: rnd() < 0.85 ? 'use_now' : 'used_before', usageDuration: pickOne(['6_12m', '1_2y', '2y_plus', '1_6m'] as const),
@@ -332,7 +400,7 @@ export async function seedSampleData(deps: Deps): Promise<SampleSummary> {
       companyName: company, state: 'active', verificationLevel: 2, termsAcceptedAt: new Date(now - 200 * DAY),
     });
     await db.insert(vendorMembers).values({ vendorId: vid, userId: uid, role: 'owner', status: 'active' });
-    await db.update(listings).set({ vendorId: vid, state: 'claimed', claimedAt: new Date(now - 200 * DAY) }).where(eq(listings.slug, slug));
+    await db.update(listings).set({ vendorId: vid, state: 'claimed', claimedAt: new Date(now - 200 * DAY), promises: (PROMISES[slug] ?? []).map((k) => needIds.get(k)!) }).where(eq(listings.slug, slug));
     return { email };
   }
 

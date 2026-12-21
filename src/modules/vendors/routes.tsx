@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { type AppEnv, type Ctx, cachePublic } from '../../platform/http/context';
 import { type FieldError, str } from '../../platform/forms';
 import { csrfToken } from '../../platform/http/middleware';
+import { num } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, Icon, LinkButton, LogoTile } from '../../views/ui';
@@ -246,10 +247,17 @@ export function vendorRoutes() {
           <Card>
             <h2 class="h2">Reviews and replies</h2>
             <p class="p">
-              {waiting === 0 ? 'Every live review has a reply.' : `${waiting === 1 ? '1 review needs' : `${waiting.toLocaleString('en-US')} reviews need`} a reply.`} Replies are public and show your company’s name.
+              {waiting === 0 ? 'Every live review has a reply.' : `${waiting === 1 ? '1 review needs' : `${num(waiting)} reviews need`} a reply.`} Replies are public and show your company’s name.
             </p>
             <LinkButton href={`/business/listings/${l.slug}/reviews`} icon="chat">
               Reply to reviews
+            </LinkButton>
+          </Card>
+          <Card>
+            <h2 class="h2">Promises</h2>
+            <p class="p">Say what {l.name} does best. When reviewers agree, your page says so and you get a badge for your website.</p>
+            <LinkButton href={`/business/listings/${l.slug}/promises`} icon="check">
+              {l.promises.length ? 'See your promises' : 'Make a promise'}
             </LinkButton>
           </Card>
           <Card>

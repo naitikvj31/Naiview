@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { classifyClick, taggedUrl, validateLink } from '../../src/modules/commerce/domain';
-import { adjustedScore, checkDescription, checkTitle, comparePath, INDEX_RULES, parseCompare, pickDescription, pickTitle, recencyWeight, titleYear } from '../../src/modules/discovery/domain';
+import { adjustedScore, checkDescription, checkTitle, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, promiseState, rankByNeeds, recencyWeight, titleYear } from '../../src/modules/discovery/domain';
 import { robotsTxt } from '../../src/modules/discovery/seo';
+import { badgeCode, claimLine } from '../../src/modules/promises/domain';
 import { checkReply, checkReport, MEMBER_REASONS, replyRate, reportDueAt, reportPriority, VENDOR_REASONS } from '../../src/modules/reviews/domain';
 import { scoreSignals, type Signals } from '../../src/modules/trust/domain';
 import { checkClaimEmail } from '../../src/modules/vendors/domain';
@@ -21,6 +22,41 @@ describe('ranking (section 8)', () => {
     expect(INDEX_RULES.category(4)).toBe(false);
     expect(INDEX_RULES.compare(5, 4)).toBe(false);
     expect(INDEX_RULES.compare(5, 5)).toBe(true);
+  });
+});
+
+describe('needs: does it do the job?', () => {
+  const product = (id: string, ...counts: ([yes: number, total: number] | undefined)[]) => ({ id, counts: counts.map((n) => (n ? { yes: n[0], total: n[1] } : undefined)) });
+  const order = (rows: ReturnType<typeof product>[], needs: number) => rankByNeeds(rows, needs).map((r) => r.id);
+
+  it('puts 38 yes out of 40 above 3 out of 3', () => {
+    expect(order([product('new', [3, 3]), product('proven', [38, 40]), product('weak', [10, 40])], 1)).toEqual(['proven', 'new', 'weak']);
+  });
+  it('leaves out a product until each need has 3 answers', () => {
+    expect(order([product('two', [2, 2]), product('three', [3, 3])], 1)).toEqual(['three']);
+    expect(order([product('one need', [9, 9], undefined), product('both', [5, 9], [5, 9]), product('none')], 2)).toEqual(['both']);
+  });
+  it('asks a product to be good at everything picked, not at one thing', () => {
+    expect(order([product('one-sided', [20, 20], [2, 20]), product('steady', [17, 20], [17, 20])], 2)).toEqual(['steady', 'one-sided']);
+  });
+  it('keeps the category’s own order when scores are equal', () => {
+    expect(order([product('a', [8, 10]), product('b', [8, 10]), product('c', [8, 10])], 1)).toEqual(['a', 'b', 'c']);
+  });
+  it('calls a promise kept only from 5 answers and 80% yes', () => {
+    const state = (yes: number, total: number) => promiseState({ yes, total });
+    expect(promiseState(undefined)).toBe('waiting');
+    expect([state(4, 4), state(4, 5), state(79, 100), state(5, 10), state(49, 100), state(0, 5)]).toEqual(['waiting', 'kept', 'partly', 'partly', 'not_kept', 'not_kept']);
+  });
+  it('lists a need page in search from 4 ranked products', () => {
+    expect([INDEX_RULES.need(3), INDEX_RULES.need(4)]).toEqual([false, true]);
+    expect(NEEDS.pickMax).toBe(4);
+  });
+  it('writes a claim with its source and date, and a badge code nothing can break out of', () => {
+    expect(claimLine('Patang CRM', 'WhatsApp follow-ups', { yes: 1200, total: 1300 }, new Date('2026-12-21T06:00:00Z'))).toBe('“WhatsApp follow-ups” works for 1,200 of 1,300 reviewers. Source: NaiView reviews of Patang CRM, 21 Dec 2026.');
+    const code = badgeCode('https://naiview.com', { slug: 'odd', name: '"><script>alert(1)</script>' }, 'tally');
+    expect(code).not.toContain('<script>');
+    expect(code).toContain('rel="nofollow"');
+    expect(code).toContain('src="https://naiview.com/badge/odd/tally.svg"');
   });
 });
 
