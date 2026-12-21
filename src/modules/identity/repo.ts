@@ -1,5 +1,5 @@
 /** Identity's database access. Only this module touches the identity schema. */
-import { and, eq, gt, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { loginCodes, loginPauses, sessions, users } from './tables';
 
@@ -28,25 +28,30 @@ export async function updateUser(db: Db, id: string, set: Partial<typeof users.$
   await db.update(users).set(set).where(eq(users.id, id));
 }
 
-export async function activePause(db: Db, emailHash: string, now: Date): Promise<Date | null> {
+export const EVERY_NETWORK = '*';
+
+export async function activePause(db: Db, emailHash: string, networkHash: string, now: Date): Promise<Date | null> {
   const rows = await db
     .select({ until: loginPauses.until })
     .from(loginPauses)
-    .where(and(eq(loginPauses.emailHash, emailHash), gt(loginPauses.until, now)))
+    .where(and(eq(loginPauses.emailHash, emailHash), inArray(loginPauses.networkHash, [networkHash, EVERY_NETWORK]), gt(loginPauses.until, now)))
     .limit(1);
   return rows[0]?.until ?? null;
 }
 
-export async function setPause(db: Db, emailHash: string, until: Date): Promise<void> {
-  await db.insert(loginPauses).values({ emailHash, until }).onConflictDoUpdate({ target: loginPauses.emailHash, set: { until } });
+export async function setPause(db: Db, emailHash: string, networkHash: string, until: Date): Promise<void> {
+  await db
+    .insert(loginPauses)
+    .values({ emailHash, networkHash, until })
+    .onConflictDoUpdate({ target: [loginPauses.emailHash, loginPauses.networkHash], set: { until } });
 }
 
-/** A new code cancels every older one for the same email (section 28). */
-export async function cancelOpenCodes(db: Db, emailHash: string, now: Date): Promise<void> {
+/** A new code cancels the older ones asked for from the same network (section 28), never someone else's. */
+export async function cancelOpenCodes(db: Db, emailHash: string, networkHash: string, now: Date): Promise<void> {
   await db
     .update(loginCodes)
     .set({ consumedAt: now })
-    .where(and(eq(loginCodes.emailHash, emailHash), isNull(loginCodes.consumedAt)));
+    .where(and(eq(loginCodes.emailHash, emailHash), eq(loginCodes.networkHash, networkHash), isNull(loginCodes.consumedAt)));
 }
 
 export async function insertLoginCode(db: Db, row: typeof loginCodes.$inferInsert): Promise<void> {
@@ -66,12 +71,15 @@ export async function findOpenCodeByChallenge(db: Db, challengeHash: string): Pr
   return rows[0];
 }
 
-/** Counts a wrong try atomically; returns the new total, or null if the code was used meanwhile. */
-export async function addWrongTry(db: Db, id: string): Promise<number | null> {
+/**
+ * Takes one of the code's tries before it is compared, so guesses sent at the same moment can't get extra ones.
+ * Returns how many are now used, or null when none are left or the code was used meanwhile.
+ */
+export async function takeTry(db: Db, id: string, max: number): Promise<number | null> {
   const rows = await db
     .update(loginCodes)
     .set({ attempts: sql`${loginCodes.attempts} + 1` })
-    .where(and(eq(loginCodes.id, id), isNull(loginCodes.consumedAt)))
+    .where(and(eq(loginCodes.id, id), isNull(loginCodes.consumedAt), lt(loginCodes.attempts, max)))
     .returning({ attempts: loginCodes.attempts });
   return rows[0]?.attempts ?? null;
 }

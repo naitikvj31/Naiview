@@ -5,7 +5,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { Deps } from './platform/deps';
 import { EventBus, sweepSentEvents } from './platform/events';
 import type { AppEnv } from './platform/http/context';
-import { canonicalPaths, csrfProtection, provideDeps, securityHeaders } from './platform/http/middleware';
+import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders } from './platform/http/middleware';
 import { sweepRateLimits } from './platform/store';
 import { commerceRoutes } from './modules/commerce';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
@@ -115,6 +115,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
     app.use('/apple-touch-icon.png', opts.assets);
   }
   app.get('/favicon.ico', (c) => c.redirect('/favicon.svg', 301));
+  app.use('*', refuseNul);
   app.use('*', canonicalPaths);
   app.use('*', smallBodies);
   app.use('*', csrfProtection('public'));
@@ -147,6 +148,7 @@ function createDesk(deps: Deps, opts: AppOptions, bus: EventBus) {
     app.use('/favicon.svg', opts.assets);
   }
   app.get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n'));
+  app.use('*', refuseNul);
   app.use('*', smallBodies);
   app.use('*', accessGate);
   app.use('*', csrfProtection('desk'));

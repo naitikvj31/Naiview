@@ -8,7 +8,8 @@ export interface FieldError {
 export function str(body: Record<string, unknown>, key: string, max = 5000): string {
   const v = body[key];
   const s = typeof v === 'string' ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : '';
-  return s.slice(0, max);
+  // PostgreSQL text can't hold a NUL, and no browser sends one.
+  return s.slice(0, max).replaceAll('\0', '');
 }
 
 export function bool(body: Record<string, unknown>, key: string): boolean {

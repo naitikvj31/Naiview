@@ -70,7 +70,7 @@ export function readCookie(c: Ctx, base: string): string | undefined {
 }
 
 export function dropCookie(c: Ctx, base: string): void {
-  deleteCookie(c, cookieName(c, base), { path: '/', secure: c.var.deps.config.secureCookies });
+  deleteCookie(c, cookieName(c, base), { path: '/', secure: c.var.deps.config.secureCookies, httpOnly: true, sameSite: 'Lax' });
 }
 
 /** Client IP as Cloudflare reports it; falls back to a fixed value in local development. */
@@ -98,7 +98,12 @@ export function ipPrefix(ip: string): string {
   return p.length === 4 ? `${p[0]}.${p[1]}.${p[2]}.0/24` : ip;
 }
 
-/** Pages that read no cookies and show the same thing to everyone may be cached at the edge. */
-export function cachePublic(c: Ctx, sMaxAge = 300): void {
-  c.header('Cache-Control', `public, max-age=60, s-maxage=${sMaxAge}, stale-while-revalidate=86400`);
+/**
+ * For pages that read no cookies and show the same thing to everyone. A visitor's browser keeps one for a minute;
+ * Cloudflare keeps it for `edgeSeconds`, then for 10 more minutes may show the old copy once while it fetches a new one.
+ * A change to a review is therefore seen everywhere within 15 minutes. No s-maxage: it turns that second part off.
+ */
+export function cachePublic(c: Ctx, edgeSeconds = 300): void {
+  c.header('Cache-Control', 'public, max-age=60');
+  c.header('Cloudflare-CDN-Cache-Control', `public, max-age=${edgeSeconds}, stale-while-revalidate=600`);
 }

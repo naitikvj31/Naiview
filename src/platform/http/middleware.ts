@@ -46,14 +46,21 @@ export const securityHeaders = createMiddleware<AppEnv>(async (c, next) => {
   if (!h.has('Cache-Control')) h.set('Cache-Control', 'private, no-store');
 });
 
+/** A NUL byte in an address is never a real visitor, and PostgreSQL refuses it. */
+export const refuseNul = createMiddleware<AppEnv>(async (c, next) => {
+  if (/%00|\0/.test(c.req.url)) throw new HTTPException(400);
+  await next();
+});
+
 /**
- * One address per page: no trailing slash, lower case. Old or odd forms answer 301,
- * so search engines see one canonical URL (section 16).
+ * One address per page: single slashes, no trailing slash, lower case. Old or odd forms answer 301,
+ * so search engines see one canonical URL (section 16). Slashes go first: a redirect to
+ * "//other.example" would leave the site.
  */
 export const canonicalPaths = createMiddleware<AppEnv>(async (c, next) => {
   if (c.req.method === 'GET' || c.req.method === 'HEAD') {
     const url = new URL(c.req.url);
-    let path = url.pathname;
+    let path = url.pathname.replace(/\/{2,}/g, '/');
     if (path.length > 1 && path.endsWith('/')) path = path.replace(/\/+$/, '') || '/';
     if (/^\/(products|categories|compare)\//.test(path.toLowerCase()) && path !== path.toLowerCase()) path = path.toLowerCase();
     if (path !== url.pathname) return c.redirect(path + url.search, 301);

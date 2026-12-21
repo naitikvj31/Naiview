@@ -8,7 +8,12 @@ export const OTP = {
   maxTries: 5,
   pauseMin: 15,
   resendAfterSec: 30,
+  /** Per email and network, so a stranger elsewhere can't use up someone's codes. */
   sendsPerHourPerEmail: 5,
+  /** Per email from everywhere together: stops inbox flooding. */
+  sendsPerHourPerEmailAll: 15,
+  /** Wrong codes per email from everywhere together, before sign-in pauses on every network. */
+  wrongPerHourPerEmailAll: 20,
   sendsPerHourPerIp: 20,
   verifiesPerMinutePerIp: 10,
 } as const;
@@ -31,6 +36,7 @@ export const MSG = {
   personalEmailNote:
     'This is a personal email. You can continue, but to claim a business page you will need an email at your company’s domain, or a DNS check.',
   sendLimit: (minutes: number) => `You have asked for 5 codes in the last hour. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+  emailLimit: (minutes: number) => `Too many codes were sent to this email in the last hour. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
   ipLimit: (minutes: number) => `Too many codes were asked for from this connection. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
   sendFailed: 'We couldn’t send the email just now. Try again in a minute.',
   codeSent: (masked: string) => `We sent a 6-digit code to ${masked}. It works for 10 minutes.`,

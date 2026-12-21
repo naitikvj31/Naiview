@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgSchema, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, pgSchema, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 export const identity = pgSchema('identity');
 
@@ -51,7 +51,8 @@ export const loginCodes = identity.table(
     audience: text('audience').notNull(),
     nextPath: text('next_path'),
     attempts: smallint('attempts').notNull().default(0),
-    ipHash: text('ip_hash'),
+    /** The /24 or /48 network that asked, as a keyed hash. */
+    networkHash: text('network_hash').notNull(),
     createdAt: ts('created_at').notNull(),
     expiresAt: ts('expires_at').notNull(),
     consumedAt: ts('consumed_at'),
@@ -62,11 +63,19 @@ export const loginCodes = identity.table(
   ],
 );
 
-/** After 5 wrong codes, sign-in for that email pauses for 15 minutes. */
-export const loginPauses = identity.table('login_pauses', {
-  emailHash: text('email_hash').primaryKey(),
-  until: ts('until').notNull(),
-});
+/**
+ * After 5 wrong codes, sign-in for that email pauses for 15 minutes on the network that sent them. A pause on every
+ * network ('*') takes many more wrong codes, so a stranger can't keep someone out of their own account.
+ */
+export const loginPauses = identity.table(
+  'login_pauses',
+  {
+    emailHash: text('email_hash').notNull(),
+    networkHash: text('network_hash').notNull(),
+    until: ts('until').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.emailHash, t.networkHash] })],
+);
 
 export const sessions = identity.table(
   'sessions',

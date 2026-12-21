@@ -28,6 +28,7 @@ function code(id: string, created: Date, consumedAt: Date | null) {
     emailEnc: 'enc',
     emailMasked: 'a***@x.example',
     codeHash: 'hash',
+    networkHash: 'n',
     audience: 'member',
     createdAt: created,
     expiresAt: new Date(created.getTime() + 10 * MIN),
@@ -50,8 +51,8 @@ describe('housekeeping', () => {
     ]);
 
     await db.insert(loginPauses).values([
-      { emailHash: 'pause-ended', until: at(-MIN) },
-      { emailHash: 'pause-live', until: at(10 * MIN) },
+      { emailHash: 'pause-ended', networkHash: 'n', until: at(-MIN) },
+      { emailHash: 'pause-live', networkHash: 'n', until: at(10 * MIN) },
     ]);
 
     const session = (id: string, expiresAt: Date, revokedAt: Date | null = null) => ({

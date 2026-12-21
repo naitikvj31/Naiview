@@ -39,8 +39,8 @@ describe('search page templates', () => {
     expect(checkTitle('The #1 BEST CRM software in India | NaiView').length).toBeGreaterThan(0);
   });
   it('builds descriptions within 155 characters, using shorter choices when needed', () => {
-    const d = pickDescription(['Read 14 verified reviews of Patang CRM by Patang Labs from businesses in India.', 'Rated 4.6 out of 5.', ['x'.repeat(100), 'See pricing and alternatives.']]);
-    expect(d).toBe('Read 14 verified reviews of Patang CRM by Patang Labs from businesses in India. Rated 4.6 out of 5. See pricing and alternatives.');
+    const d = pickDescription(['Read 14 reviews of Patang CRM by Patang Labs from businesses in India.', 'Rated 4.6 out of 5.', ['x'.repeat(100), 'See pricing and alternatives.']]);
+    expect(d).toBe('Read 14 reviews of Patang CRM by Patang Labs from businesses in India. Rated 4.6 out of 5. See pricing and alternatives.');
     expect(checkDescription(d)).toEqual([]);
   });
   it('keeps one compare address per set of 2 to 4 products', () => {
@@ -138,6 +138,9 @@ describe('safety helpers', () => {
     for (const bad of ['https://evil.example', '//evil.example', '/\\evil.example', 'javascript:alert(1)', '/%0d%0aSet-Cookie:x']) {
       expect(safeNextPath(bad, '/account').startsWith('//')).toBe(false);
       expect(safeNextPath(bad, '/account')).not.toContain('evil.example/');
+    }
+    for (const dots of ['/..//evil.example', '/.//evil.example', '/account/../..//evil.example', '/%2e%2e//evil.example']) {
+      expect(safeNextPath(dots, '/account'), dots).toBe('/account');
     }
     expect(safeNextPath('https://evil.example', '/account')).toBe('/account');
     expect(safeNextPath('/products/patang-crm/write?x=1')).toBe('/products/patang-crm/write?x=1');

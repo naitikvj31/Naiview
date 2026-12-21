@@ -157,7 +157,8 @@ export function safeNextPath(input: string | undefined | null, fallback = '/'): 
   if (/[\u0000-\u001f\u007f]/.test(input)) return fallback;
   try {
     const u = new URL(input, 'https://naiview.invalid');
-    if (u.origin !== 'https://naiview.invalid') return fallback;
+    // "/..//other.example" only becomes "//other.example" here, once the dots are resolved.
+    if (u.origin !== 'https://naiview.invalid' || u.pathname.startsWith('//')) return fallback;
     return u.pathname + u.search;
   } catch {
     return fallback;

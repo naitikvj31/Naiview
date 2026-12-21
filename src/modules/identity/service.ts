@@ -1,7 +1,7 @@
 /** Identity use cases: one-time code sign-in, sessions and account details (sections 15 and 28). */
 import { randomDigits, randomToken, timingSafeEqual, uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
-import type { Viewer } from '../../platform/http/context';
+import { ipPrefix, type Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { emailDomain, maskEmail } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
@@ -28,13 +28,17 @@ export async function requestCode(
   if (emailDomain(input.email) === deps.config.staffDomain) return { kind: 'error', message: MSG.staffEmail };
   const emailHash = await keys.hash('email', input.email);
 
-  if (await repo.activePause(db, emailHash, now)) return { kind: 'error', message: MSG.paused };
+  const networkHash = await keys.hash('ip-prefix', ipPrefix(input.ip));
+
+  if (await repo.activePause(db, emailHash, networkHash, now)) return { kind: 'error', message: MSG.paused };
 
   const ipKey = `otp-send-ip:${await keys.hash('ip', input.ip)}`;
   const ipHit = await hitLimit(db, ipKey, OTP.sendsPerHourPerIp, 3600, now);
   if (!ipHit.ok) return { kind: 'error', message: MSG.ipLimit(Math.ceil(ipHit.retryAfterSec / 60)) };
-  const emailHit = await hitLimit(db, `otp-send:${emailHash}`, OTP.sendsPerHourPerEmail, 3600, now);
+  const emailHit = await hitLimit(db, `otp-send:${emailHash}:${networkHash}`, OTP.sendsPerHourPerEmail, 3600, now);
   if (!emailHit.ok) return { kind: 'error', message: MSG.sendLimit(Math.ceil(emailHit.retryAfterSec / 60)) };
+  const allHit = await hitLimit(db, `otp-send-all:${emailHash}`, OTP.sendsPerHourPerEmailAll, 3600, now);
+  if (!allHit.ok) return { kind: 'error', message: MSG.emailLimit(Math.ceil(allHit.retryAfterSec / 60)) };
 
   const id = uuidv7(now.getTime());
   const code = randomDigits(OTP.digits);
@@ -42,7 +46,7 @@ export async function requestCode(
   const masked = maskEmail(input.email);
 
   await db.transaction(async (tx) => {
-    await repo.cancelOpenCodes(tx, emailHash, now);
+    await repo.cancelOpenCodes(tx, emailHash, networkHash, now);
     await repo.insertLoginCode(tx, {
       id,
       challengeHash: await keys.hash('challenge', challenge),
@@ -52,7 +56,7 @@ export async function requestCode(
       codeHash: await keys.hash('otp', `${id}:${code}`),
       audience: input.audience,
       nextPath: input.nextPath,
-      ipHash: await keys.hash('ip', input.ip),
+      networkHash,
       createdAt: now,
       expiresAt: new Date(now.getTime() + OTP.ttlMin * MIN),
     });
@@ -106,15 +110,16 @@ export async function verifyCode(deps: Deps, challenge: string, code: string): P
   const now = deps.now();
   const row = await repo.findOpenCodeByChallenge(db, await keys.hash('challenge', challenge));
   if (!row) return { kind: 'gone', message: MSG.noChallenge };
-  if (await repo.activePause(db, row.emailHash, now)) return { kind: 'paused', message: MSG.paused };
+  if (await repo.activePause(db, row.emailHash, row.networkHash, now)) return { kind: 'paused', message: MSG.paused };
   if (row.expiresAt <= now) return { kind: 'expired', message: MSG.codeExpired };
 
+  const tries = await repo.takeTry(db, row.id, OTP.maxTries);
+  if (tries === null) return { kind: 'gone', message: MSG.noChallenge };
   const expected = await keys.hash('otp', `${row.id}:${code}`);
   if (!timingSafeEqual(expected, row.codeHash)) {
-    const tries = await repo.addWrongTry(db, row.id);
-    if (tries === null) return { kind: 'gone', message: MSG.noChallenge };
-    if (tries >= OTP.maxTries) {
-      await repo.setPause(db, row.emailHash, new Date(now.getTime() + OTP.pauseMin * MIN));
+    const all = await hitLimit(db, `otp-wrong:${row.emailHash}`, OTP.wrongPerHourPerEmailAll, 3600, now);
+    if (tries >= OTP.maxTries || !all.ok) {
+      await repo.setPause(db, row.emailHash, all.ok ? row.networkHash : repo.EVERY_NETWORK, new Date(now.getTime() + OTP.pauseMin * MIN));
       await repo.consumeCode(db, row.id, now);
       return { kind: 'paused', message: MSG.paused };
     }
