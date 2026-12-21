@@ -46,6 +46,7 @@ test/                vitest: unit tests and route tests against the real app and
 e2e/                 Playwright: every user flow in a real browser
 public/              CSS, the one small script, fonts, images
 docs/                PROGRESS.md (state of the build) and decisions/ (why things are the way they are)
+CONTRIBUTING.md      the rules every change follows
 ```
 
 ### Modules
