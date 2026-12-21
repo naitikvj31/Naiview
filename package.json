@@ -21,7 +21,7 @@
     "images": "tsx scripts/make-images.ts",
     "emails:designs": "tsx scripts/email-designs.ts",
     "build:worker": "wrangler deploy --dry-run --outdir dist",
-    "e2e": "playwright test",
+    "e2e": "playwright test --project=desktop & E2E_PORT=8789 playwright test --project=phone --output=.data/e2e-results-phone; phone=$?; wait $! && exit $phone",
     "e2e:desktop": "playwright test --project=desktop"
   },
   "dependencies": {

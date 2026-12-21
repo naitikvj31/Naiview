@@ -1,8 +1,6 @@
 /** Security checks a browser can see: headers, cookies, redirects, script injection, forged forms. */
 import { expect, test } from '@playwright/test';
-import { asNewVisitor, signIn } from './helpers';
-
-const ORIGIN = 'http://localhost:8788';
+import { asNewVisitor, ORIGIN, signIn } from './helpers';
 
 test.describe('security', () => {
   test.skip(({ isMobile }) => isMobile, 'same server answers for every screen; run once');
@@ -35,7 +33,7 @@ test.describe('security', () => {
     }
     await page.goto(`/signin?next=${encodeURIComponent('//evil.example/x')}`);
     await signIn(page, `tanvi.sec@ankurtextiles.example`, { name: 'Tanvi Rao' });
-    expect(new URL(page.url()).host).toBe('localhost:8788');
+    expect(new URL(page.url()).origin).toBe(ORIGIN);
     const session = (await page.context().cookies()).find((c) => /sid|session/i.test(c.name));
     expect(session, 'a session cookie exists').toBeTruthy();
     expect(session!.httpOnly).toBe(true);

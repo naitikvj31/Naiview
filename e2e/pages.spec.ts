@@ -1,6 +1,6 @@
 /** Every public page on every screen: loads clean, passes the page checks, has good search tags, and links only to pages that work. */
 import { expect, test } from '@playwright/test';
-import { checkPage, watch } from './helpers';
+import { checkPage, ORIGIN, watch } from './helpers';
 
 const PAGES: { path: string; status?: number; indexable?: boolean }[] = [
   { path: '/', indexable: true },
@@ -59,7 +59,7 @@ for (const p of PAGES) {
     for (const block of meta.ld) expect(() => JSON.parse(block)).not.toThrow();
     if (p.indexable) {
       expect(meta.robots).not.toContain('noindex');
-      expect(meta.canonical).toMatch(/^http:\/\/localhost:8788\//);
+      expect(new URL(meta.canonical).origin).toBe(ORIGIN);
     }
 
     // The skip link is the first thing a keyboard reaches (sign-in puts the cursor in the email field instead, on purpose).

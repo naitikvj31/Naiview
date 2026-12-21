@@ -126,3 +126,27 @@ test('crawler files and missing pages', async ({ page, request }) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(page.getByText(/NV-[a-z0-9]+/)).toBeVisible();
 });
+
+test('compare from the menu: pick a category, then two products', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/compare');
+  await expect(page.locator('#f-pa')).toHaveCount(0);
+  await page.locator('#f-category').selectOption('crm');
+  await expect(page).toHaveURL(/\/compare\?category=crm/);
+  await checkPage(page);
+  await page.locator('#f-pa').selectOption('saral-sales');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Choose two different products');
+  await expect(page.locator('#f-pa')).toHaveValue('saral-sales');
+  // Changing the category starts over instead of opening an old pair.
+  await page.locator('#f-pb').selectOption('patang-crm');
+  await page.locator('#f-category').selectOption('accounting');
+  await expect(page).toHaveURL(/\/compare\?category=accounting/);
+  await page.locator('#f-category').selectOption('crm');
+  await expect(page.locator('#f-pa option[value="patang-crm"]')).toHaveCount(1);
+  await page.locator('#f-pa').selectOption('saral-sales');
+  await page.locator('#f-pb').selectOption('patang-crm');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page).toHaveURL(/\/compare\/patang-crm-vs-saral-sales$/);
+  w.expectClean();
+});

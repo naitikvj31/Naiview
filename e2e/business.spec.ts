@@ -1,6 +1,6 @@
 /** A business, start to finish: claim a listing with a work email, add and stop a website link, and stay out of other companies' pages. */
 import { expect, test } from '@playwright/test';
-import { asNewVisitor, checkPage, signIn, watch } from './helpers';
+import { asNewVisitor, checkPage, ORIGIN, signIn, watch } from './helpers';
 
 // Desktop and phone runs share one server, so each claims a different listing.
 const TARGET = {
@@ -120,7 +120,7 @@ test('claim a listing, add a link, stop it', async ({ page }, info) => {
     const r = await page.goto(path);
     expect(r!.status(), path).toBe(404);
   }
-  const forged = await page.request.post('/business/listings/patang-crm/links/lnk_PATNG1/stop', { form: { _csrf: 'x' }, headers: { origin: 'http://localhost:8788' } });
+  const forged = await page.request.post('/business/listings/patang-crm/links/lnk_PATNG1/stop', { form: { _csrf: 'x' }, headers: { origin: ORIGIN } });
   expect([403, 404]).toContain(forged.status());
   expect((await page.request.get('/go/lnk_PATNG1', { maxRedirects: 0 })).status()).toBe(302);
   w.expectClean();

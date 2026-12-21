@@ -29,6 +29,12 @@ export const INDEX_RULES = {
 };
 
 /**
+ * A sitemap file may hold 50,000 addresses. A product has up to 3 pages, and 20 products make 190 pairs, so product
+ * files stay under it and the compare file does up to 260 categories.
+ */
+export const SITEMAP = { listingsPerFile: 15_000, comparedPerCategory: 20 };
+
+/**
  * Section 87: the year goes in a title only after January's data refresh. In January (India time)
  * titles carry no year; from 1 February they carry the current one.
  */

@@ -1,5 +1,5 @@
 /** Reviews' database access. Only this module touches the reviews schema. */
-import { and, asc, count, desc, eq, getTableColumns, gt, inArray, isNull, ne, notExists, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNull, ne, notExists, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import { isPublicId } from './domain';
 import type { Db } from '../../platform/db/client';
@@ -148,16 +148,12 @@ export async function listPublished(db: Db, listingId: string, o: ListOpts): Pro
         : o.sort === 'lowest'
           ? [asc(reviews.rating), desc(reviews.publishedAt)]
           : [desc(reviews.publishedAt)];
-  // One round trip: the window count gives the total next to the page of rows. Past the last page there are no rows
-  // and the total reads 0, which callers already answer with 404.
-  const rows = await db
-    .select({ ...getTableColumns(reviews), total: sql<number>`count(*) over()`.mapWith(Number) })
-    .from(reviews)
-    .where(where)
-    .orderBy(...order)
-    .limit(o.perPage)
-    .offset((o.page - 1) * o.perPage);
-  return { items: rows.map(({ total: _, ...r }) => r), total: rows[0]?.total ?? 0 };
+  // Two queries sent together. A window count would drag every review of the product through memory to show ten.
+  const [items, [n]] = await Promise.all([
+    db.select().from(reviews).where(where).orderBy(...order).limit(o.perPage).offset((o.page - 1) * o.perPage),
+    db.select({ total: count() }).from(reviews).where(where),
+  ]);
+  return { items, total: n?.total ?? 0 };
 }
 
 /** Live reviews of a listing, and how many still have no published reply: one query for the business inbox. */

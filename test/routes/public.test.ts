@@ -148,7 +148,7 @@ describe('pricing pages (section 87)', () => {
     expect(body).toContain('18% GST');
     expect(body).toContain('/go/lnk_PATNG2?from=pricing'); // the business's own Pricing link
     expect(body).toContain('/products/saral-sales/pricing'); // prices of other CRM software
-    const sitemap = await (await b.get('/sitemaps/products.xml')).text();
+    const sitemap = await (await b.get('/sitemaps/products-1.xml')).text();
     expect(sitemap).toContain('/products/patang-crm/pricing');
     expect(sitemap).not.toContain('/products/bharat-logistics/pricing');
   });
@@ -165,7 +165,7 @@ describe('pricing pages (section 87)', () => {
       const { body } = await html('/products/saral-sales/pricing');
       expect(metaOf(body).robots).toBe('noindex, follow');
       expect(body).toContain('checked more than 90 days ago');
-      expect(await (await b.get('/sitemaps/products.xml')).text()).not.toContain('/products/saral-sales/pricing');
+      expect(await (await b.get('/sitemaps/products-1.xml')).text()).not.toContain('/products/saral-sales/pricing');
     } finally {
       await env.deps.db.update(listings).set({ pricing: row!.pricing }).where(eq(listings.id, row!.id));
     }
@@ -231,8 +231,8 @@ describe('crawler files', () => {
   });
   it('lists only indexable pages in the sitemaps', async () => {
     const index = await (await b.get('/sitemap.xml')).text();
-    expect(index).toContain(`${ORIGIN}/sitemaps/products.xml`);
-    const products = await (await b.get('/sitemaps/products.xml')).text();
+    expect(index).toContain(`${ORIGIN}/sitemaps/products-1.xml`);
+    const products = await (await b.get('/sitemaps/products-1.xml')).text();
     expect(products).toContain('/products/patang-crm/reviews');
     expect(products).not.toContain('/products/neev-crm/reviews');
     const cats = await (await b.get('/sitemaps/categories.xml')).text();

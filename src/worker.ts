@@ -2,7 +2,12 @@
  * Cloudflare Workers entry (section 12). Static files are served by Workers Assets before this runs.
  * PostgreSQL goes through Hyperdrive; a connection is opened per request, as Workers require.
  * Migrations run at deploy time, never here.
+ *
+ * Cloudflare keeps copies of public pages in front of PublicSite, so most visits never reach the database. Those copies
+ * are found by path alone, not by host, so the staff desk must never pass through them: the default entry has no cache
+ * and picks the site first.
  */
+import { WorkerEntrypoint } from 'cloudflare:workers';
 import { createApp, runScheduled } from './app';
 import { type AppConfig, loadConfig } from './platform/config';
 import { Keyring } from './platform/crypto';
@@ -10,6 +15,7 @@ import { createPostgresDb } from './platform/db/client';
 import { type Deps, jsonLogger, UnconfiguredMailer } from './platform/deps';
 
 interface Env {
+  ADMIN_URL: string;
   HYPERDRIVE: { connectionString: string };
   APP_ENV?: string;
   SITE_URL?: string;
@@ -23,6 +29,7 @@ interface Ctx {
   waitUntil(p: Promise<unknown>): void;
   passThroughOnException(): void;
   readonly props: unknown;
+  readonly exports: { PublicSite: { fetch(request: Request): Promise<Response> } };
 }
 
 // Config and keys depend only on secrets, so they are built once per isolate.
@@ -42,16 +49,27 @@ async function open(env: Env): Promise<{ deps: Deps; close: () => Promise<void> 
   return { deps, close: handle.close };
 }
 
+async function answer(request: Request, env: Env, ctx: Omit<Ctx, 'exports'>): Promise<Response> {
+  const { deps, close } = await open(env);
+  const pending: Promise<unknown>[] = [];
+  const app = createApp(deps, { defer: (p) => void pending.push(p) });
+  try {
+    return await app.fetch(request, env, ctx);
+  } finally {
+    ctx.waitUntil(Promise.allSettled(pending).then(close));
+  }
+}
+
+export class PublicSite extends WorkerEntrypoint<Env> {
+  fetch(request: Request): Promise<Response> {
+    return answer(request, this.env, this.ctx);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: Ctx): Promise<Response> {
-    const { deps, close } = await open(env);
-    const pending: Promise<unknown>[] = [];
-    const app = createApp(deps, { defer: (p) => void pending.push(p) });
-    try {
-      return await app.fetch(request, env, ctx);
-    } finally {
-      ctx.waitUntil(Promise.allSettled(pending).then(close));
-    }
+    const isDesk = new URL(request.url).host === new URL(env.ADMIN_URL).host;
+    return isDesk ? answer(request, env, ctx) : ctx.exports.PublicSite.fetch(request);
   },
 
   /** Every 5 minutes: deliver events a request didn't get to. Hourly: housekeeping (see CRONS in app.tsx). */

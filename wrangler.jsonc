@@ -8,6 +8,12 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
+  // Public pages are cached in front of PublicSite only. The default entry stays uncached: src/worker.ts says why.
+  "cache": { "enabled": true },
+  "exports": {
+    "default": { "type": "worker", "cache": { "enabled": false } },
+    "PublicSite": { "type": "worker", "cache": { "enabled": true } }
+  },
   "triggers": { "crons": ["*/5 * * * *", "7 * * * *"] }, // CRONS in src/app.tsx: deliver events, hourly housekeeping
   "vars": { "APP_ENV": "production", "SITE_URL": "https://naiview.com", "ADMIN_URL": "https://admin.naiview.com", "TRUST_STAGE": "launch", "ASSET_VERSION": "v1" },
   "observability": { "enabled": true },

@@ -36,8 +36,8 @@ export function website(site: string) {
   };
 }
 
-/** Ranked list for category and alternatives pages. Order is the page's own order. */
-export function itemList(site: string, items: Ranked[], name: string) {
+/** Ranked list for category and alternatives pages, in the page's own order. `from` is how many came on earlier pages. */
+export function itemList(site: string, items: Ranked[], name: string, from = 0) {
   return {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
@@ -45,7 +45,7 @@ export function itemList(site: string, items: Ranked[], name: string) {
     numberOfItems: items.length,
     itemListElement: items.map((it, i) => ({
       '@type': 'ListItem',
-      position: i + 1,
+      position: from + i + 1,
       url: `${site}/products/${it.listing.slug}/reviews`,
       name: it.listing.name,
     })),

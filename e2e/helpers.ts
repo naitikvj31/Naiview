@@ -2,7 +2,11 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 
-const MAIL_LOG = '.data/e2e-mail.log';
+const PORT = Number(process.env.E2E_PORT ?? 8788);
+export const ORIGIN = `http://localhost:${PORT}`;
+export const DESK = `http://desk.localhost:${PORT}`;
+export const DATA = `.data/e2e-${PORT}`;
+const MAIL_LOG = `${DATA}/mail.log`;
 
 function mailLines(): { to: string; kind: string; text: string }[] {
   if (!existsSync(MAIL_LOG)) return [];

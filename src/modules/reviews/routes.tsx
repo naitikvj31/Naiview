@@ -8,7 +8,7 @@ import { formatUsd } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
-import { categoryById, type ListingRow, listingBySlug, listingsByIds, publicListings, searchListings } from '../catalog';
+import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, searchListings } from '../catalog';
 import { requireViewer, takeFlash } from '../identity';
 import { REASON_TEXT } from '../trust';
 import { EMPTY_FORM, isPublicId, MEMBER_REASONS, PARTS, type ReviewForm, type StepError, validateReview } from './domain';
@@ -87,7 +87,7 @@ export function reviewRoutes() {
 
   r.get('/write-a-review', async (c) => {
     const q = (c.req.query('q') ?? '').trim().slice(0, 80);
-    const list = q ? await searchListings(c.var.deps.db, q, 20) : (await publicListings(c.var.deps.db)).slice(0, 24);
+    const list = q ? await searchListings(c.var.deps.db, q, 20) : await firstListings(c.var.deps.db, 24);
     return render(
       c,
       { title: 'Write a review of a product or service | NaiView', robots: 'noindex, follow', description: 'Pick the product or service you use and share an honest review. Every review is checked before it goes live.' },

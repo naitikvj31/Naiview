@@ -5,7 +5,7 @@ import { Alert, Bar, Card, Chip, Crumbs, Icon, iconName, KeyValue, LinkButton, L
 import type { CategoryRow, ListingRow, PricingPlan } from '../catalog';
 import { PARTS, REPLY_RATE, type ReplyRow, ReviewCard, type ReviewRow } from '../reviews';
 import { avg, comparePath, pct } from './domain';
-import type { Ranked, StatsRow } from './service';
+import type { Place, Ranked, StatsRow } from './service';
 
 export type LinkMap = Map<string, string>;
 
@@ -230,15 +230,57 @@ export function CategoriesPage(props: { categories: { c: CategoryRow; n: number 
   );
 }
 
+/** Previous and Next with the page number between them. Nothing when there is one page. */
+function Pager(props: { label: string; page: number; pages: number; href: (page: number) => string }) {
+  if (props.pages < 2) return null;
+  return (
+    <nav class="pager" aria-label={props.label}>
+      {props.page > 1 ? (
+        <a class="btn btn-secondary btn-sm" href={props.href(props.page - 1)} rel="prev">
+          Previous
+        </a>
+      ) : null}
+      <span class="small">
+        Page {props.page} of {props.pages}
+      </span>
+      {props.page < props.pages ? (
+        <a class="btn btn-secondary btn-sm" href={props.href(props.page + 1)} rel="next">
+          Next
+        </a>
+      ) : null}
+    </nav>
+  );
+}
+
 export interface CategoryFilters {
   sort: 'best' | 'reviews' | 'rating';
   min: 0 | 3 | 4;
   free: boolean;
 }
 
-export function CategoryPage(props: { category: CategoryRow; items: Ranked[]; total: number; reviews: number; links: LinkMap; filters: CategoryFilters; updated: Date }) {
+export function CategoryPage(props: {
+  category: CategoryRow;
+  items: Ranked[];
+  /** How many came on earlier pages, so rank numbers carry on. */
+  from: number;
+  page: number;
+  pages: number;
+  total: number;
+  reviews: number;
+  links: LinkMap;
+  filters: CategoryFilters;
+  updated: Date;
+}) {
   const c = props.category;
   const f = props.filters;
+  const href = (page: number) => {
+    const p = new URLSearchParams();
+    if (f.sort !== 'best') p.set('sort', f.sort);
+    if (f.min) p.set('min', String(f.min));
+    if (f.free) p.set('free', '1');
+    if (page > 1) p.set('page', String(page));
+    return p.size ? `/categories/${c.slug}?${p}` : `/categories/${c.slug}`;
+  };
   return (
     <div class="wrap">
       <Crumbs items={[{ name: 'Home', href: '/' }, { name: 'Categories', href: '/categories' }, { name: c.name }]} />
@@ -251,7 +293,7 @@ export function CategoryPage(props: { category: CategoryRow; items: Ranked[]; to
       {c.description ? <p class="p">{c.description}</p> : null}
       <div class="list-head">
         <p class="muted">
-          {plural(props.total, 'product')} · {plural(props.reviews, 'verified review')}
+          {plural(props.total, 'product')} · {plural(props.reviews, 'review')}
         </p>
         <form method="get" class="sortbox">
           <SelectField
@@ -280,8 +322,9 @@ export function CategoryPage(props: { category: CategoryRow; items: Ranked[]; to
               <p class="p">No products match these filters. Clear a filter to see more.</p>
             </Card>
           ) : (
-            props.items.map((it, i) => <ListingCard item={it} rank={f.sort === 'best' ? i + 1 : undefined} link={props.links.get(it.listing.id)} from="category" compare />)
+            props.items.map((it, i) => <ListingCard item={it} rank={f.sort === 'best' ? props.from + i + 1 : undefined} link={props.links.get(it.listing.id)} from="category" compare />)
           )}
+          <Pager label="Product pages" page={props.page} pages={props.pages} href={href} />
           <div class="compare-bar" id="compare-bar" hidden>
             <span id="compare-text">Select 2 to 4 products to compare</span>
             <button type="submit" class="btn" form="compare-form" id="compare-go">
@@ -614,23 +657,7 @@ export function ProductPage(props: {
             ) : (
               props.reviews.map((r) => <ReviewCard review={r} reply={props.replies.get(r.id)} />)
             )}
-            {pages > 1 ? (
-              <nav class="pager" aria-label="Review pages">
-                {f.page > 1 ? (
-                  <a class="btn btn-secondary btn-sm" href={qs(f.page - 1)} rel="prev">
-                    Previous
-                  </a>
-                ) : null}
-                <span class="small">
-                  Page {f.page} of {pages}
-                </span>
-                {f.page < pages ? (
-                  <a class="btn btn-secondary btn-sm" href={qs(f.page + 1)} rel="next">
-                    Next
-                  </a>
-                ) : null}
-              </nav>
-            ) : null}
+            <Pager label="Review pages" page={f.page} pages={pages} href={qs} />
           </section>
         </div>
         <aside class="side">
@@ -947,27 +974,38 @@ export function ComparePage(props: { items: Ranked[]; category: CategoryRow | un
   );
 }
 
-export function ComparePicker(props: { listings: ListingRow[]; error?: string; a?: string; b?: string }) {
-  const opts = props.listings.map((l) => [l.slug, l.name] as [string, string]);
+export function ComparePicker(props: { categories: CategoryRow[]; category?: string; listings: Place[]; error?: string; a?: string; b?: string }) {
+  const options = props.listings.map((l) => [l.slug, l.name] as [string, string]);
   return (
     <div class="wrap wrap-narrow">
       <Crumbs items={[{ name: 'Home', href: '/' }, { name: 'Compare' }]} />
       <div class="stack stack-sm">
         <h1 class="h1">Compare products</h1>
-        <p class="sub">Pick two products to see their ratings, review sources and prices side by side.</p>
+        <p class="sub">Pick a category, then two products, to see their ratings, review sources and prices side by side.</p>
       </div>
       <Card>
         {props.error ? <Alert tone="bad" role="alert">{props.error}</Alert> : null}
         <form method="get" action="/compare" class="stack">
-          <div class="fields">
-            <SelectField id="pa" label="First product" options={opts} value={props.a} />
-            <SelectField id="pb" label="Second product" options={opts} value={props.b} />
-          </div>
-          <div class="form-actions">
-            <button type="submit" class="btn" name="go" value="1">
-              Compare
-            </button>
-          </div>
+          <SelectField id="category" label="Category" autosubmit options={props.categories.map((c) => [c.slug, c.name] as [string, string])} value={props.category} />
+          {props.category ? (
+            <>
+              <div class="fields">
+                <SelectField id="pa" label="First product" options={options} value={props.a} />
+                <SelectField id="pb" label="Second product" options={options} value={props.b} />
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn" name="go" value="1">
+                  Compare
+                </button>
+              </div>
+            </>
+          ) : (
+            <div class="form-actions" data-js-hide>
+              <button type="submit" class="btn">
+                Show products
+              </button>
+            </div>
+          )}
         </form>
       </Card>
     </div>

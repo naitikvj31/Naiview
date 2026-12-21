@@ -1,8 +1,8 @@
 /** Discovery use cases: the listing_stats read model and the data behind every buyer page. */
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, gte, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
-import { type CategoryRow, categoryById, type ListingRow, listingById, listingsInCategory } from '../catalog';
+import { type CategoryRow, categoryById, type ListingBrief, listingBriefs, type ListingRow, listingById, listingsByIds, publicListingIds } from '../catalog';
 import { publishedFacts } from '../reviews';
 import { adjustedScore, avg, MIN_REVIEWS_FOR_AVERAGE, recencyWeight } from './domain';
 import { listingStats, type SumCount } from './tables';
@@ -65,19 +65,24 @@ export async function refreshListingStats(deps: Deps, listingId: string): Promis
   if (listing) await rerankCategory(db, listing.primaryCategoryId);
 }
 
-/** Recomputes the adjusted score of every listing in a category against the category mean. */
+/** Recomputes the adjusted score of every listing in a category against the category mean, in one write. */
 async function rerankCategory(db: Db, categoryId: string): Promise<void> {
-  const members = await listingsInCategory(db, categoryId);
-  if (members.length === 0) return;
-  const ids = members.map((m) => m.id);
-  const stats = await db.select().from(listingStats).where(inArray(listingStats.listingId, ids));
+  const stats = await db
+    .select({ id: listingStats.listingId, ratingSum: listingStats.ratingSum, reviewCount: listingStats.reviewCount, weightedSum: listingStats.weightedSum, weightTotal: listingStats.weightTotal, adjusted: listingStats.adjusted })
+    .from(listingStats)
+    .where(inArray(listingStats.listingId, publicListingIds(db, categoryId)));
   const totalSum = stats.reduce((t, s) => t + s.ratingSum, 0);
   const totalCount = stats.reduce((t, s) => t + s.reviewCount, 0);
   const mean = totalCount > 0 ? totalSum / totalCount : 4;
-  for (const s of stats) {
+  const moved = stats.flatMap((s) => {
     const adjusted = Math.round(adjustedScore(s.weightedSum, s.weightTotal, mean) * 1000) / 1000;
-    if (adjusted !== s.adjusted) await db.update(listingStats).set({ adjusted }).where(eq(listingStats.listingId, s.listingId));
-  }
+    return adjusted === s.adjusted ? [] : [{ id: s.id, adjusted }];
+  });
+  if (moved.length === 0) return;
+  await db.execute(sql`
+    update ${listingStats} set adjusted = m.adjusted
+    from jsonb_to_recordset(${JSON.stringify(moved)}::text::jsonb) as m(id uuid, adjusted numeric)
+    where ${listingStats.listingId} = m.id`);
 }
 
 export async function statsFor(db: Db, ids: string[]): Promise<Map<string, StatsRow>> {
@@ -99,17 +104,57 @@ export function toRanked(listing: ListingRow, stats: StatsRow | undefined): Rank
   return { listing, stats, count, avg: count >= MIN_REVIEWS_FOR_AVERAGE ? avg(stats!.ratingSum, count) : null };
 }
 
-/** Category order: adjusted score, then review count, then name. Plan or spend never changes it. */
-export function rank(items: Ranked[]): Ranked[] {
-  return [...items].sort(
-    (a, b) => (b.stats?.adjusted ?? 0) - (a.stats?.adjusted ?? 0) || b.count - a.count || a.listing.name.localeCompare(b.listing.name),
-  );
+/** A listing's place in its category: enough to sort, filter and count. `loadRanked` brings the rest for the few a page shows. */
+export interface Place extends ListingBrief {
+  count: number;
+  avg: number | null;
+  adjusted: number;
+  lastReviewAt: Date | null;
 }
 
-export async function rankedCategory(db: Db, category: CategoryRow): Promise<Ranked[]> {
-  const members = await listingsInCategory(db, category.id);
-  const stats = await statsFor(db, members.map((m) => m.id));
-  return rank(members.map((m) => toRanked(m, stats.get(m.id))));
+/** Category order: adjusted score, then review count, then name. Plan or spend never changes it. */
+function byRank(a: Place, b: Place): number {
+  return b.adjusted - a.adjusted || b.count - a.count || a.name.localeCompare(b.name);
+}
+
+/** One category in rank order, or every public listing. */
+export async function places(db: Db, categoryId?: string): Promise<Place[]> {
+  const [briefs, stats] = await Promise.all([
+    listingBriefs(db, categoryId),
+    db
+      .select({ id: listingStats.listingId, count: listingStats.reviewCount, sum: listingStats.ratingSum, adjusted: listingStats.adjusted, lastReviewAt: listingStats.lastReviewAt })
+      .from(listingStats)
+      .where(categoryId ? inArray(listingStats.listingId, publicListingIds(db, categoryId)) : undefined),
+  ]);
+  const byId = new Map(stats.map((s) => [s.id, s]));
+  return briefs
+    .map((l) => {
+      const s = byId.get(l.id);
+      const count = s?.count ?? 0;
+      return { ...l, count, avg: count >= MIN_REVIEWS_FOR_AVERAGE ? avg(s!.sum, count) : null, adjusted: s?.adjusted ?? 0, lastReviewAt: s?.lastReviewAt ?? null };
+    })
+    .sort(byRank);
+}
+
+/** Whole listings with their stats, in the order of the ids. */
+export async function loadRanked(db: Db, ids: string[]): Promise<Ranked[]> {
+  const [rows, stats] = await Promise.all([listingsByIds(db, ids), statsFor(db, ids)]);
+  const byId = new Map(rows.map((l) => [l.id, l]));
+  return ids.flatMap((id) => {
+    const l = byId.get(id);
+    return l ? [toRanked(l, stats.get(id))] : [];
+  });
+}
+
+/** The highest ranked listings across every category that have enough reviews for a rating. */
+export async function topRated(db: Db, limit: number): Promise<Ranked[]> {
+  const top = await db
+    .select({ id: listingStats.listingId })
+    .from(listingStats)
+    .where(and(gte(listingStats.reviewCount, MIN_REVIEWS_FOR_AVERAGE), inArray(listingStats.listingId, publicListingIds(db))))
+    .orderBy(desc(listingStats.adjusted), desc(listingStats.reviewCount), listingStats.listingId)
+    .limit(limit);
+  return loadRanked(db, top.map((t) => t.id));
 }
 
 export async function categoryOf(db: Db, listing: ListingRow): Promise<CategoryRow | undefined> {

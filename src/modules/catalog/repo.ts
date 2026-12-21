@@ -1,5 +1,5 @@
 /** Catalog's database access. Only this module touches the catalog schema. */
-import { and, asc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { categories, listings, slugHistory } from './tables';
 
@@ -52,15 +52,53 @@ export async function slugRedirect(db: Db, oldSlug: string): Promise<string | un
   return rows[0]?.slug;
 }
 
-export async function listingsInCategory(db: Db, categoryId: string): Promise<ListingRow[]> {
-  return db
-    .select()
-    .from(listings)
-    .where(and(eq(listings.primaryCategoryId, categoryId), inArray(listings.state, PUBLIC_STATES)));
+/** The few facts that rank, filter and count a listing. Lists sort on these and load whole rows only for what they show. */
+export interface ListingBrief {
+  id: string;
+  slug: string;
+  name: string;
+  type: string;
+  categoryId: string;
+  hasFreePlan: boolean;
+  /** When its prices were last checked, or null when it shows none. */
+  pricesCheckedAt: string | null;
+  updatedAt: Date;
 }
 
-export async function publicListings(db: Db): Promise<ListingRow[]> {
-  return db.select().from(listings).where(inArray(listings.state, PUBLIC_STATES));
+const inPublic = (categoryId?: string) => and(inArray(listings.state, PUBLIC_STATES), categoryId ? eq(listings.primaryCategoryId, categoryId) : undefined);
+
+/** Every public listing, or one category's. */
+export async function listingBriefs(db: Db, categoryId?: string): Promise<ListingBrief[]> {
+  const plans = sql`${listings.pricing}->'plans'`;
+  return db
+    .select({
+      id: listings.id,
+      slug: listings.slug,
+      name: listings.name,
+      type: listings.type,
+      categoryId: listings.primaryCategoryId,
+      hasFreePlan: sql<boolean>`coalesce(${plans} @> '[{"priceCents":0}]', false)`,
+      pricesCheckedAt: sql<string | null>`case when ${plans} <> '[]' then ${listings.pricing}->>'checkedAt' end`,
+      updatedAt: listings.updatedAt,
+    })
+    .from(listings)
+    .where(inPublic(categoryId));
+}
+
+/** The same listings as a subquery of ids, so other modules can filter their own tables without loading them. */
+export function publicListingIds(db: Db, categoryId?: string) {
+  return db.select({ id: listings.id }).from(listings).where(inPublic(categoryId));
+}
+
+/** Public listings per category id. */
+export async function listingCounts(db: Db): Promise<Map<string, number>> {
+  const rows = await db.select({ categoryId: listings.primaryCategoryId, n: count() }).from(listings).where(inPublic()).groupBy(listings.primaryCategoryId);
+  return new Map(rows.map((r) => [r.categoryId, r.n]));
+}
+
+/** The first public listings from A to Z. */
+export async function firstListings(db: Db, limit: number): Promise<ListingRow[]> {
+  return db.select().from(listings).where(inPublic()).orderBy(asc(listings.name)).limit(limit);
 }
 
 /** Escapes LIKE wildcards so a search for "100%" means the text "100%". */
