@@ -25,6 +25,7 @@ export async function requestCode(
 ): Promise<RequestCodeResult> {
   const { db, keys } = deps;
   const now = deps.now();
+  if (emailDomain(input.email) === deps.config.staffDomain) return { kind: 'error', message: MSG.staffEmail };
   const emailHash = await keys.hash('email', input.email);
 
   if (await repo.activePause(db, emailHash, now)) return { kind: 'error', message: MSG.paused };

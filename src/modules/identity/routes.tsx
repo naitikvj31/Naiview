@@ -120,7 +120,7 @@ export function identityRoutes() {
     if (!parsed.ok) return show(parsed.error);
 
     const result = await svc.requestCode(c.var.deps, { email: parsed.email, audience, nextPath: next, ip: clientIp(c) });
-    if (result.kind === 'error') return show(result.message, result.message === MSG.paused ? 422 : 429);
+    if (result.kind === 'error') return show(result.message, result.message === MSG.paused || result.message === MSG.staffEmail ? 422 : 429);
 
     putCookie(c, CHAL, result.challenge, { maxAgeSec: 15 * 60 });
     if (parsed.personalNote) putCookie(c, FLASH, 'personal_note', { maxAgeSec: 900 });

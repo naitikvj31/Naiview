@@ -7,6 +7,7 @@ import { createPgliteDb } from '../src/platform/db/node';
 import { type Deps, type LogLevel, MemoryMailer } from '../src/platform/deps';
 
 export const ORIGIN = 'http://localhost';
+export const DESK = 'http://desk.localhost';
 
 export interface TestEnv {
   app: ReturnType<typeof createApp>;
@@ -51,7 +52,16 @@ export class Browser {
   readonly cookies = new Map<string, string>();
   readonly ip = `203.0.113.${ipCounter++ % 250}`;
 
-  constructor(private readonly env: TestEnv, private readonly headers: Record<string, string> = {}) {}
+  constructor(
+    private readonly env: TestEnv,
+    private readonly headers: Record<string, string> = {},
+    /** The site this browser is on. Each site keeps its own cookies, as in a real browser. */
+    readonly origin: string = ORIGIN,
+  ) {}
+
+  private url(path: string): string {
+    return new URL(path, this.origin).toString();
+  }
 
   private cookieHeader(): string {
     return [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
@@ -70,7 +80,7 @@ export class Browser {
   }
 
   async get(path: string, headers: Record<string, string> = {}): Promise<Response> {
-    const res = await this.env.app.request(path, {
+    const res = await this.env.app.request(this.url(path), {
       headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) Chrome/130', 'cf-connecting-ip': this.ip, cookie: this.cookieHeader(), ...this.headers, ...headers },
     });
     this.keep(res);
@@ -81,17 +91,37 @@ export class Browser {
   async post(path: string, form: Record<string, string>, opts: { headers?: Record<string, string>; csrf?: string | null } = {}): Promise<Response> {
     if (opts.csrf === undefined && !this.cookies.has('nv_csrf')) await this.get('/signin');
     const body = new URLSearchParams({ ...(opts.csrf === null ? {} : { _csrf: opts.csrf ?? this.cookies.get('nv_csrf') ?? '' }), ...form });
-    const res = await this.env.app.request(path, {
+    const res = await this.env.app.request(this.url(path), {
       method: 'POST',
       body,
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
-        origin: ORIGIN,
+        origin: this.origin,
         'user-agent': 'Mozilla/5.0 (Macintosh) Chrome/130',
         'cf-connecting-ip': this.ip,
         cookie: this.cookieHeader(),
         ...this.headers,
         ...opts.headers,
+      },
+    });
+    this.keep(res);
+    return res;
+  }
+
+  /** Posts JSON the way the desk's script does, with the CSRF token in a header. */
+  async postJson(path: string, data: unknown): Promise<Response> {
+    if (!this.cookies.has('nv_csrf')) await this.get('/signin');
+    const res = await this.env.app.request(this.url(path), {
+      method: 'POST',
+      body: JSON.stringify(data),
+      headers: {
+        'content-type': 'application/json',
+        origin: this.origin,
+        'x-csrf-token': this.cookies.get('nv_csrf') ?? '',
+        'user-agent': 'Mozilla/5.0 (Macintosh) Chrome/130',
+        'cf-connecting-ip': this.ip,
+        cookie: this.cookieHeader(),
+        ...this.headers,
       },
     });
     this.keep(res);

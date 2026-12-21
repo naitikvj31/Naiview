@@ -8,6 +8,7 @@ export function provideDeps(deps: Deps) {
   return createMiddleware<AppEnv>(async (c, next) => {
     c.set('deps', deps);
     c.set('viewer', null);
+    c.set('staff', null);
     const incoming = c.req.header('x-request-id');
     c.set('requestId', incoming && /^[A-Za-z0-9-]{8,64}$/.test(incoming) ? incoming : randomId(12));
     await next();
@@ -77,15 +78,15 @@ export function csrfToken(c: import('./context').Ctx): string {
 
 /**
  * CSRF: SameSite cookies plus a token on every state-changing form (section 15),
- * plus an Origin check. Applies to every POST, PUT, PATCH and DELETE.
+ * plus an Origin check against the site the request is for. Applies to every POST, PUT, PATCH and DELETE.
  */
-export const csrfProtection = createMiddleware<AppEnv>(async (c, next) => {
+export const csrfProtection = (site: 'public' | 'desk') => createMiddleware<AppEnv>(async (c, next) => {
   const m = c.req.method;
   if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return next();
   // One-click stop links: mail providers POST them from elsewhere (RFC 8058). The signed token in the path is the only
   // key and the route checks it, so a forged request without it can change nothing.
   if (m === 'POST' && c.req.path.startsWith('/emails/stop/')) return next();
-  const expected = new URL(c.var.deps.config.siteUrl).origin;
+  const expected = new URL(site === 'desk' ? c.var.deps.config.adminUrl : c.var.deps.config.siteUrl).origin;
   const origin = c.req.header('origin');
   const referer = c.req.header('referer');
   let from: string | null = origin ?? null;

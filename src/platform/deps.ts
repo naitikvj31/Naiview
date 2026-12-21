@@ -1,3 +1,4 @@
+import type { JWTVerifyGetKey } from 'jose';
 import type { AppConfig } from './config';
 import type { Keyring } from './crypto';
 import type { Db } from './db/client';
@@ -31,6 +32,8 @@ export interface Deps {
   mailer: Mailer;
   now: () => Date;
   log: Logger;
+  /** Cloudflare Access signing keys. Tests pass their own; production fetches Access's published keys. */
+  accessKeys?: JWTVerifyGetKey;
 }
 
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;

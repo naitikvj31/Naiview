@@ -38,6 +38,7 @@ export const MSG = {
   codeWrong: (left: number) =>
     `That code is not right. Check the newest message from NaiView and try again. ${left} ${left === 1 ? 'try' : 'tries'} left.`,
   codeExpired: 'This code has expired. Codes work for 10 minutes. Tap Resend code to get a new one.',
+  staffEmail: 'NaiView team addresses can’t have a member account, so staff never review products or own a listing. Use another email.',
   paused: 'Too many wrong codes. For your safety, sign-in is paused for 15 minutes. You can still browse and read reviews.',
   resendWait: (sec: number) => `Resend code in 0:${String(sec).padStart(2, '0')}`,
   resent: (masked: string) => `New code sent to ${masked}. Use the newest code; older ones no longer work.`,

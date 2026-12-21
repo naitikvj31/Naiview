@@ -1,0 +1,278 @@
+/** Staff accounts: invitations, passkeys and desk sessions (sections 6, 15 and 35). */
+import {
+  type AuthenticationResponseJSON,
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  type PublicKeyCredentialCreationOptionsJSON,
+  type PublicKeyCredentialRequestOptionsJSON,
+  type RegistrationResponseJSON,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+} from '@simplewebauthn/server';
+import { isoBase64URL } from '@simplewebauthn/server/helpers';
+import { randomToken, uuidv7 } from '../../platform/crypto';
+import type { Deps } from '../../platform/deps';
+import type { StaffViewer } from '../../platform/http/context';
+import { audit, hitLimit } from '../../platform/store';
+import { isStaffEmail, STAFF, type StaffRole } from './domain';
+import * as repo from './repo';
+import type { MemberRow } from './repo';
+
+const MIN = 60_000;
+const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+
+/** The relying party is the desk's own host, so a passkey made for the desk works nowhere else. */
+function rp(deps: Pick<Deps, 'config'>) {
+  const u = new URL(deps.config.adminUrl);
+  return { id: u.hostname, origin: u.origin };
+}
+
+const emailHash = (deps: Pick<Deps, 'keys'>, email: string) => deps.keys.hash('staff-email', email.trim().toLowerCase());
+
+export async function memberByEmail(deps: Deps, email: string): Promise<MemberRow | undefined> {
+  return repo.findMemberByEmailHash(deps.db, await emailHash(deps, email));
+}
+
+/** Creates an invited member and a one-time onboarding link, valid 5 days. The link is returned once and never stored. */
+export async function inviteMember(
+  deps: Deps,
+  input: { email: string; name: string; roles: StaffRole[]; invitedBy: string | null },
+): Promise<{ memberId: string; url: string }> {
+  const email = input.email.trim().toLowerCase();
+  if (!isStaffEmail(email, deps.config.staffDomain)) throw new Error(`Staff must use an @${deps.config.staffDomain} account`);
+  if (!input.roles.length) throw new Error('Pick at least one role');
+  const now = deps.now();
+  const hash = await emailHash(deps, email);
+  const existing = await repo.findMemberByEmailHash(deps.db, hash);
+  if (existing && existing.state !== 'invited') throw new Error('This person already has a staff account');
+  const memberId = existing?.id ?? uuidv7(now.getTime());
+  const token = randomToken(32);
+  await deps.db.transaction(async (tx) => {
+    if (!existing) {
+      await repo.insertMember(tx, {
+        id: memberId,
+        emailHash: hash,
+        emailEnc: await deps.keys.encrypt(email),
+        name: input.name.trim(),
+        roles: input.roles,
+        state: 'invited',
+        invitedBy: input.invitedBy,
+        createdAt: now,
+      });
+    }
+    await repo.insertInvite(tx, {
+      id: uuidv7(now.getTime()),
+      memberId,
+      tokenHash: await deps.keys.hash('staff-invite', token),
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + STAFF.inviteDays * 1440 * MIN),
+    });
+    await audit(
+      tx,
+      { actorId: input.invitedBy, actorKind: input.invitedBy ? 'staff' : 'system', action: 'staff.invited', target: `staff:${memberId}`, detail: { roles: input.roles } },
+      now,
+    );
+  });
+  return { memberId, url: `${deps.config.adminUrl}/onboarding/${token}` };
+}
+
+/** The invited member behind an onboarding link, while the link is open. */
+export async function openInvite(deps: Deps, token: string): Promise<MemberRow | null> {
+  if (!TOKEN_SHAPE.test(token)) return null;
+  const invite = await repo.findOpenInvite(deps.db, await deps.keys.hash('staff-invite', token), deps.now());
+  if (!invite) return null;
+  const member = await repo.findMember(deps.db, invite.memberId);
+  return member?.state === 'invited' ? member : null;
+}
+
+/** Whether this member is the person Access signed in. Compared as keyed hashes. */
+export async function isSamePerson(deps: Deps, member: MemberRow, email: string): Promise<boolean> {
+  return member.emailHash === (await emailHash(deps, email));
+}
+
+export async function registrationOptions(deps: Deps, member: MemberRow): Promise<{ challengeId: string; options: PublicKeyCredentialCreationOptionsJSON }> {
+  const now = deps.now();
+  const existing = await repo.passkeysOf(deps.db, member.id);
+  const options = await generateRegistrationOptions({
+    rpName: 'NaiView Trust desk',
+    rpID: rp(deps).id,
+    userName: await deps.keys.decrypt(member.emailEnc),
+    userDisplayName: member.name,
+    userID: isoBase64URL.toBuffer(isoBase64URL.fromUTF8String(member.id)),
+    attestationType: 'none',
+    excludeCredentials: existing.map((p) => ({ id: p.credentialId, transports: p.transports })),
+    authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    timeout: 120_000,
+  });
+  const challengeId = uuidv7(now.getTime());
+  await repo.insertChallenge(deps.db, {
+    id: challengeId,
+    memberId: member.id,
+    purpose: 'register',
+    challenge: options.challenge,
+    expiresAt: new Date(now.getTime() + STAFF.challengeMinutes * MIN),
+  });
+  return { challengeId, options };
+}
+
+export type PasskeyResult = { ok: true; count: number; activated: boolean } | { ok: false; error: string };
+
+/** Stores a new passkey. The second one turns an invitation into an active account (screen J07). */
+export async function addPasskey(deps: Deps, member: MemberRow, challengeId: string, response: unknown): Promise<PasskeyResult> {
+  const now = deps.now();
+  const challenge = await repo.takeChallenge(deps.db, challengeId, member.id, 'register', now);
+  if (!challenge) return { ok: false, error: 'That took too long. Try again.' };
+  const { id: rpID, origin } = rp(deps);
+  let info;
+  try {
+    const v = await verifyRegistrationResponse({
+      response: response as RegistrationResponseJSON,
+      expectedChallenge: challenge.challenge,
+      expectedOrigin: origin,
+      expectedRPID: rpID,
+      requireUserVerification: true,
+    });
+    if (!v.verified) return { ok: false, error: 'That passkey could not be checked. Try again.' };
+    info = v.registrationInfo;
+  } catch {
+    return { ok: false, error: 'That passkey could not be checked. Try again.' };
+  }
+  if (await repo.passkeyTaken(deps.db, info.credential.id)) return { ok: false, error: 'That passkey is already set up. Use another device.' };
+  return deps.db.transaction(async (tx) => {
+    const before = await repo.passkeysOf(tx, member.id);
+    await repo.insertPasskey(tx, {
+      id: uuidv7(now.getTime()),
+      memberId: member.id,
+      credentialId: info.credential.id,
+      publicKey: isoBase64URL.fromBuffer(info.credential.publicKey),
+      counter: info.credential.counter,
+      transports: info.credential.transports ?? [],
+      backedUp: info.credentialBackedUp,
+      label: `Passkey ${before.length + 1}`,
+      createdAt: now,
+    });
+    const count = before.length + 1;
+    const activated = member.state === 'invited' && count >= STAFF.passkeysNeeded;
+    if (activated) {
+      await repo.updateMember(tx, member.id, { state: 'active', activatedAt: now });
+      await repo.useInvites(tx, member.id, now);
+    }
+    await audit(tx, { actorId: member.id, actorKind: 'staff', action: 'staff.passkey_added', target: `staff:${member.id}`, detail: { count, activated } }, now);
+    return { ok: true, count, activated };
+  });
+}
+
+export async function signinOptions(deps: Deps, member: MemberRow): Promise<{ challengeId: string; options: PublicKeyCredentialRequestOptionsJSON } | null> {
+  const keys = await repo.passkeysOf(deps.db, member.id);
+  if (!keys.length) return null;
+  const now = deps.now();
+  const options = await generateAuthenticationOptions({
+    rpID: rp(deps).id,
+    allowCredentials: keys.map((p) => ({ id: p.credentialId, transports: p.transports })),
+    userVerification: 'required',
+    timeout: 120_000,
+  });
+  const challengeId = uuidv7(now.getTime());
+  await repo.insertChallenge(deps.db, {
+    id: challengeId,
+    memberId: member.id,
+    purpose: 'signin',
+    challenge: options.challenge,
+    expiresAt: new Date(now.getTime() + STAFF.challengeMinutes * MIN),
+  });
+  return { challengeId, options };
+}
+
+export type SigninResult = { ok: true; token: string } | { ok: false; error: string };
+
+/** Checks the passkey and opens a desk session. Only an active member's own passkey works. */
+export async function verifySignin(
+  deps: Deps,
+  member: MemberRow,
+  challengeId: string,
+  response: unknown,
+  meta: { ipPrefix: string; userAgent: string },
+): Promise<SigninResult> {
+  const now = deps.now();
+  if (member.state !== 'active') return { ok: false, error: 'This staff account is not active.' };
+  const limit = await hitLimit(deps.db, `staff-passkey:${member.id}`, STAFF.signinTriesPer15Min, 900, now);
+  if (!limit.ok) return { ok: false, error: 'Too many tries. Wait 15 minutes, then try again.' };
+  const challenge = await repo.takeChallenge(deps.db, challengeId, member.id, 'signin', now);
+  if (!challenge) return { ok: false, error: 'That took too long. Try again.' };
+  const resp = response as AuthenticationResponseJSON;
+  const key = (await repo.passkeysOf(deps.db, member.id)).find((p) => p.credentialId === resp?.id);
+  if (!key) return { ok: false, error: 'That passkey isn’t on this account.' };
+  const { id: rpID, origin } = rp(deps);
+  let newCounter: number;
+  try {
+    const v = await verifyAuthenticationResponse({
+      response: resp,
+      expectedChallenge: challenge.challenge,
+      expectedOrigin: origin,
+      expectedRPID: rpID,
+      credential: { id: key.credentialId, publicKey: isoBase64URL.toBuffer(key.publicKey), counter: key.counter, transports: key.transports },
+      requireUserVerification: true,
+    });
+    if (!v.verified) return { ok: false, error: 'That passkey could not be checked. Try again.' };
+    newCounter = v.authenticationInfo.newCounter;
+  } catch {
+    return { ok: false, error: 'That passkey could not be checked. Try again.' };
+  }
+  const token = randomToken(32);
+  await deps.db.transaction(async (tx) => {
+    await repo.usePasskey(tx, key.id, newCounter, now);
+    await repo.insertSession(tx, {
+      id: uuidv7(now.getTime()),
+      tokenHash: await deps.keys.hash('staff-session', token),
+      memberId: member.id,
+      role: member.roles.length === 1 ? member.roles[0]! : null,
+      createdAt: now,
+      lastSeenAt: now,
+      expiresAt: new Date(now.getTime() + STAFF.maxHours * 60 * MIN),
+      ipPrefixHash: await deps.keys.hash('ip-prefix', meta.ipPrefix),
+      userAgent: meta.userAgent.slice(0, 200),
+    });
+    await audit(tx, { actorId: member.id, actorKind: 'staff', action: 'staff.signed_in', target: `staff:${member.id}` }, now);
+  });
+  return { ok: true, token };
+}
+
+/**
+ * The staff member behind a session cookie, or null. The session must be live and recently used, the member
+ * active, and the person Access signed in must be the same one; otherwise the session is ended.
+ */
+export async function readStaffSession(deps: Deps, token: string | undefined, accessEmail: string): Promise<StaffViewer | null> {
+  if (!token || !TOKEN_SHAPE.test(token)) return null;
+  const now = deps.now();
+  const s = await repo.findLiveSession(deps.db, await deps.keys.hash('staff-session', token), now);
+  if (!s) return null;
+  const member = await repo.findMember(deps.db, s.memberId);
+  const idle = now.getTime() - s.lastSeenAt.getTime() > STAFF.idleMinutes * MIN;
+  if (idle || !member || member.state !== 'active' || !(await isSamePerson(deps, member, accessEmail))) {
+    await repo.updateSession(deps.db, s.id, { revokedAt: now });
+    return null;
+  }
+  // One write a minute is enough to keep the idle clock honest.
+  if (now.getTime() - s.lastSeenAt.getTime() > MIN) await repo.updateSession(deps.db, s.id, { lastSeenAt: now });
+  const role = s.role && member.roles.includes(s.role) ? s.role : null;
+  return { sessionId: s.id, memberId: member.id, name: member.name, roles: member.roles, role };
+}
+
+export async function pickRole(deps: Deps, viewer: StaffViewer, role: StaffRole): Promise<boolean> {
+  if (!viewer.roles.includes(role)) return false;
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    await repo.updateSession(tx, viewer.sessionId, { role });
+    await audit(tx, { actorId: viewer.memberId, actorKind: 'staff', action: 'staff.role_picked', target: `staff:${viewer.memberId}`, detail: { role } }, now);
+  });
+  return true;
+}
+
+export async function endStaffSession(deps: Deps, viewer: StaffViewer): Promise<void> {
+  await repo.updateSession(deps.db, viewer.sessionId, { revokedAt: deps.now() });
+}
+
+export async function sweepStaff(deps: Deps): Promise<Record<string, number>> {
+  const r = await repo.sweep(deps.db, deps.now());
+  return { staffChallenges: r.challenges, staffSessions: r.sessions };
+}

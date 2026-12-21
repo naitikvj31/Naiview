@@ -17,9 +17,24 @@ describe('configuration', () => {
     expect(() => loadConfig({ APP_ENV: 'production', SITE_URL: 'http://naiview.com', HMAC_KEY: k, ENC_KEY: b64(randomBytes(32)) })).toThrow(/https/);
     const prod = { APP_ENV: 'production', SITE_URL: 'https://naiview.com/', HMAC_KEY: k, ENC_KEY: b64(randomBytes(32)) };
     expect(() => loadConfig(prod)).toThrow(/MAIL_POSTAL_ADDRESS/);
-    const ok = loadConfig({ ...prod, MAIL_POSTAL_ADDRESS: 'NaiView, 1 Example Road, India' });
+    const mail = { ...prod, MAIL_POSTAL_ADDRESS: 'NaiView, 1 Example Road, India' };
+    // The staff desk is its own https site behind Cloudflare Access, or production doesn't start.
+    expect(() => loadConfig(mail)).toThrow(/ADMIN_URL/);
+    expect(() => loadConfig({ ...mail, ADMIN_URL: 'https://naiview.com' })).toThrow(/different host/);
+    const desk = { ...mail, ADMIN_URL: 'https://admin.naiview.com' };
+    expect(() => loadConfig(desk)).toThrow(/ACCESS_TEAM_DOMAIN/);
+    expect(() => loadConfig({ ...desk, ACCESS_TEAM_DOMAIN: 'evil.example.com', ACCESS_AUD: 'a'.repeat(64) })).toThrow(/Invalid configuration/);
+    const ok = loadConfig({ ...desk, ACCESS_TEAM_DOMAIN: 'naiview.cloudflareaccess.com', ACCESS_AUD: 'a'.repeat(64) });
     expect(ok.siteUrl).toBe('https://naiview.com');
     expect(ok.secureCookies).toBe(true);
+    expect(ok.access).toEqual({ teamDomain: 'naiview.cloudflareaccess.com', aud: 'a'.repeat(64) });
+  });
+
+  it('puts the desk on its own local origin when no ADMIN_URL is set', () => {
+    const cfg = loadConfig({ APP_ENV: 'development', SITE_URL: 'http://localhost:8787' });
+    expect(cfg.adminUrl).toBe('http://desk.localhost:8787');
+    expect(cfg.access).toBeNull();
+    expect(cfg.staffDomain).toBe('naiview.com');
   });
 });
 

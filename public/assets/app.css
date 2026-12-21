@@ -482,6 +482,52 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .stat .n { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .stat .l { font-size: 13px; color: var(--slate); }
 
+/* ── Staff desk (A01, A03, A04) ───────────────────────── */
+.desk-shell { display: flex; min-height: 100vh; }
+.desk-side { flex: 0 0 232px; background: var(--white); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 18px; }
+.desk-side > .logo { padding: 0 6px; }
+.desk-me { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.desk-nav { display: flex; flex-direction: column; gap: 14px; }
+.desk-nav-title { font-size: 12px; font-weight: 600; color: var(--slate); padding: 0 10px 4px; }
+.desk-nav a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 8px; color: var(--label); text-decoration: none; font-weight: 500; font-size: 14px; }
+.desk-nav a:hover { background: var(--paper); }
+.desk-nav a[aria-current='page'] { background: var(--teal50); color: var(--teal-d); font-weight: 600; }
+.desk-count { font-size: 12px; font-weight: 600; color: var(--slate); font-variant-numeric: tabular-nums; }
+.desk-out { margin-top: auto; }
+.desk-top { display: none; }
+.desk-main { flex: 1 1 auto; min-width: 0; background: var(--paper); padding: 28px 24px 40px; display: flex; flex-direction: column; gap: 20px; }
+.desk-head { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-start; justify-content: space-between; }
+.desk-head .h1 { font-size: 28px; line-height: 34px; }
+.desk-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.desk-stats .card { gap: 4px; }
+.desk-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.risk { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.risk .bar { width: 60px; min-width: 60px; flex: none; }
+.bar-high > i { background: var(--warn); }
+
+@media (max-width: 1100px) {
+  .desk-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  body.desk { padding-bottom: 0; }
+  .desk-shell { flex-direction: column; }
+  .desk-side { display: none; }
+  .desk-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; background: var(--white); border-bottom: 1px solid var(--line); }
+  .desk-top .menu-panel { left: 0; right: auto; }
+  .desk-top .desk-out { padding: 6px; }
+  .desk-main { padding: 16px 16px 28px; }
+  .desk-head .h1 { font-size: 24px; line-height: 31px; }
+  /* Tables become one card per row, each cell labelled. */
+  .tbl-cards thead { display: none; }
+  .tbl-cards, .tbl-cards tbody, .tbl-cards tr, .tbl-cards td { display: block; width: 100%; }
+  .tbl-cards tr { border-top: 1px solid var(--line); padding: 8px 0; }
+  .tbl-cards tr:first-child { border-top: 0; }
+  .tbl-cards td { border-top: 0; display: flex; justify-content: space-between; gap: 16px; padding: 6px 14px; text-align: right; }
+  .tbl-cards td::before { content: attr(data-label); color: var(--slate); font-size: 13px; text-align: left; }
+  .tbl-cards td:first-child { justify-content: flex-start; }
+  .tbl-cards td:first-child::before { content: none; }
+}
+
 /* ── Phone (canvas phone boards are 390 wide) ─────────── */
 @media (max-width: 1100px) {
   .cat-grid.cat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -20,6 +20,7 @@ const ALLOWED: Record<string, string[]> = {
   commerce: ['catalog', 'vendors', 'identity'],
   discovery: ['catalog', 'reviews', 'commerce'],
   pages: [],
+  staff: [],
 };
 
 const PURE_FORBIDDEN = [/^drizzle-orm/, /^hono/, /^postgres$/, /\/repo$/, /\/service$/, /\/routes$/, /platform\/db/, /platform\/http/, /platform\/store/];

@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import type { Deps } from '../deps';
+import type { StaffRole } from '../roles';
 
 /** The signed-in person, as every module sees them. Filled by the identity module. */
 export interface Viewer {
@@ -17,11 +18,23 @@ export interface Viewer {
   companyName: string | null;
 }
 
+
+/** A NaiView team member signed in to the staff desk. Filled by the staff module. */
+export interface StaffViewer {
+  sessionId: string;
+  memberId: string;
+  name: string;
+  roles: StaffRole[];
+  /** The role picked for this session; null until picked. */
+  role: StaffRole | null;
+}
+
 export type AppEnv = {
   Variables: {
     deps: Deps;
     requestId: string;
     viewer: Viewer | null;
+    staff: StaffViewer | null;
     csrf: string;
   };
 };

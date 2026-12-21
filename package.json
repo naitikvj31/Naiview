@@ -17,6 +17,7 @@
     "check": "npm run typecheck && npm run lint && npm run check:boundaries && npm run check:unused && npm test",
     "db:generate": "drizzle-kit generate",
     "db:reset": "rm -rf .data && tsx scripts/seed.ts",
+    "staff:invite": "tsx scripts/staff-invite.ts",
     "images": "tsx scripts/make-images.ts",
     "emails:designs": "tsx scripts/email-designs.ts",
     "build:worker": "wrangler deploy --dry-run --outdir dist",
@@ -26,8 +27,10 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@hono/node-server": "^2.1.13",
+    "@simplewebauthn/server": "^14.2.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.27",
+    "jose": "^6.3.1",
     "postgres": "^4.3.0",
     "zod": "^4.6.7"
   },

@@ -1,0 +1,106 @@
+/** The staff schema's database access. Only this module touches it. */
+import { and, eq, gt, isNull, lt, or } from 'drizzle-orm';
+import type { Db } from '../../platform/db/client';
+import { staffChallenges as challenges, staffInvites as invites, staffMembers as members, staffPasskeys as passkeys, staffSessions as sessions } from './tables';
+
+export type MemberRow = typeof members.$inferSelect;
+export type PasskeyRow = typeof passkeys.$inferSelect;
+export type SessionRow = typeof sessions.$inferSelect;
+
+export async function findMemberByEmailHash(db: Db, emailHash: string): Promise<MemberRow | undefined> {
+  const [row] = await db.select().from(members).where(eq(members.emailHash, emailHash)).limit(1);
+  return row;
+}
+
+export async function findMember(db: Db, id: string): Promise<MemberRow | undefined> {
+  const [row] = await db.select().from(members).where(eq(members.id, id)).limit(1);
+  return row;
+}
+
+export async function insertMember(db: Db, row: typeof members.$inferInsert): Promise<void> {
+  await db.insert(members).values(row);
+}
+
+export async function updateMember(db: Db, id: string, set: Partial<typeof members.$inferInsert>): Promise<void> {
+  await db.update(members).set(set).where(eq(members.id, id));
+}
+
+export async function insertInvite(db: Db, row: typeof invites.$inferInsert): Promise<void> {
+  await db.insert(invites).values(row);
+}
+
+export async function findOpenInvite(db: Db, tokenHash: string, now: Date) {
+  const [row] = await db
+    .select()
+    .from(invites)
+    .where(and(eq(invites.tokenHash, tokenHash), isNull(invites.usedAt), gt(invites.expiresAt, now)))
+    .limit(1);
+  return row;
+}
+
+export async function useInvites(db: Db, memberId: string, now: Date): Promise<void> {
+  await db.update(invites).set({ usedAt: now }).where(and(eq(invites.memberId, memberId), isNull(invites.usedAt)));
+}
+
+export async function passkeysOf(db: Db, memberId: string): Promise<PasskeyRow[]> {
+  return db.select().from(passkeys).where(eq(passkeys.memberId, memberId)).orderBy(passkeys.createdAt);
+}
+
+export async function passkeyTaken(db: Db, credentialId: string): Promise<boolean> {
+  return (await db.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.credentialId, credentialId)).limit(1)).length > 0;
+}
+
+export async function insertPasskey(db: Db, row: typeof passkeys.$inferInsert): Promise<void> {
+  await db.insert(passkeys).values(row);
+}
+
+export async function usePasskey(db: Db, id: string, counter: number, now: Date): Promise<void> {
+  await db.update(passkeys).set({ counter, lastUsedAt: now }).where(eq(passkeys.id, id));
+}
+
+export async function insertChallenge(db: Db, row: typeof challenges.$inferInsert): Promise<void> {
+  await db.insert(challenges).values(row);
+}
+
+/** Marks the challenge used and returns it, once. A second call, or a late one, gets nothing. */
+export async function takeChallenge(db: Db, id: string, memberId: string, purpose: 'register' | 'signin', now: Date) {
+  const [row] = await db
+    .update(challenges)
+    .set({ usedAt: now })
+    .where(
+      and(eq(challenges.id, id), eq(challenges.memberId, memberId), eq(challenges.purpose, purpose), isNull(challenges.usedAt), gt(challenges.expiresAt, now)),
+    )
+    .returning();
+  return row;
+}
+
+export async function insertSession(db: Db, row: typeof sessions.$inferInsert): Promise<void> {
+  await db.insert(sessions).values(row);
+}
+
+export async function findLiveSession(db: Db, tokenHash: string, now: Date): Promise<SessionRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.tokenHash, tokenHash), isNull(sessions.revokedAt), gt(sessions.expiresAt, now)))
+    .limit(1);
+  return row;
+}
+
+export async function updateSession(db: Db, id: string, set: Partial<typeof sessions.$inferInsert>): Promise<void> {
+  await db.update(sessions).set(set).where(eq(sessions.id, id));
+}
+
+/** Housekeeping: spent challenges and sessions that ended more than 90 days ago. */
+export async function sweep(db: Db, now: Date): Promise<{ challenges: number; sessions: number }> {
+  const old = new Date(now.getTime() - 90 * 86_400_000);
+  const c = await db
+    .delete(challenges)
+    .where(or(lt(challenges.expiresAt, now), lt(challenges.usedAt, now)))
+    .returning({ id: challenges.id });
+  const s = await db
+    .delete(sessions)
+    .where(or(lt(sessions.expiresAt, old), lt(sessions.revokedAt, old)))
+    .returning({ id: sessions.id });
+  return { challenges: c.length, sessions: s.length };
+}

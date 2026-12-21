@@ -14,8 +14,12 @@ export interface AppConfig {
   trustStage: TrustStage;
   /** Changes whenever CSS or JS changes, so browsers can cache assets for a year. */
   assetVersion: string;
-  /** Staff console origin, for NaiView team emails. */
+  /** Staff desk origin, a separate site from siteUrl so staff cookies never reach public pages. */
   adminUrl: string;
+  /** Only Google Workspace accounts at this domain can be staff. */
+  staffDomain: string;
+  /** Cloudflare Access in front of the staff desk. Required in production; absent locally, where a stand-in asks for the email. */
+  access: { teamDomain: string; aud: string } | null;
   /** Postal address in every email's footer; anti-spam laws ask for one. Required in production. */
   mailPostalAddress: string;
 }
@@ -46,6 +50,9 @@ const EnvSchema = z.object({
   TRUST_STAGE: z.enum(['launch', 'learning', 'steady']).default('launch'),
   ASSET_VERSION: z.string().regex(/^[a-z0-9]{1,16}$/).optional(),
   ADMIN_URL: z.url({ protocol: /^https?$/ }).optional(),
+  STAFF_DOMAIN: z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/).default('naiview.com'),
+  ACCESS_TEAM_DOMAIN: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+\.cloudflareaccess\.com$/).optional(),
+  ACCESS_AUD: z.string().trim().regex(/^[a-f0-9]{64}$/).optional(),
   MAIL_POSTAL_ADDRESS: z.string().trim().min(10).max(200).optional(),
 });
 
@@ -74,6 +81,9 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
   const e = parsed.data;
   const prod = e.APP_ENV === 'production';
   const siteUrl = e.SITE_URL.replace(/\/+$/, '');
+  // Locally the desk lives on desk.localhost, which browsers treat as its own secure origin.
+  const site = new URL(siteUrl);
+  const adminUrl = (e.ADMIN_URL ?? `${site.protocol}//desk.${site.host}`).replace(/\/+$/, '');
 
   let hmacKey = DEV_HMAC_KEY;
   let encKey = DEV_ENC_KEY;
@@ -88,6 +98,9 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
     if (sameBytes(hmacKey, encKey)) throw new Error('HMAC_KEY and ENC_KEY must be different');
     if (!siteUrl.startsWith('https://')) throw new Error('SITE_URL must use https in production');
     if (!e.MAIL_POSTAL_ADDRESS) throw new Error('MAIL_POSTAL_ADDRESS is required in production: every email shows it');
+    if (!e.ADMIN_URL?.startsWith('https://')) throw new Error('ADMIN_URL must be set and use https in production');
+    if (new URL(adminUrl).host === site.host) throw new Error('ADMIN_URL must be a different host from SITE_URL');
+    if (!e.ACCESS_TEAM_DOMAIN || !e.ACCESS_AUD) throw new Error('ACCESS_TEAM_DOMAIN and ACCESS_AUD are required in production: the staff desk sits behind Cloudflare Access');
   }
 
   return {
@@ -98,7 +111,9 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
     encKey,
     trustStage: e.TRUST_STAGE,
     assetVersion: e.ASSET_VERSION ?? 'v1',
-    adminUrl: (e.ADMIN_URL ?? siteUrl).replace(/\/+$/, ''),
+    adminUrl,
+    staffDomain: e.STAFF_DOMAIN,
+    access: e.ACCESS_TEAM_DOMAIN && e.ACCESS_AUD ? { teamDomain: e.ACCESS_TEAM_DOMAIN, aud: e.ACCESS_AUD } : null,
     mailPostalAddress: e.MAIL_POSTAL_ADDRESS ?? 'Postal address to be added before launch',
   };
 }

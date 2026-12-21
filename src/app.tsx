@@ -1,5 +1,5 @@
 /** Composes the application: platform middleware, module routes, event handlers and error pages. Runtime-neutral. */
-import { Hono, type MiddlewareHandler } from 'hono';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import type { Deps } from './platform/deps';
@@ -12,6 +12,7 @@ import { discoveryRoutes, refreshListingStats } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from './modules/identity';
 import { pageRoutes } from './modules/pages';
 import { reviewEmailHandlers, reviewRoutes } from './modules/reviews';
+import { accessGate, requireStaff, staffRoutes, sweepStaff } from './modules/staff';
 import { vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
@@ -37,6 +38,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   const now = deps.now();
   const counts = {
     ...(await sweepIdentity(deps)),
+    ...(await sweepStaff(deps)),
     rateLimits: await sweepRateLimits(deps.db, now),
     sentEvents: await sweepSentEvents(deps.db, now),
   };
@@ -65,43 +67,22 @@ export interface AppOptions {
 /** Paths that read the session. Public, cacheable pages never do, so they can't leak one person's page to another. */
 const SIGNED_IN_PATHS = ['/signin', '/signin/*', '/signout', '/account', '/account/*', '/business', '/business/*', '/products/:slug/write', '/reviews/*', '/write-a-review'];
 
-export function createApp(deps: Deps, opts: AppOptions = {}) {
-  const bus = opts.bus ?? createEventBus();
-  const app = new Hono<AppEnv>();
+/** Forms are small; anything bigger is refused before it is parsed (section 15). */
+const smallBodies = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.text('Too large', 413) });
 
-  app.use('*', provideDeps(deps));
-  app.use('*', securityHeaders);
-  if (opts.assets) {
-    app.use('/assets/*', opts.assets);
-    app.use('/brand/*', opts.assets);
-    app.use('/favicon.svg', opts.assets);
-    app.use('/apple-touch-icon.png', opts.assets);
-  }
-  app.get('/favicon.ico', (c) => c.redirect('/favicon.svg', 301));
-  app.use('*', canonicalPaths);
-  // Forms are small; anything bigger is refused before it is parsed (section 15).
-  app.use('*', bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.text('Too large', 413) }));
-  app.use('*', csrfProtection);
-  for (const p of SIGNED_IN_PATHS) app.use(p, withViewer);
-
-  // Run waiting events after every request that may have changed something.
-  app.use('*', async (c, next) => {
+/** Runs waiting events after every request that may have changed something. */
+function drainAfterWrites(deps: Deps, bus: EventBus, opts: AppOptions): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
     await next();
     if (c.req.method === 'GET' || c.req.method === 'HEAD') return;
     const work = bus.drain(deps).catch((err) => deps.log('error', 'event drain failed', { error: String(err) }));
     if (opts.defer === 'inline') await work;
     else if (opts.defer) opts.defer(work);
-  });
+  };
+}
 
-  app.route('/', discoveryRoutes());
-  app.route('/', identityRoutes());
-  app.route('/', reviewRoutes());
-  app.route('/', vendorRoutes());
-  app.route('/', commerceRoutes());
-  app.route('/', pageRoutes());
-
+function handleErrors(app: Hono<AppEnv>, deps: Deps): void {
   app.notFound((c) => notFound(c));
-
   app.onError((err, c) => {
     if (err instanceof HTTPException) {
       if (err.status === 403) return forbidden(c, err.message === 'origin' || err.message === 'csrf' ? 'csrf' : 'denied');
@@ -120,6 +101,81 @@ export function createApp(deps: Deps, opts: AppOptions = {}) {
     deps.log('error', 'unhandled error', { requestId: c.var.requestId, path: new URL(c.req.url).pathname, error: err instanceof Error ? (err.stack ?? err.message) : String(err) });
     return serverError(c);
   });
+}
 
+function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
+  const app = new Hono<AppEnv>();
+
+  app.use('*', provideDeps(deps));
+  app.use('*', securityHeaders);
+  if (opts.assets) {
+    app.use('/assets/*', opts.assets);
+    app.use('/brand/*', opts.assets);
+    app.use('/favicon.svg', opts.assets);
+    app.use('/apple-touch-icon.png', opts.assets);
+  }
+  app.get('/favicon.ico', (c) => c.redirect('/favicon.svg', 301));
+  app.use('*', canonicalPaths);
+  app.use('*', smallBodies);
+  app.use('*', csrfProtection('public'));
+  for (const p of SIGNED_IN_PATHS) app.use(p, withViewer);
+  app.use('*', drainAfterWrites(deps, bus, opts));
+
+  app.route('/', discoveryRoutes());
+  app.route('/', identityRoutes());
+  app.route('/', reviewRoutes());
+  app.route('/', vendorRoutes());
+  app.route('/', commerceRoutes());
+  app.route('/', pageRoutes());
+
+  handleErrors(app, deps);
+  return app;
+}
+
+/** The staff desk: its own site (admin.naiview.com), so staff cookies never reach public pages and search engines never see it. */
+function createDesk(deps: Deps, opts: AppOptions, bus: EventBus) {
+  const app = new Hono<AppEnv>();
+
+  app.use('*', provideDeps(deps));
+  app.use('*', securityHeaders);
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+  });
+  if (opts.assets) {
+    app.use('/assets/*', opts.assets);
+    app.use('/favicon.svg', opts.assets);
+  }
+  app.get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n'));
+  app.use('*', smallBodies);
+  app.use('*', accessGate);
+  app.use('*', csrfProtection('desk'));
+  app.use('*', drainAfterWrites(deps, bus, opts));
+
+  app.route('/', staffRoutes());
+  // The desk opens on the review queue.
+  app.get('/', requireStaff(), (c) => c.redirect('/reviews', 303));
+
+  handleErrors(app, deps);
+  return app;
+}
+
+/** On Workers the request carries an execution context; in Node and in tests it doesn't. */
+function executionCtxOf(c: Context) {
+  try {
+    return c.executionCtx;
+  } catch {
+    return undefined;
+  }
+}
+
+/** One Worker serves both sites; the host decides which one answers. */
+export function createApp(deps: Deps, opts: AppOptions = {}) {
+  const bus = opts.bus ?? createEventBus();
+  const site = createSite(deps, opts, bus);
+  const desk = createDesk(deps, opts, bus);
+  const deskHost = new URL(deps.config.adminUrl).host;
+  const app = new Hono();
+  app.all('*', (c) => (new URL(c.req.url).host === deskHost ? desk : site).fetch(c.req.raw, c.env, executionCtxOf(c)));
   return app;
 }

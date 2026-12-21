@@ -1,0 +1,90 @@
+import { sql } from 'drizzle-orm';
+import { bigint, boolean, check, index, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { StaffRole } from './domain';
+
+/** NaiView's own team. Kept apart from member accounts: staff can never write reviews or own a listing (section 6). */
+export const staff = pgSchema('staff');
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+
+export const staffMembers = staff.table(
+  'members',
+  {
+    id: uuid('id').primaryKey(),
+    /** HMAC of the lower-cased Google Workspace email. */
+    emailHash: text('email_hash').notNull().unique(),
+    emailEnc: text('email_enc').notNull(),
+    name: text('name').notNull(),
+    roles: jsonb('roles').notNull().$type<StaffRole[]>(),
+    state: text('state').notNull().$type<'invited' | 'active' | 'suspended' | 'left'>(),
+    invitedBy: uuid('invited_by'),
+    createdAt: ts('created_at').notNull(),
+    activatedAt: ts('activated_at'),
+  },
+  (t) => [check('staff_members_state_ck', sql`${t.state} in ('invited','active','suspended','left')`)],
+);
+
+/** One-time onboarding links. Stored only as a keyed hash; the link itself is shown once. */
+export const staffInvites = staff.table('invites', {
+  id: uuid('id').primaryKey(),
+  memberId: uuid('member_id')
+    .notNull()
+    .references(() => staffMembers.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: ts('created_at').notNull(),
+  expiresAt: ts('expires_at').notNull(),
+  usedAt: ts('used_at'),
+});
+
+export const staffPasskeys = staff.table(
+  'passkeys',
+  {
+    id: uuid('id').primaryKey(),
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => staffMembers.id, { onDelete: 'cascade' }),
+    /** base64url credential id, as the browser reports it. */
+    credentialId: text('credential_id').notNull().unique(),
+    /** base64url COSE public key. A public key: safe to store as is. */
+    publicKey: text('public_key').notNull(),
+    counter: bigint('counter', { mode: 'number' }).notNull().default(0),
+    transports: jsonb('transports').notNull().$type<string[]>().default([]),
+    backedUp: boolean('backed_up').notNull().default(false),
+    label: text('label').notNull(),
+    createdAt: ts('created_at').notNull(),
+    lastUsedAt: ts('last_used_at'),
+  },
+  (t) => [index('staff_passkeys_member_idx').on(t.memberId)],
+);
+
+/** WebAuthn challenges: single use, 5 minutes. */
+export const staffChallenges = staff.table('challenges', {
+  id: uuid('id').primaryKey(),
+  memberId: uuid('member_id')
+    .notNull()
+    .references(() => staffMembers.id, { onDelete: 'cascade' }),
+  purpose: text('purpose').notNull().$type<'register' | 'signin'>(),
+  challenge: text('challenge').notNull(),
+  expiresAt: ts('expires_at').notNull(),
+  usedAt: ts('used_at'),
+});
+
+export const staffSessions = staff.table(
+  'sessions',
+  {
+    id: uuid('id').primaryKey(),
+    tokenHash: text('token_hash').notNull().unique(),
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => staffMembers.id, { onDelete: 'cascade' }),
+    /** Picked after the passkey, one per session (screen A01 step 3). Null until then. */
+    role: text('role').$type<StaffRole>(),
+    createdAt: ts('created_at').notNull(),
+    lastSeenAt: ts('last_seen_at').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    revokedAt: ts('revoked_at'),
+    ipPrefixHash: text('ip_prefix_hash'),
+    userAgent: text('user_agent'),
+  },
+  (t) => [index('staff_sessions_member_idx').on(t.memberId)],
+);

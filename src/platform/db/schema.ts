@@ -7,3 +7,4 @@ export * from '../../modules/reviews/tables';
 export * from '../../modules/trust/tables';
 export * from '../../modules/discovery/tables';
 export * from '../../modules/commerce/tables';
+export * from '../../modules/staff/tables';
