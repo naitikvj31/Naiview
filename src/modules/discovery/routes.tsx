@@ -150,7 +150,7 @@ export function discoveryRoutes() {
         ),
         description: pickDescription([
           `${cat.name}: compare ${plural(ranked.length, ranked[0]?.listing.type === 'service' ? 'provider' : 'product')} by ${plural(reviews, 'verified review')} from Indian businesses.`,
-          'Ranked by recency-weighted ratings; payments never change the order.',
+          'Newer reviews count more; payments never change the order.',
           'See prices in USD and features.',
         ]),
         canonical: absUrl(c, path),

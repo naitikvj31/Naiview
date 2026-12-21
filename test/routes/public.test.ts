@@ -97,7 +97,7 @@ describe('page for businesses', () => {
     expect(m.description!.length).toBeLessThanOrEqual(155);
     expect(res.headers.get('cache-control')).toContain('public');
     expect(res.headers.get('set-cookie')).toBeNull();
-    expect(body).toContain('<h1 class="h1">Grow on trust, not on ads</h1>');
+    expect(body).toContain('<h1 class="h1">Win buyers with honest reviews</h1>');
     expect(body).toContain('action="/business/claim"');
     for (const price of ['$0', '$200', '$600', '$1,000']) expect(body).toContain(price);
     expect(body).toContain('18% GST');

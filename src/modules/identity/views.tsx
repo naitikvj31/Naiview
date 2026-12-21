@@ -58,8 +58,8 @@ export function SignInPage(props: { audience: Audience | 'team'; next: string | 
         <AudienceTabs current="team" next={props.next} />
         <h2 class="h2-lg">NaiView team</h2>
         <p class="p">
-          Staff never sign in here. The staff console has its own address, works only with a passkey on a company device, and sits behind an
-          extra access check. Nobody from NaiView will ever ask you for a sign-in code.
+          NaiView staff don’t sign in here. Their desk is a separate site that opens only with a company account and a passkey. Nobody from
+          NaiView will ever ask you for a sign-in code.
         </p>
         <LinkButton href="/signin" kind="secondary">
           Back to sign in
@@ -72,7 +72,7 @@ export function SignInPage(props: { audience: Audience | 'team'; next: string | 
     <AuthShell>
       <AudienceTabs current={props.audience} next={props.next} />
       <h2 class="h2-lg">{biz ? 'Sign in to your business account' : 'Sign in or create an account'}</h2>
-      <p class="p">{biz ? 'Use your work email, for example you@patangcrm.in. We send a 6-digit code.' : 'Use your email address. We send a 6-digit code.'}</p>
+      <p class="p">{biz ? 'Use your work email, for example you@yourcompany.com. We send a 6-digit code.' : 'Use your email address. We send a 6-digit code.'}</p>
       {props.info ? <Alert tone="info">{props.info}</Alert> : null}
       <form method="post" action="/signin" class="stack" novalidate>
         <CsrfField token={props.csrf} />
@@ -80,21 +80,21 @@ export function SignInPage(props: { audience: Audience | 'team'; next: string | 
         {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
         <TextField
           id="email"
-          label={biz ? 'Work email' : 'Email or mobile number'}
+          label={biz ? 'Work email' : 'Email'}
           type="email"
           value={props.email}
           error={props.error}
           autocomplete="email"
           inputmode="email"
           maxlength={254}
-          placeholder={biz ? 'you@company.com' : 'you@company.com or 98765 43210'}
+          placeholder="you@company.com"
           autofocus
         />
         <Button size="lg" block>
           Send code
         </Button>
       </form>
-      <p class="small">Protected by rate limits: at most 5 codes an hour per email. NaiView will never call you to ask for a code.</p>
+      <p class="small">You can ask for 5 codes an hour. Nobody from NaiView will ever call to ask you for one.</p>
     </AuthShell>
   );
 }
@@ -174,7 +174,7 @@ export function DetailsPage(props: { audience: Audience; values: DetailsValues; 
         {props.audience === 'business' ? (
           <>
             <TextField id="company" label="Company name" value={v.company} error={errFor(e, 'company')} autocomplete="organization" maxlength={100} />
-            <TextField id="website" label="Company website" value={v.website} error={errFor(e, 'website')} placeholder="patangcrm.in" maxlength={200} autocomplete="url" />
+            <TextField id="website" label="Company website" value={v.website} error={errFor(e, 'website')} placeholder="yourcompany.com" maxlength={200} autocomplete="url" />
           </>
         ) : null}
         <Checkbox

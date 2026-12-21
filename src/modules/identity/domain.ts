@@ -25,18 +25,18 @@ export const RETENTION = { spentCodeGraceMin: 60, endedSessionDays: 30 } as cons
 export type Audience = 'member' | 'business';
 
 export const MSG = {
-  emailEmpty: 'Enter your email address or mobile number.',
+  emailEmpty: 'Enter your email address.',
   emailBad: 'Check the email address. It should look like name@company.com.',
   phoneNotYet: 'Codes by text message aren’t switched on yet. Use your email address for now.',
   personalEmailNote:
     'This is a personal email. You can continue, but to claim a business page you will need an email at your company’s domain, or a DNS check.',
   sendLimit: (minutes: number) => `You have asked for 5 codes in the last hour. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
   ipLimit: (minutes: number) => `Too many codes were asked for from this connection. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
-  sendFailed: 'We could not send the email just now. Try again in a minute.',
+  sendFailed: 'We couldn’t send the email just now. Try again in a minute.',
   codeSent: (masked: string) => `We sent a 6-digit code to ${masked}. It works for 10 minutes.`,
   codeShort: 'Enter all 6 digits of the code.',
   codeWrong: (left: number) =>
-    `That code is not right. Check the newest message from NaiView and try again. ${left} ${left === 1 ? 'try' : 'tries'} left.`,
+    `That code isn’t right. Check the newest email from NaiView and try again. ${left} ${left === 1 ? 'try' : 'tries'} left.`,
   codeExpired: 'This code has expired. Codes work for 10 minutes. Tap Resend code to get a new one.',
   staffEmail: 'NaiView team addresses can’t have a member account, so staff never review products or own a listing. Use another email.',
   paused: 'Too many wrong codes. For your safety, sign-in is paused for 15 minutes. You can still browse and read reviews.',
@@ -47,8 +47,8 @@ export const MSG = {
   nameShort: 'Your name needs at least 2 letters.',
   nameLong: 'Keep your name under 60 characters.',
   companyEmpty: 'Enter your company name as customers know it.',
-  websiteEmpty: 'Enter your company website, like patangcrm.in.',
-  websiteBad: 'That does not look like a website address. Try something like patangcrm.in.',
+  websiteEmpty: 'Enter your company website, like yourcompany.com.',
+  websiteBad: 'That doesn’t look like a website address. Try something like yourcompany.com.',
   displayEmpty: 'Choose how your name shows on reviews.',
   terms: 'To create an account, agree to the Terms and Privacy Policy.',
   age: 'You must be 18 or older to use NaiView.',

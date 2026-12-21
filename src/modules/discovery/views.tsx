@@ -107,7 +107,7 @@ export function HomePage(props: { categories: CategoryRow[]; top: Ranked[]; link
             Every review checked before it goes live
           </span>
           <h1 class="h1-hero">Choose software and services on proof, not ads</h1>
-          <p class="lead">Real reviews from customers, checked by people and AI. Compare, shortlist and decide in one place. Free for buyers, always.</p>
+          <p class="lead">Real customers write the reviews, and a person checks each one before it goes live. Compare, shortlist and decide in one place. Always free for buyers.</p>
           <form method="get" action="/search" class="big-search" role="search">
             <label class="box">
               <Icon name="search" />
@@ -128,19 +128,19 @@ export function HomePage(props: { categories: CategoryRow[]; top: Ranked[]; link
         </div>
         <div class="hero-side">
           <Card>
-            <span class="chip chip-neutral">How a review earns its tick</span>
+            <span class="chip chip-neutral">What happens to every review</span>
             <ul class="checklist">
               <li>
-                <Icon name="check" /> Signed in with a confirmed email
+                <Icon name="check" /> The writer signs in with a confirmed email
               </li>
               <li>
-                <Icon name="check" /> Proof of use: invoice, order or vendor invite
+                <Icon name="check" /> A label shows how much we could confirm
               </li>
               <li>
-                <Icon name="check" /> Screened for fakes, then checked by a person
+                <Icon name="check" /> We screen it for fakes, then a person reads it
               </li>
               <li>
-                <Icon name="check" /> Reason shown if it is not published, with one appeal
+                <Icon name="check" /> If we don’t publish it, the writer is told why
               </li>
             </ul>
             <Alert tone="teal">Businesses can reply to reviews and report rule breaks. They can never pay to hide or remove an honest review.</Alert>
@@ -396,7 +396,7 @@ function SourcesCard(props: { stats: StatsRow | undefined }) {
   return (
     <Card>
       <h2 class="h2">How this rating is made</h2>
-      <p class="small">Every review carries one source, fixed when it is written. Each source is shown on its own.</p>
+      <p class="small">Organic: the writer came on their own. Invited: the business asked them to write. Incentivized: NaiView thanked them with a small reward, whatever stars they gave.</p>
       {rows.map(([k, label]) => {
         const src = s?.sources[k];
         const n = src?.count ?? 0;

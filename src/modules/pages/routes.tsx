@@ -40,21 +40,21 @@ export function pageRoutes() {
       '/trust/how-we-check',
       'How NaiView checks every review | NaiView',
       'Every review on NaiView is checked before it is published. See the checks we run, what proof of use means, and why payments never change rankings.',
-      <Article crumbs="How we check reviews" title="How we check every review" lead="Every review is checked before anyone can see it. Here is what happens, in plain words.">
+      <Article crumbs="How we check reviews" title="How we check every review" lead="Nobody sees a review until we have checked it. Here is what we look at.">
         <h2 class="h2">1. Who is writing</h2>
-        <p class="p">Every reviewer signs in with a one-time code sent to their email. A work email at their company’s own domain, a LinkedIn profile or a document such as an invoice gives more proof that they really use the product.</p>
+        <p class="p">Every reviewer signs in with a one-time code sent to their email, and the review says “Email confirmed”. Soon reviewers will also be able to show a work email, a LinkedIn profile or an invoice, and the review will name the proof.</p>
         <h2 class="h2">2. What they wrote</h2>
-        <p class="p">We check that the review is about real use, has enough detail, and contains no contact details, links or copied text. Reviews that read like a sales pitch, or that were written for a reward without saying so, are held back.</p>
+        <p class="p">It should describe real use in enough detail to help someone choose. We don’t accept contact details, links or copied text. If it reads like a sales pitch, or mentions a reward, we look closer.</p>
         <h2 class="h2">3. Signals of fake reviews</h2>
-        <p class="p">We look at patterns, never at one thing alone: many reviews from one network or device in a short time, reviews from the business’s own staff, text that closely matches other reviews, and accounts that only ever praise one company. A person on our team reads anything unusual before it goes live.</p>
+        <p class="p">People can’t review their own company’s products. Beyond that, no single sign decides. We notice several reviews of one product from the same network or device within days, text that closely matches another review, and forms filled in faster than anyone types. For now a person on our team reads every review before it goes live, whatever the checks say.</p>
         <h2 class="h2">4. How ratings are worked out</h2>
-        <p class="p">A product needs at least 3 published reviews before we show an average. Rankings use a weighted score: newer reviews and reviews with stronger proof of use count for a bit more, and products with only a few reviews are pulled toward the category average so one 5-star review can’t put a product at the top.</p>
+        <p class="p">We show an average once a product has 3 published reviews. For rankings, a review counts in full for its first year, half in its second, and a quarter after that. Stronger proof of use adds a little weight. Products with only a few reviews are pulled toward the category average, so one 5-star review can’t put a product at the top.</p>
         <Card>
           <h3 class="h3">What money can’t buy</h3>
-          <p class="p">Businesses can pay for tools such as review invitations and analytics. They can never pay to remove an honest review, change a rating, or move up a ranking. Sponsored placements are always labelled “Sponsored”.</p>
+          <p class="p">Businesses will be able to pay for tools such as review invites. They can never pay to remove an honest review, change a rating or move up a ranking. If we ever show a sponsored place, it will say “Sponsored”.</p>
         </Card>
         <h2 class="h2">5. Reporting a review</h2>
-        <p class="p">Anyone can report a review they think is fake or breaks our guidelines. A person reviews every report. Businesses can reply to reviews publicly, but they can’t edit or hide them.</p>
+        <p class="p">If a review looks fake or breaks our guidelines, report it. A person reads every report. Businesses can reply in public, but they can’t edit or hide a review.</p>
       </Article>,
     ),
   );
@@ -64,8 +64,8 @@ export function pageRoutes() {
       c,
       '/trust/guidelines',
       'Review guidelines for writers | NaiView',
-      'What a good NaiView review includes, what isn’t allowed, and how to say you got a reward. Short, honest reviews from real users help everyone choose.',
-      <Article crumbs="Review guidelines" title="Review guidelines" lead="Help other businesses choose well. Write about your own real use, in your own words.">
+      'What to put in a good NaiView review, what isn’t allowed, and why we don’t publish reviews written for a reward.',
+      <Article crumbs="Review guidelines" title="Review guidelines" lead="Write about something you’ve used yourself, in your own words. The next buyer is relying on it.">
         <h2 class="h2">A good review</h2>
         <ul class="list">
           <li>Is about a product or service you used yourself in the last 2 years.</li>
@@ -77,10 +77,10 @@ export function pageRoutes() {
           <li>Reviews of your own company, your employer, or a competitor.</li>
           <li>Emails, phone numbers, links or anyone’s personal details.</li>
           <li>Hate, threats, or private information about named people.</li>
-          <li>Copied text, or reviews written by AI on your behalf without your own experience.</li>
+          <li>Copied text, or text an AI tool wrote about a product you haven’t used.</li>
         </ul>
         <h2 class="h2">Rewards</h2>
-        <p class="p">If anyone gave you something for writing (a gift card, a discount, a free month), say so on the form. The review can still be published and will be labelled. Hiding a reward is not allowed.</p>
+        <p class="p">We don’t publish reviews that someone paid for with a gift card, a discount or a free month. The form asks about this, so please answer honestly. If a business offers you something for a good review, tell us at trust@naiview.com.</p>
       </Article>,
     ),
   );
@@ -115,14 +115,20 @@ export function pageRoutes() {
         <ul class="list">
           <li>Your email, to sign you in. Stored encrypted.</li>
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
-          <li>Security signals such as a shortened IP address and a device cookie, used only to stop fake reviews and abuse.</li>
+          <li>A shortened IP address and a device cookie. We use them to stop fake reviews and abuse, and to count a website visit only once.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
-        <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or our fraud signals.</p>
+        <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found.</p>
+        <h2 class="h2">How long we keep it</h2>
+        <ul class="list">
+          <li>Sign-in codes: about an hour after they are used or expire.</li>
+          <li>Records of signed-in devices: 30 days after the session ends.</li>
+          <li>Your account and reviews: until you ask us to delete them.</li>
+        </ul>
         <h2 class="h2">Visit tags</h2>
         <p class="p">When you click Visit website, NaiView may add tags (utm_source=naiview and a random visit id) to the link so the business can count visits from NaiView. The tags never include your name, email or account. You can turn them off on the privacy choices page.</p>
         <h2 class="h2">Your rights</h2>
-        <p class="p">You can see, correct or delete your data, and withdraw consent, under India’s Digital Personal Data Protection Act, 2023. Email privacy@naiview.com.</p>
+        <p class="p">India’s Digital Personal Data Protection Act, 2023 lets you see, correct or delete your data and withdraw your consent. Email privacy@naiview.com and we’ll do it.</p>
         <p class="p">
           <a href="/privacy/choices">Privacy choices</a>
         </p>

@@ -47,7 +47,7 @@ export function notFound(c: Ctx) {
         </>
       }
     >
-      <p class="sub">The address may be mistyped, or the page may have moved. Reviews and product pages never move without a redirect, so a search will find it.</p>
+      <p class="sub">The address may be mistyped, or the page may be gone. Try searching for the product or category.</p>
     </StatusPage>,
     404,
   );
@@ -95,7 +95,7 @@ export function serverError(c: Ctx, status: ContentfulStatusCode = 500) {
     c,
     { title: 'Something went wrong | NaiView', robots: 'noindex, nofollow' },
     <StatusPage icon="alert" tone="bad" title="Something went wrong on our side" reference={ref(c)} actions={<LinkButton href="/">Go to the home page</LinkButton>}>
-      <p class="sub">It isn’t your fault and nothing was posted twice. Try again in a minute. If it keeps happening, contact support with the reference below.</p>
+      <p class="sub">It isn’t your fault. Try again in a minute. If it keeps happening, email support@naiview.com with the reference below.</p>
     </StatusPage>,
     status,
   );

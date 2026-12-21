@@ -6,7 +6,7 @@ import { REPLY_MAX, REPLY_MIN, type ReplyRow, ReviewCard, type ReviewRow } from 
 /** Plans and prices decided for launch (blueprint section 22), in USD a month. Only Free is open today. */
 const PLANS: { name: string; usd: number; line: string }[] = [
   { name: 'Free', usd: 0, line: 'Claim your page, add website buttons and see their clicks.' },
-  { name: 'Starter', usd: 200, line: 'Review invites, badges and a website widget.' },
+  { name: 'Starter', usd: 200, line: 'Review invites, badges and a widget for your website.' },
   { name: 'Growth', usd: 600, line: 'Demo booking, buyer interest and the API.' },
   { name: 'Scale', usd: 1000, line: 'Many products, single sign-on and priority help.' },
 ];
@@ -16,7 +16,7 @@ export function ForBusinessesPage() {
   return (
     <div class="wrap">
       <div class="stack biz-hero">
-        <h1 class="h1">Grow on trust, not on ads</h1>
+        <h1 class="h1">Win buyers with honest reviews</h1>
         <p class="sub">
           Claim your free NaiView page with a work email. Buyers in India read checked reviews here before they choose, and every business follows the same rules.
         </p>
@@ -42,7 +42,7 @@ export function ForBusinessesPage() {
             <p class="small">Free. About 3 minutes if your email matches your website.</p>
             <ol class="steps-list">
               <li>
-                <strong>Find your company.</strong> Search for your product or service. If a teammate already claimed it, ask to join and the owner approves you.
+                <strong>Find your company.</strong> Search for your product or service. If a teammate already claimed it, ask to join.
               </li>
               <li>
                 <strong>Sign in with your work email.</strong> Use an address at your website’s domain. We send a 6-digit code, so there is no password to remember.
@@ -127,7 +127,7 @@ export function ForBusinessesPage() {
                 <Icon name="x" /> Reviewers’ contact details
               </li>
             </ul>
-            <p class="small">Sponsored places are always labelled “Sponsored” and never move the ranked list.</p>
+            <p class="small">If we ever show a sponsored place, it will say “Sponsored” and sit outside the ranked list.</p>
           </Card>
         </div>
       </div>

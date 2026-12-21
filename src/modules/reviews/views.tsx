@@ -188,7 +188,7 @@ export function WritePage(props: {
                 <Segmented
                   id="proof"
                   legend="Show that you use it"
-                  hint="Proof by invoice, work email or LinkedIn is coming soon. Without proof, your review shows “Not verified”."
+                  hint="Proof by invoice, work email or LinkedIn is coming soon. Until then your review shows “Email confirmed”."
                   options={[['none', 'Skip proof for now']]}
                   value={f.proof || 'none'}
                   error={errFor(e, 'proof')}
@@ -306,7 +306,7 @@ const STATUS_COPY: Record<string, { tone: 'ok' | 'info' | 'warn' | 'bad'; title:
   submitted: { tone: 'info', title: 'Thank you. Your review is being checked', text: 'Most reviews are checked within 24 hours. We will email you when it is live, or if we need anything.' },
   screening: { tone: 'info', title: 'Thank you. Your review is being checked', text: 'Most reviews are checked within 24 hours. We will email you when it is live, or if we need anything.' },
   needs_info: { tone: 'warn', title: 'We need something from you', text: 'Check your email: we asked for proof or a small fix. The request expires after 14 days.' },
-  rejected: { tone: 'bad', title: 'This review can’t be published', text: 'The reason is below. You can appeal once.' },
+  rejected: { tone: 'bad', title: 'This review can’t be published', text: 'The reason is below. If you think we got it wrong, write to trust@naiview.com with your review number.' },
 };
 
 export const STATUS_LABEL: Record<string, [string, 'ok' | 'blue' | 'warn' | 'bad' | 'neutral']> = {

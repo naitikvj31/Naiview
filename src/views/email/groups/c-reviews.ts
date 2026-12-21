@@ -12,7 +12,7 @@ const C01 = define({
     preheader: 'We check every review before it goes live, usually within a day.',
     blocks: [
       { kind: 'h', text: 'Your review is in' },
-      { kind: 'p', text: md`Thanks, ${v.firstName}. Before your review of ${v.product} goes live, we check that you use it and that it follows our ${guidelines(ctx)}.` },
+      { kind: 'p', text: md`Thanks, ${v.firstName}. Before your review of ${v.product} goes live, a person checks it against our ${guidelines(ctx)}.` },
       { kind: 'facts', rows: [['Review', v.reviewId], ['Status', 'Being checked'], ['Usually takes', 'Under 24 hours']] },
       { kind: 'p', text: 'We’ll email you when it’s live, or if we need anything.' },
       { kind: 'button', label: 'See your reviews', href: at(ctx.siteUrl, '/account/reviews') },

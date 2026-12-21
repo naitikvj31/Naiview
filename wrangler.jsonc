@@ -1,4 +1,5 @@
 // Cloudflare Workers config (section 12). Secrets (HMAC_KEY, ENC_KEY) are set with `wrangler secret put`, never here.
+// ACCESS_TEAM_DOMAIN, ACCESS_AUD and MAIL_POSTAL_ADDRESS are still to be added; the Worker won't start without them.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "naiview",
@@ -8,7 +9,7 @@
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "00000000000000000000000000000000" }],
   "triggers": { "crons": ["*/5 * * * *", "7 * * * *"] }, // CRONS in src/app.tsx: deliver events, hourly housekeeping
-  "vars": { "APP_ENV": "production", "SITE_URL": "https://naiview.com", "TRUST_STAGE": "launch", "ASSET_VERSION": "v1" },
+  "vars": { "APP_ENV": "production", "SITE_URL": "https://naiview.com", "ADMIN_URL": "https://admin.naiview.com", "TRUST_STAGE": "launch", "ASSET_VERSION": "v1" },
   "observability": { "enabled": true },
   "send_metrics": false
 }
