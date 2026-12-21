@@ -1,6 +1,7 @@
 /**
  * Draws NaiView's PNG images from the logo mark in public/favicon.svg, using the system Chrome:
  *   public/assets/logo-512.png      logo for search engines (Organization JSON-LD)
+ *   public/brand/email-logo.png     logo in emails (shown at 28 px; drawn at 2x for sharp screens)
  *   public/apple-touch-icon.png     home-screen icon on iPhones (180 x 180, no transparency)
  *   public/assets/og-v1.png         the picture shown when a NaiView link is shared (1200 x 630)
  * Run after changing the logo: npm run images
@@ -22,6 +23,12 @@ const pages: { out: string; w: number; h: number; html: string }[] = [
     w: 512,
     h: 512,
     html: `${base}<body style="background:transparent">${mark.replace('<svg ', '<svg width="512" height="512" ')}</body>`,
+  },
+  {
+    out: 'public/brand/email-logo.png',
+    w: 56,
+    h: 56,
+    html: `${base}<body style="background:transparent">${mark.replace('<svg ', '<svg width="56" height="56" ')}</body>`,
   },
   {
     out: 'public/apple-touch-icon.png',
@@ -53,7 +60,7 @@ for (const p of pages) {
   const page = await browser.newPage({ viewport: { width: p.w, height: p.h } });
   await page.setContent(p.html, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({ path: p.out, omitBackground: p.out.endsWith('logo-512.png') });
+  await page.screenshot({ path: p.out, omitBackground: p.out.endsWith('logo-512.png') || p.out.endsWith('email-logo.png') });
   await page.close();
   console.log(`wrote ${p.out}`);
 }

@@ -18,6 +18,7 @@
     "db:generate": "drizzle-kit generate",
     "db:reset": "rm -rf .data && tsx scripts/seed.ts",
     "images": "tsx scripts/make-images.ts",
+    "emails:designs": "tsx scripts/email-designs.ts",
     "build:worker": "wrangler deploy --dry-run --outdir dist",
     "e2e": "playwright test",
     "e2e:desktop": "playwright test --project=desktop"

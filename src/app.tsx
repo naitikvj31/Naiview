@@ -68,6 +68,7 @@ export function createApp(deps: Deps, opts: AppOptions = {}) {
   app.use('*', securityHeaders);
   if (opts.assets) {
     app.use('/assets/*', opts.assets);
+    app.use('/brand/*', opts.assets);
     app.use('/favicon.svg', opts.assets);
     app.use('/apple-touch-icon.png', opts.assets);
   }

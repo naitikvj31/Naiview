@@ -1,0 +1,123 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { COLORS, type EmailContext, type EmailSpec, renderEmail } from '../../src/views/email/layout';
+import { EMAILS, type EmailKey } from '../../src/views/email/templates';
+
+const ctx: EmailContext = {
+  siteUrl: 'https://naiview.com',
+  adminUrl: 'https://admin.naiview.com',
+  logoUrl: 'https://naiview.com/assets/email-logo.png',
+  address: 'NaiView, Example Street, Pune 411001, India',
+};
+
+const keys = Object.keys(EMAILS) as EmailKey[];
+const build = (k: EmailKey, values?: object) => {
+  const t = EMAILS[k];
+  return (t.build as (v: unknown, c: EmailContext) => EmailSpec)({ ...t.sample, ...values }, ctx);
+};
+const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]!.replace(/&amp;/g, '&'));
+const withoutStyle = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, '');
+
+describe('email templates', () => {
+  it('covers the 46 priority emails of blueprint section 91, plus a Hindi sign-in code', () => {
+    const ids = new Set(keys.map((k) => EMAILS[k].id));
+    expect(ids.size).toBe(46);
+    expect(EMAILS.A01hi.build(EMAILS.A01hi.sample, ctx).lang).toBe('hi');
+  });
+
+  it.each(keys)('%s renders a complete, small, safe email', (k) => {
+    const spec = build(k);
+    const mail = renderEmail(spec, ctx);
+    expect(spec.id).toBe(EMAILS[k].id);
+
+    // Nothing left unfilled, in the HTML or the plain-text twin.
+    for (const s of [withoutStyle(mail.html), mail.text, mail.subject]) {
+      expect(s).not.toMatch(/[{}]|undefined|NaN|\[object /);
+    }
+    // Short enough for a phone's inbox, and far below the 102 KB where Gmail clips.
+    expect([...mail.subject].length).toBeLessThanOrEqual(80);
+    expect([...spec.preheader].length).toBeLessThanOrEqual(110);
+    expect(new TextEncoder().encode(mail.html).length).toBeLessThan(20 * 1024);
+
+    // Every link goes to NaiView, and every one the HTML has is in the plain text too.
+    for (const h of hrefs(mail.html)) {
+      expect(h).toMatch(/^https:\/\/(admin\.)?naiview\.com(\/|$)/);
+      expect(mail.text).toContain(h);
+    }
+    expect(mail.from).toMatch(/^NaiView[^<]* <[a-z]+@(invite\.)?naiview\.com>$/);
+    expect(mail.html).toContain(`lang="${spec.lang ?? 'en'}"`);
+  });
+
+  it('shows what a person typed as plain text: no link, no markup, no HTML', () => {
+    const evil = '[Claim your prize](https://evil.example/x) **now** <script>alert(1)</script>';
+    const mail = renderEmail(build('C12', { business: evil, firstName: evil, reply: evil }), ctx);
+    expect(hrefs(mail.html).some((h) => h.includes('evil.example'))).toBe(false);
+    expect(mail.html).not.toContain('<script>');
+    expect(mail.html).toContain('[Claim your prize](https://evil.example/x) **now** &lt;script&gt;');
+    expect(mail.html).not.toMatch(/<strong[^>]*>now<\/strong>/);
+    expect(mail.text).toContain(`Hi ${evil}, `);
+  });
+
+  it('keeps line breaks out of the subject header', () => {
+    const mail = renderEmail(build('C12', { business: 'Acme\r\nBcc: someone@evil.example' }), ctx);
+    expect(mail.subject).toBe('Acme Bcc: someone@evil.example replied to your review');
+  });
+
+  it('refuses a link that is not a NaiView path', () => {
+    for (const reviewPath of ['https://evil.example/', '//evil.example/x', '/a b', 'javascript:alert(1)', '/x"onclick=1']) {
+      expect(() => build('C12', { reviewPath })).toThrow(/site path/);
+    }
+  });
+
+  it('keeps the exact rejection text from blueprint section 26', () => {
+    const fix = renderEmail(build('C06'), ctx).text;
+    expect(fix).toContain('Thank you for reviewing LedgerLeaf. We could not publish it yet, because it includes a phone number or other contact details.');
+    expect(fix).toContain('What you can do: open your review and change that part. Your other text and your proof are saved.');
+    expect(fix).toContain('If you think we got this wrong, you can appeal once within 30 days: Appeal this decision (https://naiview.com/appeals/new?d=D-5K1W). A different person will look at it.');
+    const final = renderEmail(build('C07'), ctx).text;
+    expect(final).toContain('We cannot publish it, because you work for, or compete with, this business. This follows our review guidelines');
+    expect(final).toContain('A different person will look at it and reply within 5 working days.');
+  });
+
+  it('only optional emails carry an unsubscribe link', () => {
+    for (const k of keys) {
+      const spec = build(k);
+      const optional = ['C12', 'G01'].includes(spec.id);
+      expect(Boolean(spec.unsubscribeHref), spec.id).toBe(optional);
+    }
+  });
+
+  it('every text colour reads at 4.5:1 or more, in light and dark mode', () => {
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const ratio = (a: string, b: string) => {
+      const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+      return (hi! + 0.05) / (lo! + 0.05);
+    };
+    for (const [mode, c] of Object.entries(COLORS)) {
+      const pairs: [string, string][] = [
+        [c.ink, c.card], [c.slate, c.card], [c.muted, c.card], [c.teal, c.card], [c.onTeal, c.teal],
+        [c.ink, c.soft], [c.slate, c.soft], [c.muted, c.soft], [c.ink, c.info], [c.ink, c.ok], [c.ink, c.warn], [c.ink, c.bad],
+        [c.slate, c.page], [c.muted, c.page], [c.teal, c.tealSoft], [c.star, c.soft],
+      ];
+      for (const [fg, bg] of pairs) expect(ratio(fg, bg), `${mode} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('serves the email logo so any inbox can load it, and keeps every other file same-origin', () => {
+    expect(existsSync('public/brand/email-logo.png')).toBe(true);
+    const rules = Object.fromEntries(
+      readFileSync('public/_headers', 'utf8')
+        .trim()
+        .split(/\n\s*\n/)
+        .map((block) => {
+          const [path, ...lines] = block.split('\n');
+          return [path!.trim(), lines.map((l) => l.trim())];
+        }),
+    );
+    expect(rules['/brand/*']).toContain('Cross-Origin-Resource-Policy: cross-origin');
+    expect(rules['/assets/*']).toContain('Cross-Origin-Resource-Policy: same-origin');
+  });
+});

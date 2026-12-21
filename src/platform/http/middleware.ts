@@ -38,7 +38,8 @@ export const securityHeaders = createMiddleware<AppEnv>(async (c, next) => {
   h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()');
   h.set('Cross-Origin-Opener-Policy', 'same-origin');
-  h.set('Cross-Origin-Resource-Policy', 'same-origin');
+  // /brand/ holds the public images inboxes show, such as the email logo; they may load from anywhere. Nothing else may.
+  h.set('Cross-Origin-Resource-Policy', c.req.path.startsWith('/brand/') ? 'cross-origin' : 'same-origin');
   h.set('X-Frame-Options', 'DENY');
   if (prod) h.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
   if (!h.has('Cache-Control')) h.set('Cache-Control', 'private, no-store');
