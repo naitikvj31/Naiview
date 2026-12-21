@@ -111,7 +111,7 @@ export function RatingLine(props: { avg: number | null; count: number; size?: nu
     <span class="rating-line">
       <Stars rating={props.avg} size={props.size ?? 16} />
       <strong>{props.avg.toFixed(1)}</strong>
-      <span class="muted">({props.count.toLocaleString('en-US')} verified {props.count === 1 ? 'review' : 'reviews'})</span>
+      <span class="muted">({props.count.toLocaleString('en-US')} {props.count === 1 ? 'review' : 'reviews'})</span>
     </span>
   );
 }

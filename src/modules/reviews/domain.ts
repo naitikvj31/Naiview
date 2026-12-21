@@ -71,7 +71,7 @@ export const STAR_WORDS: Record<number, [string, string]> = {
 export const DISPLAY: Opt[] = [
   ['full', 'Full name'],
   ['first_initial', 'First name and initial'],
-  ['anonymous', 'Verified user, with role and company size'],
+  ['anonymous', 'No name, only your role and company size'],
 ];
 
 const LIMITS = {

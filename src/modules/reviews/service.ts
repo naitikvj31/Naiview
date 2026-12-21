@@ -28,7 +28,7 @@ export function isOwnCompany(viewer: Pick<Viewer, 'emailDomain'>, listing: Pick<
 }
 
 export function displayFor(viewer: Pick<Viewer, 'displayName'>, style: ValidReview['display']): string {
-  if (style === 'anonymous' || !viewer.displayName) return 'Verified user';
+  if (style === 'anonymous' || !viewer.displayName) return 'Anonymous reviewer';
   return displayNameFor(viewer.displayName, style);
 }
 

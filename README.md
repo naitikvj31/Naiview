@@ -1,6 +1,6 @@
 # NaiView
 
-NaiView is a review and reputation platform for software and services, India first. Buyers read and compare verified reviews; businesses claim their page, reply to reviews and add website buttons. Money never changes a rating.
+NaiView is a review and reputation platform for software and services, India first. Buyers read and compare reviews that were checked before they went live; businesses claim their page, reply to reviews and add website buttons. Money never changes a rating.
 
 One TypeScript codebase: [Hono](https://hono.dev) renders every page on the server (`hono/jsx`, no client framework) and runs on Cloudflare Workers with PostgreSQL through Hyperdrive. Locally it runs on Node with an in-process PostgreSQL ([PGlite](https://pglite.dev)), so there is nothing to install besides Node.
 
