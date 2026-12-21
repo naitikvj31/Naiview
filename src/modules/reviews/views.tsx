@@ -411,16 +411,16 @@ export function MyReviewsPage(props: { items: { review: ReviewRow; listingName: 
 
 const PART_LABEL = Object.fromEntries(PARTS);
 
-/** How a reviewer proved they use the product, in words (section 36). */
-/** One published review, as buyers see it (section 8: what a published review shows). */
 /** "the same day", "1 day later", "12 days later": how long the business took to answer. */
 function replyDelay(review: ReviewRow, reply: ReplyRow): string {
   const days = Math.floor((reply.createdAt.getTime() - (review.publishedAt ?? review.createdAt).getTime()) / 86_400_000);
   return days <= 0 ? 'the same day' : `${days === 1 ? '1 day' : `${days} days`} later`;
 }
 
-/** A review as buyers see it, with the business's reply. `children` adds tools below it (the business's reply form). */
-/** `report` is where the Report link goes: the public form by default, the business's own form in its inbox. */
+/**
+ * A published review as buyers see it, with the business's reply (section 8). `children` adds tools below it, such as
+ * the business's reply form; `report` is where its Report link goes: the public form, or the business's own in its inbox.
+ */
 export function ReviewCard(props: { review: ReviewRow; reply?: ReplyRow; report?: string; children?: Child }) {
   const r = props.review;
   const reply = props.reply;

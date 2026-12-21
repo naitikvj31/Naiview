@@ -53,10 +53,6 @@ export function itemList(site: string, items: Ranked[], name: string) {
 }
 
 /**
- * The product's own data. A rating is only included when the page is indexable and has 3+ reviews,
- * so search engines never see a rating that the page itself doesn't show.
- */
-/**
  * The pricing page describes the same product as its reviews page (same @id), with one Offer per
  * priced plan. No rating here: section 87 shows stars in search only for review pages.
  */
@@ -76,6 +72,10 @@ export function pricingLd(site: string, l: ListingRow, category: CategoryRow) {
   };
 }
 
+/**
+ * The product's own data. A rating is only included when the page is indexable and has 3+ reviews,
+ * so search engines never see a rating that the page itself doesn't show.
+ */
 export function productLd(
   site: string,
   l: ListingRow,

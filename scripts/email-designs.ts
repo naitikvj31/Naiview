@@ -165,7 +165,7 @@ function systemBoard(): string {
   const rules = [
     'One white column, 560 px at most, left-aligned like a letter. No grey frame, no card, no banner image.',
     'Logo and wordmark on the left, the sender’s label on the right, a hairline under both. A hairline above the footer.',
-    'Words first: what happened, what the reader can do, by when. One main button at most; a second choice is a plain link.',
+    'Words first: what happened, what the reader can do, by when. Every line earns its place: nothing repeats the subject, nothing is bold for emphasis, no filler. One main button at most; a second choice is a plain link.',
     'Colour is for meaning only. Notices are a thin coloured rule beside the text, never a filled box or a “Note:” label.',
     'Tables and inline styles, so Gmail, Outlook and Apple Mail agree. A style block only adds the phone layout and dark mode.',
     'Every email has a plain-text twin with the same words and links, and reads fully with images off.',
@@ -209,7 +209,7 @@ interface Entry {
   h: number;
 }
 
-/** One board per group keeps the canvas small: each email is a section, two to a row. */
+/** One board per group, because the canvas holds at most 512 files. Each email is a section, two to a row. */
 const SECTION_W = 1580;
 const GROUP_W = 48 * 2 + SECTION_W * 2 + 80;
 

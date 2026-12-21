@@ -8,7 +8,6 @@ import { type PartRatings, reviewReports, reviews, reviewStatusHistory, type Rev
 export type ReviewRow = typeof reviews.$inferSelect;
 export type ReplyRow = typeof vendorReplies.$inferSelect;
 
-/** Public states: live and counted (flagged stays live while it is checked). */
 /** Shown on public pages and counted in scores. A flagged review stays live while it is checked (section 26). */
 export const LIVE: ReviewStatus[] = ['published', 'flagged'];
 export const isLive = (status: ReviewStatus): boolean => LIVE.includes(status);

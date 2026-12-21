@@ -1,4 +1,4 @@
-/** Vendors' database access. */
+/** Vendors' database access. Only this module touches the vendors schema. */
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { vendorMembers, vendors } from './tables';

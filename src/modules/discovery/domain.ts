@@ -95,7 +95,6 @@ export function checkDescription(d: string): string[] {
   return p;
 }
 
-/** One address per pair, names in A to Z order (section 87). */
 /** A compare page holds 2 to 4 products; the compare bar stops at the same number. */
 export const COMPARE_MAX = 4;
 

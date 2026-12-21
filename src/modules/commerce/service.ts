@@ -12,7 +12,6 @@ import { blockedDomains, clicks, type LinkPurpose, outboundLinks } from './table
 
 export type LinkRow = typeof outboundLinks.$inferSelect;
 
-/** The "Visit website" link of each listing, for buttons on cached pages. */
 /** Each listing's live link for one button (Visit website by default), for all countries. */
 export async function visitLinks(db: Db, listingIds: string[], purpose: LinkPurpose = 'visit_website'): Promise<Map<string, string>> {
   if (listingIds.length === 0) return new Map();

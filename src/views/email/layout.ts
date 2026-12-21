@@ -14,7 +14,7 @@ export type Block =
   | { kind: 'p'; text: string }
   | { kind: 'small'; text: string }
   | { kind: 'button'; label: string; href: string }
-  /** A secondary action, shown as an outlined button under the primary one. */
+  /** A quieter second choice, shown as a plain link under the main button. */
   | { kind: 'button2'; label: string; href: string }
   | { kind: 'code'; code: string }
   | { kind: 'facts'; rows: [string, string][] }
@@ -116,18 +116,18 @@ const WORDS = {
   en: {
     label: {
       security: 'Security', account: 'Your account', trust: 'Trust team', invite: 'for {b}', business: 'For businesses',
-      billing: 'Billing', support: 'Support', team: 'NaiView team · internal', news: 'News',
+      billing: 'Billing', support: 'Support', team: 'Staff only', news: 'News',
     } satisfies Record<Stream, string>,
     why: {
-      security: 'You’re getting this because it’s about the security of your NaiView account. Security emails can’t be turned off.',
-      account: 'You’re getting this because you have a NaiView account.',
-      trust: 'You’re getting this because it’s about something you wrote or reported on NaiView. These emails can’t be turned off.',
-      invite: '{b} asked us to invite you because you’ve used their product. Your review is published whether it’s good or bad.',
-      business: 'You’re getting this because you manage a business page on NaiView.',
-      billing: 'You’re getting this because it’s a record of a payment on your NaiView account.',
+      security: 'Security emails like this one can’t be turned off.',
+      account: 'You get this because you have a NaiView account.',
+      trust: 'Emails from our Trust team can’t be turned off.',
+      invite: '{b} asked us to invite you because you’ve used their product. We publish your review whether it’s good or bad.',
+      business: 'You get this because you manage a business page on NaiView.',
+      billing: 'A record of a payment on your NaiView account.',
       support: 'Reply to this email to add anything to your case.',
       team: 'For NaiView staff only. Please don’t forward it.',
-      news: 'You’re getting this because you asked for NaiView news.',
+      news: 'You get this because you asked for NaiView news.',
     } satisfies Record<Stream, string>,
     howWeCheck: 'How NaiView checks reviews',
     privacy: 'Privacy',
@@ -138,18 +138,18 @@ const WORDS = {
   hi: {
     label: {
       security: 'सुरक्षा', account: 'आपका खाता', trust: 'ट्रस्ट टीम', invite: '{b} के लिए', business: 'बिज़नेस के लिए',
-      billing: 'बिलिंग', support: 'सपोर्ट', team: 'NaiView टीम · आंतरिक', news: 'खबरें',
+      billing: 'बिलिंग', support: 'सपोर्ट', team: 'सिर्फ़ स्टाफ़', news: 'खबरें',
     },
     why: {
-      security: 'यह ईमेल आपके NaiView खाते की सुरक्षा के बारे में है। सुरक्षा से जुड़े ईमेल बंद नहीं किए जा सकते।',
-      account: 'यह ईमेल आपके NaiView खाते के बारे में है।',
-      trust: 'यह ईमेल NaiView पर आपके लिखे या रिपोर्ट किए गए कंटेंट के बारे में है, इसलिए इसे बंद नहीं किया जा सकता।',
-      invite: '{b} ने NaiView से आपको आमंत्रित करने को कहा, क्योंकि आपने उसका प्रोडक्ट इस्तेमाल किया है। आपका रिव्यू प्रकाशित होगा, चाहे वह अच्छा हो या बुरा।',
-      business: 'आपको यह ईमेल इसलिए मिला, क्योंकि आप NaiView पर एक बिज़नेस पेज संभालते हैं।',
-      billing: 'यह आपके NaiView खाते के भुगतान का रिकॉर्ड है, इसलिए इसे बंद नहीं किया जा सकता।',
-      support: 'अपने केस में कुछ जोड़ने के लिए इस ईमेल का जवाब दें।',
-      team: 'सिर्फ़ NaiView स्टाफ़ के लिए। इसे टीम के बाहर फ़ॉरवर्ड न करें।',
-      news: 'आपको यह इसलिए मिला, क्योंकि आपने NaiView की खबरें माँगी थीं।',
+      security: 'सुरक्षा से जुड़े ईमेल बंद नहीं किए जा सकते।',
+      account: 'आपका NaiView खाता है, इसलिए यह ईमेल मिला।',
+      trust: 'ट्रस्ट टीम के ईमेल बंद नहीं किए जा सकते।',
+      invite: '{b} ने आपको बुलाने को कहा, क्योंकि आपने उनका प्रोडक्ट इस्तेमाल किया है। आपका रिव्यू अच्छा हो या बुरा, छपेगा।',
+      business: 'आप NaiView पर एक बिज़नेस पेज संभालते हैं, इसलिए यह ईमेल मिला।',
+      billing: 'यह आपके NaiView खाते के भुगतान का रिकॉर्ड है।',
+      support: 'अपने केस में कुछ जोड़ना हो, तो इसी ईमेल का जवाब दें।',
+      team: 'सिर्फ़ NaiView स्टाफ़ के लिए। कृपया फ़ॉरवर्ड न करें।',
+      news: 'आपने NaiView की खबरें माँगी थीं, इसलिए यह ईमेल मिला।',
     },
     howWeCheck: 'NaiView रिव्यू कैसे जाँचता है',
     privacy: 'प्राइवेसी',

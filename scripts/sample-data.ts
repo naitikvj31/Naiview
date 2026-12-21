@@ -112,7 +112,8 @@ export async function seedSampleData(deps: Deps): Promise<SampleSummary> {
   }
 
   // ---- Review text, written for each category so a review reads like the product it is about ---------
-  // Every list keeps 5 entries (titles 5, 3, 3), so the random picks, and with them every rating, stay the same.
+  // Keep every list's length (5 likes, dislikes and problems; 5 good, 3 middling and 3 low titles): the seeded random
+  // picks depend on it, so changing a length changes every sample rating.
   /** Lower-cases a feature name unless it is a proper name like "WhatsApp" or "Google Ads". */
   const lower = (f: string) => (/[A-Z]/.test(f.slice(1)) ? f : f.toLowerCase());
   type Like = (n: string, f: string) => string;

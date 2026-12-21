@@ -8,9 +8,8 @@ export type ListingRow = typeof listings.$inferSelect;
 
 /**
  * States whose page a buyer can open and that appear in lists, search and sitemaps. Drafts never; merged ones redirect.
- * Blueprint "Listing states": suspended and discontinued pages stay public with a banner (ProductPage already has
- * both). Only the moderation desk sets those states, so opening them, and deciding whether they take new reviews
- * and appear in search, belongs with it.
+ * The blueprint keeps suspended and discontinued pages public with a banner, but only the moderation desk sets those
+ * states, so they stay hidden until it is built.
  */
 const PUBLIC_STATES: string[] = ['unclaimed', 'claimed'];
 

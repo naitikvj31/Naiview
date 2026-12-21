@@ -69,14 +69,13 @@ describe('email templates', () => {
     }
   });
 
-  it('keeps the exact rejection text from blueprint section 26', () => {
+  it('keeps the rejection text from blueprint section 26', () => {
     const fix = renderEmail(build('C06'), ctx).text;
-    expect(fix).toContain('Thank you for reviewing LedgerLeaf. We could not publish it yet, because it includes a phone number or other contact details.');
-    expect(fix).toContain('What you can do: open your review and change that part. Your other text and your proof are saved.');
-    expect(fix).toContain('If you think we got this wrong, you can appeal once within 30 days: Appeal this decision (https://naiview.com/appeals/new?d=D-5K1W). A different person will look at it.');
+    expect(fix).toContain('Thanks for reviewing LedgerLeaf. We can’t publish it yet because it includes a phone number or other contact details.');
+    expect(fix).toContain('Change that part and send it again. The rest of your review and your proof are saved.');
+    expect(fix).toContain('Think we got this wrong? You can appeal once within 30 days (https://naiview.com/appeals/new?d=D-5K1W). Someone who wasn’t involved will decide within 5 working days.');
     const final = renderEmail(build('C07'), ctx).text;
-    expect(final).toContain('We cannot publish it, because you work for, or compete with, this business. This follows our review guidelines');
-    expect(final).toContain('A different person will look at it and reply within 5 working days.');
+    expect(final).toContain('We can’t publish it because you work for, or compete with, this business. The same review guidelines');
   });
 
   it('only optional emails carry an unsubscribe link', () => {

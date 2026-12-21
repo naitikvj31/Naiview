@@ -8,9 +8,10 @@
  * Links: values ending in "Path" are site paths ("/account"); the template adds the site address, so an email can
  * only ever link to NaiView itself.
  *
- * How the words are written: say what happened first, then what the reader can do, then by when. Short sentences,
- * plain words, real numbers. No bold for emphasis, no "Note:" labels, no filler such as "thank you for your patience".
- * C06 and C07 keep the exact text of blueprint section 26.
+ * How the words are written: what happened, what the reader can do, by when. Each line earns its place: short
+ * sentences, plain words, real numbers and dates. Nothing in the body repeats the subject. No bold for emphasis, no
+ * "Note:" labels, no filler such as "thank you for your patience". C06, C07 and REASON_TEXT carry the rejection text of
+ * blueprint section 26: change the two together.
  */
 import type { Block, EmailContext, EmailSpec } from './layout';
 
@@ -66,11 +67,16 @@ function md(strings: TemplateStringsArray, ...values: unknown[]): string {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const sign = (...parts: string[]): Block => ({ kind: 'sign', text: ['NaiView Trust team', ...parts].join(' · ') });
 const hi = (name: string): Block => ({ kind: 'p', text: md`Hi ${name},` });
-const appeal = (ctx: EmailContext, path: string, days5 = true): Block => ({
+const appeal = (ctx: EmailContext, path: string): Block => ({
   kind: 'p',
-  text: md`If you think we got this wrong, you can appeal once within 30 days: ${link('Appeal this decision', at(ctx.siteUrl, path))}. A different person will look at it${days5 ? ' and reply within 5 working days' : ''}.`,
+  text: md`Think we got this wrong? You can ${link('appeal once within 30 days', at(ctx.siteUrl, path))}. Someone who wasn’t involved will decide within 5 working days.`,
 });
 const guidelines = (ctx: EmailContext) => link('review guidelines', at(ctx.siteUrl, '/trust/guidelines'));
+/** The start of someone's words, on one line, for an inbox preview. */
+const excerpt = (text: string, max = 90) => {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+};
 
 // ─── A. Sign-in and security ─────────────────────────────────────────────────────────────────────────────────────────
 
@@ -78,8 +84,8 @@ const codeBlocks = (code: string, h: string, lead: string): Block[] => [
   { kind: 'h', text: h },
   { kind: 'p', text: lead },
   { kind: 'code', code },
-  { kind: 'notice', tone: 'info', text: 'We’ll never call, message or email you to ask for this code. If anyone asks, it isn’t NaiView.' },
-  { kind: 'small', text: 'Didn’t try to sign in? You can ignore this email. Nobody gets in without the code.' },
+  { kind: 'notice', tone: 'info', text: 'NaiView will never ask you for this code. Anyone who does isn’t us.' },
+  { kind: 'small', text: 'Didn’t try to sign in? Ignore this email. No one gets in without the code.' },
 ];
 
 const A01 = define({
@@ -94,8 +100,8 @@ const A01 = define({
     id: 'A01',
     stream: 'security',
     subject: `${v.code} is your NaiView code`,
-    preheader: 'Use it within 10 minutes.',
-    blocks: codeBlocks(v.code, 'Your sign-in code', 'Type this code on the sign-in page. It expires in 10 minutes.'),
+    preheader: 'It works for 10 minutes. Don’t share it.',
+    blocks: codeBlocks(v.code, 'Your sign-in code', 'Enter it on the sign-in page within 10 minutes.'),
   }),
 });
 
@@ -112,13 +118,13 @@ const A01hi = define({
     stream: 'security',
     lang: 'hi',
     subject: `${v.code} आपका NaiView कोड है`,
-    preheader: '10 मिनट के अंदर इस्तेमाल करें।',
+    preheader: 'यह 10 मिनट तक चलेगा। किसी को न बताएँ।',
     blocks: [
       { kind: 'h', text: 'आपका साइन-इन कोड' },
-      { kind: 'p', text: 'साइन-इन पेज पर यह कोड डालें। यह 10 मिनट में खत्म हो जाएगा।' },
+      { kind: 'p', text: 'इसे 10 मिनट के अंदर साइन-इन पेज पर डालें।' },
       { kind: 'code', code: v.code },
-      { kind: 'notice', tone: 'info', text: 'हम कभी फ़ोन, मैसेज या ईमेल पर यह कोड नहीं माँगते। कोई माँगे, तो समझिए वह NaiView नहीं है।' },
-      { kind: 'small', text: 'आपने साइन इन करने की कोशिश नहीं की? तो इस ईमेल को अनदेखा कर दें। कोड के बिना कोई अंदर नहीं आ सकता।' },
+      { kind: 'notice', tone: 'info', text: 'NaiView यह कोड कभी नहीं माँगता। जो माँगे, वह हम नहीं हैं।' },
+      { kind: 'small', text: 'आपने साइन इन नहीं किया? इस ईमेल को छोड़ दें। कोड के बिना कोई अंदर नहीं आ सकता।' },
     ],
   }),
 });
@@ -138,10 +144,9 @@ const A02 = define({
     preheader: `${v.device}, ${v.place}. Was this you?`,
     blocks: [
       { kind: 'h', text: 'Was this you?' },
-      { kind: 'p', text: md`Hi ${v.firstName}, your NaiView account was just used on a device we haven’t seen before.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, someone just signed in to your account from a new device.` },
       { kind: 'facts', rows: [['When', v.when], ['Device', v.device], ['Place', v.place]] },
-      { kind: 'p', text: 'If it was you, there’s nothing to do.' },
-      { kind: 'p', text: 'If it wasn’t, secure your account now. We’ll sign out every device, this one included, and you can sign back in with a new code.' },
+      { kind: 'p', text: 'If it was you, you’re all set. If not, secure your account now. We’ll sign out every device, and you can sign back in with a new code.' },
       { kind: 'button', label: 'Secure my account', href: at(ctx.siteUrl, v.securePath) },
       { kind: 'button2', label: 'Yes, this was me', href: at(ctx.siteUrl, v.confirmPath) },
     ],
@@ -160,11 +165,11 @@ const A20 = define({
     id: 'A20',
     stream: 'security',
     subject: 'You signed out of NaiView on your other devices',
-    preheader: `${plural(v.count, 'other sign-in')} ended. You’re still signed in on ${v.device}.`,
+    preheader: `You’re still signed in on ${v.device}.`,
     blocks: [
       { kind: 'h', text: 'Signed out on your other devices' },
-      { kind: 'p', text: md`Hi ${v.firstName}, on ${v.when} you chose “Sign out everywhere else”. We ended ${plural(v.count, 'other sign-in')}. You’re still signed in on ${v.device}.` },
-      { kind: 'notice', tone: 'warn', text: 'Wasn’t you? Change your email password first, because that’s where your NaiView codes arrive. Then sign in and check your devices.' },
+      { kind: 'p', text: md`Hi ${v.firstName}, you chose “Sign out everywhere else” on ${v.when}. We ended ${plural(v.count, 'other sign-in')}. You’re still signed in on ${v.device}.` },
+      { kind: 'notice', tone: 'warn', text: 'Wasn’t you? Change your email password first, since that’s where your codes arrive. Then check your devices.' },
       { kind: 'button', label: 'Check your devices', href: at(ctx.siteUrl, '/account') },
     ],
   }),
@@ -184,13 +189,13 @@ const B01 = define({
     id: 'B01',
     stream: 'account',
     subject: `Welcome to NaiView, ${v.firstName}`,
-    preheader: 'Reviews of business software, checked before they go live.',
+    preheader: 'Software reviews from people who use it, checked before they go live.',
     blocks: [
       { kind: 'h', text: `Welcome, ${v.firstName}` },
-      { kind: 'p', text: 'Your profile is set up. NaiView has reviews of business software written by the people who use it. We check each review before it goes live, and no company can pay to change its rating.' },
-      { kind: 'p', text: md`Most people start by ${link('browsing a category', at(ctx.siteUrl, '/categories'))} to compare tools side by side. If you use a tool at work, a review of it helps the next person choosing.` },
+      { kind: 'p', text: 'Your profile is ready. We check every review on NaiView before it goes live, and no company can pay to change its rating.' },
+      { kind: 'p', text: md`Start by ${link('browsing a category', at(ctx.siteUrl, '/categories'))} to compare tools. And if you use one at work, your review helps the next person choose.` },
       { kind: 'button', label: 'Write a review', href: at(ctx.siteUrl, '/write-a-review') },
-      { kind: 'small', text: md`You choose which emails we send. Change them any time in ${link('your account', at(ctx.siteUrl, '/account#emails'))}.` },
+      { kind: 'small', text: md`Choose which emails you get in ${link('your account', at(ctx.siteUrl, '/account#emails'))}.` },
       { kind: 'sign', text: 'The NaiView team' },
     ],
   }),
@@ -203,7 +208,7 @@ const B13 = define({
   status: 'Desk',
   to: 'Account holder',
   when: 'A Trust desk decision; one appeal within 30 days',
-  sample: { firstName: 'Rohan', until: '20 Jan 2027', reasonText: 'reviews from your account were copied from other people’s reviews.', appealPath: '/appeals/new?d=D-7Q4M', decisionId: 'D-7Q4M' },
+  sample: { firstName: 'Rohan', until: '20 Jan 2027', reasonText: 'you posted reviews copied from other people’s.', appealPath: '/appeals/new?d=D-7Q4M', decisionId: 'D-7Q4M' },
   build: (v, ctx) => ({
     id: 'B13',
     stream: 'trust',
@@ -213,7 +218,7 @@ const B13 = define({
       { kind: 'h', text: 'Your account is suspended' },
       hi(v.firstName),
       { kind: 'p', text: md`We’ve suspended your account until ${v.until} because ${v.reasonText}` },
-      { kind: 'p', text: 'Until then you can sign in and read, but you can’t write reviews, replies or reports.' },
+      { kind: 'p', text: 'You can still sign in and read, but you can’t post reviews, replies or reports.' },
       appeal(ctx, v.appealPath),
       sign(`Decision ${v.decisionId}`),
     ],
@@ -227,7 +232,7 @@ const B14 = define({
   status: 'Desk',
   to: 'Account holder',
   when: 'Two staff decide; one appeal to the Trust lead',
-  sample: { firstName: 'Rohan', reasonText: 'your account was part of a group posting fake reviews.', appealPath: '/appeals/new?d=D-9X2C', decisionId: 'D-9X2C' },
+  sample: { firstName: 'Rohan', reasonText: 'it was part of a group posting fake reviews.', appealPath: '/appeals/new?d=D-9X2C', decisionId: 'D-9X2C' },
   build: (v, ctx) => ({
     id: 'B14',
     stream: 'trust',
@@ -236,9 +241,8 @@ const B14 = define({
     blocks: [
       { kind: 'h', text: 'Your account is banned' },
       hi(v.firstName),
-      { kind: 'p', text: md`Two people on our Trust team looked at your account and decided to ban it, because ${v.reasonText}` },
-      { kind: 'p', text: 'You won’t be able to sign in or post on NaiView again.' },
-      { kind: 'p', text: md`If you think we’re wrong, you can appeal once within 30 days: ${link('Appeal to the Trust lead', at(ctx.siteUrl, v.appealPath))}. Someone who wasn’t part of this decision will reply within 5 working days.` },
+      { kind: 'p', text: md`Two people on our Trust team reviewed your account and banned it because ${v.reasonText} You can no longer sign in or post on NaiView.` },
+      { kind: 'p', text: md`Think we’re wrong? You can ${link('appeal to our Trust lead', at(ctx.siteUrl, v.appealPath))} once within 30 days. They had no part in this decision and will reply within 5 working days.` },
       sign(`Decision ${v.decisionId}`),
     ],
   }),
@@ -256,15 +260,15 @@ const B15 = define({
     id: 'B15',
     stream: 'trust',
     subject: 'Your NaiView account is active again',
-    preheader: 'You can write reviews again.',
+    preheader: 'You can post reviews again.',
     blocks: [
-      { kind: 'h', text: 'Your account is active again' },
+      { kind: 'h', text: 'Your account is back' },
       hi(v.firstName),
       {
         kind: 'p',
-        text: v.why === 'appeal' ? 'We looked at your appeal and agree with you. Your account is fully restored.' : 'Your suspension is over and your account is fully restored.',
+        text: v.why === 'appeal' ? 'We’ve looked at your appeal and agree with you. Your account is fully restored.' : 'Your suspension has ended, and your account is fully restored.',
       },
-      { kind: 'p', text: md`You can write reviews, replies and reports again. The ${guidelines(ctx)} are the same for everyone.` },
+      { kind: 'p', text: md`You can post again. Our ${guidelines(ctx)} haven’t changed.` },
       { kind: 'button', label: 'Sign in', href: at(ctx.siteUrl, '/signin') },
       sign(),
     ],
@@ -285,12 +289,12 @@ const C01 = define({
     id: 'C01',
     stream: 'trust',
     subject: `We’ve got your review of ${v.product}`,
-    preheader: 'We check every review before it goes live. Most take less than a day.',
+    preheader: 'We check every review before it goes live, usually within a day.',
     blocks: [
       { kind: 'h', text: 'Your review is in' },
-      { kind: 'p', text: md`Hi ${v.firstName}, thanks for reviewing ${v.product}. Before it goes live we check that it comes from a real user and follows our ${guidelines(ctx)}.` },
-      { kind: 'facts', rows: [['Review', v.reviewId], ['Status', 'Being checked'], ['Usually takes', 'Less than 24 hours']] },
-      { kind: 'p', text: 'We’ll email you when it’s live, or if we need anything from you.' },
+      { kind: 'p', text: md`Thanks, ${v.firstName}. Before your review of ${v.product} goes live, we check that you use it and that it follows our ${guidelines(ctx)}.` },
+      { kind: 'facts', rows: [['Review', v.reviewId], ['Status', 'Being checked'], ['Usually takes', 'Under 24 hours']] },
+      { kind: 'p', text: 'We’ll email you when it’s live, or if we need anything.' },
       { kind: 'button', label: 'See your reviews', href: at(ctx.siteUrl, '/account/reviews') },
       sign(`Review ${v.reviewId}`),
     ],
@@ -312,10 +316,10 @@ const C02 = define({
     preheader: 'Other buyers can read it now.',
     blocks: [
       { kind: 'h', text: 'Your review is live' },
-      { kind: 'p', text: md`Hi ${v.firstName}, your review of ${v.product} passed our checks. It’s now on NaiView for other buyers to read.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, your review of ${v.product} passed our checks and is now on NaiView.` },
       { kind: 'facts', rows: [['Shown as', v.proofLabel], ['Review', v.reviewId]] },
       { kind: 'button', label: 'See it on NaiView', href: at(ctx.siteUrl, v.reviewPath) },
-      { kind: 'small', text: 'If the company replies, the reply appears under your review. They can’t edit or hide what you wrote.' },
+      { kind: 'small', text: 'If the company replies, the reply shows under your review. They can’t edit or hide what you wrote.' },
       sign(`Review ${v.reviewId}`),
     ],
   }),
@@ -337,9 +341,8 @@ const C03 = define({
     blocks: [
       { kind: 'h', text: 'One more step before we publish' },
       hi(v.firstName),
-      { kind: 'p', text: md`We need to confirm you use ${v.product} before your review goes live. Until then it’s saved, but hidden.` },
-      { kind: 'p', text: 'Any one of these is enough:' },
-      { kind: 'list', items: ['An invoice or bill (we blur amounts and personal details)', 'An order number', 'An email address at the company that uses it', 'A screenshot of you signed in to it'] },
+      { kind: 'p', text: md`We need proof that you use ${v.product} before your review goes live. It’s saved until then. Any one of these works:` },
+      { kind: 'list', items: ['An invoice or bill (we blur amounts and personal details)', 'An order number', 'A work email at the company that uses it', 'A screenshot of you signed in'] },
       { kind: 'facts', rows: [['Add proof by', v.due]] },
       { kind: 'button', label: 'Add proof', href: at(ctx.siteUrl, v.proofPath) },
       { kind: 'small', text: 'We delete proof files 30 days after checking them and keep only the result.' },
@@ -363,9 +366,9 @@ const C04 = define({
     preheader: `We need it by ${v.due}.`,
     blocks: [
       { kind: 'h', text: '3 days left' },
-      { kind: 'p', text: md`Hi ${v.firstName}, your review of ${v.product} is still waiting for proof that you use it. If we don’t have it by ${v.due}, we can’t publish the review.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, your ${v.product} review still needs proof that you use it. Without it by ${v.due}, we can’t publish the review.` },
       { kind: 'button', label: 'Add proof', href: at(ctx.siteUrl, v.proofPath) },
-      { kind: 'small', text: 'Changed your mind? You don’t have to do anything. The review just won’t be published.' },
+      { kind: 'small', text: 'Changed your mind? Do nothing, and the review won’t be published.' },
       sign(`Review ${v.reviewId}`),
     ],
   }),
@@ -382,12 +385,12 @@ const C05 = define({
   build: (v, ctx) => ({
     id: 'C05',
     stream: 'trust',
-    subject: `We couldn’t publish your review of ${v.product}`,
+    subject: `Your review of ${v.product} wasn’t published`,
     preheader: 'The 14 days to add proof have passed.',
     blocks: [
-      { kind: 'h', text: 'Your review wasn’t published' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we asked for proof that you use ${v.product} and didn’t get it within 14 days, so the review wasn’t published.` },
-      { kind: 'p', text: 'This doesn’t count against you. If you still use it, you’re welcome to write a new review and add proof when you send it.' },
+      { kind: 'h', text: 'The time to add proof has run out' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we didn’t get proof that you use ${v.product} within 14 days, so your review wasn’t published.` },
+      { kind: 'p', text: 'This doesn’t count against you. If you still use it, write a new review and add proof when you send it.' },
       { kind: 'button', label: 'Write a new review', href: at(ctx.siteUrl, v.writePath) },
       sign(`Review ${v.reviewId}`),
     ],
@@ -397,12 +400,12 @@ const C05 = define({
 /** Section 26: the reason text each reason code puts into an email. */
 const REASON_TEXT = {
   personal_info: 'it includes a phone number or other contact details.',
-  no_proof: 'we could not confirm you used the product.',
+  no_proof: 'we couldn’t confirm you use the product.',
   wrong_product: 'it seems to be about a different product or company.',
-  off_topic: 'it does not describe your own experience of the product.',
+  off_topic: 'it doesn’t describe your own experience of the product.',
   conflict: 'you work for, or compete with, this business.',
-  incentive_hidden: 'you received something for this review and did not say so.',
-  fake: 'our checks show it was not written by a real customer.',
+  incentive_hidden: 'you got something for this review and didn’t say so.',
+  fake: 'our checks show a real customer didn’t write it.',
   abuse: 'it contains abuse, hate or threats.',
 } as const;
 
@@ -423,20 +426,19 @@ const C06 = define({
     reviewId: 'R-8F2K',
     decisionId: 'D-5K1W',
   },
-  // Text exactly as blueprint section 26.
   build: (v, ctx) => ({
     id: 'C06',
     stream: 'trust',
     subject: `Your review of ${v.product} needs one change`,
-    preheader: 'Change one part and send it again. Your text and proof are saved.',
+    preheader: 'Fix one part and send it again. The rest is saved.',
     blocks: [
       { kind: 'h', text: 'Your review needs one change' },
       hi(v.firstName),
-      { kind: 'p', text: md`Thank you for reviewing ${v.product}. We could not publish it yet, because ${v.reasonText}` },
-      { kind: 'p', text: '**What you can do:** open your review and change that part. Your other text and your proof are saved.' },
-      ...(v.moderatorNote ? [{ kind: 'quote', body: v.moderatorNote, by: 'Note from the moderator' } as Block] : []),
+      { kind: 'p', text: md`Thanks for reviewing ${v.product}. We can’t publish it yet because ${v.reasonText}` },
+      { kind: 'p', text: 'Change that part and send it again. The rest of your review and your proof are saved.' },
+      ...(v.moderatorNote ? [{ kind: 'quote', body: v.moderatorNote, by: 'From the moderator' } as Block] : []),
       { kind: 'button', label: 'Fix my review', href: at(ctx.siteUrl, v.fixPath) },
-      appeal(ctx, v.appealPath, false),
+      appeal(ctx, v.appealPath),
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
     ],
   }),
@@ -444,22 +446,21 @@ const C06 = define({
 
 const C07 = define({
   id: 'C07',
-  name: 'We could not publish your review',
+  name: 'We can’t publish your review',
   group: 'C',
   status: 'Desk',
   to: 'Reviewer',
   when: 'Rejected with a final reason',
   sample: { firstName: 'Aarav', product: 'LedgerLeaf', reasonText: REASON_TEXT.conflict as string, appealPath: '/appeals/new?d=D-6N3R', reviewId: 'R-8F2K', decisionId: 'D-6N3R' },
-  // Text exactly as blueprint section 26.
   build: (v, ctx) => ({
     id: 'C07',
     stream: 'trust',
-    subject: `We could not publish your review of ${v.product}`,
+    subject: `We can’t publish your review of ${v.product}`,
     preheader: 'You can appeal once within 30 days.',
     blocks: [
-      { kind: 'h', text: 'We could not publish your review' },
+      { kind: 'h', text: 'We can’t publish your review' },
       hi(v.firstName),
-      { kind: 'p', text: md`Thank you for taking the time to review ${v.product}. We cannot publish it, because ${v.reasonText} This follows our ${guidelines(ctx)}, which apply to every review on NaiView.` },
+      { kind: 'p', text: md`Thanks for reviewing ${v.product}. We can’t publish it because ${v.reasonText} The same ${guidelines(ctx)} apply to every review on NaiView.` },
       appeal(ctx, v.appealPath),
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
     ],
@@ -485,15 +486,16 @@ const C12 = define({
     id: 'C12',
     stream: 'account',
     subject: `${v.business} replied to your review`,
-    preheader: `Their reply to your review of ${v.product}.`,
-    why: 'You’re getting this because we let you know when a company replies to your reviews. One click turns it off.',
+    // The inbox preview shows the start of the reply itself.
+    preheader: `“${excerpt(v.reply)}”`,
+    why: 'We email you when a company replies to your reviews. Unsubscribe turns this off in one click.',
     unsubscribeHref: at(ctx.siteUrl, v.stopPath),
     blocks: [
       { kind: 'h', text: `${v.business} replied` },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.business} answered your review of ${v.product}:` },
+      { kind: 'p', text: md`Hi ${v.firstName}, here’s their reply to your review of ${v.product}:` },
       { kind: 'quote', body: v.reply, by: v.business },
-      { kind: 'button', label: 'Read it on NaiView', href: at(ctx.siteUrl, v.reviewPath) },
-      { kind: 'small', text: 'Companies can reply to reviews, but they can’t edit or remove them. They’re also not allowed to offer you anything to change yours.' },
+      { kind: 'button', label: 'See it on NaiView', href: at(ctx.siteUrl, v.reviewPath) },
+      { kind: 'small', text: 'Companies can reply to reviews, but they can’t edit or remove them, or offer you anything to change yours.' },
     ],
   }),
 });
@@ -509,15 +511,15 @@ const C13 = define({
   build: (v, ctx) => ({
     id: 'C13',
     stream: 'trust',
-    subject: `Someone has asked us to remove your ${v.product} review`,
-    preheader: `It stays up while we look. You can add proof until ${v.due}.`,
+    subject: `Someone asked us to remove your ${v.product} review`,
+    preheader: `It stays up while we look. You can respond until ${v.due}.`,
     blocks: [
       { kind: 'h', text: 'A request to remove your review' },
       hi(v.firstName),
-      { kind: 'p', text: md`We’ve had a request to remove your review of ${v.product}. The reason given was “${v.reason}”. We don’t share who asked.` },
-      { kind: 'p', text: md`Your review stays up while a senior moderator looks into it. If you’d like to, you can add proof or a note by ${v.due}. You don’t have to.` },
+      { kind: 'p', text: md`Someone asked us to remove your review of ${v.product}, saying “${v.reason}”. We don’t share who asked.` },
+      { kind: 'p', text: md`Your review stays up while we look into it. You can add proof or a note by ${v.due}, but you don’t have to.` },
       { kind: 'button', label: 'Add proof or a note', href: at(ctx.siteUrl, v.respondPath) },
-      { kind: 'small', text: 'The moderator works outside our sales team and decides within 3 working days. We’ll email you either way.' },
+      { kind: 'small', text: md`After ${v.due}, a senior moderator outside our sales team decides within 3 working days. We’ll email you either way.` },
       sign(`Review ${v.reviewId}`, `Request ${v.requestId}`),
     ],
   }),
@@ -539,8 +541,8 @@ const C14 = define({
     blocks: [
       { kind: 'h', text: 'Your review is hidden for now' },
       hi(v.firstName),
-      { kind: 'p', text: md`We’ve hidden your review of ${v.product} because it seems to include ${v.part}. We do this straight away when someone’s privacy or safety could be at risk.` },
-      { kind: 'p', text: 'A moderator will look at it within 3 working days. If they confirm it, we’ll ask you to edit that part and the review goes back up. If not, it comes back exactly as it was.' },
+      { kind: 'p', text: md`Your review of ${v.product} seems to include ${v.part}, so we’ve hidden it. When privacy or safety may be at risk, we hide first and check after.` },
+      { kind: 'p', text: 'A moderator will check within 3 working days. If they confirm it, edit that part and the review goes back up. If not, it goes back up as it was.' },
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
     ],
   }),
@@ -558,11 +560,10 @@ const C15 = define({
     id: 'C15',
     stream: 'trust',
     subject: `Your ${v.product} review stays up`,
-    preheader: 'We looked into a request about it. It follows the guidelines.',
+    preheader: 'It follows our guidelines. Nothing for you to do.',
     blocks: [
       { kind: 'h', text: 'Your review stays up' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we’ve looked into a request about your review of ${v.product}. It follows our ${guidelines(ctx)}, so it stays up as you wrote it.` },
-      { kind: 'p', text: 'There’s nothing you need to do.' },
+      { kind: 'p', text: md`Hi ${v.firstName}, someone asked us to look at your review of ${v.product}. It follows our ${guidelines(ctx)}, so it stays up as you wrote it. You don’t need to do anything.` },
       { kind: 'button2', label: 'See your review', href: at(ctx.siteUrl, v.reviewPath) },
       sign(`Review ${v.reviewId}`, `Request ${v.requestId}`),
     ],
@@ -581,12 +582,12 @@ const C16 = define({
     id: 'C16',
     stream: 'trust',
     subject: `Please edit one part of your ${v.product} review`,
-    preheader: `Change it by ${v.due}. The rest of your review stays up.`,
+    preheader: `By ${v.due}. The rest of your review stays up.`,
     blocks: [
       { kind: 'h', text: 'Please edit one part of your review' },
       hi(v.firstName),
-      { kind: 'p', text: md`After looking into a request about your review of ${v.product}, a senior moderator found one part that breaks our ${guidelines(ctx)}: ${v.part}.` },
-      { kind: 'p', text: md`Please change it by ${v.due}. The rest of your review stays up in the meantime. If it isn’t changed by then, we’ll take the review down and leave a public note saying why.` },
+      { kind: 'p', text: md`A senior moderator looked into a request about your ${v.product} review and found one part that breaks our ${guidelines(ctx)}: ${v.part}.` },
+      { kind: 'p', text: md`Please change it by ${v.due}. The rest of your review stays up until then. If it isn’t changed, we’ll remove the review and post a public note saying why.` },
       { kind: 'button', label: 'Edit my review', href: at(ctx.siteUrl, v.editPath) },
       appeal(ctx, v.appealPath),
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
@@ -606,12 +607,12 @@ const C17 = define({
     id: 'C17',
     stream: 'trust',
     subject: `We moved your review to ${v.to}`,
-    preheader: 'Your words, rating and proof are unchanged.',
+    preheader: 'Your words, rating and proof haven’t changed.',
     blocks: [
       { kind: 'h', text: 'Your review is on the right page now' },
-      { kind: 'p', text: md`Hi ${v.firstName}, your review was on the ${v.from} page, but it’s about ${v.to}, so we moved it. Your words, rating and proof are unchanged.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, your review was on the ${v.from} page but it’s about ${v.to}, so we moved it. Nothing else changed.` },
       { kind: 'button2', label: 'See your review', href: at(ctx.siteUrl, v.reviewPath) },
-      { kind: 'small', text: 'If we’ve got this wrong, reply to this email and tell us.' },
+      { kind: 'small', text: 'If we got this wrong, reply and tell us.' },
       sign(`Review ${v.reviewId}`),
     ],
   }),
@@ -628,7 +629,7 @@ const C18 = define({
     firstName: 'Aarav',
     product: 'LedgerLeaf',
     label: 'Incentive disclosed',
-    meaning: 'It tells readers you got something from the company, such as a gift card, for writing a review. Your text stays exactly as you wrote it.',
+    meaning: 'It tells readers the company gave you something, such as a gift card, for writing it. Your text hasn’t changed.',
     reviewPath: '/products/ledgerleaf/reviews#r-R-8F2K',
     appealPath: '/appeals/new?d=D-1B6S',
     reviewId: 'R-8F2K',
@@ -641,8 +642,7 @@ const C18 = define({
     preheader: `It now shows “${v.label}”.`,
     blocks: [
       { kind: 'h', text: 'A label on your review' },
-      { kind: 'p', text: md`Hi ${v.firstName}, your review of ${v.product} now shows the label “${v.label}”.` },
-      { kind: 'p', text: lit(v.meaning) },
+      { kind: 'p', text: md`Hi ${v.firstName}, your review of ${v.product} now has the label “${v.label}”. ${v.meaning}` },
       { kind: 'button2', label: 'See your review', href: at(ctx.siteUrl, v.reviewPath) },
       appeal(ctx, v.appealPath),
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
@@ -661,7 +661,7 @@ const C19 = define({
     firstName: 'Aarav',
     product: 'LedgerLeaf',
     reasonText: REASON_TEXT.incentive_hidden as string,
-    publicNote: 'A review was removed here on 21 Dec 2026 because the writer was given something for it and didn’t say so.',
+    publicNote: 'A review was removed here on 21 Dec 2026 because the writer got something for it and didn’t say so.',
     appealPath: '/appeals/new?d=D-3M8J',
     reviewId: 'R-8F2K',
     decisionId: 'D-3M8J',
@@ -674,8 +674,7 @@ const C19 = define({
     blocks: [
       { kind: 'h', text: 'Your review was removed' },
       hi(v.firstName),
-      { kind: 'p', text: md`We’ve removed your review of ${v.product} because ${v.reasonText}` },
-      { kind: 'p', text: 'The page now shows this note where your review was:' },
+      { kind: 'p', text: md`We’ve removed your review of ${v.product} because ${v.reasonText} This note now shows in its place:` },
       { kind: 'quote', body: v.publicNote },
       appeal(ctx, v.appealPath),
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
@@ -695,12 +694,12 @@ const C20 = define({
     id: 'C20',
     stream: 'trust',
     subject: `We’ve got your appeal (${v.appealId})`,
-    preheader: `You’ll have an answer by ${v.due}.`,
+    preheader: `You’ll hear from us by ${v.due}.`,
     blocks: [
       { kind: 'h', text: 'Your appeal is in' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we’ve received your appeal about your review of ${v.product}.` },
-      { kind: 'facts', rows: [['Appeal', v.appealId], ['Decided by', 'Someone who wasn’t involved the first time'], ['Answer by', v.due]] },
-      { kind: 'small', text: 'There’s nothing else to send. If we need more from you, we’ll ask.' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we’ve received your appeal about your ${v.product} review.` },
+      { kind: 'facts', rows: [['Appeal', v.appealId], ['Who decides', 'Someone not involved in the first decision'], ['Answer by', v.due]] },
+      { kind: 'small', text: 'You don’t need to send anything else. If we need more, we’ll ask.' },
       sign(`Review ${v.reviewId}`, `Appeal ${v.appealId}`),
     ],
   }),
@@ -717,25 +716,25 @@ const C21 = define({
     firstName: 'Aarav',
     product: 'LedgerLeaf',
     outcome: 'overturned' as 'overturned' | 'partly' | 'upheld',
-    explanation: 'Your invoice shows your company bought LedgerLeaf in March 2026, so the first decision was wrong. Your review is now published.',
+    explanation: 'Your invoice shows your company bought LedgerLeaf in March 2026, so the first decision was wrong. Your review is now live.',
     reviewPath: '/products/ledgerleaf/reviews#r-R-8F2K',
     appealId: 'P-6W4D',
   },
   build: (v, ctx) => {
-    const head = { overturned: 'We’ve accepted your appeal', partly: 'We’ve partly accepted your appeal', upheld: 'The first decision stands' }[v.outcome];
+    const head = { overturned: 'Your appeal was accepted', partly: 'Your appeal was partly accepted', upheld: 'The decision stands' }[v.outcome];
     const short = { overturned: 'accepted', partly: 'partly accepted', upheld: 'not accepted' }[v.outcome];
     return {
       id: 'C21',
       stream: 'trust',
-      subject: `Your appeal about your ${v.product} review: ${short}`,
-      preheader: v.outcome === 'upheld' ? 'This decision is final.' : 'The first decision has changed.',
+      subject: `Your ${v.product} appeal was ${short}`,
+      preheader: v.outcome === 'upheld' ? 'This decision is final.' : 'We’ve changed the first decision.',
       blocks: [
         { kind: 'h', text: head },
         hi(v.firstName),
-        { kind: 'notice', tone: v.outcome === 'upheld' ? 'warn' : 'ok', text: md`Someone who wasn’t part of the first decision looked at your appeal about ${v.product}.` },
+        { kind: 'notice', tone: v.outcome === 'upheld' ? 'warn' : 'ok', text: 'Someone not involved in the first decision reviewed your appeal.' },
         { kind: 'p', text: lit(v.explanation) },
         ...(v.outcome === 'upheld'
-          ? [{ kind: 'small', text: 'This was your one appeal, so this decision is final.' } as Block]
+          ? [{ kind: 'small', text: 'This was your one appeal, so the decision is final.' } as Block]
           : [{ kind: 'button', label: 'See your review', href: at(ctx.siteUrl, v.reviewPath) } as Block]),
         sign(`Appeal ${v.appealId}`),
       ],
@@ -760,9 +759,9 @@ const D01 = define({
     preheader: `A moderator will decide by ${v.due}.`,
     blocks: [
       { kind: 'h', text: 'Thanks for your report' },
-      { kind: 'p', text: md`Hi ${v.firstName}, thanks for flagging a review of ${v.product}. A moderator will check it against our ${guidelines(ctx)}.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, a moderator will check the ${v.product} review you flagged against our ${guidelines(ctx)}.` },
       { kind: 'facts', rows: [['Report', v.reportId], ['Reason', v.reason], ['Decision by', v.due]] },
-      { kind: 'small', text: 'We never tell reviewers who reported them. You’ll hear from us once we’ve decided.' },
+      { kind: 'small', text: 'We never tell reviewers who reported them. We’ll email you the decision.' },
       sign(`Report ${v.reportId}`),
     ],
   }),
@@ -780,12 +779,12 @@ const D02 = define({
     id: 'D02',
     stream: 'trust',
     subject: `Report ${v.reportId}: we’ve taken action`,
-    preheader: 'The review broke our guidelines.',
+    preheader: 'You were right. The review broke our guidelines.',
     blocks: [
       { kind: 'h', text: 'We acted on your report' },
-      { kind: 'p', text: md`Hi ${v.firstName}, you were right. The review of ${v.product} you reported broke our guidelines.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, you were right: the ${v.product} review you reported broke our guidelines.` },
       { kind: 'facts', rows: [['What we did', v.action], ['Report', v.reportId]] },
-      { kind: 'small', text: 'Thanks for taking the time to tell us.' },
+      { kind: 'small', text: 'Thanks for telling us.' },
       sign(`Report ${v.reportId}`),
     ],
   }),
@@ -798,17 +797,16 @@ const D03 = define({
   status: 'Desk',
   to: 'Reporter',
   when: 'The report is dismissed',
-  sample: { firstName: 'Kavya', product: 'Pipewise CRM', reportId: 'T-5R7N2A', why: 'The writer sent an invoice from their company, and the review describes what happened to them. A negative review is allowed when it’s honest.' },
+  sample: { firstName: 'Kavya', product: 'Pipewise CRM', reportId: 'T-5R7N2A', why: 'The writer sent an invoice from their company, and the review describes what happened to them.' },
   build: (v, ctx) => ({
     id: 'D03',
     stream: 'trust',
     subject: `Report ${v.reportId}: the review stays up`,
-    preheader: 'We didn’t find a rule it breaks.',
+    preheader: 'It doesn’t break our guidelines.',
     blocks: [
       { kind: 'h', text: 'The review stays up' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we’ve looked at the review of ${v.product} you reported and didn’t find a rule it breaks, so it stays up.` },
-      { kind: 'p', text: lit(v.why) },
-      { kind: 'small', text: md`We take a review down only when it breaks a rule. Being negative isn’t one. ${link('How we check reviews', at(ctx.siteUrl, '/trust/how-we-check'))}` },
+      { kind: 'p', text: md`Hi ${v.firstName}, we checked the ${v.product} review you reported. It doesn’t break our guidelines, so it stays up. ${v.why}` },
+      { kind: 'small', text: md`We remove reviews that break a rule. Being negative isn’t one. ${link('How we check reviews', at(ctx.siteUrl, '/trust/how-we-check'))}` },
       sign(`Report ${v.reportId}`),
     ],
   }),
@@ -828,8 +826,8 @@ const F01 = define({
     id: 'F01',
     stream: 'security',
     subject: `${v.code} is your NaiView business code`,
-    preheader: 'Use it within 10 minutes to confirm your work email.',
-    blocks: codeBlocks(v.code, 'Confirm your work email', 'Type this code on the sign-in page to confirm this is your work address. It expires in 10 minutes.'),
+    preheader: 'It works for 10 minutes. Don’t share it.',
+    blocks: codeBlocks(v.code, 'Confirm your work email', 'Enter it on the sign-in page within 10 minutes to confirm this is your work email.'),
   }),
 });
 
@@ -848,13 +846,10 @@ const F02 = define({
     preheader: 'Here’s where to start.',
     blocks: [
       { kind: 'h', text: `${v.product} is yours to manage` },
-      { kind: 'p', text: md`Hi ${v.firstName}, you’re now the owner of the ${v.product} page for ${v.business}. Where to start:` },
-      {
-        kind: 'steps',
-        items: ['Open your page and check what buyers see.', 'Reply to recent reviews, the critical ones too.', 'Add links to your pricing and sign-up pages, so buyers land in the right place.'],
-      },
+      { kind: 'p', text: md`Hi ${v.firstName}, you now own the ${v.product} page for ${v.business}. A good place to start:` },
+      { kind: 'steps', items: ['See your page the way buyers do.', 'Reply to recent reviews, the critical ones too.', 'Add your pricing and sign-up links.'] },
       { kind: 'button', label: 'Go to your business page', href: at(ctx.siteUrl, v.listingPath) },
-      { kind: 'small', text: 'You’re on the Free plan. Paid plans add tools and support. They never change a rating or hide a review.' },
+      { kind: 'small', text: 'You’re on the Free plan. Paid plans add tools and support. Paying never buys a better rating or hides a review.' },
       { kind: 'sign', text: 'The NaiView team' },
     ],
   }),
@@ -883,13 +878,13 @@ const G01 = define({
     stream: 'business',
     subject: `New ${v.stars}-star review of ${v.product}`,
     preheader: `“${v.title}”`,
-    why: 'You’re getting this because you asked to hear about new reviews of your products. One click turns it off.',
+    why: 'You asked to hear about new reviews of your products. Unsubscribe turns this off in one click.',
     unsubscribeHref: at(ctx.siteUrl, v.stopPath),
     blocks: [
       { kind: 'h', text: `A new review of ${v.product}` },
       { kind: 'quote', stars: v.stars, title: v.title, body: v.excerpt, by: v.by },
       { kind: 'button', label: 'Reply to this review', href: at(ctx.siteUrl, v.replyPath) },
-      { kind: 'small', text: 'You can reply to any review. You can’t edit or hide one, whatever its rating.' },
+      { kind: 'small', text: 'You can reply to any review, but you can’t edit or hide one.' },
     ],
   }),
 });
@@ -911,8 +906,8 @@ const G04 = define({
       { kind: 'h', text: 'Your removal request is in' },
       { kind: 'p', text: md`Hi ${v.firstName}, we’ve received your request to remove a review of ${v.product}.` },
       { kind: 'facts', rows: [['Request', v.requestId], ['Reason', v.reason], ['Decision by', v.due]] },
-      { kind: 'p', text: 'Next we’ll let the reviewer know, without saying who asked. They have 7 days to respond. The review stays up meanwhile, unless it contains personal information, which we hide straight away.' },
-      { kind: 'small', text: 'A senior moderator outside our sales team makes the call. Your plan has no effect on it.' },
+      { kind: 'p', text: 'We’ll tell the reviewer, without saying who asked, and give them 7 days to respond. The review stays up meanwhile. If it shows personal information, we hide it straight away.' },
+      { kind: 'small', text: 'A senior moderator outside our sales team decides. Your plan makes no difference.' },
       sign(`Request ${v.requestId}`),
     ],
   }),
@@ -930,11 +925,11 @@ const G05 = define({
     id: 'G05',
     stream: 'trust',
     subject: `Request ${v.requestId}: waiting for the reviewer`,
-    preheader: `They can respond until ${v.due}.`,
+    preheader: `They have until ${v.due} to respond.`,
     blocks: [
-      { kind: 'h', text: 'Waiting to hear from the reviewer' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we’ve told the reviewer about your request to remove their review of ${v.product}. We didn’t say who asked. They have until ${v.due} to send proof or a note.` },
-      { kind: 'p', text: 'After that, a senior moderator decides, usually within 3 working days, and we’ll email you the result.' },
+      { kind: 'h', text: 'Waiting for the reviewer' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we’ve told the reviewer about your request on their ${v.product} review, without saying who asked. They have until ${v.due} to send proof or a note.` },
+      { kind: 'p', text: 'Then a senior moderator decides, usually within 3 working days, and we’ll email you.' },
       sign(`Request ${v.requestId}`),
     ],
   }),
@@ -952,25 +947,25 @@ const G06 = define({
     product: 'LedgerLeaf',
     requestId: 'Q-3T8B',
     outcome: 'kept' as 'removed' | 'kept' | 'edit',
-    reasons: 'The reviewer sent an invoice from their company dated March 2026, so they are a real customer, and the review describes their own experience.',
+    reasons: 'The reviewer sent an invoice from their company dated March 2026, and the review describes their own experience.',
   },
   build: (v) => {
-    const head = { removed: 'The review has been removed', kept: 'The review stays up', edit: 'The reviewer has to change one part' }[v.outcome];
+    const head = { removed: 'The review has been removed', kept: 'The review stays up', edit: 'The reviewer must change one part' }[v.outcome];
     return {
       id: 'G06',
       stream: 'trust',
       subject: `Request ${v.requestId}: ${head.charAt(0).toLowerCase()}${head.slice(1)}`,
-      preheader: 'A senior moderator has decided on your removal request.',
+      preheader: 'A senior moderator has decided.',
       blocks: [
         { kind: 'h', text: head },
-        { kind: 'p', text: md`Hi ${v.firstName}, a senior moderator has decided on your request about a review of ${v.product}.` },
+        { kind: 'p', text: md`Hi ${v.firstName}, a senior moderator has decided on your request about a ${v.product} review.` },
         { kind: 'notice', tone: v.outcome === 'kept' ? 'info' : 'ok', text: lit(v.reasons) },
         {
           kind: 'small',
           text:
             v.outcome === 'removed'
-              ? 'A public note on the page says why it was removed.'
-              : 'If you find new proof, you can file a new request. When more than 5 requests are turned down in 30 days, new ones pause for 30 days.',
+              ? 'A public note on the page says why.'
+              : 'If you find new proof, you can file a new request. More than 5 turned down in 30 days pauses requests for 30 days.',
         },
         sign(`Request ${v.requestId}`),
       ],
@@ -990,13 +985,13 @@ const G07 = define({
     id: 'G07',
     stream: 'trust',
     subject: 'Your removal requests are paused for 30 days',
-    preheader: `You can file new ones from ${v.until}.`,
+    preheader: `You can file again from ${v.until}.`,
     blocks: [
       { kind: 'h', text: 'Removal requests are paused' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we turned down ${v.count} removal requests from ${v.business} in the last 30 days. When more than 5 are turned down in that time, new requests pause for 30 days.` },
-      { kind: 'facts', rows: [['You can file again on', v.until]] },
-      { kind: 'p', text: 'You can still reply to any review. If you disagree with one, a reply is often the better answer anyway.' },
-      { kind: 'small', text: 'Court orders and legal notices aren’t affected. Send those to grievance@naiview.com.' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we turned down ${v.count} removal requests from ${v.business} in the last 30 days. After more than 5, new requests pause for 30 days.` },
+      { kind: 'facts', rows: [['File again from', v.until]] },
+      { kind: 'p', text: 'You can still reply to any review, and a reply is often the better answer.' },
+      { kind: 'small', text: 'This doesn’t affect court orders or legal notices. Send those to grievance@naiview.com.' },
       sign(),
     ],
   }),
@@ -1006,17 +1001,17 @@ const sanction = (id: string, name: string, when: string) => ({ id, name, group:
 
 const G14 = define({
   ...sanction('G14', 'Warning', 'The first step of the sanction ladder'),
-  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', finding: 'your December review invites went only to customers who rated you 4 or 5 in your own survey', appealPath: '/appeals/new?c=S-2A9K', caseId: 'S-2A9K' },
+  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', finding: 'your December invites went only to customers who rated you 4 or 5 in your own survey', appealPath: '/appeals/new?c=S-2A9K', caseId: 'S-2A9K' },
   build: (v, ctx) => ({
     id: 'G14',
     stream: 'trust',
-    subject: `A warning for ${v.business}`,
-    preheader: 'Nothing on your page has changed. Please read this.',
+    subject: `A warning about how ${v.business} collects reviews`,
+    preheader: 'Nothing on your page has changed.',
     blocks: [
       { kind: 'h', text: 'A warning about how you collect reviews' },
       { kind: 'p', text: md`Hi ${v.firstName}, we found that ${v.finding}. That’s review gating, and our ${guidelines(ctx)} don’t allow it.` },
-      { kind: 'notice', tone: 'warn', text: 'This is a warning only, and nothing on your page has changed. If it happens again, we’ll remove the reviews involved.' },
-      { kind: 'p', text: 'To fix it, invite all your customers, happy or not. Invites sent through NaiView always go to the whole list you upload.' },
+      { kind: 'notice', tone: 'warn', text: 'This is a warning. Nothing on your page has changed, but if it happens again we’ll remove the reviews involved.' },
+      { kind: 'p', text: 'To fix it, invite every customer, happy or not. Invites sent through NaiView always go to your whole list.' },
       appeal(ctx, v.appealPath),
       sign(`Case ${v.caseId}`),
     ],
@@ -1033,9 +1028,9 @@ const G15 = define({
     preheader: `We’ve removed the ${v.removed} reviews involved.`,
     blocks: [
       { kind: 'h', text: 'A strike for offering rewards for reviews' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we found that ${v.finding}. Our rules don’t allow offering anything in return for a review, least of all for a good one.` },
-      { kind: 'facts', rows: [['What we did', `Removed the ${v.removed} reviews involved, each with a public note`], ['Case', v.caseId]] },
-      { kind: 'notice', tone: 'bad', text: 'If it happens again, your awards and badges will be suspended for 12 months.' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we found that ${v.finding}. You can’t offer anything in return for a review, let alone a good one.` },
+      { kind: 'facts', rows: [['What we did', `Removed ${v.removed} reviews, each with a public note`], ['Case', v.caseId]] },
+      { kind: 'notice', tone: 'bad', text: 'If it happens again, we’ll suspend your awards and badges for 12 months.' },
       appeal(ctx, v.appealPath),
       sign(`Case ${v.caseId}`),
     ],
@@ -1049,11 +1044,11 @@ const G16 = define({
     id: 'G16',
     stream: 'trust',
     subject: `Review invites for ${v.business} are paused until ${v.until}`,
-    preheader: 'Your page and its reviews stay up.',
+    preheader: 'Your page and reviews stay up.',
     blocks: [
       { kind: 'h', text: 'Your review invites are paused' },
-      { kind: 'p', text: md`Hi ${v.firstName}, our checks linked a group of fake accounts to reviews of ${v.business}. To protect buyers, we’ve paused your review invites until ${v.until}.` },
-      { kind: 'p', text: 'Your page and its published reviews stay up, and you can still reply to reviews.' },
+      { kind: 'p', text: md`Hi ${v.firstName}, our checks linked a group of fake accounts to reviews of ${v.business}, so we’ve paused your review invites until ${v.until}.` },
+      { kind: 'p', text: 'Your page and published reviews stay up, and you can still reply.' },
       appeal(ctx, v.appealPath),
       sign(`Case ${v.caseId}`),
     ],
@@ -1084,7 +1079,7 @@ const G18 = define({
     firstName: 'Nikhil',
     business: 'Brightdesk Labs',
     until: '21 Mar 2027',
-    alert: 'Consumer alert: we found fake reviews linked to this company and removed them. Read its reviews with care.',
+    alert: 'Consumer alert: we found and removed fake reviews linked to this company. Read its reviews with care.',
     appealPath: '/appeals/new?c=S-1D8X',
     caseId: 'S-1D8X',
   },
@@ -1110,11 +1105,11 @@ const G19 = define({
     id: 'G19',
     stream: 'trust',
     subject: `We’ve suspended the ${v.product} page`,
-    preheader: 'The page stays public with a notice. Paid tools stop.',
+    preheader: 'It stays public with a notice. Paid tools stop.',
     blocks: [
       { kind: 'h', text: 'Your page is suspended' },
       { kind: 'p', text: md`Hi ${v.firstName}, we’ve suspended the ${v.product} page because ${v.reason}. While it’s suspended:` },
-      { kind: 'list', items: ['The page stays public, with a notice saying it’s suspended.', 'Published reviews stay up.', 'Paid tools and review collection stop.'] },
+      { kind: 'list', items: ['The page stays public, with a suspension notice.', 'Published reviews stay up.', 'Paid tools and review collection stop.'] },
       appeal(ctx, v.appealPath),
       sign(`Case ${v.caseId}`),
     ],
@@ -1131,15 +1126,15 @@ const K01 = define({
   build: (v, ctx) => ({
     id: 'K01',
     stream: 'team',
-    subject: `${v.inviter} invited you to join the NaiView team`,
-    preheader: `You’ll join as ${v.role}. The invite expires ${v.expires}.`,
+    subject: `${v.inviter} invited you to the NaiView team`,
+    preheader: `Join as ${v.role}. The invite expires ${v.expires}.`,
     blocks: [
-      { kind: 'h', text: 'You’re invited to the NaiView team' },
+      { kind: 'h', text: 'Join the NaiView team' },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.inviter} has invited you to join NaiView as ${v.role}. To get set up:` },
-      { kind: 'steps', items: ['Sign in with your NaiView Google Workspace account.', 'Add two passkeys, one on this device and one as a backup.', 'Finish the training for your role before your first shift.'] },
+      { kind: 'steps', items: ['Sign in with your NaiView Google Workspace account.', 'Add two passkeys: one on this device, one as a backup.', 'Finish your role’s training before your first shift.'] },
       { kind: 'button', label: 'Accept the invite', href: at(ctx.adminUrl, v.acceptPath) },
       { kind: 'facts', rows: [['Invite expires', v.expires]] },
-      { kind: 'small', text: 'Staff accounts don’t use passwords. If you weren’t expecting this, don’t open the link. Tell security@naiview.com instead.' },
+      { kind: 'small', text: 'Staff accounts don’t use passwords. Weren’t expecting this? Don’t open the link. Tell security@naiview.com instead.' },
     ],
   }),
 });
@@ -1151,12 +1146,12 @@ const K02 = define({
     id: 'K02',
     stream: 'team',
     subject: 'Please add a backup passkey',
-    preheader: 'With only one, losing your device locks you out.',
+    preheader: 'Lose your only one and you’re locked out.',
     blocks: [
       { kind: 'h', text: 'Add a backup passkey' },
-      { kind: 'p', text: md`Hi ${v.firstName}, your staff account has only one passkey. If you lose that device, you’ll be locked out until your lead approves a new one.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, your staff account has only one passkey. Lose that device and you’re locked out until your lead approves a new one.` },
       { kind: 'button', label: 'Add a passkey', href: at(ctx.adminUrl, v.path) },
-      { kind: 'small', text: 'A phone, a laptop or a security key all work. It takes about a minute.' },
+      { kind: 'small', text: 'A phone, laptop or security key works. It takes about a minute.' },
     ],
   }),
 });
@@ -1171,10 +1166,10 @@ const K03 = define({
     preheader: `${v.device}, ${v.place}.`,
     blocks: [
       { kind: 'h', text: 'A new device needs your approval' },
-      { kind: 'p', text: md`Hi ${v.leadName}, ${v.person} is trying to sign in to the staff console from a device we haven’t seen before.` },
+      { kind: 'p', text: md`Hi ${v.leadName}, ${v.person} wants to sign in to the staff console from a new device.` },
       { kind: 'facts', rows: [['Device', v.device], ['Place', v.place], ['When', v.when]] },
       { kind: 'button', label: 'Review the request', href: at(ctx.adminUrl, v.path) },
-      { kind: 'notice', tone: 'warn', text: 'Before you approve, check with them on a call or in person. A chat message isn’t enough.' },
+      { kind: 'notice', tone: 'warn', text: 'Before approving, confirm with them on a call or in person. A chat message isn’t enough.' },
     ],
   }),
 });
@@ -1192,8 +1187,8 @@ const K04 = define({
       {
         kind: 'p',
         text: v.approved
-          ? md`Hi ${v.firstName}, ${v.lead} approved ${v.device}. You can use it to sign in to the staff console now.`
-          : md`Hi ${v.firstName}, ${v.lead} didn’t approve ${v.device}, so it can’t sign in to the staff console. If that seems wrong, talk to them directly.`,
+          ? md`Hi ${v.firstName}, ${v.lead} approved ${v.device}. You can sign in to the staff console with it now.`
+          : md`Hi ${v.firstName}, ${v.lead} didn’t approve ${v.device}, so it can’t sign in to the staff console. If that seems wrong, talk to them.`,
       },
       ...(v.approved ? [{ kind: 'button', label: 'Open the staff console', href: at(ctx.adminUrl, '/') } as Block] : []),
     ],
@@ -1207,13 +1202,13 @@ const K08 = define({
     id: 'K08',
     stream: 'team',
     subject: `Approval needed: ${v.change}`,
-    preheader: `Asked for by ${v.requester}.`,
+    preheader: `Requested by ${v.requester}.`,
     blocks: [
       { kind: 'h', text: 'A change needs a second approval' },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.requester} has asked for a change that needs someone else to approve it.` },
-      { kind: 'facts', rows: [['Change', v.change], ['Reason given', v.reason], ['Request expires', v.expires]] },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.requester} has asked for a change that needs a second person to approve.` },
+      { kind: 'facts', rows: [['Change', v.change], ['Reason given', v.reason], ['Expires', v.expires]] },
       { kind: 'button', label: 'Review the change', href: at(ctx.adminUrl, v.path) },
-      { kind: 'small', text: 'You can’t approve your own requests. Approved higher access lasts 4 hours.' },
+      { kind: 'small', text: 'You can’t approve your own requests. Raised access lasts 4 hours once approved.' },
     ],
   }),
 });
@@ -1228,7 +1223,7 @@ const K11 = define({
     preheader: `Decide by ${v.due}.`,
     blocks: [
       { kind: 'h', text: 'An appeal is waiting for you' },
-      { kind: 'p', text: md`Hi ${v.firstName}, you weren’t involved in the first decision, so this appeal is yours.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, you weren’t part of the first decision, so this appeal is yours.` },
       { kind: 'facts', rows: [['Appeal', v.appealId], ['About', v.about], ['Decide by', v.due]] },
       { kind: 'button', label: 'Open the appeal', href: at(ctx.adminUrl, v.path) },
     ],
