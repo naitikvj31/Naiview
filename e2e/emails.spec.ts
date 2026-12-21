@@ -30,11 +30,11 @@ for (const key of Object.keys(EMAILS) as EmailKey[]) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.setContent(mail.html, { waitUntil: 'load' });
 
-      // No sideways scrolling, and the card uses the screen well.
+      // No sideways scrolling; the text column stays a readable width and uses a phone screen well.
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      const card = await page.locator('.nv-cardpad').boundingBox();
-      expect(card!.width).toBeLessThanOrEqual(600);
-      if (width < 600) expect(card!.width).toBeGreaterThanOrEqual(width - 24);
+      const column = await page.locator('.nv-main').boundingBox();
+      expect(column!.width).toBeLessThanOrEqual(560);
+      if (width < 600) expect(column!.width).toBeGreaterThanOrEqual(width - 40);
 
       await expect(page.locator('h1')).toBeVisible();
       await expect(page.getByText('NaiView', { exact: true }).first()).toBeVisible();
@@ -45,9 +45,16 @@ for (const key of Object.keys(EMAILS) as EmailKey[]) {
         if (box) expect(box.height).toBeGreaterThanOrEqual(40);
       }
 
-      // Dark mode really switches, where the inbox keeps the style block.
-      const bg = await page.evaluate(() => getComputedStyle(document.querySelector('.nv-cardpad')!).backgroundColor);
-      expect(bg).toBe(scheme === 'dark' ? 'rgb(22, 27, 38)' : 'rgb(255, 255, 255)');
+      // Dark mode really switches, background and text both, where the inbox keeps the style block.
+      const [bg, ink] = await page.evaluate(() => [
+        getComputedStyle(document.querySelector('.nv-page')!).backgroundColor,
+        getComputedStyle(document.querySelector('h1')!).color,
+      ]);
+      expect(bg).toBe(scheme === 'dark' ? 'rgb(12, 17, 29)' : 'rgb(255, 255, 255)');
+      expect(ink).toBe(scheme === 'dark' ? 'rgb(245, 245, 246)' : 'rgb(16, 24, 40)');
+      // Star ratings switch too, or a dark inbox shows them in light-mode orange.
+      const star = page.locator('.nv-star');
+      if (await star.count()) await expect(star.first()).toHaveCSS('color', scheme === 'dark' ? 'rgb(253, 176, 34)' : 'rgb(181, 71, 8)');
     }
   });
 }

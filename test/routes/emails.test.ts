@@ -66,7 +66,7 @@ describe('sign out everywhere else (A20)', () => {
     expect((await laptop.get('/account')).status).toBe(200);
     expect((await phone.get('/account')).status).toBe(303);
     const m = env.mailer.lastTo(email, 'A20')!;
-    expect(m.text).toContain('We ended 1 other session. The device you used, Chrome on Windows, stays signed in.');
+    expect(m.text).toContain('We ended 1 other sign-in. You’re still signed in on Chrome on Windows.');
     expect(await (await laptop.get('/account')).text()).not.toContain('Sign out everywhere else');
   });
 });

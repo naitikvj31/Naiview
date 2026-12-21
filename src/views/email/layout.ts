@@ -74,16 +74,19 @@ const FONT = "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const FONT_HI = "'Noto Sans Devanagari',Mangal,Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
 const MONO = "'SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace";
 
-/** Colours from public/assets/app.css. Dark values are what the dark-mode rules switch to. */
+/**
+ * Colours from public/assets/app.css. The email is one white column: no grey frame, no card. Dark values are what the
+ * dark-mode rules switch to. Tone colours are only ever thin rules beside text, never text or fills.
+ */
 const LIGHT = {
-  page: '#F2F4F7', card: '#FFFFFF', line: '#E4E7EC', ink: '#101828', slate: '#475467', muted: '#667085',
-  teal: '#0F5F5C', tealSoft: '#E6F2F1', star: '#B54708', soft: '#F7F8FA', field: '#D0D5DD', onTeal: '#FFFFFF',
-  info: '#EFF8FF', ok: '#ECFDF3', warn: '#FFFAEB', bad: '#FEF3F2',
+  page: '#FFFFFF', ink: '#101828', body: '#344054', slate: '#475467', muted: '#667085', line: '#EAECF0', field: '#D0D5DD',
+  teal: '#0F5F5C', onTeal: '#FFFFFF', soft: '#F2F4F7', star: '#B54708',
+  info: '#175CD3', ok: '#079455', warn: '#DC6803', bad: '#D92D20',
 };
 const DARK: typeof LIGHT = {
-  page: '#0C111D', card: '#161B26', line: '#333741', ink: '#F5F5F6', slate: '#CECFD2', muted: '#94969C',
-  teal: '#5FC7C1', tealSoft: '#0E3B39', star: '#FDB022', soft: '#1F242F', field: '#475467', onTeal: '#0C111D',
-  info: '#102A56', ok: '#053321', warn: '#4E1D09', bad: '#55160C',
+  page: '#0C111D', ink: '#F5F5F6', body: '#CECFD2', slate: '#B9BBC0', muted: '#94969C', line: '#1F242F', field: '#475467',
+  teal: '#5FC7C1', onTeal: '#0C111D', soft: '#161B26', star: '#FDB022',
+  info: '#53B1FD', ok: '#47CD89', warn: '#FDB022', bad: '#F97066',
 };
 
 /** For the contrast test. */
@@ -116,22 +119,21 @@ const WORDS = {
       billing: 'Billing', support: 'Support', team: 'NaiView team · internal', news: 'News',
     } satisfies Record<Stream, string>,
     why: {
-      security: 'This email is about the security of your NaiView account, so it can’t be turned off. NaiView never asks for a code or password by phone, chat or email.',
-      account: 'This email is about your NaiView account.',
-      trust: 'This email is about content you wrote or reported on NaiView, so it can’t be turned off.',
-      invite: '{b} asked NaiView to invite you because you used its product. Your review is published whether it is good or bad.',
-      business: 'You get this email because you manage a business page on NaiView.',
-      billing: 'This is a record of money on your NaiView account, so it can’t be turned off.',
-      support: 'Reply to this email to add to your case.',
-      team: 'For NaiView staff only. Don’t forward it outside the team.',
-      news: 'You get this because you asked for NaiView news.',
+      security: 'You’re getting this because it’s about the security of your NaiView account. Security emails can’t be turned off.',
+      account: 'You’re getting this because you have a NaiView account.',
+      trust: 'You’re getting this because it’s about something you wrote or reported on NaiView. These emails can’t be turned off.',
+      invite: '{b} asked us to invite you because you’ve used their product. Your review is published whether it’s good or bad.',
+      business: 'You’re getting this because you manage a business page on NaiView.',
+      billing: 'You’re getting this because it’s a record of a payment on your NaiView account.',
+      support: 'Reply to this email to add anything to your case.',
+      team: 'For NaiView staff only. Please don’t forward it.',
+      news: 'You’re getting this because you asked for NaiView news.',
     } satisfies Record<Stream, string>,
     howWeCheck: 'How NaiView checks reviews',
     privacy: 'Privacy',
     unsubscribe: 'Unsubscribe',
     stopInvites: 'Stop review invites',
     aBusiness: 'a business',
-    tone: { info: 'Note', ok: 'Done', warn: 'Check this', bad: 'Important' } satisfies Record<Tone, string>,
   },
   hi: {
     label: {
@@ -139,7 +141,7 @@ const WORDS = {
       billing: 'बिलिंग', support: 'सपोर्ट', team: 'NaiView टीम · आंतरिक', news: 'खबरें',
     },
     why: {
-      security: 'यह ईमेल आपके NaiView खाते की सुरक्षा के बारे में है, इसलिए इसे बंद नहीं किया जा सकता। NaiView कभी भी फ़ोन, चैट या ईमेल पर कोड या पासवर्ड नहीं माँगता।',
+      security: 'यह ईमेल आपके NaiView खाते की सुरक्षा के बारे में है। सुरक्षा से जुड़े ईमेल बंद नहीं किए जा सकते।',
       account: 'यह ईमेल आपके NaiView खाते के बारे में है।',
       trust: 'यह ईमेल NaiView पर आपके लिखे या रिपोर्ट किए गए कंटेंट के बारे में है, इसलिए इसे बंद नहीं किया जा सकता।',
       invite: '{b} ने NaiView से आपको आमंत्रित करने को कहा, क्योंकि आपने उसका प्रोडक्ट इस्तेमाल किया है। आपका रिव्यू प्रकाशित होगा, चाहे वह अच्छा हो या बुरा।',
@@ -154,7 +156,6 @@ const WORDS = {
     unsubscribe: 'सदस्यता छोड़ें',
     stopInvites: 'रिव्यू आमंत्रण बंद करें',
     aBusiness: 'एक बिज़नेस',
-    tone: { info: 'ध्यान दें', ok: 'हो गया', warn: 'जाँच लें', bad: 'ज़रूरी' },
   },
 } satisfies Record<'en' | 'hi', unknown>;
 
@@ -205,7 +206,7 @@ function inline(text: string, c: typeof LIGHT): string {
   let last = 0;
   for (const m of src.matchAll(LINK)) {
     parts.push(bold(esc(src.slice(last, m.index))));
-    parts.push(`<a href="${safeHref(restore(m[2]!))}" style="color:${c.teal};text-decoration:underline">${bold(esc(m[1]!))}</a>`);
+    parts.push(`<a href="${safeHref(restore(m[2]!))}" class="nv-teal" style="color:${c.teal};text-decoration:underline;text-underline-offset:2px">${bold(esc(m[1]!))}</a>`);
     last = m.index + m[0].length;
   }
   parts.push(bold(esc(src.slice(last))));
@@ -222,66 +223,80 @@ function plain(text: string): string {
 
 function stars(n: number, c: typeof LIGHT): string {
   const full = Math.max(0, Math.min(5, Math.round(n)));
-  return `<span role="img" aria-label="${full} of 5 stars" style="color:${c.star};font-size:15px;letter-spacing:1px">${'★'.repeat(full)}<span style="color:${c.field}">${'★'.repeat(5 - full)}</span></span>`;
+  return `<span role="img" aria-label="${full} of 5 stars" class="nv-star" style="color:${c.star};font-size:15px;letter-spacing:1px">${'★'.repeat(full)}<span class="nv-field" style="color:${c.field}">${'★'.repeat(5 - full)}</span></span>`;
 }
 
-function blockHtml(b: Block, c: typeof LIGHT, font: string, tone: Record<Tone, string>): string {
+function blockHtml(b: Block, c: typeof LIGHT, font: string): string {
   const text = (size: number, line: number, color: string, weight = 400) =>
     `font-family:${font};font-size:${size}px;line-height:${line}px;font-weight:${weight};color:${color}`;
+  const table = (style: string, rows: string, cls = '') =>
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${cls ? ` class="${cls}"` : ''} style="${style}">${rows}</table>`;
   switch (b.kind) {
     case 'h':
-      return `<h1 class="nv-ink" style="margin:0 0 16px;${text(22, 30, c.ink, 700)}">${esc(b.text)}</h1>`;
+      return `<h1 class="nv-ink" style="margin:0 0 16px;${text(24, 32, c.ink, 700)};letter-spacing:-0.3px">${esc(b.text)}</h1>`;
     case 'p':
-      return `<p class="nv-ink" style="margin:0 0 16px;${text(15, 24, c.ink)}">${inline(b.text, c)}</p>`;
+      return `<p class="nv-body" style="margin:0 0 16px;${text(16, 26, c.body)}">${inline(b.text, c)}</p>`;
     case 'small':
-      return `<p class="nv-slate" style="margin:0 0 16px;${text(13, 20, c.slate)}">${inline(b.text, c)}</p>`;
+      return `<p class="nv-slate" style="margin:0 0 16px;${text(14, 22, c.slate)}">${inline(b.text, c)}</p>`;
     case 'button':
-      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 16px"><tr><td class="nv-btn" style="border-radius:8px;background:${c.teal}"><a href="${safeHref(b.href)}" class="nv-btn-a" style="display:inline-block;padding:12px 22px;${text(15, 20, c.onTeal, 600)};text-decoration:none;border-radius:8px">${esc(b.label)}</a></td></tr></table>`;
+      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="nv-btn-t" style="margin:8px 0 20px"><tr><td class="nv-btn" style="border-radius:6px;background:${c.teal}"><a href="${safeHref(b.href)}" class="nv-btn-a" style="display:inline-block;padding:13px 24px;${text(15, 20, c.onTeal, 600)};text-decoration:none;border-radius:6px">${esc(b.label)}</a></td></tr></table>`;
     case 'button2':
-      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:-4px 0 16px"><tr><td class="nv-card nv-line" style="border-radius:8px;border:1px solid ${c.field};background:${c.card}"><a href="${safeHref(b.href)}" class="nv-ink nv-btn2" style="display:inline-block;padding:11px 21px;${text(15, 20, c.ink, 600)};text-decoration:none;border-radius:8px">${esc(b.label)}</a></td></tr></table>`;
+      // A quieter second choice: a plain link, still a full 40 px to tap.
+      return `<p style="margin:-8px 0 20px"><a href="${safeHref(b.href)}" class="nv-teal nv-btn2" style="display:inline-block;padding:10px 0;${text(15, 20, c.teal, 600)};text-decoration:none">${esc(b.label)} &rarr;</a></p>`;
     case 'code':
-      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px"><tr><td class="nv-soft" style="padding:14px 22px;background:${c.soft};border:1px solid ${c.line};border-radius:10px;font-family:${MONO};font-size:32px;line-height:40px;font-weight:700;letter-spacing:8px;color:${c.ink}">${esc(b.code)}</td></tr></table>`;
+      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px"><tr><td class="nv-soft nv-ink" style="padding:16px 24px;background:${c.soft};border-radius:8px;font-family:${MONO};font-size:34px;line-height:40px;font-weight:600;letter-spacing:10px;color:${c.ink}">${esc(b.code)}</td></tr></table>`;
     case 'facts':
-      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="nv-line" style="margin:0 0 20px;border:1px solid ${c.line};border-radius:10px;border-collapse:separate">${b.rows
-        .map(
-          ([k, v], i) =>
-            `<tr><td class="nv-slate nv-line" style="padding:10px 14px;width:38%;vertical-align:top;${i ? `border-top:1px solid ${c.line};` : ''}${text(13, 20, c.slate)}">${esc(k)}</td><td class="nv-ink nv-line" style="padding:10px 14px;vertical-align:top;${i ? `border-top:1px solid ${c.line};` : ''}${text(14, 20, c.ink, 500)}">${esc(v)}</td></tr>`,
-        )
-        .join('')}</table>`;
+      return table(
+        `margin:4px 0 24px;border-bottom:1px solid ${c.line}`,
+        b.rows
+          .map(
+            ([k, v]) =>
+              `<tr><td class="nv-muted nv-line" style="padding:12px 16px 12px 0;width:36%;vertical-align:top;border-top:1px solid ${c.line};${text(14, 22, c.muted)}">${esc(k)}</td><td class="nv-ink nv-line" style="padding:12px 0;vertical-align:top;border-top:1px solid ${c.line};${text(15, 22, c.ink, 500)}">${esc(v)}</td></tr>`,
+          )
+          .join(''),
+        'nv-line',
+      );
     case 'notice':
-      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px"><tr><td class="nv-${b.tone}" style="padding:12px 16px;background:${c[b.tone]};border-radius:10px;${text(14, 22, c.ink)}"><strong style="font-weight:600">${tone[b.tone]}:</strong> ${inline(b.text, c)}</td></tr></table>`;
+      return table('margin:4px 0 24px', `<tr><td class="nv-ink nv-${b.tone}" style="padding:2px 0 2px 16px;border-left:3px solid ${c[b.tone]};${text(15, 24, c.ink)}">${inline(b.text, c)}</td></tr>`);
     case 'quote':
-      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px"><tr><td class="nv-soft nv-line" style="padding:16px 18px;background:${c.soft};border:1px solid ${c.line};border-radius:10px">${
-        b.stars === undefined ? '' : `<div style="margin:0 0 6px">${stars(b.stars, c)}</div>`
-      }${b.title ? `<div class="nv-ink" style="margin:0 0 6px;${text(15, 22, c.ink, 600)}">${esc(b.title)}</div>` : ''}<div class="nv-slate" style="${text(14, 22, c.slate)}">${esc(b.body)}</div>${
-        b.by ? `<div class="nv-muted" style="margin:8px 0 0;${text(13, 20, c.muted)}">${esc(b.by)}</div>` : ''
-      }</td></tr></table>`;
+      return table(
+        'margin:4px 0 24px',
+        `<tr><td class="nv-quote" style="padding:2px 0 2px 18px;border-left:3px solid ${c.teal}">${b.stars === undefined ? '' : `<div style="margin:0 0 6px">${stars(b.stars, c)}</div>`}${
+          b.title ? `<div class="nv-ink" style="margin:0 0 6px;${text(16, 24, c.ink, 600)}">${esc(b.title)}</div>` : ''
+        }<div class="nv-body" style="${text(15, 24, c.body)}">${esc(b.body)}</div>${b.by ? `<div class="nv-muted" style="margin:8px 0 0;${text(13, 20, c.muted)}">${esc(b.by)}</div>` : ''}</td></tr>`,
+      );
     case 'steps':
-      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px">${b.items
-        .map(
-          (item, i) =>
-            `<tr><td style="width:36px;padding:0 0 12px;vertical-align:top"><div class="nv-tealsoft" style="width:26px;height:26px;border-radius:13px;background:${c.tealSoft};text-align:center;${text(13, 26, c.teal, 700)}">${i + 1}</div></td><td class="nv-ink" style="padding:2px 0 12px;vertical-align:top;${text(15, 22, c.ink)}">${inline(item, c)}</td></tr>`,
-        )
-        .join('')}</table>`;
+      return table(
+        'margin:0 0 12px',
+        b.items
+          .map(
+            (item, i) =>
+              `<tr><td class="nv-teal" style="width:28px;padding:0 0 12px;vertical-align:top;${text(16, 26, c.teal, 700)}">${i + 1}.</td><td class="nv-body" style="padding:0 0 12px;vertical-align:top;${text(16, 26, c.body)}">${inline(item, c)}</td></tr>`,
+          )
+          .join(''),
+      );
     case 'list':
-      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px">${b.items
-        .map(
-          (item) =>
-            `<tr><td class="nv-ink" style="width:20px;padding:0 0 8px;vertical-align:top;${text(15, 22, c.teal, 700)}">•</td><td class="nv-ink" style="padding:0 0 8px;vertical-align:top;${text(15, 22, c.ink)}">${inline(item, c)}</td></tr>`,
-        )
-        .join('')}</table>`;
+      return table(
+        'margin:0 0 12px',
+        b.items
+          .map(
+            (item) =>
+              `<tr><td class="nv-teal" style="width:22px;padding:0 0 10px;vertical-align:top;${text(16, 26, c.teal, 700)}">&bull;</td><td class="nv-body" style="padding:0 0 10px;vertical-align:top;${text(16, 26, c.body)}">${inline(item, c)}</td></tr>`,
+          )
+          .join(''),
+      );
     case 'sign':
       // Reference numbers such as "Decision D-5K1W" never break across lines.
-      return `<p class="nv-muted" style="margin:8px 0 0;${text(13, 20, c.muted)}">${b.text
+      return `<p class="nv-muted" style="margin:24px 0 16px;${text(14, 22, c.muted)}">${b.text
         .split(' · ')
         .map((part) => `<span style="white-space:nowrap">${esc(part)}</span>`)
         .join(' · ')}</p>`;
     case 'divider':
-      return `<div class="nv-line" style="height:1px;line-height:1px;font-size:1px;background:${c.line};margin:4px 0 20px">&#8202;</div>`;
+      return `<div class="nv-rule" style="height:1px;line-height:1px;font-size:1px;background:${c.line};margin:8px 0 24px">&#8202;</div>`;
   }
 }
 
-function blockText(b: Block, tone: Record<Tone, string>): string {
+function blockText(b: Block): string {
   switch (b.kind) {
     case 'h':
       return b.text.toUpperCase();
@@ -297,7 +312,7 @@ function blockText(b: Block, tone: Record<Tone, string>): string {
     case 'facts':
       return b.rows.map(([k, v]) => `${k}: ${v}`).join('\n');
     case 'notice':
-      return `${tone[b.tone]}: ${plain(b.text)}`;
+      return plain(b.text);
     case 'quote':
       return [b.stars === undefined ? '' : `${'★'.repeat(b.stars)}${'☆'.repeat(5 - b.stars)}`, b.title ? `"${b.title}"` : '', b.body, b.by ? `— ${b.by}` : '']
         .filter(Boolean)
@@ -321,63 +336,71 @@ function footerLinks(spec: EmailSpec, ctx: EmailContext): [string, string][] {
   return links;
 }
 
-/** Dark mode and phone padding, for clients that keep <style>. The inline styles alone already read well. */
+/** Dark mode and the phone layout, for clients that keep <style>. The inline styles alone already read well. */
 function headStyle(): string {
   const d = DARK;
   return `<style>
-@media (max-width:620px){.nv-outer{padding:16px 8px!important}.nv-cardpad{padding:24px 20px!important}}
+@media (max-width:620px){
+.nv-outer{padding:24px 20px!important}
+.nv-btn-t{width:100%!important}
+.nv-btn-a{display:block!important;text-align:center!important}
+}
 @media (prefers-color-scheme:dark){
 body,.nv-page{background:${d.page}!important}
-.nv-card{background:${d.card}!important}
-.nv-line{border-color:${d.line}!important}
 .nv-ink{color:${d.ink}!important}
+.nv-body{color:${d.body}!important}
 .nv-slate{color:${d.slate}!important}
 .nv-muted{color:${d.muted}!important}
+.nv-teal{color:${d.teal}!important}
+.nv-line{border-color:${d.line}!important}
+.nv-rule{background:${d.line}!important}
 .nv-soft{background:${d.soft}!important}
-.nv-tealsoft{background:${d.tealSoft}!important}
 .nv-btn{background:${d.teal}!important}
 .nv-btn-a{color:${d.onTeal}!important}
-.nv-info{background:${d.info}!important;color:${d.ink}!important}
-.nv-ok{background:${d.ok}!important;color:${d.ink}!important}
-.nv-warn{background:${d.warn}!important;color:${d.ink}!important}
-.nv-bad{background:${d.bad}!important;color:${d.ink}!important}
+.nv-quote{border-left-color:${d.teal}!important}
+.nv-star{color:${d.star}!important}
+.nv-field{color:${d.field}!important}
+.nv-info{border-left-color:${d.info}!important}
+.nv-ok{border-left-color:${d.ok}!important}
+.nv-warn{border-left-color:${d.warn}!important}
+.nv-bad{border-left-color:${d.bad}!important}
 }
 </style>`;
 }
 
 /**
- * The email's body: header, card and footer, with every style inline. `renderEmail` wraps it in a document;
- * the canvas shows it as it is.
+ * The email's body: a header with the logo and who is writing, the message, and a footer. Every style is inline.
+ * `renderEmail` wraps it in a document; the canvas shows it as it is.
  */
 export function renderBody(spec: EmailSpec, ctx: EmailContext, preview: PreviewOptions = {}): string {
   const c = preview.dark ? DARK : LIGHT;
   const font = spec.lang === 'hi' ? FONT_HI : FONT;
   const info = streamInfo(spec);
   const label = spec.label ?? info.label;
-  const pad = preview.phone ? '24px 20px' : '32px';
-  const outer = preview.phone ? '16px 8px' : '24px 12px';
+  const outer = preview.phone ? '24px 20px' : '40px 24px';
   const t = (size: number, line: number, color: string, weight = 400) =>
     `font-family:${font};font-size:${size}px;line-height:${line}px;font-weight:${weight};color:${color}`;
   const links = footerLinks(spec, ctx)
-    .map(([k, href]) => `<a href="${safeHref(href)}" class="nv-slate" style="color:${c.slate};text-decoration:underline">${esc(k)}</a>`)
-    .join(' &nbsp;·&nbsp; ');
+    .map(([k, href]) => `<a href="${safeHref(href)}" class="nv-slate" style="color:${c.slate};text-decoration:underline;text-underline-offset:2px">${esc(k)}</a>`)
+    .join(' &nbsp;&middot;&nbsp; ');
+  const html = spec.blocks.map((b) => blockHtml(b, c, font)).join('\n');
   return `<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">${esc(spec.preheader)}${'&#8199;&#847;'.repeat(40)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="nv-page" style="background:${c.page}">
 <tr><td align="center" class="nv-outer" style="padding:${outer}">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px">
-<tr><td style="padding:0 4px 14px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="nv-main" style="max-width:560px">
+<tr><td class="nv-line" style="padding:0 0 20px;border-bottom:1px solid ${c.line}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="vertical-align:middle"><a href="${safeHref(ctx.siteUrl)}" style="text-decoration:none"><img src="${esc(ctx.logoUrl)}" width="28" height="28" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:7px"><span class="nv-ink" style="display:inline-block;vertical-align:middle;margin-left:8px;${t(18, 28, c.ink, 700)}">Nai<span style="color:${c.teal}">View</span></span></a></td>
-<td align="right" class="nv-slate" style="vertical-align:middle;${t(13, 20, c.slate, 500)}">${esc(label)}</td>
+<td style="vertical-align:middle"><a href="${safeHref(ctx.siteUrl)}" style="text-decoration:none"><img src="${esc(ctx.logoUrl)}" width="28" height="28" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:7px"><span class="nv-ink" style="display:inline-block;vertical-align:middle;margin-left:9px;${t(18, 28, c.ink, 700)};letter-spacing:-0.2px">Nai<span class="nv-teal" style="color:${c.teal}">View</span></span></a></td>
+<td align="right" class="nv-muted" style="vertical-align:middle;${t(12, 16, c.muted, 600)};letter-spacing:0.6px;text-transform:uppercase">${esc(label)}</td>
 </tr></table>
 </td></tr>
-<tr><td class="nv-card nv-line nv-cardpad" style="background:${c.card};border:1px solid ${c.line};border-radius:12px;padding:${pad}">
-${spec.blocks.map((b) => blockHtml(b, c, font, words(spec).tone)).join('\n')}
+<tr><td style="padding:32px 0 8px">
+${html}
 </td></tr>
-<tr><td style="padding:20px 8px 8px">
-<p class="nv-slate" style="margin:0 0 10px;${t(12, 18, c.slate)}">${esc(info.why)}</p>
-<p style="margin:0 0 10px;${t(12, 18, c.slate)}">${links}</p>
-<p class="nv-muted" style="margin:0;${t(12, 18, c.muted)}">NaiView · ${esc(ctx.address)}</p>
+<tr><td class="nv-line" style="padding:24px 0 0;border-top:1px solid ${c.line}">
+<p class="nv-muted" style="margin:0 0 12px;${t(13, 20, c.muted)}">${esc(info.why)}</p>
+<p style="margin:0 0 12px;${t(13, 20, c.slate)}">${links}</p>
+<p class="nv-muted" style="margin:0;${t(13, 20, c.muted)}">NaiView &middot; ${esc(ctx.address)}</p>
 </td></tr>
 </table>
 </td></tr>
@@ -409,7 +432,7 @@ ${renderBody(spec, ctx)}
 </html>`;
   const info = streamInfo(spec);
   const text = [
-    ...spec.blocks.map((b) => blockText(b, words(spec).tone)),
+    ...spec.blocks.map(blockText),
     '',
     '—',
     info.why,

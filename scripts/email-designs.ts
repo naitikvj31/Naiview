@@ -11,7 +11,7 @@
 import { chromium } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Block, type EmailContext, type EmailSpec, renderBody, renderEmail, senderOf } from '../src/views/email/layout';
+import { type Block, COLORS, type EmailContext, type EmailSpec, renderBody, renderEmail, senderOf } from '../src/views/email/layout';
 import { EMAILS, type EmailKey, GROUPS } from '../src/views/email/templates';
 
 const out = process.argv[2];
@@ -68,7 +68,7 @@ class Component extends DCLogic { renderVals() { return {}; } }
 function column(caption: string, width: number, body: string, dark = false): string {
   return `<div class="em-col" style="flex:none;width:${width}px">
 <div style="font-size:13px;line-height:20px;font-weight:600;color:#475467;margin:0 0 10px">${esc(caption)}</div>
-<div style="border:1px solid ${dark ? '#333741' : '#E4E7EC'};border-radius:12px;overflow:hidden;background:${dark ? '#0C111D' : '#F2F4F7'}">${body}</div>
+<div style="border:1px solid ${dark ? '#333741' : '#E4E7EC'};border-radius:12px;overflow:hidden;background:${dark ? COLORS.dark.page : COLORS.light.page}">${body}</div>
 </div>`;
 }
 
@@ -110,7 +110,7 @@ ${inboxRow(spec)}
 </div>
 </div>`;
   const cols = `<div style="display:flex;gap:40px;align-items:flex-start">
-${column('Desktop · 600 px email', 640, renderBody(spec, ctx))}
+${column('Desktop · 560 px column', 640, renderBody(spec, ctx))}
 ${column('Phone · 390 px', 390, renderBody(spec, ctx, { phone: true }))}
 ${column('Phone · dark mode', 390, renderBody(spec, ctx, { phone: true, dark: true }), true)}
 </div>`;
@@ -124,20 +124,20 @@ const kit: EmailSpec = {
   subject: 'Every block in the email kit',
   preheader: 'One layout, nine senders, every block.',
   blocks: [
-    { kind: 'h', text: 'Heading: 22/30, bold' },
-    { kind: 'p', text: 'Body text is 15/24 in Inter. It allows **bold** and [links](https://naiview.com) only; everything else is escaped.' },
-    { kind: 'button', label: 'Primary button', href: 'https://naiview.com' },
-    { kind: 'button2', label: 'Secondary button', href: 'https://naiview.com' },
+    { kind: 'h', text: 'Heading, 24/32 bold' },
+    { kind: 'p', text: 'Body text is 16/26. It allows [links](https://naiview.com) and, rarely, **bold**. Everything else is escaped.' },
+    { kind: 'button', label: 'The one main action', href: 'https://naiview.com' },
+    { kind: 'button2', label: 'A quieter second choice', href: 'https://naiview.com' },
     { kind: 'code', code: '482913' },
-    { kind: 'facts', rows: [['Fact', 'Value'], ['Review', 'R-8F2K']] },
-    { kind: 'notice', tone: 'info', text: 'Information.' },
-    { kind: 'notice', tone: 'ok', text: 'Something worked.' },
-    { kind: 'notice', tone: 'warn', text: 'Something to check.' },
-    { kind: 'notice', tone: 'bad', text: 'Something serious.' },
-    { kind: 'quote', stars: 4, title: 'A quoted review or reply', body: 'Quotes show the words of a review, a reply or a public note.', by: 'Who wrote it' },
-    { kind: 'steps', items: ['Numbered steps', 'For a short first-run list'] },
-    { kind: 'list', items: ['Bullets', 'For options that have no order'] },
-    { kind: 'small', text: 'Small text, 13/20, for what matters less.' },
+    { kind: 'facts', rows: [['Label', 'Value'], ['Review', 'R-8F2K']] },
+    { kind: 'notice', tone: 'info', text: 'A blue rule for something worth knowing.' },
+    { kind: 'notice', tone: 'ok', text: 'A green rule when something went the reader’s way.' },
+    { kind: 'notice', tone: 'warn', text: 'An amber rule for something to check.' },
+    { kind: 'notice', tone: 'bad', text: 'A red rule for a consequence.' },
+    { kind: 'quote', stars: 4, title: 'A review, a reply or a public note', body: 'Other people’s words sit behind a teal rule, never in a box.', by: 'Who wrote it' },
+    { kind: 'steps', items: ['Numbered steps, when order matters.', 'Three at most.'] },
+    { kind: 'list', items: ['Bullets for options with no order.'] },
+    { kind: 'small', text: 'Small text, 14/22, for what matters less.' },
     { kind: 'divider' },
     { kind: 'sign', text: 'Sign-off with reference numbers · Review R-8F2K' },
   ] satisfies Block[],
@@ -153,30 +153,35 @@ function systemBoard(): string {
       .join('');
   const senders: [string, string, string, string][] = [
     ['Security', 'NaiView <account@naiview.com>', 'Sign-in codes, new devices', 'Can’t be turned off'],
-    ['Your account', 'NaiView <account@naiview.com>', 'Welcome, profile, optional reply alerts', 'Optional ones can'],
+    ['Your account', 'NaiView <account@naiview.com>', 'Welcome, profile, optional reply alerts', 'Reply alerts: one click'],
     ['Trust team', 'NaiView Trust team <trust@naiview.com>', 'Review and report decisions, appeals, sanctions', 'Can’t be turned off'],
-    ['Invites', 'NaiView for {business} <invites@invite.naiview.com>', 'Review invites in the business’s name', 'One-click stop'],
+    ['Invites', 'NaiView for {business} <invites@invite.naiview.com>', 'Review invites in the business’s name', 'One click'],
     ['For businesses', 'NaiView <hello@naiview.com>', 'Claims, new reviews, team', 'Optional ones can'],
     ['Billing', 'NaiView Billing <billing@naiview.com>', 'Receipts and invoices in USD', 'Can’t be turned off'],
     ['Support', 'NaiView Support <support@naiview.com>', 'Support cases; a reply adds to the case', 'Can’t be turned off'],
     ['NaiView team', 'NaiView Team <team@naiview.com>', 'Staff only: invites, devices, approvals', 'Can’t be turned off'],
-    ['News', 'NaiView <hello@naiview.com>', 'Optional news', 'One-click unsubscribe'],
+    ['News', 'NaiView <hello@naiview.com>', 'Optional news', 'One click'],
   ];
   const rules = [
-    'Layout is tables with inline styles, so Gmail, Outlook and Apple Mail show the same thing. A style block only adds phone padding and dark mode.',
-    'One column, 600 px at most; on a phone the card fills the width with 20 px padding.',
-    'Every email has a plain-text twin with the same words and links.',
-    'It reads well with images off: the only image is the logo, and nothing depends on it.',
-    'HTML stays far under 102 KB, where Gmail clips. Tracking pixels only in invites.',
-    'Links go only to NaiView. Values are escaped, so nothing a person types can add a link or code.',
-    'Every email says why the reader got it. Optional ones link to the reader’s email choices.',
-    'Text contrast is at least 4.5:1 in light and dark mode.',
+    'One white column, 560 px at most, left-aligned like a letter. No grey frame, no card, no banner image.',
+    'Logo and wordmark on the left, the sender’s label on the right, a hairline under both. A hairline above the footer.',
+    'Words first: what happened, what the reader can do, by when. One main button at most; a second choice is a plain link.',
+    'Colour is for meaning only. Notices are a thin coloured rule beside the text, never a filled box or a “Note:” label.',
+    'Tables and inline styles, so Gmail, Outlook and Apple Mail agree. A style block only adds the phone layout and dark mode.',
+    'Every email has a plain-text twin with the same words and links, and reads fully with images off.',
+    'Links go only to NaiView. Values are escaped, so nothing a person types can add a link or markup.',
+    'Every email says why the reader got it. Optional ones turn off in one click.',
+    'Text contrast is at least 4.5:1, coloured rules at least 3:1, in light and dark mode.',
+  ];
+  const swatchRows = (c: typeof COLORS.light): [string, string][] => [
+    ['Page', c.page], ['Ink', c.ink], ['Body', c.body], ['Slate', c.slate], ['Muted', c.muted], ['Line', c.line], ['Teal', c.teal], ['Star', c.star],
+    ['Info rule', c.info], ['OK rule', c.ok], ['Warn rule', c.warn], ['Bad rule', c.bad],
   ];
   return `<div style="display:flex;gap:48px;align-items:flex-start">
 <div style="flex:1 1 0;min-width:0">
 <div style="display:flex;gap:8px;margin:0 0 10px">${chip('Design system', ['#E6F2F1', '#0F5F5C'])}</div>
 <div style="font-size:32px;line-height:40px;font-weight:700;letter-spacing:-0.4px;margin:0 0 8px">NaiView emails</div>
-<div style="font-size:16px;line-height:24px;color:#475467;margin:0 0 28px;max-width:640px">One layout for all 191 emails in blueprint section 91. These designs are drawn from the same code that sends the emails (src/views/email), so the canvas and the inbox can’t drift apart.</div>
+<div style="font-size:16px;line-height:24px;color:#475467;margin:0 0 28px;max-width:640px">One layout for all 191 emails in blueprint section 91, written to read like a note from a person rather than a newsletter. These designs are drawn from the same code that sends the emails (src/views/email), so the canvas and the inbox can’t drift apart.</div>
 <div style="font-size:18px;line-height:26px;font-weight:700;margin:0 0 12px">Rules</div>
 <ol style="margin:0 0 28px;padding-left:20px;font-size:14px;line-height:22px;color:#344054">${rules.map((r) => `<li style="margin:0 0 6px">${esc(r)}</li>`).join('')}</ol>
 <div style="font-size:18px;line-height:26px;font-weight:700;margin:0 0 12px">Senders</div>
@@ -185,10 +190,10 @@ function systemBoard(): string {
 ${senders.map((r) => `<tr>${r.map((c) => `<td style="padding:9px 12px;border-top:1px solid #E4E7EC;vertical-align:top">${label(c)}</td>`).join('')}</tr>`).join('')}
 </table>
 <div style="display:flex;gap:40px">
-<div><div style="font-size:18px;line-height:26px;font-weight:700;margin:0 0 12px">Light</div>${swatches([['Page', '#F2F4F7'], ['Card', '#FFFFFF'], ['Line', '#E4E7EC'], ['Ink', '#101828'], ['Slate', '#475467'], ['Teal', '#0F5F5C'], ['Star', '#B54708']])}</div>
-<div><div style="font-size:18px;line-height:26px;font-weight:700;margin:0 0 12px">Dark</div>${swatches([['Page', '#0C111D'], ['Card', '#161B26'], ['Line', '#333741'], ['Ink', '#F5F5F6'], ['Slate', '#CECFD2'], ['Teal', '#5FC7C1'], ['Star', '#FDB022']])}</div>
+<div><div style="font-size:18px;line-height:26px;font-weight:700;margin:0 0 12px">Light</div>${swatches(swatchRows(COLORS.light))}</div>
+<div><div style="font-size:18px;line-height:26px;font-weight:700;margin:0 0 12px">Dark</div>${swatches(swatchRows(COLORS.dark))}</div>
 <div><div style="font-size:18px;line-height:26px;font-weight:700;margin:0 0 12px">Type</div>
-<div style="font-size:14px;line-height:24px;color:#344054">Heading 22/30 bold<br>Body 15/24<br>Facts 14/20<br>Small 13/20<br>Footer 12/18<br>Code 32/40 mono, 8 px tracking<br>Hindi: Noto Sans Devanagari</div></div>
+<div style="font-size:14px;line-height:24px;color:#344054">Heading 24/32 bold, −0.3 px<br>Body 16/26<br>Facts 14/22 and 15/22<br>Small 14/22<br>Footer 13/20<br>Sender label 12/16 caps<br>Code 34/40 mono, 10 px tracking<br>Hindi: Noto Sans Devanagari</div></div>
 </div>
 </div>
 ${column('The kit · light', 640, renderBody(kit, ctx))}

@@ -87,7 +87,7 @@ describe('email templates', () => {
     }
   });
 
-  it('every text colour reads at 4.5:1 or more, in light and dark mode', () => {
+  it('every text colour reads at 4.5:1 or more, and every coloured rule at 3:1, in light and dark mode', () => {
     const lum = (hex: string) => {
       const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
       return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
@@ -97,12 +97,12 @@ describe('email templates', () => {
       return (hi! + 0.05) / (lo! + 0.05);
     };
     for (const [mode, c] of Object.entries(COLORS)) {
-      const pairs: [string, string][] = [
-        [c.ink, c.card], [c.slate, c.card], [c.muted, c.card], [c.teal, c.card], [c.onTeal, c.teal],
-        [c.ink, c.soft], [c.slate, c.soft], [c.muted, c.soft], [c.ink, c.info], [c.ink, c.ok], [c.ink, c.warn], [c.ink, c.bad],
-        [c.slate, c.page], [c.muted, c.page], [c.teal, c.tealSoft], [c.star, c.soft],
+      const text: [string, string][] = [
+        [c.ink, c.page], [c.body, c.page], [c.slate, c.page], [c.muted, c.page], [c.teal, c.page], [c.onTeal, c.teal], [c.ink, c.soft], [c.star, c.page],
       ];
-      for (const [fg, bg] of pairs) expect(ratio(fg, bg), `${mode} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      for (const [fg, bg] of text) expect(ratio(fg, bg), `${mode} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      // Tone rules beside notices are graphics, not text: 3:1 is the bar.
+      for (const rule of [c.info, c.ok, c.warn, c.bad, c.teal]) expect(ratio(rule, c.page), `${mode} rule ${rule}`).toBeGreaterThanOrEqual(3);
     }
   });
 
