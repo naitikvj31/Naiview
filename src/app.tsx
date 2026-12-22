@@ -6,7 +6,7 @@ import type { Deps } from './platform/deps';
 import { EventBus, sweepSentEvents } from './platform/events';
 import { type AppEnv, type Ctx, type Defer, EDGE_TAG, withReaderZone } from './platform/http/context';
 import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders } from './platform/http/middleware';
-import { sweepRateLimits } from './platform/store';
+import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
 import { listingById } from './modules/catalog';
 import { commerceRoutes } from './modules/commerce';
@@ -76,6 +76,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepSafety(deps)),
     ...(await sweepHelp(deps)),
     rateLimits: await sweepRateLimits(deps.db, now),
+    auditChecks: await dailyAuditCheck(deps.db, now),
     sentEvents: await sweepSentEvents(deps.db, now),
   };
   deps.log('info', 'housekeeping done', counts);

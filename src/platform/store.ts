@@ -1,8 +1,8 @@
 /** Cross-cutting persistence: rate limits, outbox events and the hash-chained audit log. */
-import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import { sha256Hex, uuidv7 } from './crypto';
 import type { Db } from './db/client';
-import { auditLog, outbox, rateLimits } from './db/tables';
+import { auditChecks, auditLog, outbox, rateLimits } from './db/tables';
 
 export interface LimitResult {
   ok: boolean;
@@ -86,15 +86,75 @@ export async function auditTrail(db: Db, target: string, actions: string[], limi
 
 export type AuditRow = typeof auditLog.$inferSelect;
 
+export interface ChainCheck {
+  entries: number;
+  last: { seq: number; hash: string } | null;
+  /** The first entry that doesn't follow from the one before, or the newest entry of the last check if it's gone. */
+  brokenAt: number | null;
+}
+
+/** Re-computes the chain, 5,000 entries at a time so a long log never sits in memory at once. */
+async function checkAuditChain(db: Db): Promise<ChainCheck> {
+  const [before] = await db.select().from(auditChecks).where(sql`${auditChecks.brokenSeq} is null`).orderBy(desc(auditChecks.at)).limit(1);
+  let prev = 'genesis';
+  let after = 0;
+  let entries = 0;
+  let last: ChainCheck['last'] = null;
+  let sawBefore = !before?.lastSeq;
+  for (;;) {
+    const rows = await db.select().from(auditLog).where(gt(auditLog.seq, after)).orderBy(auditLog.seq).limit(5000);
+    for (const r of rows) {
+      const body = canonicalJson([r.id, r.actorId, r.actorKind, r.action, r.target, r.detail, r.at.toISOString()]);
+      const expect = await sha256Hex(`${prev}|${body}`);
+      if (r.prevHash !== prev || r.hash !== expect) return { entries, last, brokenAt: r.seq };
+      if (before && r.seq === before.lastSeq) sawBefore = r.hash === before.lastHash;
+      prev = r.hash;
+      last = { seq: r.seq, hash: r.hash };
+      entries++;
+    }
+    if (rows.length < 5000) break;
+    after = rows.at(-1)!.seq;
+  }
+  return { entries, last, brokenAt: sawBefore ? null : before!.lastSeq };
+}
+
 /** Re-computes the chain. Returns the seq of the first broken row, or null when intact. */
 export async function verifyAuditChain(db: Db): Promise<number | null> {
-  const rows = await db.select().from(auditLog).orderBy(auditLog.seq);
-  let prev = 'genesis';
-  for (const r of rows) {
-    const body = canonicalJson([r.id, r.actorId, r.actorKind, r.action, r.target, r.detail, r.at.toISOString()]);
-    const expect = await sha256Hex(`${prev}|${body}`);
-    if (r.prevHash !== prev || r.hash !== expect) return r.seq;
-    prev = r.hash;
-  }
-  return null;
+  return (await checkAuditChain(db)).brokenAt;
+}
+
+/** Checks the chain and keeps the result, for the desk's Audit log page. */
+export async function recordAuditCheck(db: Db, by: string | null, now: Date): Promise<ChainCheck> {
+  const r = await checkAuditChain(db);
+  await db.insert(auditChecks).values({ id: uuidv7(now.getTime()), entries: r.entries, lastSeq: r.last?.seq ?? null, lastHash: r.last?.hash ?? null, brokenSeq: r.brokenAt, by, at: now });
+  return r;
+}
+
+export const lastAuditCheck = async (db: Db) => (await db.select().from(auditChecks).orderBy(desc(auditChecks.at)).limit(1))[0] ?? null;
+
+/** Housekeeping: one check a day is enough; Check now on the desk runs one any time. */
+export async function dailyAuditCheck(db: Db, now: Date): Promise<number> {
+  const prev = await lastAuditCheck(db);
+  if (prev && now.getTime() - prev.at.getTime() < 23 * 3_600_000) return 0;
+  await recordAuditCheck(db, null, now);
+  return 1;
+}
+
+export type AuditWho = 'all' | 'staff' | 'user' | 'system' | { staffId: string };
+
+/** The log, newest first, a page at a time: `before` is the seq the last page ended on. */
+export async function auditPage(db: Db, f: { who: AuditWho; prefixes: string[]; since: Date | null; before: number | null; limit: number }): Promise<AuditRow[]> {
+  const where = [
+    f.since ? sql`${auditLog.at} >= ${f.since.toISOString()}::timestamptz` : undefined,
+    f.before ? lt(auditLog.seq, f.before) : undefined,
+    f.who === 'all' ? undefined : typeof f.who === 'string' ? eq(auditLog.actorKind, f.who) : and(eq(auditLog.actorKind, 'staff'), eq(auditLog.actorId, f.who.staffId)),
+    f.prefixes.length ? sql`(${sql.join(f.prefixes.map((p) => sql`${auditLog.action} like ${`${p}%`}`), sql` or `)})` : undefined,
+  ].filter(Boolean);
+  return db.select().from(auditLog).where(and(...where)).orderBy(desc(auditLog.seq)).limit(f.limit);
+}
+
+/** Staff who appear in the log, for the person filter. */
+export async function auditStaffIds(db: Db): Promise<string[]> {
+  const rows = await db.selectDistinct({ id: auditLog.actorId }).from(auditLog).where(and(eq(auditLog.actorKind, 'staff'), sql`${auditLog.actorId} is not null`));
+  return rows.map((r) => r.id!).filter(Boolean);
 }

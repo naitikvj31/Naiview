@@ -337,6 +337,12 @@ Sources of truth:
   - Pages carry the feedback form with its CSRF token, so like the scam check they aren't cached. No new CSS.
   - Not yet: the status line (no status page), Hindi, developer articles (no API) and contact by plan (no tickets or billing).
   - Checks: 663 tests, 520 browser tests (264 desktop, 256 phone), Selenium 286 checks in Firefox and 308 in Chrome. Lighthouse 100 on all 16 runs; pages 135.1 to 209.6 KB (0.1 KB more, the footer link), script 16.2 KB; Worker 659.7 KiB gzip.
+- [x] Audit log (A08): `/audit` on the desk, for trust leads and admins (Control › Audit log).
+  - Every staff, member and system action, newest first, 100 a page. Staff show by name; members only by the start of their id, never a name or email. Times are in the reader's zone.
+  - Filters: person (one staff member, all staff, members or system), kind of action, and period. The CSV holds up to 10,000 entries of the same filter, and downloading it is itself logged.
+  - The chain is checked once a day in housekeeping, and on Check now (6 an hour). The check reads 5,000 entries at a time, and also confirms that the newest entry of the last good check is still there, so cutting entries off the end shows as a break. Results are kept in `platform.audit_checks`.
+  - Not built: a copy of the latest hash kept outside NaiView. Someone who can change both the log and its checks could still hide a cut; that copy needs the Cloudflare account.
+  - Checks: 673 tests, 522 browser tests (265 desktop, 257 phone), Selenium 286 checks in Firefox and 311 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 663.2 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

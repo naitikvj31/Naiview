@@ -12,6 +12,9 @@ export const DECIDERS: readonly StaffRole[] = ['moderator', 'senior_moderator', 
 /** Who changes the catalog: a listing's standing and a category's needs. */
 export const CATALOG: readonly StaffRole[] = ['trust_lead', 'admin'];
 
+/** Who reads the audit log (A08). */
+export const AUDIT: readonly StaffRole[] = ['trust_lead', 'admin'];
+
 /** Who reads scam reports from the public. */
 export const SAFETY: readonly StaffRole[] = ['support', 'trust_lead', 'admin'];
 
@@ -55,5 +58,6 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     nav.push({ title: 'Safety', items: [{ label: 'Scam reports', href: '/scam-reports', icon: 'shield', count: n.open }] });
     nav.push({ title: 'Help', items: [{ label: 'Help feedback', href: '/help-feedback', icon: 'chat', count: help }] });
   }
+  if (AUDIT.includes(role)) nav.push({ title: 'Control', items: [{ label: 'Audit log', href: '/audit', icon: 'lock' }] });
   return { ...base, nav };
 }

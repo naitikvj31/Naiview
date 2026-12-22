@@ -37,7 +37,7 @@ rmSync(DATA, { recursive: true, force: true });
 mkdirSync(DATA, { recursive: true });
 writeFileSync(PROOF, '%PDF-1.4\n%%EOF');
 execSync('npx tsx scripts/seed.ts', { env, stdio: 'ignore' });
-writeFileSync(`${DATA}/staff.log`, execSync('npx tsx scripts/staff-invite.ts --email meera@naiview.com --name "Meera Iyer" --roles moderator,senior_moderator', { env }));
+writeFileSync(`${DATA}/staff.log`, execSync('npx tsx scripts/staff-invite.ts --email meera@naiview.com --name "Meera Iyer" --roles moderator,senior_moderator,trust_lead', { env }));
 const server = spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], { env, stdio: 'ignore' });
 for (let i = 0; i < 200 && !(await fetch(O).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 150));
 
@@ -282,6 +282,11 @@ async function journeys(name) {
       await label('Publish'); await label('Yes, an invoice or receipt'); await button('Continue');
       await at(/\/reviews\?done=publish/, 'the review is published');
       check('the file is gone after the decision', (await d.executeAsyncScript('fetch(arguments[0]).then(r => arguments[1](r.status))', file)) === 404);
+      part = 'audit';
+      await d.get(new URL(await d.getCurrentUrl()).origin + '/signin/role?next=/audit');
+      await click('label:has(input[name=role][value=trust_lead])'); await button('Continue');
+      await at(/\/audit$/, 'a trust lead opens the audit log'); await see('review.decided', 'the decision is in the log');
+      await button('Check now'); await see('Chain intact', 'the hash chain is intact');
       await d.manage().deleteAllCookies();
       part = 'reviewer after';
       await d.get(O + '/signin'); await signIn(email);

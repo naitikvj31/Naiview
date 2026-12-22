@@ -42,6 +42,21 @@ export const auditLog = platform.table(
   (t) => [index('audit_log_target_idx').on(t.target, t.seq)],
 );
 
+/**
+ * Each check of the audit chain: how many entries were intact, the newest one checked, and where it broke if it did.
+ * The next check also confirms the newest entry seen here is still there, so cutting off the end of the log shows.
+ */
+export const auditChecks = platform.table('audit_checks', {
+  id: uuid('id').primaryKey(),
+  entries: integer('entries').notNull(),
+  lastSeq: bigint('last_seq', { mode: 'number' }),
+  lastHash: text('last_hash'),
+  brokenSeq: bigint('broken_seq', { mode: 'number' }),
+  /** A staff member's id when someone pressed Check now; null for the daily check. */
+  by: uuid('by'),
+  at: ts('at').notNull(),
+});
+
 /** Fixed-window counters for rate limits. Keys are keyed hashes, never raw emails or IPs. */
 export const rateLimits = platform.table(
   'rate_limits',
