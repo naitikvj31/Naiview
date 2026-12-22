@@ -31,6 +31,7 @@ Sources of truth:
   - `/compare/{a}-vs-{b}`, A to Z; the reverse order answers 301
   - `/go/lnk_XXXXX`
 - Launch trust stage: a person checks every review, so screening never auto-publishes at launch (section 10).
+- Nobody gets more than 2 invite emails in 30 days, so E04 (last reminder) is never sent (docs/decisions/0005, founder, 2026-12-22).
 
 ## Done
 
@@ -251,7 +252,7 @@ Sources of truth:
 
 ## Next
 
-0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, A02’s new-device detection, and sending each Later email when its feature is built. Group J (support cases) is a separate team’s work.
+0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, A02’s new-device detection, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off). Group J (support cases) is a separate team’s work.
 1. The loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)

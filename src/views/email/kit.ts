@@ -7,7 +7,8 @@
  */
 import type { Block, EmailContext, EmailSpec } from './layout';
 
-type EmailStatus = 'Live' | 'Now' | 'Desk' | 'Later';
+/** Off: designed, but a rule stops it from being sent (E04, docs/decisions/0005). */
+type EmailStatus = 'Live' | 'Now' | 'Desk' | 'Later' | 'Off';
 
 export const GROUPS = {
   A: 'Sign-in and security',

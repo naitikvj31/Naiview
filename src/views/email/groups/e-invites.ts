@@ -66,7 +66,7 @@ const E03 = define({
 });
 
 const E04 = define({
-  ...row('E04', 'Last reminder', 'Later', 'Customer', 'At least 2 days after the first, and by day 29'),
+  ...row('E04', 'Last reminder', 'Off', 'Customer', 'Never: nobody gets more than 2 invite emails in 30 days'),
   sample: INVITE,
   build: (v, ctx) => ({
     stream: 'invite',
