@@ -123,6 +123,8 @@ export function pageRoutes() {
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
           <li>A shortened IP address and a device cookie. We use them to stop fake reviews and abuse, and to count a website visit only once.</li>
+          <li>The kind of network a review comes from, as Cloudflare reports it (for example a data centre or Tor). We don’t keep it; only the check’s result stays with the review.</li>
+          <li>If you’re on a business’s team: a coded form of the network you open its business pages from, so a review of your own product from that network gets a person’s look.</li>
           <li>Only when sign-in is flooded with requests: Cloudflare Turnstile checks you’re a person, and Cloudflare sees your IP address and browser details for that check.</li>
           <li>If a business invites you to review its product: the first name and email it gave us, to send the invite. Stored encrypted.</li>
         </ul>
@@ -133,6 +135,7 @@ export function pageRoutes() {
           <li>Sign-in codes: about an hour after they are used or expire.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
           <li>Records of signed-in devices: 30 days after the session ends.</li>
+          <li>A business team’s networks: 30 days after the team last used them.</li>
           <li>A copy of your data you download: 7 days.</li>
           <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>
           <li>Your account: until you delete it. We erase it 30 days after you ask, and you choose whether your published reviews stay up under the name “Former member”.</li>

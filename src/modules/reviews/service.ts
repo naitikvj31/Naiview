@@ -6,9 +6,9 @@ import type { Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { charCount, displayNameFor, hostBelongsTo, isDisposableEmailDomain, jaccard, shingles, tidyText } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { listingById, type ListingRow } from '../catalog';
+import { listingById, type ListingRow, listingsOfVendor } from '../catalog';
 import { emailStopPath, recipientOf } from '../identity';
-import { hasIncentiveLanguage, isBlocked, linkDevice, otherAccountsOnDevice, scoreReview } from '../trust';
+import { hasIncentiveLanguage, isBlocked, linkDevice, type NetworkKind, networkKind, otherAccountsOnDevice, scoreReview, teamsOnNetwork } from '../trust';
 import {
   checkReply, checkReport, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, requestDates, requestRef, reviewRef, trustWeight,
   type ValidReview, VENDOR_REASONS,
@@ -43,6 +43,8 @@ interface Sending {
   review: ValidReview;
   formSeconds: number | null;
   ipPrefix: string;
+  /** Cloudflare's AS number and country for the address; never stored. */
+  network: { asn: number | null; country: string | null };
   deviceId: string | null;
   /** The invite link it came through, if the form says so. Only invites checks that it really is this person's. */
   invite?: string | null;
@@ -73,6 +75,7 @@ function contentOf(viewer: Viewer, review: ValidReview) {
 const origin = async (keys: Deps['keys'], input: Sending) => ({
   formSeconds: input.formSeconds,
   ipPrefixHash: await keys.hash('ip-prefix', input.ipPrefix),
+  network: networkKind(input.network.asn, input.network.country),
   deviceHash: input.deviceId ? await keys.hash('device', input.deviceId) : null,
 });
 
@@ -166,7 +169,18 @@ export async function resubmitReview(deps: Deps, before: ReviewRow, input: Sendi
 /** Gathers signals, scores them and moves the review on. A failure leaves it "submitted" for a person. */
 async function screen(
   deps: Deps,
-  r: { id: string; listing: ListingRow; viewer: Viewer; review: ValidReview; ipPrefixHash: string; deviceHash: string | null; formSeconds: number | null; hasProof: boolean; personFirst?: boolean },
+  r: {
+    id: string;
+    listing: ListingRow;
+    viewer: Viewer;
+    review: ValidReview;
+    ipPrefixHash: string;
+    network: NetworkKind;
+    deviceHash: string | null;
+    formSeconds: number | null;
+    hasProof: boolean;
+    personFirst?: boolean;
+  },
 ): Promise<ReviewStatus> {
   const { db, keys } = deps;
   const now = deps.now();
@@ -185,6 +199,17 @@ async function screen(
         clusterCount = await repo.countByAuthorsSince(tx, r.listing.id, others, week);
       }
       const sameNetwork = await repo.countByNetworkSince(tx, r.listing.id, r.ipPrefixHash, r.viewer.id, week);
+      const networkAuthorsToday = await repo.countNetworkAuthorsSince(tx, r.ipPrefixHash, r.viewer.id, new Date(now.getTime() - 86_400_000));
+      const teams = await teamsOnNetwork(tx, r.ipPrefixHash, now);
+      const ownTeamNetwork = r.listing.vendorId !== null && teams.includes(r.listing.vendorId);
+      let rivalTeamNetwork = false;
+      for (const vendorId of teams) {
+        if (vendorId === r.listing.vendorId) continue;
+        if ((await listingsOfVendor(tx, vendorId)).some((l) => l.primaryCategoryId === r.listing.primaryCategoryId)) {
+          rivalTeamNetwork = true;
+          break;
+        }
+      }
       const text = `${r.review.likes}\n${r.review.dislikes}\n${r.review.problem}`;
       const mine = shingles(text);
       let maxSimilarity = 0;
@@ -202,6 +227,10 @@ async function screen(
         deviceNewToday,
         otherAccountsOnDeviceReviewedListing7d: clusterCount,
         sameNetworkReviewsOfListing7d: sameNetwork,
+        network: r.network,
+        ownTeamNetwork,
+        rivalTeamNetwork,
+        networkAuthorsToday,
         formSeconds: r.formSeconds,
         totalChars: charCount(text) + charCount(r.review.title),
         maxSimilarity,

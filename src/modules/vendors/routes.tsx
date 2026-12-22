@@ -1,6 +1,7 @@
 /** Business HTTP interface: home, find and claim a listing, listing dashboard. */
 import { Hono } from 'hono';
-import { type AppEnv, type Ctx, cachePublic } from '../../platform/http/context';
+import type { MiddlewareHandler } from 'hono';
+import { type AppEnv, type Ctx, cachePublic, clientIp, ipPrefix } from '../../platform/http/context';
 import { type FieldError, str } from '../../platform/forms';
 import { csrfToken } from '../../platform/http/middleware';
 import { formatDate, num } from '../../platform/text';
@@ -17,8 +18,18 @@ import { type DetailsValues, ForBusinessesPage, type InboxTab, ListingDetailsPag
 
 const META = { robots: 'noindex, nofollow' as const, area: 'business' as const };
 
+/** Business pages note the team's network, so a review of the business's own product from it gets a person's look. */
+const noteTeamNetwork: MiddlewareHandler<AppEnv> = async (c, next) => {
+  await next();
+  const v = c.var.viewer;
+  if (!v || c.req.method !== 'GET') return;
+  await c.var.later(svc.noteNetwork(c.var.deps, v.id, ipPrefix(clientIp(c))).catch((err) => c.var.deps.log('warn', 'team network not noted', { error: String(err) })));
+};
+
 export function vendorRoutes() {
   const r = new Hono<AppEnv>();
+  r.use('/business', noteTeamNetwork);
+  r.use('/business/*', noteTeamNetwork);
 
   // Public and cacheable, so it lives apart from /business, which is private to each signed-in person.
   r.get('/for-businesses', (c) => {

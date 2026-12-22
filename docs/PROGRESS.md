@@ -32,6 +32,7 @@ Sources of truth:
   - `/go/lnk_XXXXX`
 - Launch trust stage: a person checks every review, so screening never auto-publishes at launch (section 10).
 - Nobody gets more than 2 invite emails in 30 days, so E04 (last reminder) is never sent (docs/decisions/0005, founder, 2026-12-22).
+- Network checks send a review to a person, never reject it alone: shared addresses are common in India (docs/decisions/0006, 2026-12-22).
 
 ## Done
 
@@ -236,6 +237,11 @@ Sources of truth:
   - Names and subjects in any language are encoded; anything that could add a header is refused. A refusal throws with only the status and SES's error name, never the address, and the outbox tries again.
   - Production won't start without SES_REGION, SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY. Bounces and complaints use SES's account-level suppression list. Setup steps for the founder: `docs/EMAIL.md`.
   - Checks: 537 tests (8 new), 500 browser tests. Lighthouse 100 on all 16 runs, sizes unchanged; Worker 613 KiB gzip.
+- [x] Network checks on reviews (section 10), 2026-12-22
+  - Five new signals, each enough for a person to look, none enough to reject alone: the listing's own team used the network in the last 30 days (R342), a rival team in the same category did and the rating is 3 or less (R344), 5 or more other accounts reviewed from it today (R322), a hosting network (R330), Tor (R332).
+  - Team networks are noted when a team member opens business pages, at most once an hour, as keyed hashes of the /24 or /48. Housekeeping deletes them 30 days after last use. The privacy notice says so.
+  - The network kind comes from Cloudflare's request data (AS number, and T1 for Tor). Outside production, tests set it with x-test-asn and x-test-country.
+  - Checks: 544 tests (7 new), 500 browser tests (254 desktop, 246 phone). Lighthouse 100 on all 16 runs, sizes unchanged; Worker 615 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

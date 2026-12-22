@@ -1,10 +1,10 @@
 /** Trust use cases: device links, blocklist checks and storing each scoring run. */
-import { and, desc, eq, gt, inArray, ne, or, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { MODEL_VERSION, type Score, scoreSignals, type Signals } from './domain';
-import { blocklist, deviceLinks, riskScores } from './tables';
+import { blocklist, deviceLinks, riskScores, teamNetworks } from './tables';
 
 /** Records that this account used this device; returns when the device was first seen by anyone. */
 export async function linkDevice(db: Db, deviceHash: string, userId: string, now: Date): Promise<Date> {
@@ -65,4 +65,30 @@ export async function forgetUser(db: Db, userId: string): Promise<void> {
 /** Scoring runs of reviews that are being deleted. */
 export async function forgetScores(db: Db, reviewIds: string[]): Promise<void> {
   if (reviewIds.length) await db.delete(riskScores).where(inArray(riskScores.reviewId, reviewIds));
+}
+
+const TEAM_NETWORK_DAYS = 30;
+const DAY = 86_400_000;
+
+/** This network was used by these businesses' teams. Written at most once an hour per network. */
+export async function noteTeamNetwork(db: Db, vendorIds: string[], networkHash: string, now: Date): Promise<void> {
+  if (!vendorIds.length) return;
+  await db
+    .insert(teamNetworks)
+    .values(vendorIds.map((vendorId) => ({ vendorId, networkHash, lastSeen: now })))
+    .onConflictDoUpdate({ target: [teamNetworks.vendorId, teamNetworks.networkHash], set: { lastSeen: now }, setWhere: lt(teamNetworks.lastSeen, new Date(now.getTime() - 3_600_000)) });
+}
+
+/** The businesses whose teams used this network in the last 30 days. */
+export async function teamsOnNetwork(db: Db, networkHash: string, now: Date): Promise<string[]> {
+  const since = new Date(now.getTime() - TEAM_NETWORK_DAYS * DAY);
+  const rows = await db.select({ vendorId: teamNetworks.vendorId }).from(teamNetworks).where(and(eq(teamNetworks.networkHash, networkHash), gt(teamNetworks.lastSeen, since)));
+  return rows.map((r) => r.vendorId);
+}
+
+/** Hourly: team networks go 30 days after they were last used. */
+export async function sweepTrust(deps: Pick<Deps, 'db' | 'now'>): Promise<{ teamNetworks: number }> {
+  const since = new Date(deps.now().getTime() - TEAM_NETWORK_DAYS * DAY);
+  const gone = await deps.db.delete(teamNetworks).where(lt(teamNetworks.lastSeen, since)).returning({ v: teamNetworks.vendorId });
+  return { teamNetworks: gone.length };
 }

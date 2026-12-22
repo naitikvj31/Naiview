@@ -56,7 +56,8 @@ let ipCounter = 10;
 /** Keeps cookies like a browser, sends Origin, and fills in the CSRF field for forms. */
 export class Browser {
   readonly cookies = new Map<string, string>();
-  readonly ip = `203.0.113.${ipCounter++ % 250}`;
+  // Each browser on its own /24, as people are: one shared network would look like a review farm to the checks.
+  readonly ip = `198.18.${ipCounter % 250}.${1 + (Math.floor(ipCounter++ / 250) % 250)}`;
 
   constructor(
     private readonly env: TestEnv,

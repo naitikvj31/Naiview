@@ -4,9 +4,10 @@ import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import type { Deps } from './platform/deps';
 import { EventBus, sweepSentEvents } from './platform/events';
-import { type AppEnv, type Ctx, EDGE_TAG } from './platform/http/context';
+import { type AppEnv, type Ctx, type Defer, EDGE_TAG } from './platform/http/context';
 import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders } from './platform/http/middleware';
 import { sweepRateLimits } from './platform/store';
+import { sweepTrust } from './modules/trust';
 import { listingById } from './modules/catalog';
 import { commerceRoutes } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
@@ -64,6 +65,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepReviews(deps)),
     ...(await sweepPrivacy(deps)),
     ...(await sweepInvites(deps)),
+    ...(await sweepTrust(deps)),
     rateLimits: await sweepRateLimits(deps.db, now),
     sentEvents: await sweepSentEvents(deps.db, now),
   };
@@ -85,8 +87,7 @@ export interface AppOptions {
   bus?: EventBus;
   /** Serves files from public/ (Node only; on Cloudflare, Workers Assets serves them first). */
   assets?: MiddlewareHandler;
-  /** How to run work after the response: waitUntil on Workers. Tests pass `inline` to wait for it. */
-  defer?: ((p: Promise<unknown>) => void) | 'inline';
+  defer?: Defer;
 }
 
 /** Paths that read the session. Public, cacheable pages never do, so they can't leak one person's page to another. */
@@ -133,14 +134,12 @@ const bodyLimits: MiddlewareHandler<AppEnv> = (c, next) => {
 };
 
 /** Runs waiting events after every request that may have changed something. */
-function drainAfterWrites(deps: Deps, bus: EventBus, opts: AppOptions): MiddlewareHandler<AppEnv> {
+function drainAfterWrites(deps: Deps, bus: EventBus): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     await next();
     if (c.req.method === 'GET' || c.req.method === 'HEAD') return;
     // A handler may emit the next step (a built copy, then its email); a few passes deliver that now, not at the next cron.
-    const work = bus.drainAll(deps, 3).catch((err) => deps.log('error', 'event drain failed', { error: String(err) }));
-    if (opts.defer === 'inline') await work;
-    else if (opts.defer) opts.defer(work);
+    await c.var.later(bus.drainAll(deps, 3).catch((err) => deps.log('error', 'event drain failed', { error: String(err) })));
   };
 }
 
@@ -169,7 +168,7 @@ function handleErrors(app: Hono<AppEnv>, deps: Deps): void {
 function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   const app = new Hono<AppEnv>();
 
-  app.use('*', provideDeps(deps));
+  app.use('*', provideDeps(deps, opts.defer));
   app.use('*', securityHeaders);
   if (opts.assets) {
     app.use('/assets/*', opts.assets);
@@ -183,7 +182,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   for (const p of SIGNED_IN_PATHS) app.use(p, withViewer);
   app.use('*', bodyLimits);
   app.use('*', csrfProtection('public'));
-  app.use('*', drainAfterWrites(deps, bus, opts));
+  app.use('*', drainAfterWrites(deps, bus));
 
   app.route('/', discoveryRoutes());
   app.route('/', identityRoutes());
@@ -203,7 +202,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
 function createDesk(deps: Deps, opts: AppOptions, bus: EventBus) {
   const app = new Hono<AppEnv>();
 
-  app.use('*', provideDeps(deps));
+  app.use('*', provideDeps(deps, opts.defer));
   app.use('*', securityHeaders);
   app.use('*', async (c, next) => {
     await next();
@@ -218,7 +217,7 @@ function createDesk(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.use('*', smallBodies);
   app.use('*', accessGate);
   app.use('*', csrfProtection('desk'));
-  app.use('*', drainAfterWrites(deps, bus, opts));
+  app.use('*', drainAfterWrites(deps, bus));
 
   app.route('/', staffRoutes());
   app.route('/', deskRoutes());

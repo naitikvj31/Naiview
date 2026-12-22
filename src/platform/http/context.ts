@@ -30,6 +30,9 @@ export interface StaffViewer {
   role: StaffRole | null;
 }
 
+/** How to run work after the response: waitUntil on Workers; 'inline' waits for it, for tests. */
+export type Defer = ((work: Promise<unknown>) => void) | 'inline';
+
 export type AppEnv = {
   Variables: {
     deps: Deps;
@@ -39,6 +42,8 @@ export type AppEnv = {
     csrf: string;
     /** The page shows the "are you a person" check, so its CSP lets Cloudflare's script and frame in. */
     humanCheck: boolean;
+    /** Runs work after the response is sent, so the page isn't slower. Await it: tests wait for the work there. */
+    later: (work: Promise<unknown>) => Promise<void>;
   };
 };
 
@@ -92,6 +97,19 @@ export function clientIp(c: Ctx): string {
     return '127.0.0.1';
   }
   return '0.0.0.0';
+}
+
+/**
+ * Cloudflare's view of the visitor's network: its AS number, and the country ("T1" is Tor). Nothing is stored; the
+ * review checks only read the kind. Outside production, x-test-asn and x-test-country stand in for tests.
+ */
+export function clientNetwork(c: Ctx): { asn: number | null; country: string | null } {
+  const cf = (c.req.raw as Request & { cf?: { asn?: unknown; country?: unknown } }).cf;
+  if (cf) return { asn: typeof cf.asn === 'number' ? cf.asn : null, country: typeof cf.country === 'string' ? cf.country : null };
+  if (c.var.deps.config.env === 'production') return { asn: null, country: null };
+  const asn = Number(c.req.header('x-test-asn'));
+  const country = c.req.header('x-test-country');
+  return { asn: Number.isInteger(asn) && asn > 0 ? asn : null, country: country && /^[A-Z][A-Z0-9]$/.test(country) ? country : null };
 }
 
 /** The /24 (IPv4) or /48 (IPv6) network, so shared networks are grouped, not individuals. */

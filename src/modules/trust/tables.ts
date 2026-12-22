@@ -38,3 +38,17 @@ export const blocklist = trust.table('blocklist', {
   reason: text('reason').notNull(),
   until: ts('until'),
 });
+
+/**
+ * Networks a business's team opened its business pages from (the hashed /24 or /48), kept 30 days. A review of the
+ * business's own product from one of them, or a low one of a rival's, gets a person's look (section 36).
+ */
+export const teamNetworks = trust.table(
+  'team_networks',
+  {
+    vendorId: uuid('vendor_id').notNull(),
+    networkHash: text('network_hash').notNull(),
+    lastSeen: ts('last_seen').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.vendorId, t.networkHash] }), index('team_networks_network_idx').on(t.networkHash)],
+);

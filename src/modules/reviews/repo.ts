@@ -1,5 +1,5 @@
 /** Reviews' database access. Only this module touches the reviews schema. */
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, ne, notExists, type SQLWrapper, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, inArray, isNotNull, isNull, ne, notExists, type SQLWrapper, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import { isPublicId } from './domain';
 import type { Db } from '../../platform/db/client';
@@ -95,6 +95,15 @@ export async function countByAuthorsSince(db: Db, listingId: string, authorIds: 
     .from(reviews)
     .where(and(eq(reviews.listingId, listingId), inArray(reviews.authorId, authorIds), gt(reviews.createdAt, since)));
   return rows[0]?.n ?? 0;
+}
+
+/** Other accounts that sent a review of anything from this network since then: a review farm shows up here. */
+export async function countNetworkAuthorsSince(db: Db, ipPrefixHash: string, excludeAuthor: string, since: Date): Promise<number> {
+  const [row] = await db
+    .select({ n: countDistinct(reviews.authorId) })
+    .from(reviews)
+    .where(and(eq(reviews.ipPrefixHash, ipPrefixHash), ne(reviews.authorId, excludeAuthor), gt(reviews.createdAt, since)));
+  return Number(row?.n ?? 0);
 }
 
 export async function countByNetworkSince(db: Db, listingId: string, ipPrefixHash: string, excludeAuthor: string, since: Date): Promise<number> {

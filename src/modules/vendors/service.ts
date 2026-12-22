@@ -6,6 +6,7 @@ import { audit, emit } from '../../platform/store';
 import { sendEmail } from '../../views/email/send';
 import { changedParts, detailsOf, type ListingDetails, listingById, type ListingRow, listingsOfVendor, markClaimed, saveListingDetails } from '../catalog';
 import { recipientOf } from '../identity';
+import { noteTeamNetwork } from '../trust';
 import { checkClaimEmail, type VendorRole } from './domain';
 import * as repo from './repo';
 
@@ -131,3 +132,9 @@ export async function teamsOf(deps: Pick<Deps, 'db'>, userId: string) {
 }
 
 export const leaveAllTeams = repo.leaveAllTeams;
+
+/** Records the network a team member opened business pages from, for every business they are active in. */
+export async function noteNetwork(deps: Deps, userId: string, prefix: string): Promise<void> {
+  const ids = (await repo.membershipsOf(deps.db, userId)).filter((m) => m.status === 'active').map((m) => m.vendorId);
+  if (ids.length) await noteTeamNetwork(deps.db, ids, await deps.keys.hash('ip-prefix', prefix), deps.now());
+}

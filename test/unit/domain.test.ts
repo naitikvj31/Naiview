@@ -5,7 +5,7 @@ import { adjustedScore, checkDescription, checkTitle, comparePath, INDEX_RULES, 
 import { robotsTxt } from '../../src/modules/discovery/seo';
 import { badgeCode, claimLine } from '../../src/modules/promises/domain';
 import { addWorkingDays, checkAnswer, checkAppeal, checkDecision, checkReply, checkReport, checkReportDecision, describeFile, MEMBER_REASONS, proofTypeOf, publicNote, replyRate, reportDueAt, reportPriority, requestDates, requestRef, VENDOR_REASONS } from '../../src/modules/reviews/domain';
-import { scoreSignals, type Signals } from '../../src/modules/trust/domain';
+import { networkKind, scoreSignals, type Signals } from '../../src/modules/trust/domain';
 import { checkClaimEmail } from '../../src/modules/vendors/domain';
 import { containsContactDetails, hostBelongsTo, safeNextPath } from '../../src/platform/text';
 
@@ -161,12 +161,33 @@ describe('trust rules (section 10)', () => {
     vendorDomainMatch: false, blocked: false, accountAgeMinutes: 5000, disposableEmail: false, deviceNewToday: false,
     otherAccountsOnDeviceReviewedListing7d: 0, sameNetworkReviewsOfListing7d: 0, formSeconds: 400, totalChars: 600,
     maxSimilarity: 0.1, rating: 4, recommend: 8, incentiveLanguage: false, verificationLevel: 1,
+    network: 'other', ownTeamNetwork: false, rivalTeamNetwork: false, networkAuthorsToday: 0,
   };
   it('sends every review to a person at launch', () => expect(scoreSignals(clean, 'launch').decision).toBe('in_review'));
   it('publishes clean reviews once learning', () => expect(scoreSignals(clean, 'learning').decision).toBe('published'));
   it('rejects the business’s own staff outright', () => expect(scoreSignals({ ...clean, vendorDomainMatch: true }, 'learning').decision).toBe('rejected'));
   it('holds near-duplicates and device clusters', () => {
     expect(scoreSignals({ ...clean, maxSimilarity: 0.9, otherAccountsOnDeviceReviewedListing7d: 2 }, 'learning').decision).toBe('in_review');
+  });
+  it('sends a review from the business’s own network, a rival’s, a farm, a data centre or Tor to a person, never straight out', () => {
+    const codes = (s: Partial<Signals>) => scoreSignals({ ...clean, ...s }, 'learning');
+    for (const s of [{ ownTeamNetwork: true }, { rivalTeamNetwork: true, rating: 1, recommend: 1 }, { networkAuthorsToday: 5 }, { network: 'tor' as const }, { network: 'hosting' as const }]) {
+      expect(codes(s).decision).toBe('in_review');
+    }
+    expect(codes({ ownTeamNetwork: true }).reasons.map((r) => r.code)).toEqual(['R342_OWN_TEAM_NETWORK']);
+    // A rival’s office praising a competitor is no attack.
+    expect(codes({ rivalTeamNetwork: true }).reasons).toEqual([]);
+    expect(codes({ networkAuthorsToday: 4 }).reasons).toEqual([]);
+    expect(codes({ networkAuthorsToday: 10 }).score).toBe(30);
+    // Several together can reject.
+    expect(codes({ ownTeamNetwork: true, networkAuthorsToday: 10, network: 'hosting', maxSimilarity: 0.9 }).decision).toBe('rejected');
+  });
+  it('knows Tor and hosting networks from what Cloudflare reports', () => {
+    expect(networkKind(16509, 'IN')).toBe('hosting');
+    expect(networkKind(55836, 'IN')).toBe('other');
+    expect(networkKind(13335, 'IN')).toBe('other');
+    expect(networkKind(null, 'T1')).toBe('tor');
+    expect(networkKind(null, null)).toBe('other');
   });
 });
 

@@ -77,6 +77,7 @@ export const reviews = reviewsSchema.table(
     // Exactly the public rule (repo LIVE): with any other predicate the planner leaves this index for a slower one.
     index('reviews_listing_published_idx').on(t.listingId, t.publishedAt).where(sql`${t.status} = 'published'`),
     index('reviews_author_idx').on(t.authorId, t.createdAt),
+    index('reviews_network_idx').on(t.ipPrefixHash, t.createdAt),
     // The public notes left where reviews were removed: a handful per listing at most.
     index('reviews_removed_idx').on(t.listingId, t.updatedAt).where(sql`${t.status} = 'removed'`),
     uniqueIndex('reviews_one_per_author_uq').on(t.listingId, t.authorId).where(sql`${t.status} <> 'withdrawn'`),

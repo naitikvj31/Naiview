@@ -2,7 +2,7 @@
 import { Hono } from 'hono';
 import { randomToken } from '../../platform/crypto';
 import { bool, type FieldError, str } from '../../platform/forms';
-import { type AppEnv, type Ctx, clientIp, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
+import { type AppEnv, type Ctx, clientIp, clientNetwork, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { displayNameFor, formatUsd } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
@@ -260,6 +260,7 @@ export function reviewRoutes() {
       review: checked.value,
       formSeconds: await formSeconds(c, token),
       ipPrefix: ipPrefix(clientIp(c)),
+      network: clientNetwork(c),
       deviceId: deviceId(c),
       invite,
     };

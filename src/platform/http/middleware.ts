@@ -2,11 +2,15 @@ import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import { randomId, randomToken, timingSafeEqual } from '../crypto';
 import type { Deps } from '../deps';
-import { type AppEnv, putCookie, readCookie } from './context';
+import { type AppEnv, type Defer, putCookie, readCookie } from './context';
 
-export function provideDeps(deps: Deps) {
+export function provideDeps(deps: Deps, defer?: Defer) {
   return createMiddleware<AppEnv>(async (c, next) => {
     c.set('deps', deps);
+    c.set('later', async (work) => {
+      if (defer === 'inline') await work;
+      else defer?.(work);
+    });
     c.set('viewer', null);
     c.set('staff', null);
     c.set('humanCheck', false);

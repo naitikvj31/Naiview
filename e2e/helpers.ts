@@ -39,8 +39,9 @@ export async function codeFor(email: string, before: number, kinds: string[] = [
 
 /** A different client address per test, so sign-in rate limits behave as for separate people. */
 export async function asNewVisitor(page: Page, info: TestInfo) {
-  const n = (info.workerIndex * 1000 + info.testId.length * 7 + Date.now()) % 250;
-  await page.context().setExtraHTTPHeaders({ 'cf-connecting-ip': `198.51.100.${n}` });
+  // Its own /24, as people are: visitors sharing one network would look like a review farm to the checks.
+  const n = (info.workerIndex * 1000 + info.testId.length * 7 + Date.now() + Math.floor(Math.random() * 60_000)) % 62_500;
+  await page.context().setExtraHTTPHeaders({ 'cf-connecting-ip': `10.${Math.floor(n / 250)}.${n % 250}.7` });
 }
 
 /** Signs in from the sign-in page the browser is on (or opens it). New accounts fill in their details. */
