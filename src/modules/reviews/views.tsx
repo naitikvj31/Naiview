@@ -9,7 +9,7 @@ import {
 import {
   APPEAL_MAX, APPEAL_MIN, COMPANY_SIZE, describeFile, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
   RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, writingSuggestions,
-  proofOf, REQUEST, reviewRef,
+  proofOf, reportPriority, REQUEST, reviewRef,
 } from './domain';
 import type { NeedRow } from '../catalog';
 import type { DecisionView } from './moderation';
@@ -537,6 +537,7 @@ export function AppealPage(props: { decision: DecisionView; listingName: string;
 
 /** A business asked to remove this review: the writer may answer once, with a note, a file or both (C13). */
 export function RespondPage(props: { review: ReviewRow; listingName: string; reason: string; respondBy: Date; answer: string; errors: FieldError[]; csrf: string; proof?: ProofRow }) {
+  const hidden = props.review.status === 'flagged';
   return (
     <div class="wrap wrap-slim">
       <div class="stack stack-sm">
@@ -548,7 +549,7 @@ export function RespondPage(props: { review: ReviewRow; listingName: string; rea
       </div>
       <Alert tone="info">
         <p>
-          Your review stays up while we look. Answer by <strong>{formatDate(props.respondBy)}</strong> if you want to. A senior moderator decides either way.
+          {hidden ? 'Your review is hidden while we look.' : 'Your review is still up.'} Answer by <strong>{formatDate(props.respondBy)}</strong> if you want to. A senior moderator decides either way.
         </p>
       </Alert>
       <ErrorSummary errors={props.errors} />
@@ -799,8 +800,8 @@ export function ReportPage(props: {
         <h1 class="h1">{vendor ? 'Report a review to the Trust desk' : 'Report this review'}</h1>
         <p class="sub">
           {vendor
-            ? `A person at NaiView checks every report about ${props.listingName}. The review stays up while we check, and a review is never removed for being negative.`
-            : `A person at NaiView checks every report. The review stays up while we check, and the writer is not told who reported it.`}
+            ? `A person at NaiView checks every report about ${props.listingName}, and a review is never removed for being negative. It stays up while we check, unless it shares personal details or threatens someone.`
+            : `A person at NaiView checks every report, and the writer is not told who reported it. The review stays up while we check, unless it shares personal details or threatens someone.`}
         </p>
       </div>
       <ReviewQuote review={props.review} />
@@ -851,9 +852,9 @@ export function ReportSentPage(props: { report: ReportRow; already: boolean; bac
       <p class="sub">
         {props.already
           ? `You reported it on ${formatDate(r.createdAt)}: “${REPORT_REASON_TEXT[r.reason]}”. Each person can report a review once.`
-          : r.reporterKind === 'vendor'
-            ? 'The review stays up while we look. We’ll tell its writer, without saying who asked, and give them 7 days to answer.'
-            : 'Thank you. The review stays up while a person at NaiView checks it against our guidelines.'}{' '}
+          : `${r.reporterKind === 'vendor' ? '' : 'Thank you. '}${
+              reportPriority(r.reason) === 'urgent' ? 'We check reports like this first, and may hide the review while we do.' : 'The review stays up while a person at NaiView checks it.'
+            }${r.reporterKind === 'vendor' ? ' We’ll tell its writer, without saying who asked, and give them 7 days to answer.' : ''}`}{' '}
         {r.status === 'open' ? `We will decide by ${formatDate(r.dueAt)} and tell you what we decided.` : 'We have decided on it and told you what we decided.'}
       </p>
       <LinkButton href={props.back}>{props.backLabel}</LinkButton>

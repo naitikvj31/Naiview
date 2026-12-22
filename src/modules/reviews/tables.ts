@@ -74,7 +74,8 @@ export const reviews = reviewsSchema.table(
     check('reviews_rating_ck', sql`${t.rating} between 1 and 5`),
     check('reviews_recommend_ck', sql`${t.recommendScore} between 0 and 10`),
     check('reviews_level_ck', sql`${t.verificationLevel} between 0 and 3`),
-    index('reviews_listing_published_idx').on(t.listingId, t.publishedAt).where(sql`${t.status} in ('published','flagged')`),
+    // Exactly the public rule (repo LIVE): with any other predicate the planner leaves this index for a slower one.
+    index('reviews_listing_published_idx').on(t.listingId, t.publishedAt).where(sql`${t.status} = 'published'`),
     index('reviews_author_idx').on(t.authorId, t.createdAt),
     // The public notes left where reviews were removed: a handful per listing at most.
     index('reviews_removed_idx').on(t.listingId, t.updatedAt).where(sql`${t.status} = 'removed'`),
@@ -139,7 +140,7 @@ export type ReportReason = (typeof REPORT_REASONS)[number];
 
 /**
  * A report on a published review, for the Trust desk's reports queue (section 26). One per person per review.
- * The review stays live while it is checked: a report alone never hides it, only a person does.
+ * Filing one never hides the review. Only a person can, and only while privacy or safety is at risk.
  * A business's report is a removal request: its reviewer is told and has 7 days to answer before a senior decides.
  */
 export const reviewReports = reviewsSchema.table(

@@ -8,8 +8,7 @@ import { type PartRatings, reviewReports, reviews, reviewStatusHistory, type Rev
 export type ReviewRow = typeof reviews.$inferSelect;
 export type ReplyRow = typeof vendorReplies.$inferSelect;
 
-/** Shown on public pages and counted in scores. A flagged review stays live while it is checked (section 26). */
-/** Shown to buyers. A `flagged` review is hidden while a person checks a report about it. */
+/** Shown on public pages and counted in scores. A flagged review, hidden while a person checks a report, is not (section 26). */
 export const LIVE: ReviewStatus[] = ['published'];
 export const isLive = (status: ReviewStatus): boolean => LIVE.includes(status);
 
@@ -176,7 +175,6 @@ export async function removedNotes(db: Db, listingId: string, limit = 5): Promis
   return rows.map((r) => r.note!);
 }
 
-/** Live reviews of a listing, and how many still have no published reply: one query for the business inbox. */
 /** How many reviews, in any state, answer each need. A need someone has answered keeps its place in the catalog. */
 export async function needAnswerCounts(db: Db, listingIds: SQLWrapper, needIds: string[]): Promise<Map<string, number>> {
   if (!needIds.length) return new Map();
@@ -185,6 +183,7 @@ export async function needAnswerCounts(db: Db, listingIds: SQLWrapper, needIds: 
   return new Map(needIds.map((id, i) => [id, row?.[`n${i}`] ?? 0]));
 }
 
+/** Live reviews of a listing, and how many still have no published reply: one query for the business inbox. */
 export async function replyCounts(db: Db, listingId: string): Promise<{ all: number; needs: number }> {
   const [row] = await db
     .select({ all: sql<number>`count(*)`.mapWith(Number), needs: sql<number>`count(*) filter (where ${isNull(vendorReplies.id)})`.mapWith(Number) })

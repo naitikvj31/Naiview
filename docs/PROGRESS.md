@@ -164,6 +164,19 @@ Sources of truth:
   - k6 up to 200 requests a second on 4,017 products: 0 of 5,899 failed, 95% within 11 ms. Firefox through Selenium: 167 of 167, attaching a file included. Puppeteer: works without JavaScript, no outside requests, slow 4G phone pages in about a second.
   - Proof files open in Chrome under the desk's security headers, PDFs in Chrome's own viewer.
 
+- [x] Desk, second part (`docs/decisions/0004-reports-and-listing-standing.md`, migrations 0009 to 0011), 2026-12-22
+  - Reports queue (`/reports`) with deadlines and filters: urgent, late, from businesses. A moderator keeps the review, hides it while checking, asks for one change, or removes it with a public note. Only a person hides a review, and urgent reports (personal details, threats) come first.
+  - Removal requests from businesses: the reviewer has 7 days to add proof or a note (`/account/reviews/{id}/respond`); a senior moderator decides. Too many turned down pauses a business's requests.
+  - Emails sent for real now: C04, C13 to C16, C19, D02, D03, G04, G06, G07, G19 (27 of 191 in all). G05 is said inside G04; C17 and C18 wait for the features that move reviews or add labels.
+  - Edge cache: pages carry `Cache-Tag`; a review or listing that changes is purged by tag, so it is gone from the site within seconds instead of 15 minutes.
+  - Listings (`/listings`): suspend with a reason the owners get by email (G19, case number, appeal by reply), mark no longer sold, or put live again. Both keep their page with a banner, take no new reviews, and leave lists, search, sitemaps, compare and badges. Every change is in the audit log and shown as history.
+  - Needs (`/needs`): add, rename, reorder and delete, up to 8 a category. Renaming keeps the address; a need with answers or promises can't be deleted.
+  - Copy now says what really happens: a reported review stays up while a person checks it, unless it shares personal details or threatens someone.
+  - Bugs found by the new tests: case numbers were lowercase; a need with the same name but a different address could be added twice.
+  - Speed on 4,017 products and 176,106 reviews: the new public rule (only published reviews count) no longer matched its partial index, so a product's review count took 15.6 ms instead of 3.3; migration 0011 fixes it. Old and new code side by side: two copies of the same code differ by up to 1.9 ms depending only on the port, so the test was run both ways; with ports swapped every one of 10 pages is the same or faster (20,000-review product 16.2 and 16.8 ms, sitemap 28.4 and 29.2). Desk with 3,000 open reports: queue 6.6 ms, counts on every desk page 4.0, listing history 0.2.
+  - Known: the Needs page counts answers by reading the category's reviews, 24 ms for a 26,000-review category (longer when those rows aren't in memory). Staff only. If a category reaches millions of reviews, add a GIN index on `need_answers`.
+  - Checks: 450 tests, 490 browser tests (249 desktop, 241 phone), including a new A to Z run: a business asks for a removal, the reviewer answers with a PDF, a senior keeps the review and the file is gone; a reader reports personal details, a moderator hides then removes it; the trust lead suspends a listing, puts it back and edits needs.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.
@@ -183,10 +196,8 @@ Sources of truth:
 ## Next
 
 0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, A02’s new-device detection, and sending each Later email when its feature is built. Group J (support cases) is a separate team’s work.
-1. Desk, second part: the reports queue with deadlines, emails to both sides, and edge-cache purge when a review comes down; a screen to manage needs; the C04 reminder; filters once the queue is long.
-   - It is also what sets listings to suspended or discontinued. The blueprint keeps those pages public with a banner (ProductPage already has both banners) but `isPublicListing` hides them today. Open them then, and decide whether they take new reviews and appear in search.
-2. Lighthouse in CI: fail the build when a page drops below 100.
-3. Then the loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
+1. Lighthouse in CI: fail the build when a page drops below 100.
+2. Then the loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)
 

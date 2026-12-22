@@ -1,0 +1,2 @@
+DROP INDEX "reviews"."reviews_listing_published_idx";--> statement-breakpoint
+CREATE INDEX "reviews_listing_published_idx" ON "reviews"."reviews" USING btree ("listing_id","published_at") WHERE "reviews"."reviews"."status" = 'published';

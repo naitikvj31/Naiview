@@ -263,12 +263,12 @@ const C13 = define({
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `Someone asked us to remove your ${v.product} review`,
-    preheader: `It stays up while we look. You can respond until ${v.due}.`,
+    preheader: `It’s still up. You can respond until ${v.due}.`,
     blocks: [
       { kind: 'h', text: 'A request to remove your review' },
       hi(v.firstName),
       { kind: 'p', text: md`Someone asked us to remove your review of ${v.product}, saying “${v.reason}”. We don’t share who asked.` },
-      { kind: 'p', text: md`Your review stays up while we look into it. You can add proof or a note by ${v.due}, but you don’t have to.` },
+      { kind: 'p', text: md`Your review is still up. You can add proof or a note by ${v.due}, but you don’t have to.` },
       { kind: 'button', label: 'Add proof or a note', href: at(ctx.siteUrl, v.respondPath) },
       { kind: 'small', text: md`After ${v.due}, a senior moderator outside our sales team decides within 3 working days. We’ll email you either way.` },
       sign(`Review ${v.reviewId}`, `Request ${v.requestId}`),
