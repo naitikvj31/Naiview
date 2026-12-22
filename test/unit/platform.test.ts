@@ -58,7 +58,9 @@ describe('keyring', async () => {
   it('refuses tampered ciphertext', async () => {
     const a = await keys.encrypt('secret');
     const parts = a.split('.');
-    const tampered = [parts[0], parts[1], parts[2]!.slice(0, -2) + (parts[2]!.endsWith('A') ? 'BB' : 'AA')].join('.');
+    // A character in the middle: the last base64 character carries bits that decoding ignores, so changing it may change nothing.
+    const c = parts[2]!;
+    const tampered = [parts[0], parts[1], c.slice(0, 4) + (c[4] === 'A' ? 'B' : 'A') + c.slice(5)].join('.');
     await expect(keys.decrypt(tampered)).rejects.toThrow();
   });
   it('separates hashes by purpose', async () => {
