@@ -9,6 +9,7 @@ export function provideDeps(deps: Deps) {
     c.set('deps', deps);
     c.set('viewer', null);
     c.set('staff', null);
+    c.set('humanCheck', false);
     const incoming = c.req.header('x-request-id');
     c.set('requestId', incoming && /^[A-Za-z0-9-]{8,64}$/.test(incoming) ? incoming : randomId(12));
     await next();
@@ -16,13 +17,18 @@ export function provideDeps(deps: Deps) {
   });
 }
 
-/** Section 15 headers. Scripts and styles come only from our own files: no inline code anywhere. */
+/**
+ * Section 15 headers. Scripts and styles come only from our own files: no inline code anywhere. The one exception is
+ * Cloudflare's "are you a person" check, let in only on the page that shows it.
+ */
 export const securityHeaders = createMiddleware<AppEnv>(async (c, next) => {
   await next();
   const prod = c.var.deps.config.env === 'production';
+  const human = c.var.humanCheck ? ' https://challenges.cloudflare.com' : '';
   const csp = [
     "default-src 'self'",
-    "script-src 'self'",
+    `script-src 'self'${human}`,
+    ...(human ? [`frame-src${human}`] : []),
     "style-src 'self'",
     "img-src 'self' data:",
     "font-src 'self'",

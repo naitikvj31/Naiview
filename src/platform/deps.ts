@@ -2,6 +2,7 @@ import type { JWTVerifyGetKey } from 'jose';
 import type { AppConfig } from './config';
 import type { Keyring } from './crypto';
 import type { Db } from './db/client';
+import type { HumanCheck } from './human';
 
 export interface MailMessage {
   to: string;
@@ -64,6 +65,8 @@ export interface Deps {
   log: Logger;
   /** Cloudflare Access signing keys. Tests pass their own; production fetches Access's published keys. */
   accessKeys?: JWTVerifyGetKey;
+  /** The "are you a person" check for sign-in under attack. Absent: never asked. */
+  human?: HumanCheck;
 }
 
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;

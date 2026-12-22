@@ -22,6 +22,8 @@ export interface AppConfig {
   access: { teamDomain: string; aud: string } | null;
   /** Postal address in every email's footer; anti-spam laws ask for one. Required in production. */
   mailPostalAddress: string;
+  /** Cloudflare Turnstile, asked for only when sign-ins look like an attack (src/platform/human.ts). Required in production. */
+  turnstile: { siteKey: string; secret: string } | null;
 }
 
 const key32 = z
@@ -54,6 +56,8 @@ const EnvSchema = z.object({
   ACCESS_TEAM_DOMAIN: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+\.cloudflareaccess\.com$/).optional(),
   ACCESS_AUD: z.string().trim().regex(/^[a-f0-9]{64}$/).optional(),
   MAIL_POSTAL_ADDRESS: z.string().trim().min(10).max(200).optional(),
+  TURNSTILE_SITE_KEY: z.string().trim().regex(/^[\w-]{10,100}$/).optional(),
+  TURNSTILE_SECRET_KEY: z.string().trim().regex(/^[\w-]{10,100}$/).optional(),
 });
 
 /** Development keys are derived from fixed labels. They are refused in production. */
@@ -90,6 +94,7 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
   if (e.HMAC_KEY) hmacKey = key32.parse(e.HMAC_KEY);
   if (e.ENC_KEY) encKey = key32.parse(e.ENC_KEY);
 
+  if (!e.TURNSTILE_SITE_KEY !== !e.TURNSTILE_SECRET_KEY) throw new Error('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY go together');
   if (prod) {
     if (!e.HMAC_KEY || !e.ENC_KEY) throw new Error('HMAC_KEY and ENC_KEY are required in production');
     if (sameBytes(hmacKey, DEV_HMAC_KEY) || sameBytes(encKey, DEV_ENC_KEY)) {
@@ -101,6 +106,8 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
     if (!e.ADMIN_URL?.startsWith('https://')) throw new Error('ADMIN_URL must be set and use https in production');
     if (new URL(adminUrl).host === site.host) throw new Error('ADMIN_URL must be a different host from SITE_URL');
     if (!e.ACCESS_TEAM_DOMAIN || !e.ACCESS_AUD) throw new Error('ACCESS_TEAM_DOMAIN and ACCESS_AUD are required in production: the staff desk sits behind Cloudflare Access');
+    if (!e.TURNSTILE_SITE_KEY) throw new Error('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are required in production: sign-in asks for them under attack');
+    if (/^[123]x0{20}/.test(e.TURNSTILE_SECRET_KEY ?? '')) throw new Error('Cloudflare’s Turnstile test keys always pass: production needs real ones');
   }
 
   return {
@@ -115,5 +122,6 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
     staffDomain: e.STAFF_DOMAIN,
     access: e.ACCESS_TEAM_DOMAIN && e.ACCESS_AUD ? { teamDomain: e.ACCESS_TEAM_DOMAIN, aud: e.ACCESS_AUD } : null,
     mailPostalAddress: e.MAIL_POSTAL_ADDRESS ?? 'Postal address to be added before launch',
+    turnstile: e.TURNSTILE_SITE_KEY && e.TURNSTILE_SECRET_KEY ? { siteKey: e.TURNSTILE_SITE_KEY, secret: e.TURNSTILE_SECRET_KEY } : null,
   };
 }

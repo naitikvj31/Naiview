@@ -42,6 +42,7 @@ export const MSG = {
   emailLimit: (minutes: number) => `Too many codes were sent to this email in the last hour. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
   ipLimit: (minutes: number) => `Too many codes were asked for from this connection. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
   sendFailed: 'We couldn’t send the email just now. Try again in a minute.',
+  humanFailed: 'The check didn’t pass. Try it again, then send.',
   codeSent: (masked: string) => `We sent a 6-digit code to ${masked}. It works for 10 minutes.`,
   codeShort: 'Enter all 6 digits of the code.',
   codeWrong: (left: number) =>

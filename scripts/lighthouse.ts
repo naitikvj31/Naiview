@@ -43,6 +43,9 @@ function startSite(): ChildProcess {
       MAIL_POSTAL_ADDRESS: 'NaiView, Example Road, India',
       ACCESS_TEAM_DOMAIN: 'naiview.cloudflareaccess.com',
       ACCESS_AUD: randomBytes(32).toString('hex'),
+      // Production won't start without person-check keys. These pages never show the check, so made-up ones do.
+      TURNSTILE_SITE_KEY: 'lighthouse-site-key',
+      TURNSTILE_SECRET_KEY: 'lighthouse-secret-key',
       PGLITE_DIR: `${DATA}/pg`,
       PORT: String(PORT),
       LOG_LEVEL: 'warn',

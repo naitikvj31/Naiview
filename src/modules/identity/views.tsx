@@ -51,7 +51,34 @@ function AudienceTabs(props: { current: Audience | 'team'; next: string | null }
   );
 }
 
-export function SignInPage(props: { audience: Audience | 'team'; next: string | null; email?: string; error?: string; info?: string; csrf: string }) {
+/** Shown only when the route asks for it: too many tries from one network, or from everywhere at once. */
+export interface HumanAsk {
+  siteKey: string;
+  error?: string;
+}
+
+function HumanCheckBlock(props: HumanAsk) {
+  return (
+    <div class="human-check">
+      <p>Lots of codes are being asked for right now, so we check you’re a person first.</p>
+      <div class="cf-turnstile" data-sitekey={props.siteKey} data-size="flexible" />
+      <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer />
+      <noscript>
+        <span class="err">This check needs JavaScript. Turn it on, or try again in an hour.</span>
+      </noscript>
+      {props.error ? (
+        <span class="err" id="e-human" role="alert">
+          <Icon name="alert" size={14} />
+          {props.error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+export function SignInPage(props: {
+  audience: Audience | 'team'; next: string | null; email?: string; error?: string; info?: string; csrf: string; human?: HumanAsk;
+}) {
   if (props.audience === 'team') {
     return (
       <AuthShell>
@@ -88,8 +115,9 @@ export function SignInPage(props: { audience: Audience | 'team'; next: string | 
           inputmode="email"
           maxlength={254}
           placeholder="you@company.com"
-          autofocus
+          autofocus={!props.human}
         />
+        {props.human ? <HumanCheckBlock {...props.human} /> : null}
         <Button size="lg" block>
           Send code
         </Button>

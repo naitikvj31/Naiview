@@ -37,6 +37,8 @@ export type AppEnv = {
     viewer: Viewer | null;
     staff: StaffViewer | null;
     csrf: string;
+    /** The page shows the "are you a person" check, so its CSP lets Cloudflare's script and frame in. */
+    humanCheck: boolean;
   };
 };
 

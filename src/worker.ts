@@ -13,6 +13,7 @@ import { type AppConfig, loadConfig } from './platform/config';
 import { Keyring } from './platform/crypto';
 import { createPostgresDb } from './platform/db/client';
 import { type Deps, type EdgeCache, type FileStore, jsonLogger, UnconfiguredMailer } from './platform/deps';
+import { humanCheckFor } from './platform/human';
 
 interface Bucket {
   put(key: string, value: Uint8Array): Promise<unknown>;
@@ -72,7 +73,7 @@ const bucketFiles = (bucket: Bucket): FileStore => ({
 async function open(env: Env, edge: EdgeCache): Promise<{ deps: Deps; close: () => Promise<void> }> {
   const { config, keys } = await base(env);
   const handle = createPostgresDb(env.HYPERDRIVE.connectionString, { max: 1 });
-  const deps: Deps = { db: handle.db, config, keys, mailer: new UnconfiguredMailer(), files: bucketFiles(env.PROOFS), edge, now: () => new Date(), log: jsonLogger('info') };
+  const deps: Deps = { db: handle.db, config, keys, mailer: new UnconfiguredMailer(), files: bucketFiles(env.PROOFS), edge, human: humanCheckFor(config), now: () => new Date(), log: jsonLogger('info') };
   return { deps, close: handle.close };
 }
 

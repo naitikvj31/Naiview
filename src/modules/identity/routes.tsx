@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { bool, str } from '../../platform/forms';
 import { type AppEnv, type Ctx, clientIp, dropCookie, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
+import { HUMAN, humanNeeded } from '../../platform/human';
 import { csrfToken } from '../../platform/http/middleware';
 import { hitLimit } from '../../platform/store';
 import { safeNextPath } from '../../platform/text';
@@ -10,7 +11,7 @@ import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { type Audience, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
 import * as svc from './service';
-import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, SignInPage } from './views';
+import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, type HumanAsk, SignInPage } from './views';
 
 const SIGNIN_DESCRIPTION = 'Sign in to NaiView with a one-time code sent to your email. Write reviews, follow their checks and manage your business listing.';
 
@@ -113,13 +114,23 @@ export function identityRoutes() {
     const next = nextOrNull(str(body, 'next', 600));
     const raw = str(body, 'email', 320);
     const csrf = csrfToken(c);
-    const show = (error: string, status: 422 | 429 = 422) =>
-      render(c, { title: 'Sign in or create an account | NaiView', robots: 'noindex, follow', area: 'bare', description: SIGNIN_DESCRIPTION }, <SignInPage audience={audience} next={next} email={raw} error={error} csrf={csrf} />, status);
+    const deps = c.var.deps;
+    const show = (error: string | undefined, status: 422 | 429 = 422, human?: HumanAsk) => {
+      if (human) c.set('humanCheck', true);
+      return render(c, { title: 'Sign in or create an account | NaiView', robots: 'noindex, follow', area: 'bare', description: SIGNIN_DESCRIPTION }, <SignInPage audience={audience} next={next} email={raw} error={error} csrf={csrf} human={human} />, status);
+    };
 
     const parsed = parseSignInInput(raw, audience);
     if (!parsed.ok) return show(parsed.error);
 
-    const result = await svc.requestCode(c.var.deps, { email: parsed.email, audience, nextPath: next, ip: clientIp(c) });
+    const ip = clientIp(c);
+    if (deps.human && (await humanNeeded(deps, 'signin', ip))) {
+      const token = str(body, HUMAN.field, 2048);
+      if (!token) return show(undefined, 422, { siteKey: deps.human.siteKey });
+      if (!(await deps.human.verify(token, ip))) return show(undefined, 422, { siteKey: deps.human.siteKey, error: MSG.humanFailed });
+    }
+
+    const result = await svc.requestCode(deps, { email: parsed.email, audience, nextPath: next, ip });
     if (result.kind === 'error') return show(result.message, result.message === MSG.paused || result.message === MSG.staffEmail ? 422 : 429);
 
     putCookie(c, CHAL, result.challenge, { maxAgeSec: 15 * 60 });

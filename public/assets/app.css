@@ -551,6 +551,9 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .auth-tabs { display: flex; gap: 4px; padding: 4px; background: var(--gray-bg); border-radius: var(--radius); }
 .auth-tabs a { flex: 1 1 0; text-align: center; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; font-weight: 600; color: var(--label); text-decoration: none; font-size: 14px; }
 .auth-tabs a[aria-current='page'] { background: var(--white); color: var(--ink); box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12); }
+.human-check { display: flex; flex-direction: column; gap: 8px; }
+.human-check p { font-size: 14px; line-height: 20px; color: var(--label); }
+.human-check .cf-turnstile { min-height: 65px; }
 .divider { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--slate); }
 .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 

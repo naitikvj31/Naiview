@@ -24,7 +24,12 @@ describe('configuration', () => {
     const desk = { ...mail, ADMIN_URL: 'https://admin.naiview.com' };
     expect(() => loadConfig(desk)).toThrow(/ACCESS_TEAM_DOMAIN/);
     expect(() => loadConfig({ ...desk, ACCESS_TEAM_DOMAIN: 'evil.example.com', ACCESS_AUD: 'a'.repeat(64) })).toThrow(/Invalid configuration/);
-    const ok = loadConfig({ ...desk, ACCESS_TEAM_DOMAIN: 'naiview.cloudflareaccess.com', ACCESS_AUD: 'a'.repeat(64) });
+    const access = { ...desk, ACCESS_TEAM_DOMAIN: 'naiview.cloudflareaccess.com', ACCESS_AUD: 'a'.repeat(64) };
+    expect(() => loadConfig(access)).toThrow(/TURNSTILE_SITE_KEY/);
+    expect(() => loadConfig({ ...access, TURNSTILE_SITE_KEY: '0x4AAAAAAAsite' })).toThrow(/go together/);
+    expect(() => loadConfig({ ...access, TURNSTILE_SITE_KEY: '1x00000000000000000000AA', TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' })).toThrow(/test keys/);
+    const ok = loadConfig({ ...access, TURNSTILE_SITE_KEY: '0x4AAAAAAAsite', TURNSTILE_SECRET_KEY: '0x4AAAAAAAsecret' });
+    expect(ok.turnstile).toEqual({ siteKey: '0x4AAAAAAAsite', secret: '0x4AAAAAAAsecret' });
     expect(ok.siteUrl).toBe('https://naiview.com');
     expect(ok.secureCookies).toBe(true);
     expect(ok.access).toEqual({ teamDomain: 'naiview.cloudflareaccess.com', aud: 'a'.repeat(64) });

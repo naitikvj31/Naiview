@@ -123,6 +123,7 @@ export function pageRoutes() {
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
           <li>A shortened IP address and a device cookie. We use them to stop fake reviews and abuse, and to count a website visit only once.</li>
+          <li>Only when sign-in is flooded with requests: Cloudflare Turnstile checks you’re a person, and Cloudflare sees your IP address and browser details for that check.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
         <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found.</p>

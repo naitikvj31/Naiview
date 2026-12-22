@@ -208,6 +208,14 @@ Sources of truth:
   - `npm run db:migrate` for deploys and restores. The seed script also takes a local PostgreSQL and refuses any other machine.
   - The privacy notice now says backups are kept 30 days.
   - Checks: 480 tests, 496 browser tests (252 desktop, 244 phone).
+- [x] Sign-in asks "are you a person" only under pressure (Cloudflare Turnstile, section 15), 2026-12-22
+  - Asked when one network makes more than 5 tries in an hour, or the whole site gets more than 300 in 10 minutes. Everyone else never sees it, and sign-in keeps working without JavaScript.
+  - The email is checked first, so a typo isn't met with a puzzle. No code is sent until the check passes. Our server asks Cloudflare about every token and refuses one made on another site, or any answer it can't get within 5 seconds.
+  - Cloudflare's script and frame are allowed only on the page that shows the check; every other page keeps the same strict rules.
+  - Production refuses to start without the keys, or with Cloudflare’s test keys, which always pass. Without keys elsewhere the check is off. Two counters a try, only while the keys are set.
+  - Tried in real Chrome with Cloudflare's test keys, on a desktop and a phone: asked on the 6th try, the widget passed, the code page opened, no blocked scripts.
+  - The privacy notice says Cloudflare sees the IP address and browser details when the check is shown. Boards 26 and 27 on the canvas.
+  - Checks: 490 tests (10 new), 496 browser tests (252 desktop, 244 phone).
 
 ## Module wiring plan (no import cycles)
 
@@ -233,7 +241,6 @@ Sources of truth:
 
 ## Loop backlog (after the first slice)
 
-- Turnstile
 - email provider adapter (Amazon SES)
 - feature thumbs
 - one-time review links and invites

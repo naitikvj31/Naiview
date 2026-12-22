@@ -12,6 +12,7 @@ import { Keyring } from './platform/crypto';
 import { openDatabase } from './platform/db/node';
 import { ConsoleMailer, type Deps, type FileStore, jsonLogger, type Mailer, noEdgeCache, UnconfiguredMailer } from './platform/deps';
 import type { AppEnv } from './platform/http/context';
+import { humanCheckFor } from './platform/human';
 
 // The asset version follows the file contents, so a changed stylesheet is never served from a stale cache.
 const assetHash = createHash('sha256')
@@ -55,6 +56,7 @@ const deps: Deps = {
   mailer: config.env === 'production' ? new UnconfiguredMailer() : devMailer(),
   files: folderFiles(`${process.env.PGLITE_DIR ?? '.data/pg'}-proofs`),
   edge: noEdgeCache,
+  human: humanCheckFor(config),
   now: () => new Date(),
   log,
 };
