@@ -1,6 +1,6 @@
 /** Writing a review, step by step (section 48): options, rules and every message. Pure functions only. */
 import type { FieldError } from '../../platform/forms';
-import { charCount, containsContactDetails, mostlyCapitals, num, tidyText } from '../../platform/text';
+import { charCount, containsContactDetails, hostBelongsTo, mostlyCapitals, num, tidyText } from '../../platform/text';
 import type { DecisionAction, PartRatings, ProofAnswer, ProofType, ReportReason } from './tables';
 
 export type Opt = [value: string, label: string];
@@ -621,4 +621,8 @@ export function reportRef(id: string): string {
 /** A business's report is a removal request, and is named as one: "Q-3T8B9A". */
 export function requestRef(id: string): string {
   return `Q-${id.replace(/-/g, '').slice(-6).toUpperCase()}`;
+}
+
+export function isOwnCompany(viewer: { emailDomain: string }, listing: { websiteDomain: string }): boolean {
+  return hostBelongsTo(viewer.emailDomain, listing.websiteDomain);
 }

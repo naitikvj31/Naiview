@@ -242,6 +242,13 @@ Sources of truth:
   - Team networks are noted when a team member opens business pages, at most once an hour, as keyed hashes of the /24 or /48. Housekeeping deletes them 30 days after last use. The privacy notice says so.
   - The network kind comes from Cloudflare's request data (AS number, and T1 for Tor). Outside production, tests set it with x-test-asn and x-test-country.
   - Checks: 544 tests (7 new), 500 browser tests (254 desktop, 246 phone). Lighthouse 100 on all 16 runs, sizes unchanged; Worker 615 KiB gzip.
+- [x] Helpful votes (section 49, boards 34 and 35), 2026-12-22
+  - Every review has “Was this review helpful?” with Yes and No and their counts. They are links to a vote page, so the product page stays cached and voting works without JavaScript. Signed in, `votes.js` saves the vote in place; app.js loads it only for someone signed in, so buyers who aren’t pay nothing.
+  - One vote per person per review, changed or taken back any time. The writer can’t vote on their own review; someone with the business’s email domain is told their votes don’t count.
+  - A vote is kept but not counted when 3 counted votes on that review already came from its network that day, when another account on its device already voted, or when it comes from the business team’s network. Counts move by difference inside a row lock, so two votes at once can’t both slip through. 60 votes an hour per person.
+  - Votes order “Most helpful” only, never the stars. Counts on the product page catch up within 5 minutes. My reviews and the business’s review list show “24 people found it helpful, 3 didn’t”.
+  - A vote’s network and device hashes go 30 days after it last changed. The data copy’s reports part now holds helpful-votes.json (without whether each counted); erasing an account deletes its votes and moves the counts back. Privacy notice and the data page say so.
+  - Checks: 556 tests (12 new), 504 browser tests (256 desktop, 248 phone). Lighthouse 100 on all 16 runs; script 15.8 KB (15.5 before), largest page 205.5 KB (198.8); Worker 618 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -269,7 +276,6 @@ Sources of truth:
 ## Loop backlog (after the first slice)
 
 - feature thumbs
-- helpful votes
 - Hindi pages
 - React dashboard
 - Ask NaiView

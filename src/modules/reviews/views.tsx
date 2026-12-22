@@ -644,6 +644,7 @@ export function MyReviewsPage(props: { items: { review: ReviewRow; listingName: 
                     </td>
                     <td>
                       <Chip tone={tone}>{label}</Chip>
+                      {r.status === 'published' && helpfulLine(r) ? <div class="small">{helpfulLine(r)}</div> : null}
                     </td>
                     <td>{formatDate(r.createdAt)}</td>
                   </tr>
@@ -669,7 +670,46 @@ function replyDelay(review: ReviewRow, reply: ReplyRow): string {
  * A published review as buyers see it, with the business's reply (section 8). `children` adds tools below it, such as
  * the business's reply form; `report` is where its Report link goes: the public form, or the business's own in its inbox.
  */
-export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string; children?: Child }) {
+/** "24 people found it helpful, 3 didn’t", or null before anyone voted. */
+function helpfulLine(r: Pick<ReviewRow, 'helpfulCount' | 'notHelpfulCount'>): string | null {
+  const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
+  if (r.helpfulCount && r.notHelpfulCount) return `${people(r.helpfulCount)} found it helpful, ${r.notHelpfulCount} didn’t`;
+  if (r.helpfulCount) return `${people(r.helpfulCount)} found it helpful`;
+  if (r.notHelpfulCount) return `${people(r.notHelpfulCount)} didn’t find it helpful`;
+  return null;
+}
+
+/**
+ * Yes and No are links to the vote page, so they work on a cached page and without JavaScript. With it, app.js saves
+ * the vote in place. A business sees only the counts on its own reviews.
+ */
+function Votes(props: { review: ReviewRow; counts?: boolean }) {
+  const r = props.review;
+  if (props.counts) {
+    const line = helpfulLine(r);
+    return line ? <span class="small">{line}</span> : null;
+  }
+  const href = `/reviews/${r.publicId}/helpful`;
+  return (
+    <div class="vote" role="group" aria-label={`Was this review by ${r.displayName} helpful?`}>
+      <span class="vote-q" aria-hidden="true">
+        Was this review helpful?
+      </span>
+      <a class="vote-btn vote-yes" href={href} rel="nofollow" data-vote="yes">
+        <span>
+          Yes (<span data-count>{r.helpfulCount}</span>)
+        </span>
+      </a>
+      <a class="vote-btn vote-no" href={href} rel="nofollow" data-vote="no">
+        <span>
+          No (<span data-count>{r.notHelpfulCount}</span>)
+        </span>
+      </a>
+    </div>
+  );
+}
+
+export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string; voteCounts?: boolean; children?: Child }) {
   const r = props.review;
   const answered = (props.needs ?? []).filter((n) => r.needAnswers[n.id] !== undefined);
   const reply = props.reply;
@@ -762,9 +802,11 @@ export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?
       ) : null}
       {props.children}
       <div class="review-foot">
+        <Votes review={r} counts={props.voteCounts} />
         <a href={props.report ?? `/reviews/${r.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report this review by ${r.displayName}`}>
           <Icon name="flag" size={14} /> Report this review
         </a>
+        <p class="vote-note small" role="status"></p>
       </div>
     </article>
   );
@@ -869,6 +911,81 @@ export function ReportSentPage(props: { report: ReportRow; already: boolean; bac
         {r.status === 'open' ? `We will decide by ${formatDate(r.dueAt)} and tell you what we decided.` : 'We have decided on it and told you what we decided.'}
       </p>
       <LinkButton href={props.back}>{props.backLabel}</LinkButton>
+    </div>
+  );
+}
+
+const SAVED: Record<'yes' | 'no' | 'none', string> = {
+  yes: 'Saved: you found it helpful.',
+  no: 'Saved: you didn’t find it helpful.',
+  none: 'Your vote is taken back.',
+};
+
+/** The vote page (board 35): the no-JavaScript way to vote, and where app.js takes its form from. */
+export function VotePage(props: {
+  review: ReviewRow;
+  listingName: string;
+  vote: 'yes' | 'no' | null;
+  saved: 'yes' | 'no' | 'none' | null;
+  action: string;
+  back: string;
+  csrf: string;
+}) {
+  const r = props.review;
+  const pill = (v: 'yes' | 'no') => (
+    <button type="submit" name="vote" value={v} class={`vote-btn vote-${v}`} aria-pressed={props.vote === v ? 'true' : 'false'}>
+      {v === 'yes' ? 'Yes' : 'No'}
+    </button>
+  );
+  return (
+    <div class="wrap wrap-confirm">
+      <Card class="stack">
+        {props.saved ? (
+          <Alert tone="ok" role="status">
+            {SAVED[props.saved]}
+          </Alert>
+        ) : null}
+        <h1 class="h1">Was this review helpful?</h1>
+        <div class="vote-review stack-xs stack">
+          <Stars rating={r.rating} />
+          <p class="strong">{r.title}</p>
+          <p class="small">
+            {r.displayName} · {props.listingName}
+          </p>
+        </div>
+        <form method="post" action={props.action} id="vote-form" class="stack" data-yes={String(r.helpfulCount)} data-no={String(r.notHelpfulCount)}>
+          <CsrfField token={props.csrf} />
+          <div class="vote-pair">
+            {pill('yes')}
+            {pill('no')}
+          </div>
+          {props.vote ? (
+            <Button kind="secondary" name="vote" value="none" block>
+              Take my vote back
+            </Button>
+          ) : null}
+        </form>
+        <p class="small">Votes change the order under “Most helpful”, never the stars.</p>
+        <a class="small" href={props.back}>
+          ← Back to {props.listingName} reviews
+        </a>
+      </Card>
+    </div>
+  );
+}
+
+/** Why this person can't vote, in the line app.js shows under the review. */
+export function NoVotePage(props: { title: string; why: string; action: Child }) {
+  return (
+    <div class="status">
+      <span class="status-ic">
+        <Icon name="info" size={28} />
+      </span>
+      <h1 class="h1">{props.title}</h1>
+      <p class="sub" id="vote-why">
+        {props.why}
+      </p>
+      {props.action}
     </div>
   );
 }

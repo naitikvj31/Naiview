@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, jsonb, numeric, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, numeric, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const reviewsSchema = pgSchema('reviews');
 
@@ -60,7 +60,9 @@ export const reviews = reviewsSchema.table(
     formSeconds: integer('form_seconds'),
     ipPrefixHash: text('ip_prefix_hash'),
     deviceHash: text('device_hash'),
+    /** Counted helpful votes, Yes and No (section 49). They order “Most helpful”, never the rating. */
     helpfulCount: integer('helpful_count').notNull().default(0),
+    notHelpfulCount: integer('not_helpful_count').notNull().default(0),
     /** Shown in a removed review's place: "A review was removed here on … because …". Set only while it is removed. */
     publicNote: text('public_note'),
     publishedAt: ts('published_at'),
@@ -286,3 +288,26 @@ export const requestPauses = reviewsSchema.table('request_pauses', {
   until: ts('until').notNull(),
   createdAt: ts('created_at').notNull(),
 });
+
+/**
+ * One helpful vote per person per review (section 49). A vote that comes with others from one network or device, or
+ * from the business's own team network, is kept but not counted. The network and device hashes go after 30 days.
+ */
+export const helpfulVotes = reviewsSchema.table(
+  'helpful_votes',
+  {
+    reviewId: uuid('review_id').notNull(),
+    voterId: uuid('voter_id').notNull(),
+    helpful: boolean('helpful').notNull(),
+    counted: boolean('counted').notNull(),
+    networkHash: text('network_hash'),
+    deviceHash: text('device_hash'),
+    createdAt: ts('created_at').notNull(),
+    updatedAt: ts('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.reviewId, t.voterId] }),
+    index('helpful_votes_voter_idx').on(t.voterId),
+    index('helpful_votes_aging_idx').on(t.updatedAt).where(sql`${t.networkHash} is not null or ${t.deviceHash} is not null`),
+  ],
+);

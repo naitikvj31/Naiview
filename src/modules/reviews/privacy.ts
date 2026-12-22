@@ -18,6 +18,7 @@ import {
   reviewAppeals, reviewDecisions, reviewProofs, reviewQueue, reviewReports, reviews, reviewStatusHistory, vendorReplies, vendorReplyVersions,
 } from './tables';
 import { STATUS_LABEL } from './views';
+import { dropVotesOn } from './votes';
 
 /** The name kept reviews show once their writer's account is erased. */
 const FORMER_MEMBER = 'Former member';
@@ -160,6 +161,7 @@ export async function eraseAuthor(tx: Db, authorId: string, keepLive: boolean, n
     await tx.delete(reviewQueue).where(inArray(reviewQueue.reviewId, ids));
     await tx.delete(reviewStatusHistory).where(inArray(reviewStatusHistory.reviewId, ids));
     await forgetScores(tx, ids);
+    await dropVotesOn(tx, ids);
     await tx.delete(reviews).where(inArray(reviews.id, ids));
   }
   // Stats and every cached page that showed these reviews or this name.

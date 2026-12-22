@@ -2,7 +2,7 @@
  * Screens Y01 and Y02 (sections 58 and 59): a copy of your data and deleting your account, each behind a fresh code.
  * Who can reach what, the code's limits, the twice-in-30-days rule, the 30 days to change your mind, and the erasure.
  */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus, runHousekeeping } from '../../src/app';
 import { listingStats } from '../../src/modules/discovery/tables';
@@ -10,7 +10,7 @@ import { confirmations, sessions, users } from '../../src/modules/identity/table
 import { reviewLinks } from '../../src/modules/invites/tables';
 import { type LedgerEntry, replayLedger } from '../../src/modules/privacy';
 import { dataExports } from '../../src/modules/privacy/tables';
-import { reviews } from '../../src/modules/reviews/tables';
+import { helpfulVotes, reviews } from '../../src/modules/reviews/tables';
 import { auditLog, outbox } from '../../src/platform/db/tables';
 import { verifyAuditChain } from '../../src/platform/store';
 import { Browser, makeEnv, type TestEnv } from '../helpers';
@@ -282,6 +282,10 @@ describe('deleting an account', () => {
     expect(sent.status).toBe(303);
     const keeperHash = await env.deps.keys.hash('email', keeper());
     const [invite] = await env.deps.db.select().from(reviewLinks).where(eq(reviewLinks.emailHash, keeperHash));
+    // The keeper votes on someone else's review and on the leaver's; both votes go with the account.
+    const [other] = await env.deps.db.select().from(reviews).where(and(eq(reviews.status, 'published'), notInArray(reviews.authorId, [kId, lId]))).limit(1);
+    expect((await k.post(`/reviews/${other!.publicId}/helpful`, { vote: 'yes' })).status).toBe(303);
+    expect((await k.post(`/reviews/${lLive[0]!.publicId}/helpful`, { vote: 'yes' })).status).toBe(303);
 
     env.clock.advance(27 * DAY + 3_600_000);
     expect((await housekeeping()).deletionReminders).toBe(2);
@@ -300,6 +304,10 @@ describe('deleting an account', () => {
     const kept = await env.deps.db.select().from(reviews).where(inArray(reviews.id, kLive));
     expect(kept.map((r) => [r.status, r.displayName, r.ipPrefixHash, r.deviceHash])).toEqual(kLive.map(() => ['published', 'Former member', null, null]));
     expect(await env.deps.db.select().from(reviews).where(eq(reviews.authorId, lId))).toEqual([]);
+    expect(await env.deps.db.select().from(helpfulVotes).where(eq(helpfulVotes.voterId, kId))).toEqual([]);
+    expect(await env.deps.db.select().from(helpfulVotes).where(eq(helpfulVotes.reviewId, lLive[0]!.id))).toEqual([]);
+    const [otherAfter] = await env.deps.db.select().from(reviews).where(eq(reviews.id, other!.id));
+    expect(otherAfter!.helpfulCount).toBe(other!.helpfulCount);
     const [statsAfter] = await env.deps.db.select().from(listingStats).where(eq(listingStats.listingId, listingId));
     expect(statsAfter!.reviewCount).toBe(statsBefore!.reviewCount - lLive.filter((r) => r.listingId === listingId).length);
     expect(env.edge.purged.flat()).toContain(`l-${listingId}`);

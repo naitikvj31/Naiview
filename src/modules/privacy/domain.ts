@@ -8,7 +8,7 @@ export type ExportPart = (typeof EXPORT_PARTS)[number];
 export const PART_LABEL: Record<ExportPart, [string, string]> = {
   account: ['Account, email choices and review invites', 'account'],
   reviews: ['Reviews, with business replies and our decisions', 'reviews'],
-  reports: ['Reports you sent', 'reports'],
+  reports: ['Reports and helpful votes you sent', 'reports and votes'],
   signins: ['Sign-in history', 'sign-in history'],
   proofs: ['Proof files we still keep', 'proof files'],
 };

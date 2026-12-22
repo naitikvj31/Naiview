@@ -14,7 +14,7 @@ import { emailDate, sendEmail } from '../../views/email/send';
 import {
   accountExport, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
-import { eraseAuthor, liveReviewCount, proofFilesOf, reportsExport, reviewsExport } from '../reviews';
+import { eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, reportsExport, reviewsExport, votesExport } from '../reviews';
 import { forgetInvitee, invitesExport } from '../invites';
 import { forgetUser } from '../trust';
 import { leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
@@ -132,7 +132,7 @@ export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise
 const README: Record<ExportPart, string> = {
   account: 'account.json: your profile, your email choices and the business teams you belong to; review-invites.json: invites businesses sent you, while we keep them',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions',
-  reports: 'reports.json: the reports you sent about reviews',
+  reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on',
   signins: 'sign-ins.json: the devices you signed in on, and what you did with your account',
   proofs: 'proof-files: proof files a moderator hasn’t decided on yet (decided ones are already deleted)',
 };
@@ -149,7 +149,10 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'review-invites.json', data: json(await invitesExport(deps, row.userId)) });
     }
     if (part === 'reviews') entries.push({ name: 'reviews.json', data: json(await reviewsExport(deps.db, row.userId)) });
-    if (part === 'reports') entries.push({ name: 'reports.json', data: json(await reportsExport(deps.db, row.userId)) });
+    if (part === 'reports') {
+      entries.push({ name: 'reports.json', data: json(await reportsExport(deps.db, row.userId)) });
+      entries.push({ name: 'helpful-votes.json', data: json(await votesExport(deps.db, row.userId)) });
+    }
     if (part === 'signins') entries.push({ name: 'sign-ins.json', data: json({ signIns: me.signIns, history: me.history }) });
     if (part === 'proofs') entries.push(...(await proofFilesOf(deps, row.userId)));
   }
@@ -269,6 +272,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
   const [to, live] = await Promise.all([recipientOf(deps, user.id), liveReviewCount(deps.db, user.id)]);
   await deps.db.transaction(async (tx) => {
     const reviews = await eraseAuthor(tx, user.id, keep, now);
+    await forgetVoter(tx, user.id);
     const teams = await leaveAllTeams(tx, user.id);
     await forgetUser(tx, user.id);
     await forgetInvitee(tx, user.emailHash, now);

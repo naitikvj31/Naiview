@@ -4,27 +4,25 @@ import type { Deps } from '../../platform/deps';
 import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
-import { charCount, displayNameFor, hostBelongsTo, isDisposableEmailDomain, jaccard, shingles, tidyText } from '../../platform/text';
+import { charCount, displayNameFor, isDisposableEmailDomain, jaccard, shingles, tidyText } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { listingById, type ListingRow, listingsOfVendor } from '../catalog';
 import { emailStopPath, recipientOf } from '../identity';
 import { hasIncentiveLanguage, isBlocked, linkDevice, type NetworkKind, networkKind, otherAccountsOnDevice, scoreReview, teamsOnNetwork } from '../trust';
 import {
-  checkReply, checkReport, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, requestDates, requestRef, reviewRef, trustWeight,
+  checkReply, checkReport, isOwnCompany, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, requestDates, requestRef, reviewRef, trustWeight,
   type ValidReview, VENDOR_REASONS,
 } from './domain';
 import { closeUnanswered, enqueue, moderationHandlers, remindProof, settleQueue, stopClock } from './moderation';
 import { attachProof, dropProofOf, proofHandlers, sweepProofs } from './proofs';
 import { closeOrphanReports, pausedUntil, reportHandlers } from './reports';
+import { sweepVoteSignals } from './votes';
 import * as repo from './repo';
 import type { ReportRow, ReviewRow } from './repo';
 import type { ReportReason, ReviewStatus } from './tables';
 
 const SUBMITS_PER_HOUR = 3;
 
-export function isOwnCompany(viewer: Pick<Viewer, 'emailDomain'>, listing: Pick<ListingRow, 'websiteDomain'>): boolean {
-  return hostBelongsTo(viewer.emailDomain, listing.websiteDomain);
-}
 
 export function displayFor(viewer: Pick<Viewer, 'displayName'>, style: ValidReview['display']): string {
   if (style === 'anonymous' || !viewer.displayName) return 'Anonymous reviewer';
@@ -479,5 +477,6 @@ export async function sweepReviews(deps: Deps): Promise<Record<string, number>> 
     proofReminders: await remindProof(deps),
     unansweredReviews: await closeUnanswered(deps),
     orphanReports: await closeOrphanReports(deps),
+    voteSignals: await sweepVoteSignals(deps.db, deps.now()),
   };
 }

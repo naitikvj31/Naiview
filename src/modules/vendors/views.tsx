@@ -205,7 +205,7 @@ export function ReviewsInboxPage(props: {
             const refused = props.refused?.publicId === r.publicId ? props.refused : undefined;
             const open = props.canEdit && (!reply || props.editing === r.publicId || !!refused);
             return (
-              <ReviewCard review={r} reply={open ? undefined : reply} report={`${base}/${r.publicId}/report`}>
+              <ReviewCard review={r} reply={open ? undefined : reply} report={`${base}/${r.publicId}/report`} voteCounts>
                 {open ? (
                   <form method="post" action={`${base}/${r.publicId}/reply#r-${r.publicId}`} class="stack stack-sm reply-form">
                     <CsrfField token={props.csrf} />

@@ -1,4 +1,5 @@
 export { reviewRoutes } from './routes';
+export { forgetVoter, votesExport } from './votes';
 export { eraseAuthor, liveReviewCount, proofFilesOf, reportsExport, reviewsExport } from './privacy';
 export { findByPublicId, isLive, listPublished, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, statusCounts, type ReplyRow, type ReviewRow, type SortKey } from './repo';
 export { fileReport, markInvited, replyRateFor, reportOf, reviewHandlers, saveReply, sweepReviews } from './service';

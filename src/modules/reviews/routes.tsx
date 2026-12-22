@@ -11,13 +11,14 @@ import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
 import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, type NeedRow, needsOf, searchListings } from '../catalog';
 import { requireViewer, takeFlash } from '../identity';
 import { REASON_TEXT } from '../trust';
-import { EMPTY_FORM, isPublicId, MEMBER_REASONS, PARTS, REPORT_REASON_TEXT, type ReviewForm, type StepError, validateReview } from './domain';
+import { EMPTY_FORM, isOwnCompany, isPublicId, MEMBER_REASONS, PARTS, REPORT_REASON_TEXT, type ReviewForm, type StepError, validateReview } from './domain';
 import { decisionFor, fileAppeal, reviewByDecision } from './moderation';
 import { draftProof, dropDraftProof, proofFor, saveDraftProof } from './proofs';
 import { answerRequest, requestToAnswer } from './reports';
 import { findByPublicId, isLive, type ReviewRow } from './repo';
 import * as svc from './service';
-import { AnsweredPage, AppealPage, type FixRequest, type ListingSummary, MyReviewsPage, ReportPage, ReportSentPage, RespondPage, SentPage, WritePage } from './views';
+import { AnsweredPage, AppealPage, type FixRequest, type ListingSummary, MyReviewsPage, NoVotePage, ReportPage, ReportSentPage, RespondPage, SentPage, VotePage, WritePage } from './views';
+import { castVote, voteOf } from './votes';
 
 const DEVICE = 'nv_did';
 const ONE_YEAR = 365 * 86400;
@@ -170,7 +171,7 @@ export function reviewRoutes() {
     if (!writable(l)) return notFound(c);
     const viewer = c.var.viewer!;
     const [sum, needs] = await Promise.all([summary(c, l), needsOf(c.var.deps.db, l.primaryCategoryId)]);
-    if (svc.isOwnCompany(viewer, l)) {
+    if (isOwnCompany(viewer, l)) {
       return render(
         c,
         meta(l.name),
@@ -468,7 +469,7 @@ export function reviewRoutes() {
         403,
       );
     }
-    if (svc.isOwnCompany(viewer, l)) {
+    if (isOwnCompany(viewer, l)) {
       const claimed = l.state === 'claimed';
       return render(
         c,
@@ -536,6 +537,68 @@ export function reviewRoutes() {
     if (result.kind === 'invalid') return reportForm(c, t, form, result.errors);
     // ok, already, own_review: the page explains each.
     return c.redirect(`/reviews/${t.review.publicId}/report${result.kind === 'ok' ? '?sent=1' : ''}`, 303);
+  });
+
+  // ---- Helpful votes (section 49, boards 34 and 35). The product page links here, so it can stay cached; app.js
+  // takes this page's form to save a vote in place.
+  const VOTE_META = { title: 'Was this review helpful? | NaiView', robots: 'noindex, nofollow' } as const;
+  const SAVED = ['yes', 'no', 'none'] as const;
+
+  function cannotVote(c: Ctx, kind: 'own' | 'business', l: ListingRow) {
+    const page =
+      kind === 'own' ? (
+        <NoVotePage title="This is your review" why="You can’t vote on your own review." action={<LinkButton href="/account/reviews">Go to My reviews</LinkButton>} />
+      ) : (
+        <NoVotePage
+          title={`Votes from ${l.companyName} don’t count`}
+          why={`Votes from ${l.companyName} don’t count. To report a review, use your business account.`}
+          action={<LinkButton href={`/products/${l.slug}/reviews`}>{`Back to ${l.name} reviews`}</LinkButton>}
+        />
+      );
+    return render(c, VOTE_META, page, 403);
+  }
+
+  r.get('/reviews/:publicId/helpful', requireViewer(), async (c) => {
+    const t = await reportTarget(c);
+    if (!t) return notFound(c);
+    const viewer = c.var.viewer!;
+    if (t.review.authorId === viewer.id) return cannotVote(c, 'own', t.listing);
+    if (isOwnCompany(viewer, t.listing)) return cannotVote(c, 'business', t.listing);
+    const mine = await voteOf(c.var.deps.db, t.review.id, viewer.id);
+    const saved = SAVED.find((s) => s === c.req.query('saved')) ?? null;
+    return render(
+      c,
+      VOTE_META,
+      <VotePage
+        review={t.review}
+        listingName={t.listing.name}
+        vote={mine?.vote ?? null}
+        saved={saved}
+        action={`/reviews/${t.review.publicId}/helpful`}
+        back={backTo(t)}
+        csrf={csrfToken(c)}
+      />,
+    );
+  });
+
+  r.post('/reviews/:publicId/helpful', requireViewer(), async (c) => {
+    const t = await reportTarget(c);
+    if (!t) return notFound(c);
+    const body = await c.req.parseBody();
+    const asked = str(body, 'vote', 8);
+    if (asked !== 'yes' && asked !== 'no' && asked !== 'none') return c.redirect(`/reviews/${t.review.publicId}/helpful`, 303);
+    const result = await castVote(c.var.deps, {
+      review: t.review,
+      listing: t.listing,
+      viewer: c.var.viewer!,
+      vote: asked === 'none' ? null : asked,
+      ipPrefix: ipPrefix(clientIp(c)),
+      deviceId: deviceId(c),
+    });
+    if (result.kind === 'not_live') return notFound(c);
+    if (result.kind === 'own' || result.kind === 'business') return cannotVote(c, result.kind, t.listing);
+    if (result.kind === 'too_many') return tooMany(c, result.retryAfterSec, 'votes');
+    return c.redirect(`/reviews/${t.review.publicId}/helpful?saved=${asked}`, 303);
   });
 
   r.get('/reviews/sent/:publicId', requireViewer(), async (c) => {
