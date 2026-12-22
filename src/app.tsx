@@ -13,6 +13,7 @@ import { commerceRoutes } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from './modules/identity';
+import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites } from './modules/invites';
 import { pageRoutes } from './modules/pages';
 import { privacyHandlers, privacyRoutes, sweepPrivacy } from './modules/privacy';
@@ -194,6 +195,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', vendorRoutes());
   app.route('/', commerceRoutes());
   app.route('/', invitesRoutes());
+  app.route('/', insightsRoutes());
   app.route('/', promiseRoutes());
   app.route('/', pageRoutes());
 

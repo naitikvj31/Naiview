@@ -1,5 +1,5 @@
 /** Reviews' database access. Only this module touches the reviews schema. */
-import { and, asc, count, countDistinct, desc, eq, gt, inArray, isNotNull, isNull, ne, notExists, type SQLWrapper, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, type SQLWrapper, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import { isPublicId } from './domain';
 import type { Db } from '../../platform/db/client';
@@ -139,6 +139,39 @@ export async function publishedFacts(db: Db, listingId: string): Promise<ReviewF
     })
     .from(reviews)
     .where(and(eq(reviews.listingId, listingId), inArray(reviews.status, LIVE)));
+}
+
+export interface InsightFact {
+  rating: number;
+  /** A plain object type, so callers can read it by any key. */
+  parts: { [K in keyof PartRatings]: number };
+  recommendScore: number;
+  source: string;
+  companySizeBand: string | null;
+  publishedAt: Date;
+}
+
+/** Live reviews of a listing published from `since`, for the business's insights page (K10). */
+export async function liveSince(db: Db, listingId: string, since: Date): Promise<InsightFact[]> {
+  const rows = await db
+    .select({
+      rating: reviews.rating,
+      parts: reviews.parts,
+      recommendScore: reviews.recommendScore,
+      source: reviews.source,
+      companySizeBand: reviews.companySizeBand,
+      publishedAt: reviews.publishedAt,
+    })
+    .from(reviews)
+    .where(and(eq(reviews.listingId, listingId), inArray(reviews.status, LIVE), gte(reviews.publishedAt, since)));
+  return rows.map((r) => ({ ...r, publishedAt: r.publishedAt! }));
+}
+
+/** How many of these reviews are live now. */
+export async function countLive(db: Db, ids: string[]): Promise<number> {
+  if (!ids.length) return 0;
+  const [row] = await db.select({ n: count() }).from(reviews).where(and(inArray(reviews.id, ids), inArray(reviews.status, LIVE)));
+  return row?.n ?? 0;
 }
 
 export type SortKey = 'recent' | 'helpful' | 'highest' | 'lowest';

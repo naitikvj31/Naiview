@@ -182,9 +182,14 @@ export function ReviewsInboxPage(props: {
   return (
     <div class="wrap">
       <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Reviews' }]} />
-      <div class="stack stack-sm">
-        <h1 class="h1">Reviews of {l.name}</h1>
-        <p class="sub">Reply to every review. Replies are public, show your company’s name and are checked like reviews: no contact details, no threats, and nothing offered for changing a review.</p>
+      <div class="row row-between">
+        <div class="stack stack-sm">
+          <h1 class="h1">Reviews of {l.name}</h1>
+          <p class="sub">Reply to every review. Replies are public, show your company’s name and are checked like reviews: no contact details, no threats, and nothing offered for changing a review.</p>
+        </div>
+        <LinkButton href={`/business/listings/${l.slug}/insights`} kind="secondary" icon="chart">
+          Review insights
+        </LinkButton>
       </div>
       {props.flash ? <Alert tone="ok" role="status">{props.flash}</Alert> : null}
       <nav class="tabs" aria-label="Which reviews">

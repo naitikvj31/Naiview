@@ -1,7 +1,7 @@
 export { reviewRoutes } from './routes';
 export { forgetVoter, votesExport } from './votes';
 export { eraseAuthor, liveReviewCount, proofFilesOf, reportsExport, reviewsExport } from './privacy';
-export { findByPublicId, isLive, listPublished, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, statusCounts, type ReplyRow, type ReviewRow, type SortKey } from './repo';
+export { countLive, findByPublicId, isLive, listPublished, liveSince, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, statusCounts, type ReplyRow, type ReviewRow, type SortKey } from './repo';
 export { fileReport, markInvited, replyRateFor, reportOf, reviewHandlers, saveReply, sweepReviews } from './service';
 export {
   decidedToday, decideReview, type Decider, type HeldReview, heldReview, openProof, previewDecision, putBack, type QueueCounts, queueCounts, type QueueItem, queuePage, takeNext,
@@ -13,6 +13,6 @@ export {
 export { decideEdit, type HeldEdit, openEditOf } from './edits';
 export { ReportPage, ReportSentPage, ReviewCard, STATUS_LABEL } from './views';
 export {
-  CHANGE_REASONS, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, STARS_AFTER_REPLY_DAYS, FIX_REASONS, FREQUENCY, isPublicId, labelOf, PARTS, proofLine, REJECT_REASONS, REMOVE_REASONS,
+  CHANGE_REASONS, COMPANY_SIZE, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, STARS_AFTER_REPLY_DAYS, FIX_REASONS, FREQUENCY, isPublicId, labelOf, PARTS, proofLine, REJECT_REASONS, REMOVE_REASONS,
   REPLY_MAX, REPLY_MIN, REPLY_RATE, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportDecisionForm, type ReportOutcome, reviewRef, VENDOR_REASONS,
 } from './domain';

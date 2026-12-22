@@ -260,9 +260,14 @@ export function vendorRoutes() {
             <p class="p">
               {waiting === 0 ? 'Every live review has a reply.' : `${waiting === 1 ? '1 review needs' : `${num(waiting)} reviews need`} a reply.`} Replies are public and show your company’s name.
             </p>
-            <LinkButton href={`/business/listings/${l.slug}/reviews`} icon="chat">
-              Reply to reviews
-            </LinkButton>
+            <div class="row">
+              <LinkButton href={`/business/listings/${l.slug}/reviews`} icon="chat">
+                Reply to reviews
+              </LinkButton>
+              <LinkButton href={`/business/listings/${l.slug}/insights`} kind="secondary" icon="chart">
+                Review insights
+              </LinkButton>
+            </div>
           </Card>
           <Card>
             <h2 class="h2">Invite customers</h2>

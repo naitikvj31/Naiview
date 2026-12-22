@@ -274,6 +274,20 @@ Sources of truth:
   - Not built yet: the 12-month “write an update” request, the live “What changes” preview, and an email when an edit is turned down (none is designed; the versions box says “Not published”).
   - Also fixed: a ciphertext test that failed about once in 256 runs because it changed only bits base64 ignores.
   - Checks: 572 tests, 508 browser tests (258 desktop, 250 phone), Selenium 225 checks in Firefox and 247 in Chrome. Lighthouse 100 on all 16 runs; script 16.2 KB (was 15.8), pages 0.4 to 0.7 KB larger; Worker 625.6 KiB gzip.
+- [x] Review insights for businesses (section 54, K10), 2026-12-22
+  - `/business/listings/{slug}/insights`, linked from the dashboard’s reviews card and the reviews page. 30 days, 90 days or 12 months, each compared with the period before.
+  - Tiles: average stars, published reviews, the share who chose 9 or 10, and links that became published reviews.
+  - The link funnel reads the one-time link records with the same rules as Invite customers (K01): Sent, Opened, Sent a review, Published. It names the step where most people stop, with one thing to try.
+  - Stars for each part (“Didn’t use it” isn’t counted), reviews by source with the 90-day incentive checks (more than half incentivized, or incentivized reviews 0.5 stars above the rest), and averages by company size.
+  - Published reviews only. Any group under 5 reviews or answers shows no number, on screen or in the CSV.
+  - The CSV has totals only: stars, parts, sources, sizes, months and link counts. Its link is signed for the listing, the person and the period, works for 24 hours, and isn’t cached. A cell can’t run as a formula in a spreadsheet.
+  - It is its own module, `insights`, which reads reviews and invites through their public functions.
+  - Different from the design, on purpose:
+    - The funnel has 4 steps, not 5. A link records only when the customer presses Start my review (“Opened” on K01), because mail scanners open every link on their own.
+    - No “Growth plan” chip, because paid plans aren’t built yet.
+    - No feature thumbs (the thumbs aren’t built).
+    - No “Edit the message and reminders” button (K07 isn’t built).
+  - Checks: 584 tests, 510 browser tests (259 desktop, 251 phone), Selenium 235 checks in Firefox and 257 in Chrome. Lighthouse 100 on all 16 runs; script 16.2 KB, pages 1.2 KB larger (the stylesheet); Worker 630.9 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -289,6 +303,7 @@ Sources of truth:
 - privacy imports identity, reviews, vendors and trust: the download, the delete and the erasure that runs 30 days later.
 - commerce imports catalog, vendors and identity: `/go/`, website links (C01) and clicks.
 - invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.
+- insights imports catalog, identity, vendors, reviews and invites: the business's review insights page (K10) and its CSV.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.
 - Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.

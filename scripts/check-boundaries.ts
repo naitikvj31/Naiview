@@ -25,6 +25,7 @@ const ALLOWED: Record<string, string[]> = {
   desk: ['staff', 'reviews', 'catalog', 'identity', 'trust'],
   privacy: ['identity', 'reviews', 'vendors', 'trust', 'invites'],
   invites: ['catalog', 'identity', 'vendors', 'reviews'],
+  insights: ['catalog', 'identity', 'vendors', 'reviews', 'invites'],
 };
 
 const PURE_FORBIDDEN = [/^drizzle-orm/, /^hono/, /^postgres$/, /\/repo$/, /\/service$/, /\/routes$/, /platform\/db/, /platform\/http/, /platform\/store/];

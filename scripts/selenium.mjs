@@ -194,6 +194,12 @@ async function journeys(name) {
     const box = await d.findElements(By.css('article.review textarea'));
     if (box.length) { await box[0].sendKeys('Thank you. We fixed the slow reports this week.'); await tap(await d.findElement(By.xpath(`//article[contains(@class,"review")]//button[normalize-space()="Post reply"]`))); await see('Reply posted', 'reply is posted'); }
     else check('a review waits for a reply', false);
+    await link('Review insights'); await at(/\/insights$/, 'insights page'); await sound('insights page');
+    await see('Sent</span>', 'the funnel counts the invite just sent');
+    await link('90 days'); await at(/period=90d$/, 'insights for 90 days'); await see('compared with the 90 days before', 'the period changes');
+    const csv = await d.executeScript(`return fetch(document.querySelector('a[href*="insights.csv"]').href).then(async (r) => [r.status, r.headers.get('content-type'), await r.text()])`);
+    check('the CSV downloads', csv[0] === 200 && csv[1].startsWith('text/csv') && csv[2].includes('One-time links,Sent,'), csv.slice(0, 2).join(' '));
+    check('the CSV has no emails', !csv[2].includes('@'));
     await signOut();
 
     part = 'claim';

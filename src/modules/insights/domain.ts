@@ -1,0 +1,183 @@
+/** Review insights for businesses (section 54, screen K10): pure rules, no database. */
+
+export const PERIODS = {
+  '30d': { days: 30, label: '30 days' },
+  '90d': { days: 90, label: '90 days' },
+  '12m': { days: 365, label: '12 months' },
+} as const;
+export type PeriodKey = keyof typeof PERIODS;
+export const isPeriod = (v: unknown): v is PeriodKey => typeof v === 'string' && Object.hasOwn(PERIODS, v);
+
+/** Any group smaller than this shows no number, on screen or in the CSV, so nobody can work out who said what. */
+export const MIN_GROUP = 5;
+/** Section 42: share of incentivized reviews over 90 days, and how far above the rest they may average. */
+export const INCENTIVE = { maxShare: 0.5, maxGap: 0.5, days: 90 };
+/** How long a CSV download link works. */
+export const CSV_LINK_HOURS = 24;
+
+const DAY = 86_400_000;
+
+export interface Fact {
+  rating: number;
+  parts: Record<string, number>;
+  recommendScore: number;
+  source: string;
+  companySizeBand: string | null;
+  publishedAt: Date;
+}
+
+export interface Group {
+  key: string;
+  label: string;
+  /** Null when the group is under MIN_GROUP. */
+  count: number | null;
+  avg: number | null;
+}
+
+export interface Summary {
+  count: number;
+  avg: number | null;
+  /** Share who chose 9 or 10, from 0 to 1. */
+  recommend: number | null;
+  parts: Group[];
+  sources: Group[];
+  sizes: Group[];
+}
+
+export interface Window {
+  from: Date;
+  /** Start of the period before, of the same length. */
+  before: Date;
+}
+
+export function windowOf(period: PeriodKey, now: Date): Window {
+  const len = PERIODS[period].days * DAY;
+  return { from: new Date(now.getTime() - len), before: new Date(now.getTime() - 2 * len) };
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+function group(key: string, label: string, values: number[]): Group {
+  if (values.length < MIN_GROUP) return { key, label, count: null, avg: null };
+  return { key, label, count: values.length, avg: round1(values.reduce((a, b) => a + b, 0) / values.length) };
+}
+
+export function summarize(facts: Fact[], parts: [string, string][], sources: [string, string][], sizes: [string, string][]): Summary {
+  const big = facts.length >= MIN_GROUP;
+  return {
+    count: facts.length,
+    avg: big ? round1(facts.reduce((a, f) => a + f.rating, 0) / facts.length) : null,
+    recommend: big ? facts.filter((f) => f.recommendScore >= 9).length / facts.length : null,
+    // 0 is “Didn’t use it”: not an answer.
+    parts: parts.map(([k, label]) => group(k, label, facts.flatMap((f) => (f.parts[k] ? [f.parts[k]] : [])))),
+    sources: sources.map(([k, label]) => group(k, label, facts.filter((f) => f.source === k).map((f) => f.rating))),
+    sizes: sizes.flatMap(([k, label]) => {
+      const mine = facts.filter((f) => f.companySizeBand === k);
+      return mine.length ? [group(k, label, mine.map((f) => f.rating))] : [];
+    }),
+  };
+}
+
+export interface Funnel {
+  sent: number;
+  opened: number;
+  used: number;
+  published: number;
+}
+
+export const STEPS: [keyof Funnel, string][] = [
+  ['sent', 'Sent'],
+  ['opened', 'Opened'],
+  ['used', 'Sent a review'],
+  ['published', 'Published'],
+];
+
+const TIPS: Record<string, string> = {
+  opened: 'Send it soon after a purchase or a support chat, while it’s fresh, or at a different time of day.',
+  used: 'Tell customers in your own words that the review takes a few minutes, and when the link stops working.',
+  published: 'Some are still being checked or didn’t pass. Invite only people who used the product, and never offer anything for a review.',
+};
+
+/** The step where most people stop, with one thing to try. Null when nobody stops. */
+export function biggestDrop(f: Funnel): { from: string; to: string; a: number; b: number; tip: string } | null {
+  let best: { from: string; to: string; a: number; b: number; tip: string } | null = null;
+  for (let i = 1; i < STEPS.length; i++) {
+    const [pk, pl] = STEPS[i - 1]!;
+    const [k, l] = STEPS[i]!;
+    const lost = f[pk] - f[k];
+    if (lost > 0 && (!best || lost > best.a - best.b)) best = { from: pl, to: l, a: f[pk], b: f[k], tip: TIPS[k]! };
+  }
+  return best;
+}
+
+export interface IncentiveCheck {
+  /** Incentivized reviews over 90 days; null when under MIN_GROUP. */
+  incentivized: number | null;
+  share: number;
+  overShare: boolean;
+  /** How far incentivized reviews average above the rest; null unless both groups have MIN_GROUP. */
+  gap: number | null;
+  gated: boolean;
+}
+
+export function incentiveCheck(facts: Fact[]): IncentiveCheck {
+  const inc = facts.filter((f) => f.source === 'incentivized');
+  const rest = facts.filter((f) => f.source !== 'incentivized');
+  const share = facts.length ? inc.length / facts.length : 0;
+  const mean = (xs: Fact[]) => xs.reduce((a, f) => a + f.rating, 0) / xs.length;
+  const gap = inc.length >= MIN_GROUP && rest.length >= MIN_GROUP ? round1(mean(inc) - mean(rest)) : null;
+  return {
+    incentivized: inc.length >= MIN_GROUP ? inc.length : null,
+    share,
+    overShare: share > INCENTIVE.maxShare,
+    gap,
+    gated: gap !== null && gap >= INCENTIVE.maxGap,
+  };
+}
+
+/** “Up 0.2 from 3.9”. Null when either side has no number. */
+export function change(now: number | null, before: number | null, fmt: (n: number) => string = (n) => n.toFixed(1)): string | null {
+  if (now === null || before === null) return null;
+  const d = round1(now - before);
+  if (d === 0) return 'Same as the period before';
+  return `${d > 0 ? 'Up' : 'Down'} ${fmt(Math.abs(d))} from ${fmt(before)}`;
+}
+
+export const pct = (share: number) => `${Math.round(share * 100)}%`;
+
+/** Months in the window, newest last, as YYYY-MM with the facts published in each. */
+export function byMonth(facts: Fact[]): Group[] {
+  const months = new Map<string, number[]>();
+  for (const f of [...facts].sort((a, b) => a.publishedAt.getTime() - b.publishedAt.getTime())) {
+    const k = f.publishedAt.toISOString().slice(0, 7);
+    months.set(k, [...(months.get(k) ?? []), f.rating]);
+  }
+  return [...months].map(([k, ratings]) => group(k, k, ratings));
+}
+
+/** A spreadsheet can't run a cell as a formula. */
+function cell(v: string | number): string {
+  let s = String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** Totals only: stars, part ratings, sources, sizes, months and link counts. Never a name, email or phone number. */
+export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to: Date; summary: Summary; months: Group[]; funnel: Funnel }): string {
+  const s = o.summary;
+  const hidden = 'Under 5';
+  const rows: (string | number)[][] = [
+    [`Review insights for ${o.name}, last ${PERIODS[o.period].label}: ${o.from.toISOString().slice(0, 10)} to ${o.to.toISOString().slice(0, 10)}`],
+    ['Group', 'Name', 'Reviews or answers', 'Value'],
+    ['Overall', 'Published reviews', s.count, ''],
+    ['Overall', 'Average stars', s.avg === null ? hidden : s.count, s.avg ?? ''],
+    ['Overall', 'Would recommend (9 or 10)', s.recommend === null ? hidden : s.count, s.recommend === null ? '' : pct(s.recommend)],
+  ];
+  const groups = (name: string, gs: Group[]) => gs.forEach((g) => rows.push([name, g.label, g.count ?? hidden, g.avg ?? '']));
+  groups('Part', s.parts);
+  groups('Source', s.sources);
+  groups('Company size', s.sizes);
+  groups('Month', o.months);
+  for (const [k, label] of STEPS) rows.push(['One-time links', label, o.funnel[k], '']);
+  return `${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
+}

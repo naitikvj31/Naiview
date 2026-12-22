@@ -1,5 +1,5 @@
 /** Review invites (section 17): one-time links a business sends through NaiView, and what happens to them. */
-import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { randomBytes, randomToken, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -8,7 +8,7 @@ import { maskEmail } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { listingById, type ListingRow } from '../catalog';
 import { emailKey, emailKeyOf, recipientOf } from '../identity';
-import { markInvited } from '../reviews';
+import { countLive, markInvited } from '../reviews';
 import { type Customer, daytimeInIndia, INVITE, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
 import { inviteBatches, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
 
@@ -352,6 +352,31 @@ export async function statsOf(db: Db, listingId: string, now: Date): Promise<{ s
     .from(reviewLinks)
     .where(and(eq(reviewLinks.listingId, listingId), eq(reviewLinks.test, false), gte(reviewLinks.createdAt, new Date(now.getTime() - 30 * DAY))));
   return { sent: row?.sent ?? 0, opened: row?.opened ?? 0, used: row?.used ?? 0, ended: row?.ended ?? 0 };
+}
+
+export interface Funnel {
+  sent: number;
+  opened: number;
+  used: number;
+  published: number;
+}
+
+/**
+ * One-time links sent from `from` (and before `until`, when given), and how far each got: the same records and rules
+ * as the counts on Invite customers. Published means the review the link led to is live now.
+ */
+export async function linkFunnel(db: Db, listingId: string, from: Date, until?: Date): Promise<Funnel> {
+  const rows = await db
+    .select({ openedAt: reviewLinks.openedAt, status: reviewLinks.status, reviewId: reviewLinks.usedReviewId })
+    .from(reviewLinks)
+    .where(and(eq(reviewLinks.listingId, listingId), eq(reviewLinks.test, false), gte(reviewLinks.createdAt, from), until ? lt(reviewLinks.createdAt, until) : undefined));
+  const used = rows.filter((r) => r.status === 'used');
+  return {
+    sent: rows.length,
+    opened: rows.filter((r) => r.openedAt).length,
+    used: used.length,
+    published: await countLive(db, used.flatMap((r) => (r.reviewId ? [r.reviewId] : []))),
+  };
 }
 
 async function linkOfListing(db: Db, listingId: string, id: string): Promise<LinkRow | undefined> {

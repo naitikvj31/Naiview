@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { biggestDrop, change, type Fact, incentiveCheck, insightsCsv, summarize } from '../../src/modules/insights/domain';
+
+const at = new Date('2026-12-10T00:00:00Z');
+const fact = (o: Partial<Fact> = {}): Fact => ({ rating: 4, parts: { support: 4, setup: 0 }, recommendScore: 9, source: 'organic', companySizeBand: '11_50', publishedAt: at, ...o });
+const PARTS: [string, string][] = [['support', 'Support'], ['setup', 'Getting started']];
+const SOURCES: [string, string][] = [['organic', 'Organic'], ['incentivized', 'Incentivized']];
+const SIZES: [string, string][] = [['11_50', '11–50 people'], ['1_10', '1–10 people']];
+
+describe('summarize', () => {
+  it('shows no average for a group under 5, and leaves out “Didn’t use it”', () => {
+    const s = summarize([fact(), fact(), fact(), fact(), fact({ rating: 2, parts: { support: 2, setup: 5 }, recommendScore: 3 })], PARTS, SOURCES, SIZES);
+    expect(s.avg).toBe(3.6);
+    expect(s.recommend).toBe(0.8);
+    expect(s.parts).toEqual([
+      { key: 'support', label: 'Support', count: 5, avg: 3.6 },
+      { key: 'setup', label: 'Getting started', count: null, avg: null },
+    ]);
+    expect(s.sizes).toEqual([{ key: '11_50', label: '11–50 people', count: 5, avg: 3.6 }]);
+    expect(s.sources[1]).toEqual({ key: 'incentivized', label: 'Incentivized', count: null, avg: null });
+  });
+
+  it('shows no average or recommend share under 5 reviews', () => {
+    const s = summarize([fact(), fact()], PARTS, SOURCES, SIZES);
+    expect([s.count, s.avg, s.recommend]).toEqual([2, null, null]);
+  });
+});
+
+describe('biggestDrop', () => {
+  it('names the step where most people stop, the first one on a tie', () => {
+    expect(biggestDrop({ sent: 48, opened: 31, used: 19, published: 17 })).toMatchObject({ from: 'Sent', to: 'Opened', a: 48, b: 31 });
+    expect(biggestDrop({ sent: 10, opened: 9, used: 3, published: 3 })).toMatchObject({ from: 'Opened', to: 'Sent a review' });
+    expect(biggestDrop({ sent: 4, opened: 4, used: 4, published: 4 })).toBeNull();
+  });
+});
+
+describe('incentiveCheck', () => {
+  it('flags more than half incentivized, and incentivized reviews 0.5 stars above the rest', () => {
+    const inc = (n: number, rating: number) => Array.from({ length: n }, () => fact({ source: 'incentivized', rating }));
+    const org = (n: number, rating: number) => Array.from({ length: n }, () => fact({ rating }));
+    expect(incentiveCheck([...inc(6, 4), ...org(5, 4)])).toMatchObject({ overShare: true, gated: false, incentivized: 6, gap: 0 });
+    expect(incentiveCheck([...inc(5, 5), ...org(6, 4)])).toMatchObject({ overShare: false, gated: true, gap: 1 });
+    expect(incentiveCheck([...inc(2, 5), ...org(6, 3)])).toMatchObject({ incentivized: null, gap: null, gated: false });
+  });
+});
+
+describe('change', () => {
+  it('says which way and from what', () => {
+    expect(change(4.1, 3.9)).toBe('Up 0.2 from 3.9');
+    expect(change(3.8, 4.2)).toBe('Down 0.4 from 4.2');
+    expect(change(4, 4)).toBe('Same as the period before');
+    expect(change(4, null)).toBeNull();
+  });
+});
+
+describe('insightsCsv', () => {
+  it('quotes commas and quotes, and stops a cell running as a formula', () => {
+    const s = summarize([fact()], [['support', '=1+1'], ['setup', '-Setup']], SOURCES, SIZES);
+    const csv = insightsCsv({ name: 'Patang "CRM", India', period: '30d', from: at, to: at, summary: s, months: [], funnel: { sent: 0, opened: 0, used: 0, published: 0 } });
+    const [title, header] = csv.split('\r\n');
+    expect(title).toBe('"Review insights for Patang ""CRM"", India, last 30 days: 2026-12-10 to 2026-12-10"');
+    expect(header).toBe('Group,Name,Reviews or answers,Value');
+    expect(csv).toContain("Part,'=1+1,Under 5,");
+    expect(csv).toContain("Part,'-Setup,Under 5,");
+    expect(csv).toContain('Overall,Average stars,Under 5,');
+  });
+});
