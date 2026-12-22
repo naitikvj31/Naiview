@@ -1,6 +1,7 @@
 /** Sends a designed email: the template's HTML and plain-text twin, from the right NaiView sender. */
 import type { AppConfig } from '../../platform/config';
 import type { Deps } from '../../platform/deps';
+import { currentZone } from '../../platform/zone';
 import { type EmailContext, type EmailSpec, renderEmail } from './layout';
 import { EMAILS, type EmailKey } from './templates';
 
@@ -40,9 +41,14 @@ export function previewEmail(deps: Pick<Deps, 'config'>, draft: EmailDraft): { s
   return { subject: mail.subject, text: mail.text };
 }
 
-const DAY = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+const DAYS = new Map<string, Intl.DateTimeFormat>();
 
-/** "24 Dec 2026", in India time: how every email writes a date. */
-export function emailDate(d: Date): string {
-  return DAY.format(d).replace(/Sept/, 'Sep');
+/** "24 Dec 2026": how every email writes a date. In the zone given, else the request's (UTC for background work). */
+export function emailDate(d: Date, zone = currentZone()): string {
+  let f = DAYS.get(zone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: zone });
+    DAYS.set(zone, f);
+  }
+  return f.format(d).replace(/Sept/, 'Sep');
 }

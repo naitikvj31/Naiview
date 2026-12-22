@@ -1,4 +1,5 @@
-/** Text and address rules shared by every module. Pure functions only. */
+/** Text and address rules shared by every module. Dates follow the request's zone (see zone.ts). */
+import { currentZone } from './zone';
 
 const EMAIL_IN_TEXT = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/i;
 const LINK_IN_TEXT =
@@ -168,9 +169,22 @@ export function safeNextPath(input: string | undefined | null, fallback = '/'): 
 // Building a formatter costs far more than using one, and a list page formats hundreds of values, so each is built once.
 const WHOLE = new Intl.NumberFormat('en-US');
 const CENTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
-const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
-const MOMENT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+const DATE_STYLES = {
+  day: { day: 'numeric', month: 'short', year: 'numeric' },
+  month: { month: 'short', year: 'numeric' },
+  moment: { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+const DATES = new Map<string, Intl.DateTimeFormat>();
+function dates(style: keyof typeof DATE_STYLES): Intl.DateTimeFormat {
+  const zone = currentZone();
+  const key = `${style} ${zone}`;
+  let f = DATES.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-GB', { ...DATE_STYLES[style], timeZone: zone });
+    DATES.set(key, f);
+  }
+  return f;
+}
 
 /** 1200 as "1,200". */
 export const num = (n: number): string => WHOLE.format(n);
@@ -180,14 +194,14 @@ export function formatUsd(cents: number): string {
   return `$${Number.isInteger(dollars) ? num(dollars) : CENTS.format(dollars)}`;
 }
 
-/** "21 Dec 2026", in India's time zone. */
-export const formatDate = (d: Date): string => DAY.format(d);
+/** "21 Dec 2026", in the reader's zone on signed-in pages, else UTC. */
+export const formatDate = (d: Date): string => dates('day').format(d);
 
-/** "29 Dec 2026, 11:40 am", in India's time zone. */
-export const formatMoment = (d: Date): string => MOMENT.format(d).replace(' at ', ', ');
+/** "29 Dec 2026, 11:40 am", in the reader's zone on signed-in pages, else UTC. */
+export const formatMoment = (d: Date): string => dates('moment').format(d).replace(' at ', ', ');
 
-/** "Dec 2026", in India's time zone. */
-export const formatMonth = (d: Date): string => MONTH.format(d);
+/** "Dec 2026", in the reader's zone on signed-in pages, else UTC. */
+export const formatMonth = (d: Date): string => dates('month').format(d);
 
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${num(n)} ${n === 1 ? one : many}`;

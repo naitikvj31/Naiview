@@ -5,11 +5,12 @@ import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { audit, emit } from '../../platform/store';
 import { maskEmail } from '../../platform/text';
+import { isZone } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { listingById, type ListingRow } from '../catalog';
 import { emailKey, emailKeyOf, recipientOf } from '../identity';
 import { countLive, markInvited } from '../reviews';
-import { type Customer, daytimeInIndia, INVITE, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
+import { type Customer, daytimeIn, INVITE, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
 import { inviteBatches, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
 
 const DAY = 86_400_000;
@@ -74,6 +75,8 @@ export interface Owner {
   listing: ListingRow;
   vendorId: string;
   by: string;
+  /** The sender's time zone, for reminder times and the dates in invite emails. */
+  zone: string;
 }
 
 /** Links that ran out still say "open"; close them so the person can be invited again. */
@@ -103,6 +106,7 @@ async function insertLinks(deps: Deps, o: Owner, people: (Customer & { hash: str
           emailHash: p.hash,
           emailEnc: await deps.keys.encrypt(p.email),
           firstNameEnc: await deps.keys.encrypt(p.firstName),
+          zone: o.zone,
           createdAt: now,
           expiresAt: new Date(now.getTime() + days * DAY),
         },
@@ -163,6 +167,7 @@ export async function sendTest(deps: Deps, o: Owner): Promise<boolean> {
       emailEnc: await deps.keys.encrypt(to.email),
       firstNameEnc: await deps.keys.encrypt(to.firstName),
       test: true,
+      zone: o.zone,
       createdAt: now,
       expiresAt: new Date(now.getTime() + 7 * DAY),
     });
@@ -562,12 +567,12 @@ export const invitesHandlers: Record<string, Handler> = {
       firstName: await deps.keys.decrypt(link.firstNameEnc),
       business: listing.companyName,
       product: listing.name,
-      expires: emailDate(link.expiresAt),
+      expires: emailDate(link.expiresAt, link.zone),
       reviewPath: `/r/${code}`,
       stopPath: link.emailHash ? await stopPath(deps, link.emailHash) : '/privacy',
     };
     if (p.kind === 'E05') await sendEmail(deps, email, 'E05', v);
-    else if (p.kind === 'E03') await sendEmail(deps, email, 'E03', { ...v, sent: emailDate(link.createdAt) });
+    else if (p.kind === 'E03') await sendEmail(deps, email, 'E03', { ...v, sent: emailDate(link.createdAt, link.zone) });
     else await sendEmail(deps, email, 'E01', v);
   },
   // E06, to the address the newest invite went to. None left after the 30-day clean-up: then there is nobody to tell.
@@ -613,20 +618,21 @@ export async function sweepInvites(deps: Deps): Promise<Record<string, number>> 
     .returning({ id: reviewLinks.id });
 
   let reminded = 0;
-  if (daytimeInIndia(now)) {
+  const dueNow = and(
+    eq(reviewLinks.status, 'open'),
+    eq(reviewLinks.test, false),
+    isNull(reviewLinks.openedAt),
+    isNull(reviewLinks.remindedAt),
+    lte(reviewLinks.createdAt, new Date(now.getTime() - INVITE.remindAfterDays * DAY)),
+    gt(reviewLinks.expiresAt, new Date(now.getTime() + DAY)),
+  );
+  // Only where it's daytime now. A link has at least a day left, so its zone's daytime comes round before it ends.
+  const zones = (await db.selectDistinct({ zone: reviewLinks.zone }).from(reviewLinks).where(dueNow)).map((r) => r.zone).filter((z) => isZone(z) && daytimeIn(now, z));
+  if (zones.length) {
     const due = await db
       .select()
       .from(reviewLinks)
-      .where(
-        and(
-          eq(reviewLinks.status, 'open'),
-          eq(reviewLinks.test, false),
-          isNull(reviewLinks.openedAt),
-          isNull(reviewLinks.remindedAt),
-          lte(reviewLinks.createdAt, new Date(now.getTime() - INVITE.remindAfterDays * DAY)),
-          gt(reviewLinks.expiresAt, new Date(now.getTime() + DAY)),
-        ),
-      )
+      .where(and(dueNow, inArray(reviewLinks.zone, zones)))
       .limit(500);
     const { stopped, full } = await blocked(db, due.map((l) => l.emailHash!).filter(Boolean), now);
     for (const link of due) {

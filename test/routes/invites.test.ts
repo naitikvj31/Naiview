@@ -453,18 +453,28 @@ async function hourly() {
 }
 
 describe('housekeeping', () => {
-  it('reminds once in Indian daytime with a fresh code, ends links that ran out, and forgets them 30 days later', async () => {
+  it('reminds once in daytime where the sender is, with a fresh code, ends links that ran out, and forgets them 30 days later', async () => {
+    // The same team, one person in India and one in New York: each invite keeps its sender's zone.
+    owner.cookies.set('nv_tz', 'Asia/Kolkata');
+    const ny = new Browser(env);
+    await ny.signIn('riya@patangcrm.example', 'business');
+    ny.cookies.set('nv_tz', 'America/New_York');
     expect((await owner.post(PAGE, one('tara@lotus.example', { first_name: 'Tara', days: '7' }))).status).toBe(303);
+    expect((await ny.post(PAGE, one('sam@lotus.example', { first_name: 'Sam', days: '7' }))).status).toBe(303);
+    expect((await linkFor('tara@lotus.example')).zone).toBe('Asia/Kolkata');
+    expect((await linkFor('sam@lotus.example')).zone).toBe('America/New_York');
     const first = codeIn('tara@lotus.example');
-    // 5 days later, at 2 am in India: too early for a reminder.
+    // 5 days later, at 2 am in India and 3:30 pm in New York: only Sam is reminded.
     env.clock.advance(5 * DAY - (env.clock.now.getTime() % DAY) + 20.5 * 3_600_000);
     await hourly();
     expect(env.mailer.lastTo('tara@lotus.example', 'E03')).toBeUndefined();
-    env.clock.advance(8 * 3_600_000); // 10:00 India time
+    expect(env.mailer.lastTo('sam@lotus.example', 'E03')).toBeDefined();
+    env.clock.advance(8 * 3_600_000); // 10:00 in India, 11:30 pm in New York
     await hourly();
     await hourly();
     const reminders = env.mailer.sent.filter((m) => m.to === 'tara@lotus.example' && m.kind === 'E03');
     expect(reminders).toHaveLength(1);
+    expect(env.mailer.sent.filter((m) => m.to === 'sam@lotus.example' && m.kind === 'E03')).toHaveLength(1);
     expect(reminders[0]!.text).toContain('invited you on');
     const second = codeIn('tara@lotus.example', 'E03');
     expect(second).not.toBe(first);

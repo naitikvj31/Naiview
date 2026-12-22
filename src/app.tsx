@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import type { Deps } from './platform/deps';
 import { EventBus, sweepSentEvents } from './platform/events';
-import { type AppEnv, type Ctx, type Defer, EDGE_TAG } from './platform/http/context';
+import { type AppEnv, type Ctx, type Defer, EDGE_TAG, withReaderZone } from './platform/http/context';
 import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders } from './platform/http/middleware';
 import { sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
@@ -186,7 +186,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.get('/favicon.ico', (c) => c.redirect('/favicon.svg', 301));
   app.use('*', refuseNul);
   app.use('*', canonicalPaths);
-  for (const p of SIGNED_IN_PATHS) app.use(p, withViewer);
+  for (const p of SIGNED_IN_PATHS) app.use(p, withViewer, withReaderZone);
   app.use('*', bodyLimits);
   app.use('*', csrfProtection('public'));
   app.use('*', drainAfterWrites(deps, bus));
@@ -226,6 +226,7 @@ function createDesk(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.use('*', refuseNul);
   app.use('*', smallBodies);
   app.use('*', accessGate);
+  app.use('*', withReaderZone);
   app.use('*', csrfProtection('desk'));
   app.use('*', drainAfterWrites(deps, bus));
 

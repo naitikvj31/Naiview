@@ -1,6 +1,7 @@
-/** Visits report rules (C02): India-time days, country names, and safe CSV cells. */
+/** Visits report rules (C02): days in any zone, country names, and safe CSV cells. */
 import { describe, expect, it } from 'vitest';
-import { countryName, isZone, lastDays, zoneFor, zoneLabel } from '../../src/modules/commerce/domain';
+import { countryName } from '../../src/modules/commerce/domain';
+import { isZone, lastDays, zoneFor, zoneLabel } from '../../src/platform/zone';
 import { toCsv } from '../../src/platform/text';
 
 describe('lastDays', () => {

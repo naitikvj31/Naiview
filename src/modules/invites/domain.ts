@@ -1,5 +1,6 @@
 /** Review invites (section 17): the rules, and reading a customer file. No database here. */
 import { normalizeEmail } from '../../platform/text';
+import { localHour } from '../../platform/zone';
 import type { LinkStatus } from './tables';
 
 export const INVITE = {
@@ -20,7 +21,7 @@ export const INVITE = {
   /** Wrong links from one network before checks pause, per 15 minutes. */
   missesPer15Min: 10,
   testsPerDay: 5,
-  /** Reminders go out in daytime, India time. */
+  /** Reminders go out in daytime in the sender's zone, from 10 am to 7 pm. */
   remindHours: [10, 19] as const,
 } as const;
 
@@ -200,19 +201,14 @@ export function shownStatus(l: { status: LinkStatus; expiresAt: Date; openedAt: 
   return l.openedAt ? 'opened' : 'sent';
 }
 
-const IST_MS = 330 * 60_000;
-
-/** The first moment of this month and of the next, India time. Invites a month are counted between them. */
+/** The first moment of this month and of the next, UTC, the same for every team member. Invites a month are counted between them. */
 export function monthOf(now: Date): { start: Date; next: Date } {
-  const ist = new Date(now.getTime() + IST_MS);
-  const start = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - IST_MS;
-  const next = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() + 1, 1) - IST_MS;
-  return { start: new Date(start), next: new Date(next) };
+  return { start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), next: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)) };
 }
 
-/** Whether it's daytime in India, when reminders may go. */
-export function daytimeInIndia(now: Date): boolean {
-  const h = new Date(now.getTime() + IST_MS).getUTCHours();
+/** Whether it's daytime in the zone, when reminders may go. */
+export function daytimeIn(now: Date, zone: string): boolean {
+  const h = localHour(now, zone);
   return h >= INVITE.remindHours[0] && h < INVITE.remindHours[1];
 }
 

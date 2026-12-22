@@ -1,7 +1,7 @@
 /** Commerce HTTP interface: /go/ (screen B05) and a seller's website links (screen C01). */
 import { Hono } from 'hono';
 import { str } from '../../platform/forms';
-import { type AppEnv, type Ctx, clientIp, ipPrefix, readCookie } from '../../platform/http/context';
+import { type AppEnv, type Ctx, clientIp, ipPrefix, readCookie, readerZone } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { formatDate, num } from '../../platform/text';
 import { notFound, StatusPage } from '../../views/errors';
@@ -11,7 +11,8 @@ import type { FieldError } from '../../platform/forms';
 import { type ListingRow, listingBySlug } from '../catalog';
 import { requireViewer } from '../identity';
 import { canEditListing, provedDomain, roleFor } from '../vendors';
-import { COUNTRIES, fromPage, isZone, LINK_ID, PURPOSE_LABEL, validateLink, visitsCsv, zoneFor } from './domain';
+import { isZone } from '../../platform/zone';
+import { COUNTRIES, fromPage, LINK_ID, PURPOSE_LABEL, validateLink, visitsCsv } from './domain';
 import * as svc from './service';
 import { LINK_PURPOSES, type LinkPurpose } from './tables';
 import { type By, VisitsPage } from './visits-views';
@@ -249,9 +250,7 @@ export function commerceRoutes() {
   function zoneOf(c: Ctx): { zone: string; guessed: boolean } {
     const picked = c.req.query('tz');
     if (isZone(picked)) return { zone: picked, guessed: false };
-    const browser = readCookie(c, 'nv_tz');
-    if (isZone(browser)) return { zone: browser, guessed: false };
-    return { zone: zoneFor(c.req.header('cf-ipcountry')?.toUpperCase()), guessed: true };
+    return readerZone(c);
   }
 
   // Screen C02: what the links bring. Every team role can see it.

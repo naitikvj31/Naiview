@@ -35,6 +35,8 @@ export const reviewLinks = invites.table(
     /** When the customer pressed Start my review. A link preview or mail scanner opening the page doesn't count. */
     openedAt: ts('opened_at'),
     remindedAt: ts('reminded_at'),
+    /** The sender's time zone: the reminder goes in daytime there, where the customer most likely is too. */
+    zone: text('zone').notNull().default('UTC'),
     usedAt: ts('used_at'),
     usedReviewId: uuid('used_review_id'),
     cancelledBy: text('cancelled_by'),

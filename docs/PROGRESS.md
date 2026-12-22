@@ -322,6 +322,13 @@ Sources of truth:
   - Styles are in `business.css`, so public pages don't change.
   - Not built yet: named links with their own counts (L01, L02) and incentive campaigns (I01 to I05).
   - Checks: 637 tests, 518 browser tests (263 desktop, 255 phone), Selenium 272 checks in Firefox and 294 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.5 KB, script 16.2 KB); Worker 652.1 KiB gzip.
+- [x] Worldwide time: nothing is fixed to India time any more.
+  - Signed-in pages and the desk show dates and times in the reader's zone: the browser's (`nv_tz`, set on business pages), else their country's, else UTC. Shared pages that the edge caches, and emails sent in the background, use UTC.
+  - Invite links keep the sender's zone. Reminders go from 10 am to 7 pm there, and invite emails write dates in it. The monthly invite count runs on UTC months, so a whole team sees the same number.
+  - New-device emails write the date in the sign-in country's zone. Desk deadlines count working days where the team works (`TEAM_ZONE`). "Decided today" on the desk starts at the staff member's own midnight.
+  - Fixed: in production the server read `__Host-nv_tz`, but the script sets `nv_tz`, so the browser's zone was never read.
+  - Code: `platform/zone.ts` (`currentZone`, `inZone`), with `readerZone` and `withReaderZone` in `platform/http/context.ts`.
+  - Checks: 644 tests, 518 browser tests (263 desktop, 255 phone), Selenium 272 checks in Firefox and 294 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.5 KB, script 16.2 KB); Worker 652.9 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

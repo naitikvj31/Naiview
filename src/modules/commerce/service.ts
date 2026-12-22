@@ -7,7 +7,8 @@ import { audit } from '../../platform/store';
 import { hostBelongsTo } from '../../platform/text';
 import { type ListingRow, listingById } from '../catalog';
 import { provedDomain } from '../vendors';
-import { classifyClick, countryName, deviceClass, deviceLabel, FROM_LABEL, type FromPage, fromPage, LINK_ALPHABET, lastDays, taggedUrl, type ValidLink, type Visits, VISITS } from './domain';
+import { classifyClick, countryName, deviceClass, deviceLabel, FROM_LABEL, type FromPage, fromPage, LINK_ALPHABET, taggedUrl, type ValidLink, type Visits, VISITS } from './domain';
+import { lastDays } from '../../platform/zone';
 import { blockedDomains, clicks, type LinkPurpose, outboundLinks } from './tables';
 
 export type LinkRow = typeof outboundLinks.$inferSelect;

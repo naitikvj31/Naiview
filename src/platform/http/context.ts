@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import type { Deps } from '../deps';
 import type { StaffRole } from '../roles';
+import { inZone, isZone, zoneFor } from '../zone';
 
 /** The signed-in person, as every module sees them. Filled by the identity module. */
 export interface Viewer {
@@ -76,6 +77,19 @@ export function putCookie(c: Ctx, base: string, value: string, o: CookieOpts = {
 export function readCookie(c: Ctx, base: string): string | undefined {
   return getCookie(c, cookieName(c, base));
 }
+
+/**
+ * The zone a signed-in reader sees times in: their browser's, which business.js keeps in nv_tz, else their country's,
+ * else UTC. nv_tz is set by a script, so it has no __Host- prefix; it holds only a zone name, checked here.
+ */
+export function readerZone(c: Ctx): { zone: string; guessed: boolean } {
+  const browser = getCookie(c, 'nv_tz');
+  if (isZone(browser)) return { zone: browser, guessed: false };
+  return { zone: zoneFor(c.req.header('cf-ipcountry')?.toUpperCase()), guessed: true };
+}
+
+/** For signed-in pages and the desk: dates and times on the page follow the reader's zone. */
+export const withReaderZone = (c: Ctx, next: () => Promise<void>): Promise<void> => inZone(readerZone(c).zone, next);
 
 export function dropCookie(c: Ctx, base: string): void {
   deleteCookie(c, cookieName(c, base), { path: '/', secure: c.var.deps.config.secureCookies, httpOnly: true, sameSite: 'Lax' });

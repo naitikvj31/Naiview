@@ -36,11 +36,11 @@ export const INDEX_RULES = {
  */
 export const SITEMAP = { listingsPerFile: 15_000, comparedPerCategory: 20 };
 
-const YEAR_MONTH = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', timeZone: 'Asia/Kolkata' });
+const YEAR_MONTH = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', timeZone: 'UTC' });
 
 /**
- * Section 87: the year goes in a title only after January's data refresh. In January (India time)
- * titles carry no year; from 1 February they carry the current one.
+ * Section 87: the year goes in a title only after January's data refresh. In January (UTC) titles
+ * carry no year; from 1 February they carry the current one.
  */
 export function titleYear(now: Date): string | null {
   const [y, m] = YEAR_MONTH.format(now).split('-');

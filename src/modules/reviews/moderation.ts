@@ -6,6 +6,7 @@ import type { Deps } from '../../platform/deps';
 import type { FieldError } from '../../platform/forms';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { tidyText } from '../../platform/text';
+import { currentZone, dayStart, localDay } from '../../platform/zone';
 import { REVIEW_REASON_TEXT } from '../../views/email/templates';
 import { type EmailDraft, emailDate, previewEmail, sendDraft, sendEmail } from '../../views/email/send';
 import { listingById } from '../catalog';
@@ -90,10 +91,10 @@ export async function queueCounts(db: Db, who: Decider, now: Date): Promise<Queu
   return r ?? { waiting: 0, late: 0, withProof: 0, oldest: null };
 }
 
-/** What this person decided since midnight, India time. */
+/** What this person decided since midnight, in their own zone. */
 export async function decidedToday(db: Db, staffId: string, now: Date): Promise<Record<DecisionAction, number>> {
-  const ist = 5.5 * HOUR;
-  const midnight = new Date(Math.floor((now.getTime() + ist) / DAY) * DAY - ist);
+  const zone = currentZone();
+  const midnight = new Date(dayStart(zone, localDay(now, zone)));
   const rows = await db
     .select({ action: reviewDecisions.action, n: count() })
     .from(reviewDecisions)

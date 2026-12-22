@@ -208,11 +208,11 @@ describe('safety helpers', () => {
     expect(containsContactDetails('mail me at a@b.co')).toBe(true);
     expect(containsContactDetails('We save 3 hours a day')).toBe(false);
   });
-  it('puts the year in titles only from February, India time', () => {
-    expect(titleYear(new Date('2026-12-21T06:00:00Z'))).toBe('2026');
-    expect(titleYear(new Date('2026-12-31T20:00:00Z'))).toBeNull(); // 1 Jan 2027 01:30 in India
-    expect(titleYear(new Date('2027-01-15T06:00:00Z'))).toBeNull();
-    expect(titleYear(new Date('2027-01-31T20:00:00Z'))).toBe('2027'); // 1 Feb 01:30 in India
+  it('puts the year in titles only from February, UTC, the same for every visitor', () => {
+    expect(titleYear(new Date('2026-12-31T23:59:00Z'))).toBe('2026');
+    expect(titleYear(new Date('2027-01-01T00:00:00Z'))).toBeNull();
+    expect(titleYear(new Date('2027-01-31T23:59:00Z'))).toBeNull();
+    expect(titleYear(new Date('2027-02-01T00:00:00Z'))).toBe('2027');
   });
 });
 

@@ -4,6 +4,7 @@ import type { Deps } from '../../platform/deps';
 import { ipPrefix, type Viewer } from '../../platform/http/context';
 import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
 import { emailDomain, maskEmail } from '../../platform/text';
+import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
 import * as repo from './repo';
@@ -352,7 +353,7 @@ export const identityEmailHandlers: Record<string, (deps: Deps, p: Record<string
     if (to) {
       await sendEmail(deps, to.email, 'A02', {
         firstName: to.firstName,
-        when: emailDate(at),
+        when: emailDate(at, zoneFor(typeof p.country === 'string' ? p.country : null)),
         device: String(p.device),
         place: placeOf(p.country),
         securePath: await securePath(deps, String(p.userId), at),

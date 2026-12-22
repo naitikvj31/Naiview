@@ -2,7 +2,8 @@
 import { num } from '../../platform/text';
 import { Bar, Card, Crumbs, Icon, LinkButton, SelectField } from '../../views/ui';
 import type { ListingRow } from '../catalog';
-import { NOT_COUNTED, VISITS, type Visits, ZONES, zoneLabel } from './domain';
+import { ZONES, zoneLabel } from '../../platform/zone';
+import { NOT_COUNTED, VISITS, type Visits } from './domain';
 
 const BY = [
   ['page', 'Page'],

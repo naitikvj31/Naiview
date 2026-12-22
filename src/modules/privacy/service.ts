@@ -9,6 +9,7 @@ import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit } from '../../platform/store';
 import { formatMoment } from '../../platform/text';
+import { currentZone, zoneLabel } from '../../platform/zone';
 import { zip, type ZipEntry } from '../../platform/zip';
 import { emailDate, sendEmail } from '../../views/email/send';
 import {
@@ -158,10 +159,11 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
     if (part === 'signins') entries.push({ name: 'sign-ins.json', data: json({ signIns: me.signIns, history: me.history }) });
     if (part === 'proofs') entries.push(...(await proofFilesOf(deps, row.userId)));
   }
+  const zone = currentZone();
   const readme = [
     'Your NaiView data',
     '',
-    `Asked for on ${formatMoment(row.createdAt)} India time. Times in the files are in UTC (ISO 8601).`,
+    `Asked for on ${formatMoment(row.createdAt)} ${zone === 'UTC' ? 'UTC' : `${zoneLabel(zone)} time`}. Times in the files are in UTC (ISO 8601).`,
     '',
     'What is here:',
     ...row.parts.map((p) => `- ${README[p]}`),

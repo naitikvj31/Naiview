@@ -1,6 +1,6 @@
 /** Review invites, the rules without a database: names, emails, customer files, months and fair samples. */
 import { describe, expect, it } from 'vitest';
-import { checkEmail, checkWording, cleanFirstName, daytimeInIndia, INVITE, monthOf, MSG, parseCsv, randomSample, readCustomers, shownStatus } from '../../src/modules/invites/domain';
+import { checkEmail, checkWording, cleanFirstName, daytimeIn, INVITE, monthOf, MSG, parseCsv, randomSample, readCustomers, shownStatus } from '../../src/modules/invites/domain';
 
 const D = { own: 'patangcrm.example', staff: 'naiview.com' };
 
@@ -96,20 +96,26 @@ describe('what the business sees', () => {
   });
 });
 
-describe('months and hours, India time', () => {
-  it('starts a month at midnight in India, not in London', () => {
-    // 31 Dec, 19:00 UTC is already 1 Jan in India.
+describe('months and hours, worldwide', () => {
+  it('starts a month at midnight UTC, the same for a whole team', () => {
     const m = monthOf(new Date('2026-12-31T19:00:00Z'));
-    expect(m.start.toISOString()).toBe('2026-12-31T18:30:00.000Z');
-    expect(m.next.toISOString()).toBe('2027-01-31T18:30:00.000Z');
-    expect(monthOf(new Date('2026-12-21T06:00:00Z')).next.toISOString()).toBe('2026-12-31T18:30:00.000Z');
+    expect(m.start.toISOString()).toBe('2026-12-01T00:00:00.000Z');
+    expect(m.next.toISOString()).toBe('2027-01-01T00:00:00.000Z');
+    expect(monthOf(new Date('2027-01-01T00:00:00Z')).start.toISOString()).toBe('2027-01-01T00:00:00.000Z');
   });
 
-  it('sends reminders between 10 am and 7 pm India time only', () => {
-    expect(daytimeInIndia(new Date('2026-12-21T04:30:00Z'))).toBe(true); // 10:00
-    expect(daytimeInIndia(new Date('2026-12-21T04:29:00Z'))).toBe(false); // 09:59
-    expect(daytimeInIndia(new Date('2026-12-21T13:29:00Z'))).toBe(true); // 18:59
-    expect(daytimeInIndia(new Date('2026-12-21T13:30:00Z'))).toBe(false); // 19:00
+  it('sends reminders between 10 am and 7 pm in the sender’s zone', () => {
+    const india = 'Asia/Kolkata';
+    expect(daytimeIn(new Date('2026-12-21T04:30:00Z'), india)).toBe(true); // 10:00
+    expect(daytimeIn(new Date('2026-12-21T04:29:00Z'), india)).toBe(false); // 09:59
+    expect(daytimeIn(new Date('2026-12-21T13:29:00Z'), india)).toBe(true); // 18:59
+    expect(daytimeIn(new Date('2026-12-21T13:30:00Z'), india)).toBe(false); // 19:00
+    // New York in winter (UTC-5) and summer (UTC-4).
+    expect(daytimeIn(new Date('2026-12-21T15:00:00Z'), 'America/New_York')).toBe(true); // 10:00
+    expect(daytimeIn(new Date('2026-12-21T14:59:00Z'), 'America/New_York')).toBe(false); // 09:59
+    expect(daytimeIn(new Date('2026-07-01T14:00:00Z'), 'America/New_York')).toBe(true); // 10:00
+    expect(daytimeIn(new Date('2026-12-21T09:59:00Z'), 'UTC')).toBe(false);
+    expect(daytimeIn(new Date('2026-12-21T10:00:00Z'), 'UTC')).toBe(true);
   });
 });
 

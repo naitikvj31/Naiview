@@ -1,0 +1,1 @@
+ALTER TABLE "invites"."review_links" ADD COLUMN "zone" text DEFAULT 'UTC' NOT NULL;

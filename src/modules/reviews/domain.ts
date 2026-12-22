@@ -1,6 +1,7 @@
 /** Writing a review, step by step (section 48): options, rules and every message. Pure functions only. */
 import type { FieldError } from '../../platform/forms';
 import { charCount, containsContactDetails, hostBelongsTo, mostlyCapitals, num, tidyText } from '../../platform/text';
+import { localDay, TEAM_ZONE } from '../../platform/zone';
 import type { DecisionAction, EditReason, PartRatings, ProofAnswer, ProofType, ReportReason, ReviewWords } from './tables';
 
 export type Opt = [value: string, label: string];
@@ -408,15 +409,14 @@ export function reportPriority(reason: ReportReason): 'urgent' | 'standard' {
   return reason === 'personal_data' || reason === 'abuse' || reason === 'extortion' ? 'urgent' : 'standard';
 }
 
-/** `days` working days after `from`: Monday to Friday, India time. */
+/** `days` working days after `from`: Monday to Friday where the team works. */
 export function addWorkingDays(from: Date, days: number): Date {
-  const hour = 3_600_000;
-  const istOffset = 5.5 * hour;
+  const day = 86_400_000;
   let t = from.getTime();
   let left = days;
   while (left > 0) {
-    t += 24 * hour;
-    const weekday = new Date(t + istOffset).getUTCDay();
+    t += day;
+    const weekday = new Date(Date.parse(`${localDay(new Date(t), TEAM_ZONE)}T00:00:00Z`)).getUTCDay();
     if (weekday !== 0 && weekday !== 6) left--;
   }
   return new Date(t);

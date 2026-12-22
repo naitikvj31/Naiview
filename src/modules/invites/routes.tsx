@@ -12,6 +12,7 @@ import { isPublicListing, type ListingRow, listingBySlug } from '../catalog';
 import { requireViewer, signInWithCode } from '../identity';
 import { canEditListing, provedDomain, roleFor } from '../vendors';
 import { qrSvg } from '../../platform/qr';
+import { currentZone } from '../../platform/zone';
 import { checkEmail, checkWording, cleanFirstName, CODE, INVITE, LINK_ID, MSG, type PrintLang } from './domain';
 import { type Design, PrintKitPage, PrintSheetPage } from './print-views';
 import * as svc from './service';
@@ -59,7 +60,7 @@ export function invitesRoutes() {
     if (!l?.vendorId) return null;
     const role = await roleFor(c.var.deps, c.var.viewer!.id, l);
     if (!role) return null;
-    return { listing: l, canEdit: canEditListing(role), owner: { listing: l, vendorId: l.vendorId, by: c.var.viewer!.id } };
+    return { listing: l, canEdit: canEditListing(role), owner: { listing: l, vendorId: l.vendorId, by: c.var.viewer!.id, zone: currentZone() } };
   }
 
   const base = (l: ListingRow) => `/business/listings/${l.slug}/invites`;
