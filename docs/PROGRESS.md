@@ -254,6 +254,13 @@ Sources of truth:
   - The need page no longer looks up a website link, one database read fewer.
   - `npm run test:selenium` runs every persona in Firefox and Chrome through Selenium on its own server: buyer, reviewer with proof, voter, reporter, privacy download, invites off and on, business owner (invite, details, reply), claim and promise, the invited customer, and in Chrome the staff desk with passkeys publishing the review.
   - Checks: 556 tests, 504 browser tests (256 desktop, 248 phone), Selenium 212 checks in Firefox and 226 in Chrome. Lighthouse 100 on all 16 runs; largest page 206.5 KB; Worker 618 KiB gzip.
+- [x] New-browser sign-in alert (A02) and “Secure my account” (A03), 2026-12-22
+  - A sign-in from a browser that hasn’t signed in to that account before sends A02: when, device, country (from Cloudflare) and two buttons. The sign-in that makes the account sends nothing. The browser keeps a 12-character keyed code per account in the `nv_known` cookie, at most 5 accounts, for a year; it holds no name or email.
+  - “Secure my account” opens `/account/secure/{token}`: a link signed for 7 days that only asks. Its button (with the CSRF check) signs out every session of the account and sends A03. Mail scanners that open links change nothing. “Yes, this was me” opens a thank-you page.
+  - A03 no longer lists password, passkey, Google or LinkedIn sign-in: members sign in with email codes only, so it asks them to check their email password and their recent reviews.
+  - The privacy notice and the security page say all of this.
+  - Selenium found that its robot signs in more than 10 times a minute from one connection, which the code-try limit rightly stops. The robot now waits for the next minute; the limit is unchanged.
+  - Checks: 561 tests, 506 browser tests (257 desktop, 249 phone), Selenium 225 checks in Firefox and 239 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 619.5 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -275,7 +282,7 @@ Sources of truth:
 
 ## Next
 
-0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, A02’s new-device detection, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off). Group J (support cases) is a separate team’s work.
+0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off). Group J (support cases) is a separate team’s work.
 1. The loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)

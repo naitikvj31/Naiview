@@ -243,6 +243,52 @@ export async function endOtherSessions(deps: Deps, viewer: Pick<Viewer, 'id' | '
   });
 }
 
+/** A short tag for "this browser has signed in to this account", kept in a cookie. It names nobody without the key. */
+export async function deviceTag(deps: Pick<Deps, 'keys'>, userId: string): Promise<string> {
+  return (await deps.keys.sign('known-device', userId)).slice(0, 12);
+}
+
+/** A browser this account never used signed in: record it, and email the person (A02) after the change is saved. */
+export async function noteNewDevice(deps: Deps, userId: string, meta: { userAgent: string; country: string | null }): Promise<void> {
+  const now = deps.now();
+  const device = summariseAgent(meta.userAgent);
+  await deps.db.transaction(async (tx) => {
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.new_device', target: `user:${userId}`, detail: { device, country: meta.country } }, now);
+    await emit(tx, 'account.new_device', { userId, device, country: meta.country, at: now.toISOString() }, now);
+  });
+}
+
+const SECURE_DAYS = 7;
+
+/** The "Secure my account" link in A02. Signed, and good for 7 days; it can only sign this account out everywhere. */
+async function securePath(deps: Pick<Deps, 'keys'>, userId: string, at: Date): Promise<string> {
+  const ms = String(at.getTime());
+  return `/account/secure/${userId}.${ms}.${await deps.keys.sign('secure-account', `${userId}:${ms}`)}`;
+}
+
+export async function readSecureToken(deps: Pick<Deps, 'keys' | 'now'>, token: string): Promise<{ userId: string } | null> {
+  const m = /^([0-9a-f-]{36})\.(\d{13})\.([0-9a-f]{32})$/.exec(token);
+  if (!m) return null;
+  const [, userId, ms, sig] = m;
+  const age = deps.now().getTime() - Number(ms);
+  if (age < 0 || age > SECURE_DAYS * DAY) return null;
+  return (await deps.keys.verify('secure-account', `${userId}:${ms}`, sig!)) ? { userId: userId! } : null;
+}
+
+/** "Secure my account": every session ends, and the person is told how many (A03). */
+export async function secureAccount(deps: Deps, userId: string): Promise<number> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const count = await repo.revokeAllSessions(tx, userId, now);
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.secured', target: `user:${userId}`, detail: { count } }, now);
+    await emit(tx, 'account.secured', { userId, count, at: now.toISOString() }, now);
+    return count;
+  });
+}
+
+const REGION = new Intl.DisplayNames('en', { type: 'region' });
+const placeOf = (country: unknown) => (typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? (REGION.of(country) ?? country) : 'Not known');
+
 /** Who an email goes to: the decrypted address and the first name to greet. Null if the account is gone. */
 export async function recipientOf(deps: Pick<Deps, 'db' | 'keys'>, userId: string): Promise<{ email: string; firstName: string; replyEmails: boolean } | null> {
   const user = await repo.findUserById(deps.db, userId);
@@ -299,6 +345,24 @@ export const identityEmailHandlers: Record<string, (deps: Deps, p: Record<string
   'account.created': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));
     if (to) await sendEmail(deps, to.email, 'B01', { firstName: to.firstName });
+  },
+  'account.new_device': async (deps, p) => {
+    const to = await recipientOf(deps, String(p.userId));
+    const at = new Date(String(p.at));
+    if (to) {
+      await sendEmail(deps, to.email, 'A02', {
+        firstName: to.firstName,
+        when: emailDate(at),
+        device: String(p.device),
+        place: placeOf(p.country),
+        securePath: await securePath(deps, String(p.userId), at),
+        confirmPath: '/account/this-was-me',
+      });
+    }
+  },
+  'account.secured': async (deps, p) => {
+    const to = await recipientOf(deps, String(p.userId));
+    if (to) await sendEmail(deps, to.email, 'A03', { firstName: to.firstName, when: emailDate(new Date(String(p.at))), count: Number(p.count) });
   },
   'account.signed_out_elsewhere': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));

@@ -148,6 +148,16 @@ export async function revokeSessionById(db: Db, userId: string, id: string, now:
   await db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.id, id), eq(sessions.userId, userId), isNull(sessions.revokedAt)));
 }
 
+/** Ends every live session of this person. Returns how many ended. */
+export async function revokeAllSessions(db: Db, userId: string, now: Date): Promise<number> {
+  const ended = await db
+    .update(sessions)
+    .set({ revokedAt: now })
+    .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt), gt(sessions.expiresAt, now)))
+    .returning({ one: sql<number>`1` });
+  return ended.length;
+}
+
 /** Ends every live session of this person except one. Returns how many ended. */
 export async function revokeOtherSessions(db: Db, userId: string, keepId: string, now: Date): Promise<number> {
   const ended = await db

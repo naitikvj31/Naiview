@@ -344,6 +344,31 @@ export function AccountPage(props: {
   );
 }
 
+/** Opened from A02. The link alone only asks; the button signs out every device. */
+export function SecurePage(props: { token: string; csrf: string; done: number | null }) {
+  return props.done !== null ? (
+    <StatusPage icon="check" tone="teal" title="Every device is signed out" actions={<LinkButton href="/signin">Sign in</LinkButton>}>
+      <p class="sub">{props.done === 0 ? 'No device was signed in.' : `We signed out ${props.done === 1 ? '1 device' : `${props.done} devices`}.`} Sign back in with a new code. We emailed you what to check next.</p>
+    </StatusPage>
+  ) : (
+    <StatusPage icon="lock" tone="warn" title="Sign out every device?">
+      <p class="sub">Anyone signed in to your account, on any device, will be signed out. You can sign back in with a code sent to your email.</p>
+      <form method="post" action={`/account/secure/${props.token}`}>
+        <CsrfField token={props.csrf} />
+        <Button>Sign out every device</Button>
+      </form>
+    </StatusPage>
+  );
+}
+
+export function ThisWasMePage() {
+  return (
+    <StatusPage icon="check" tone="teal" title="Thanks for checking" actions={<LinkButton href="/account" kind="secondary">Your account</LinkButton>}>
+      <p class="sub">Nothing more to do. If you see a sign-in you don’t know later, use “Secure my account” in that email.</p>
+    </StatusPage>
+  );
+}
+
 /** The page a one-click stop link opens (C12 footer). A link only shows the question; the button changes the choice. */
 export function EmailStopPage(props: { done: boolean; token: string }) {
   return props.done ? (

@@ -2,7 +2,7 @@
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { bool, str } from '../../platform/forms';
-import { type AppEnv, type Ctx, clientIp, dropCookie, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
+import { type AppEnv, type Ctx, clientIp, clientNetwork, dropCookie, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
 import { HUMAN, humanNeeded } from '../../platform/human';
 import { csrfToken } from '../../platform/http/middleware';
 import { hitLimit } from '../../platform/store';
@@ -11,12 +11,14 @@ import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { type Audience, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
 import * as svc from './service';
-import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, type HumanAsk, SignInPage } from './views';
+import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, type HumanAsk, SecurePage, SignInPage, ThisWasMePage } from './views';
 
 const SIGNIN_DESCRIPTION = 'Sign in to NaiView with a one-time code sent to your email. Write reviews, follow their checks and manage your business listing.';
 
 const SID = 'nv_sid';
 const CHAL = 'nv_chal';
+/** Which accounts this browser has signed in to, as keyed tags, so a sign-in from anywhere else is emailed (A02). */
+const KNOWN = 'nv_known';
 const HINT = 'nv_signed_in';
 const FLASH = 'nv_flash';
 
@@ -192,6 +194,13 @@ export function identityRoutes() {
     if (old) await svc.endSession(deps, old);
     const token = await svc.startSession(deps, result.userId, { ipPrefix: ipPrefix(clientIp(c)), userAgent: c.req.header('user-agent') ?? '' });
     putCookie(c, SID, token, { maxAgeSec: SESSION_DAYS * 86400 });
+    const tag = await svc.deviceTag(deps, result.userId);
+    const known = (readCookie(c, KNOWN) ?? '').split('.').filter((t) => /^[0-9a-f]{12}$/.test(t));
+    if (!known.includes(tag)) {
+      // A first sign-in makes the account, so there is no one to warn yet.
+      if (!result.needsDetails) await svc.noteNewDevice(deps, result.userId, { userAgent: c.req.header('user-agent') ?? '', country: clientNetwork(c).country });
+      putCookie(c, KNOWN, [tag, ...known].slice(0, 5).join('.'), { maxAgeSec: 365 * 86400 });
+    }
     setHint(c);
     dropCookie(c, CHAL);
     dropCookie(c, FLASH);
@@ -301,6 +310,24 @@ export function identityRoutes() {
     await svc.setEmailChoice(c.var.deps, found.userId, found.topic, false, 'link');
     return render(c, { title: 'Reply emails stopped | NaiView', robots: 'noindex, nofollow' }, <EmailStopPage done token="" />);
   });
+
+  // From A02. Anyone holding the email link may sign the account out everywhere, and nothing else.
+  const SECURE_META = { title: 'Secure your account | NaiView', robots: 'noindex, nofollow' } as const;
+  r.get('/account/secure/:token', async (c) => {
+    if (!(await svc.readSecureToken(c.var.deps, c.req.param('token')))) return notFound(c);
+    return render(c, SECURE_META, <SecurePage token={c.req.param('token')} csrf={csrfToken(c)} done={null} />);
+  });
+
+  r.post('/account/secure/:token', async (c) => {
+    const found = await svc.readSecureToken(c.var.deps, c.req.param('token'));
+    if (!found) return notFound(c);
+    const count = await svc.secureAccount(c.var.deps, found.userId);
+    dropCookie(c, SID);
+    dropHint(c);
+    return render(c, SECURE_META, <SecurePage token="" csrf="" done={count} />);
+  });
+
+  r.get('/account/this-was-me', (c) => render(c, { title: 'Thanks for checking | NaiView', robots: 'noindex, nofollow' }, <ThisWasMePage />));
 
   r.post('/account/sessions/:id/end', requireViewer(), async (c) => {
     const id = c.req.param('id');

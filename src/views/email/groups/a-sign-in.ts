@@ -33,7 +33,7 @@ const A01hi = define({
 });
 
 const A02 = define({
-  ...row('A02', 'New sign-in', 'Now', 'Account holder', 'A device or country not seen before signs in'),
+  ...row('A02', 'New sign-in', 'Live', 'Account holder', 'Someone signs in from a browser not used before'),
   sample: { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Chrome on Windows', place: 'India', securePath: '/account/secure', confirmPath: '/account/this-was-me' },
   build: (v, ctx) => ({
     stream: 'security',
@@ -55,17 +55,17 @@ const SEEN = { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Ch
 const seen = (v: typeof SEEN): Block => ({ kind: 'facts', rows: [['When', v.when], ['Device', v.device], ['Place', v.place]] });
 
 const A03 = define({
-  ...row('A03', 'Account secured', 'Later', 'Account holder', '“Secure my account” or “Someone else is using my account”: every device signed out'),
+  ...row('A03', 'Account secured', 'Live', 'Account holder', '“Secure my account” in a new sign-in email: every device signed out'),
   sample: { firstName: 'Meera', when: '21 Dec 2026, 9:58 am IST', count: 4 },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'We signed you out of NaiView everywhere',
-    preheader: 'Sign back in with a code, then check three things.',
+    preheader: 'Sign back in with a code, then check two things.',
     blocks: [
       { kind: 'h', text: 'Your account is secure' },
-      { kind: 'p', text: md`Hi ${v.firstName}, you asked us to secure your account on ${v.when}. We signed out every device, ${v.count} in all, including the one you used.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, you asked us to secure your account on ${v.when}. We signed out every device that was signed in, ${v.count} in all.` },
       { kind: 'p', text: 'Sign back in with a code, then check:' },
-      { kind: 'steps', items: ['Your email password, since that’s where your codes arrive.', 'Your sign-in methods: password, passkeys, Google or LinkedIn.', 'Your recent reviews and replies.'] },
+      { kind: 'steps', items: ['Your email password, since that’s where your codes arrive.', 'Your recent reviews and replies.'] },
       { kind: 'button', label: 'Sign in', href: at(ctx.siteUrl, '/signin') },
       { kind: 'small', text: 'If something changed that you didn’t do, write to security@naiview.com.' },
     ],

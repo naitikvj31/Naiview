@@ -21,6 +21,15 @@ const O = `http://localhost:${PORT}`;
 const DATA = resolve('.data/selenium');
 const LOG = `${DATA}/mail.log`;
 const PROOF = `${DATA}/proof.pdf`;
+// Every persona here signs in from one connection, and the site takes 10 code tries a minute from one connection
+// (OTP.verifiesPerMinutePerIp). A person never needs that many, so the robot waits for the next minute instead.
+const tries = [];
+async function paceCodeTries() {
+  const minute = () => Math.floor(Date.now() / 60_000);
+  if (tries.filter((t) => t === minute()).length >= 8) await new Promise((r) => setTimeout(r, 60_000 - (Date.now() % 60_000) + 200));
+  tries.push(minute());
+}
+
 const env = { ...process.env, PGLITE_DIR: `${DATA}/pg`, PORT: String(PORT), MAIL_LOG: LOG, LOG_LEVEL: 'warn' };
 
 rmSync(DATA, { recursive: true, force: true });
@@ -77,7 +86,7 @@ async function journeys(name) {
     if (!/\/signin/.test(await d.getCurrentUrl())) await d.get(`${O}/signin?as=${as}`);
     const n = mails().length;
     await type('input[name=email]', email); await click('form[action="/signin"] button[type=submit]'); await at(/\/signin\/code/, `${email}: code page`);
-    await type('input[name=code]', await code(email, n)); if (await has('form[action="/signin/code"] button[type=submit]') && /\/signin\/code/.test(await d.getCurrentUrl())) await click('form[action="/signin/code"] button[type=submit]');
+    await type('input[name=code]', await code(email, n)); await paceCodeTries(); if (await has('form[action="/signin/code"] button[type=submit]') && /\/signin\/code/.test(await d.getCurrentUrl())) await click('form[action="/signin/code"] button[type=submit]');
     await d.wait(async () => !/\/signin\/code/.test(await d.getCurrentUrl()), 8000);
     if (/\/account\/details/.test(await d.getCurrentUrl())) {
       await type('#f-name', details.name); await click('label:has(input[name=display][value=first_initial])');
@@ -161,6 +170,15 @@ async function journeys(name) {
     await button('Turn invites back on'); await see('Stop review invites', 'invites turn back on');
     await signOut(); await d.get(O + '/account'); await at(/\/signin/, 'signed out');
 
+    part = 'new browser';
+    n = mails().length; await signIn(email);
+    const alert = await mailTo(email, n, /\/account\/secure\//); check('a new browser gets the A02 email', alert.kind === 'A02', alert.kind);
+    await d.get(O + new URL(/https?:\/\/\S*\/account\/secure\/[0-9a-f.-]+/.exec(alert.text)[0]).pathname); await sound('secure page');
+    await button('Sign out every device'); await see('Every device is signed out', 'its link signs out every device');
+    check('and A03 follows', (await mailTo(email, n, /We signed out every device/)).kind === 'A03');
+    await d.get(O + '/account'); await at(/\/signin/, 'the account asks for a new code');
+    await d.get(O + '/account/this-was-me'); await sound('this-was-me page');
+
     part = 'business';
     const owner = 'riya@patangcrm.example', customer = `kiran.${tag}@kirantraders.example`;
     await signIn(owner, 'business');
@@ -192,7 +210,7 @@ async function journeys(name) {
     await d.get(new URL(/https?:\/\/\S+\/r\/[A-Za-z0-9_-]{20}/.exec(invite.text)[0]).href.replace(/^https?:\/\/[^/]+/, O));
     await see('asked for your review of Patang CRM', 'invite link opens');
     n = mails().length; await button('Start my review'); await at(/\/signin\/code/, 'code page');
-    await type('input[name=code]', await code(customer, n)); if (/\/signin\/code/.test(await d.getCurrentUrl())) await click('form[action="/signin/code"] button[type=submit]');
+    await type('input[name=code]', await code(customer, n)); await paceCodeTries(); if (/\/signin\/code/.test(await d.getCurrentUrl())) await click('form[action="/signin/code"] button[type=submit]');
     await d.wait(async () => !/\/signin\/code/.test(await d.getCurrentUrl()), 8000);
     if (/\/account\/details/.test(await d.getCurrentUrl())) { await type('#f-name', 'Kiran Rao'); await click('label:has(input[name=display][value=first_initial])'); await click('#f-terms'); await click('#f-adult'); await click('form[action="/account/details"] button[type=submit]'); }
     await at(/\/products\/patang-crm\/write/, 'the review form opens'); await see('through Patang Labs’ invite', 'the form says it came from an invite');
@@ -230,7 +248,8 @@ async function journeys(name) {
     console.log(`${name} ${caps.getBrowserVersion()}: ${ok} passed, ${bad} failed`);
   } catch (e) {
     bad++;
-    console.log(`${name}: stopped in ${part} after ${ok} passed, ${bad - 1} failed: ${String(e.message).split('\n')[0]} at ${await d.getCurrentUrl().catch(() => '?')}`);
+    const said = await d.executeScript(`return (document.querySelector('main') || document.body).innerText.replace(/\\s+/g, ' ').slice(0, 300)`).catch(() => '');
+    console.log(`${name}: stopped in ${part} after ${ok} passed, ${bad - 1} failed: ${String(e.message).split('\n')[0]} at ${await d.getCurrentUrl().catch(() => '?')}${said ? ` (page says: ${said})` : ''}`);
   } finally {
     await d.quit();
   }

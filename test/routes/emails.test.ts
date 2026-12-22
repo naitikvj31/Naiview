@@ -48,7 +48,74 @@ describe('sign-in and welcome', () => {
     expect(kinds(email)).toEqual(['A01', 'B01']);
     expect(env.mailer.lastTo(email, 'B01')!.subject).toBe('Welcome to NaiView, Asha');
     await new Browser(env).signIn(email);
+    expect(kinds(email)).toEqual(['A01', 'B01', 'A01', 'A02']);
+  });
+});
+
+describe('new-browser sign-in (A02) and securing the account (A03)', () => {
+  const email = 'new.device@kirantraders.example';
+  const securePath = () => new URL(/https?:\/\/\S*\/account\/secure\/[^\s)>\]]+/.exec(env.mailer.lastTo(email, 'A02')!.text)![0]).pathname;
+
+  it('stays quiet on the sign-in that makes the account, and on a browser it knows', async () => {
+    const home = new Browser(env);
+    await home.signIn(email, 'member', 'Kabir Mehta');
+    await home.signIn(email);
     expect(kinds(email)).toEqual(['A01', 'B01', 'A01']);
+    expect(home.cookies.get('nv_known')).toMatch(/^[0-9a-f]{12}$/);
+  });
+
+  it('warns about a browser it hasn’t seen, with the device, the country and a link to secure the account', async () => {
+    const other = new Browser(env, { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/130.0 Safari/537.36', 'x-test-country': 'IN' });
+    await other.signIn(email);
+    const m = env.mailer.lastTo(email, 'A02')!;
+    expect(m.subject).toBe('New sign-in to your NaiView account');
+    expect(m.from).toBe('NaiView <account@naiview.com>');
+    expect(m.text).toContain('Chrome on Windows');
+    expect(m.text).toContain('India');
+    expect(m.text).toContain(`${ORIGIN}/account/this-was-me`);
+    expect(securePath()).toMatch(/^\/account\/secure\/[0-9a-f-]{36}\.\d{13}\.[0-9a-f]{32}$/);
+    await other.signIn(email);
+    expect(kinds(email).filter((k) => k === 'A02')).toHaveLength(1);
+  });
+
+  it('asks before signing out, then signs out every device and sends A03', async () => {
+    const a = new Browser(env);
+    await a.signIn(email);
+    const b = new Browser(env);
+    await b.signIn(email);
+    const stranger = new Browser(env);
+    const ask = await stranger.get(securePath());
+    expect(ask.status).toBe(200);
+    const html = await ask.text();
+    expect(html).toContain('Sign out every device?');
+    expect(html).toContain('noindex');
+    expect((await a.get('/account')).status).toBe(200);
+
+    const done = await stranger.post(securePath(), {});
+    expect(done.status).toBe(200);
+    expect(await done.text()).toContain('Every device is signed out');
+    expect((await a.get('/account')).status).toBe(303);
+    expect((await b.get('/account')).status).toBe(303);
+    const m = env.mailer.lastTo(email, 'A03')!;
+    expect(m.subject).toBe('We signed you out of NaiView everywhere');
+    expect(m.text).toMatch(/We signed out every device that was signed in, [1-9]\d* in all\./);
+    expect(await verifyAuditChain(env.deps.db)).toBeNull();
+  });
+
+  it('refuses a changed, cross-site or week-old link', async () => {
+    const path = securePath();
+    const b = new Browser(env);
+    expect((await b.get(path.replace(/.$/, (c) => (c === '0' ? '1' : '0')))).status).toBe(404);
+    expect((await b.post(path, {}, { csrf: null })).status).toBe(403);
+    env.clock.advance(8 * 86_400_000);
+    expect((await b.get(path)).status).toBe(404);
+    env.clock.advance(-8 * 86_400_000);
+  });
+
+  it('thanks the person who says it was them', async () => {
+    const res = await new Browser(env).get('/account/this-was-me');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('Thanks for checking');
   });
 });
 
