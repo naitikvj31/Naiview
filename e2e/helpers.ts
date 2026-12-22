@@ -148,6 +148,9 @@ export function watch(page: Page) {
   };
 }
 
+const SHOTS = process.env.E2E_SHOTS;
+let shots = 0;
+
 /** Basic page checks every screen must pass: one h1, a language, labelled fields, nothing wider than the screen. */
 export async function checkPage(page: Page) {
   const r = await page.evaluate(() => {
@@ -180,6 +183,11 @@ export async function checkPage(page: Page) {
   expect(r.unlabelled, 'fields without a label').toEqual([]);
   expect(r.imgsWithoutAlt).toBe(0);
   expect(r.nameMismatch, 'spoken name leaves out the words on screen').toEqual([]);
+  if (SHOTS) {
+    // E2E_SHOTS=<folder> keeps a picture of every checked screen, to hold next to its design.
+    const name = new URL(page.url()).pathname.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home';
+    await page.screenshot({ path: `${SHOTS}/${page.viewportSize()?.width ?? 0}-${String(++shots).padStart(3, '0')}-${name}.png`, fullPage: true });
+  }
 }
 
 const OUTSIDE = /^https:\/\/[^/]*\.example\//;

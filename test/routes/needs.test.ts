@@ -73,6 +73,10 @@ describe('the page for one need', () => {
     const a = (await answers('patang-crm', 'whatsapp-follow-ups'))!;
     expect(meta.description).toContain(`works for ${a.yes} of ${a.total} Patang CRM reviewers`);
     expect(page).toContain('Promise kept');
+    // The winner leads to its reviews, and every row has its own way there.
+    expect(page).toMatch(/href="\/products\/patang-crm\/reviews"[^>]*>\s*See Patang CRM/);
+    expect(page).toMatch(/id="all">\s*All \d+, in order/);
+    expect(page.match(/aria-label="Read reviews of /g)!.length).toBe(list.itemListElement.length);
     // No stars markup: the numbers here are answers, not a rating.
     expect(JSON.stringify(meta.ld)).not.toContain('aggregateRating');
   });
@@ -104,6 +108,12 @@ describe('needs elsewhere', () => {
     const product = await html('/products/patang-crm/reviews');
     expect(product).toContain('Does it do the job?');
     expect(product).toContain(`Works for <strong>${a.yes}</strong> of ${a.total}`);
+    // The closest alternative's answers sit next to them, the better share in bold.
+    const next = product.slice(product.indexOf('Next to '));
+    expect(next).toMatch(/^Next to [^<]+<\/h2>/);
+    expect(next).toContain('<th scope="row">');
+    expect(next).toMatch(/<strong>\d+ of \d+<\/strong>/);
+    expect(next).toContain('href="/compare/');
     expect(await html('/compare/patang-crm-vs-saral-sales')).toContain('Does it do the job?');
     expect(await html('/search?q=whatsapp')).toContain('/categories/crm/best-for/whatsapp-follow-ups');
     expect(await html('/search?q=%25')).not.toContain('/best-for/');

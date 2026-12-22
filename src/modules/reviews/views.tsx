@@ -495,6 +495,14 @@ export function SentPage(props: { review: ReviewRow; listing: { name: string; sl
           My reviews
         </LinkButton>
       </div>
+      {r.status === 'published' ? (
+        <section class="stack stack-sm" aria-labelledby="seen">
+          <h2 class="h2" id="seen">
+            What buyers see
+          </h2>
+          <ReviewCard review={r} voteCounts />
+        </section>
+      ) : null}
       {asked && d.canAppeal && d.reason !== 'no_proof' ? (
         <p class="small">
           Think we got this wrong? <a href={`/appeals/new?d=${d.ref}`}>Ask us to look again</a>.

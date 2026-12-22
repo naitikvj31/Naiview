@@ -249,6 +249,11 @@ Sources of truth:
   - Votes order “Most helpful” only, never the stars. Counts on the product page catch up within 5 minutes. My reviews and the business’s review list show “24 people found it helpful, 3 didn’t”.
   - A vote’s network and device hashes go 30 days after it last changed. The data copy’s reports part now holds helpful-votes.json (without whether each counted); erasing an account deletes its votes and moves the counts back. Privacy notice and the data page say so.
   - Checks: 556 tests (12 new), 504 browser tests (256 desktop, 248 phone). Lighthouse 100 on all 16 runs; script 15.8 KB (15.5 before), largest page 205.5 KB (198.8); Worker 618 KiB gzip.
+- [x] Design match, A to Z, and every persona in a second engine, 2026-12-22
+  - Every screen the browser tests check was photographed (`E2E_SHOTS=<folder> npm run e2e`) and held next to its board on the needs canvas. Five gaps were closed: the home page’s “Sell software? Make a promise.” band, the need page’s “All 5, in order” list with “Read reviews” on each row and “See Patang CRM” on the winner, a “Next to Saral Sales” table on the product page, and the writer’s live review shown as buyers see it. Category cards say “Read reviews”, as drawn.
+  - The need page no longer looks up a website link, one database read fewer.
+  - `npm run test:selenium` runs every persona in Firefox and Chrome through Selenium on its own server: buyer, reviewer with proof, voter, reporter, privacy download, invites off and on, business owner (invite, details, reply), claim and promise, the invited customer, and in Chrome the staff desk with passkeys publishing the review.
+  - Checks: 556 tests, 504 browser tests (256 desktop, 248 phone), Selenium 212 checks in Firefox and 226 in Chrome. Lighthouse 100 on all 16 runs; largest page 206.5 KB; Worker 618 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -290,4 +295,5 @@ npm run check        # typecheck, lint, module boundaries, unused code, tests
 npm run dev          # http://localhost:8787, sign-in codes print in this terminal
 npm run db:generate  # after changing any tables.ts
 npm run e2e          # Playwright in Chrome, desktop and phone (starts its own server on :8788)
+npm run test:selenium  # every persona in Firefox and Chrome through Selenium (own server on :8801)
 ```

@@ -28,6 +28,10 @@ describe('indexable pages', () => {
     expect(m.canonical).toBe(`${ORIGIN}/`);
     expect(m.ld.map((x) => x['@type'])).toEqual(['Organization', 'WebSite']);
     expect(res.headers.get('cache-control')).toContain('public');
+    // Businesses learn about promises from the home page; the link lands on that part of the page.
+    expect(body).toMatch(/id="sell">\s*Sell software\? Make a promise\./);
+    expect(body).toContain('href="/for-businesses#promise"');
+    expect((await html('/for-businesses')).body).toContain('id="promise"');
   });
 
   it('a product with 3+ reviews is indexed with a rating that matches the page', async () => {

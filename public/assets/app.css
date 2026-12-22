@@ -432,6 +432,10 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .rank-who .rank { padding-top: 0; }
 .rank-list .works { flex: 1 1 260px; }
 .rank-promise { flex: 0 0 150px; }
+.sell { display: flex; flex-wrap: wrap; gap: 20px 32px; align-items: center; padding: 28px; border-radius: var(--radius); background: var(--ink); color: var(--white); }
+.sell > div { flex: 1 1 420px; min-width: 0; }
+.sell-title { font-size: 22px; line-height: 30px; font-weight: 700; }
+.sell p { font-size: 16px; line-height: 24px; color: var(--line); }
 
 .need-asks { display: flex; flex-direction: column; }
 .need-ask { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 12px 0; }

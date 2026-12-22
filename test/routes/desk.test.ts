@@ -89,7 +89,12 @@ describe('proof of use', () => {
 
     expect(env.mailer.lastTo(email, 'C02')?.text).toContain('Proof of use · invoice');
     expect(await page(b, '/products/saral-sales/reviews')).toContain('Proof of use · invoice');
-    expect(await page(b, `/reviews/sent/${id}`)).toContain('The file you added is deleted.');
+    const live = await page(b, `/reviews/sent/${id}`);
+    expect(live).toContain('The file you added is deleted.');
+    // The writer sees the review as buyers do, with the counts but no vote buttons of their own.
+    expect(live).toContain('What buyers see');
+    expect(live).toContain(`id="r-${id}"`);
+    expect(live).not.toContain('data-vote=');
 
     const log = (await env.deps.db.select().from(auditLog)).filter((a) => a.target === `review:${proof.reviewId}`).map((a) => a.action);
     expect(log).toEqual(['proof.opened', 'review.decided']);

@@ -205,7 +205,7 @@ export function discoveryRoutes() {
     const counts = await needCounts(deps.db, cat.id, [need.id]);
     const ranked = rankByNeeds(all.map((place) => ({ place, counts: counts.get(place.id) ?? [] })), 1);
     const ids = ranked.slice(0, LISTINGS_PER_PAGE).map((r) => r.place.id);
-    const [items, links] = await Promise.all([loadRanked(deps.db, ids), visitLinks(deps.db, ids.slice(0, 1))]);
+    const items = await loadRanked(deps.db, ids);
     const answers = ranked.reduce((t, r) => t + r.counts[0]!.total, 0);
     const best = ranked[0];
     const indexable = Object.keys(c.req.query()).length === 0 && INDEX_RULES.need(ranked.length);
@@ -242,7 +242,6 @@ export function discoveryRoutes() {
         items={items}
         ranked={ranked.length}
         answers={answers}
-        links={links}
         updated={lastReview(ranked.map((r) => r.place)) ?? cat.createdAt}
       />,
     );

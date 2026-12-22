@@ -4,7 +4,7 @@ import { formatDate, formatUsd, num, plural } from '../../platform/text';
 import { Alert, Bar, Card, Chip, Crumbs, Icon, iconName, KeyValue, LinkButton, LogoTile, RatingLine, SelectField, Stars, WorksFor } from '../../views/ui';
 import { type CategoryRow, isListed, type ListingRow, type NeedRow, type PricingPlan } from '../catalog';
 import { PARTS, REPLY_RATE, type ReplyRow, ReviewCard, type ReviewRow } from '../reviews';
-import { avg, comparePath, enoughAnswers, NEEDS, pct, promiseState, type PromiseState } from './domain';
+import { avg, comparePath, enoughAnswers, type NeedAnswers, NEEDS, pct, promiseState, type PromiseState } from './domain';
 import type { Place, Ranked, StatsRow } from './service';
 
 export type LinkMap = Map<string, string>;
@@ -110,7 +110,7 @@ function ListingCard(props: { item: Ranked; rank?: number; link?: string; from: 
           <>
             <VisitButton linkId={props.link} from={props.from} size="sm" />
             <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" size="sm">
-              View reviews
+              Read reviews
             </LinkButton>
           </>
         )}
@@ -206,6 +206,18 @@ export function HomePage(props: { categories: CategoryRow[]; needs: NeedRow[]; t
           </div>
         </section>
       ) : null}
+
+      <section class="sell" aria-labelledby="sell">
+        <div class="stack stack-xs">
+          <h2 class="sell-title" id="sell">
+            Sell software? Make a promise.
+          </h2>
+          <p>Say what your product does best. When reviewers agree, your page says so and you get a badge for your website. Free.</p>
+        </div>
+        <LinkButton href="/for-businesses#promise" kind="secondary">
+          See how it works
+        </LinkButton>
+      </section>
 
       <section class="stack" aria-labelledby="browse">
         <h2 class="h2-lg" id="browse">
@@ -509,7 +521,6 @@ export function NeedPage(props: {
   /** How many products have enough answers, including those past the end of this list. */
   ranked: number;
   answers: number;
-  links: LinkMap;
   updated: Date;
 }) {
   const { category: c, need, items } = props;
@@ -535,13 +546,17 @@ export function NeedPage(props: {
             <h2 class="winner-name">{best.listing.name}</h2>
             <p class="winner-line">
               {need.name}: works for <strong>{num(answersOf(best).yes)}</strong> of {num(answersOf(best).total)} reviewers
-              {props.ranked > 1 ? `, ranked first of ${num(props.ranked)}` : ''}.
+              {props.ranked > 1 ? `, the best result of the ${num(props.ranked)} here` : ''}.
             </p>
           </div>
-          <VisitButton linkId={props.links.get(best.listing.id)} from="category" />
+          <LinkButton href={`/products/${best.listing.slug}/reviews`}>See {best.listing.name}</LinkButton>
         </section>
       ) : null}
       {items.length ? (
+        <section class="stack stack-sm" aria-labelledby="all">
+        <h2 class="h2" id="all">
+          {items.length === 1 ? 'The only one so far' : `All ${num(items.length)}, in order`}
+        </h2>
         <ol class="rank-list">
           {items.map((it, i) => {
             const a = answersOf(it);
@@ -559,10 +574,14 @@ export function NeedPage(props: {
                 </div>
                 <WorksFor yes={a.yes} total={a.total} />
                 <span class="rank-promise">{it.listing.promises.includes(need.id) ? <PromiseChip state={promiseState(a)} /> : <span class="small">No promise made</span>}</span>
+                <LinkButton href={`/products/${it.listing.slug}/reviews`} kind="secondary" label={`Read reviews of ${it.listing.name}`}>
+                  Read reviews
+                </LinkButton>
               </li>
             );
           })}
         </ol>
+        </section>
       ) : null}
       {props.ranked > items.length ? (
         <LinkButton href={`/categories/${c.slug}?need=${need.slug}`} kind="secondary">
@@ -624,6 +643,49 @@ function JobCard(props: { listing: ListingRow; category: CategoryRow; needs: Nee
           {l.companyName} made {promised === 1 ? 'the promise' : `the ${promised} promises`} marked here. Only reviewers’ answers decide whether a promise is kept.
         </p>
       ) : null}
+    </Card>
+  );
+}
+
+/** The same needs next to the closest alternative, so a buyer sees the trade-off without leaving. */
+function NextToCard(props: { listing: ListingRow; stats: StatsRow | undefined; rival: Ranked; needs: NeedRow[] }) {
+  const r = props.rival.listing;
+  const rows = props.needs
+    .map((n) => ({ n, a: props.stats?.needs[n.id], b: props.rival.stats?.needs[n.id] }))
+    .filter((x): x is { n: NeedRow; a: NeedAnswers; b: NeedAnswers } => enoughAnswers(x.a) && enoughAnswers(x.b))
+    .slice(0, 4);
+  if (rows.length === 0) return null;
+  const share = (x: NeedAnswers) => x.yes / x.total;
+  const cell = (x: NeedAnswers, other: NeedAnswers) => {
+    const text = `${num(x.yes)} of ${num(x.total)}`;
+    return share(x) > share(other) ? <strong>{text}</strong> : text;
+  };
+  return (
+    <Card>
+      <h2 class="h2">Next to {r.name}</h2>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th scope="col">Need</th>
+              <th scope="col">{props.listing.name}</th>
+              <th scope="col">{r.name}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ n, a, b }) => (
+              <tr>
+                <th scope="row">{n.name}</th>
+                <td>{cell(a, b)}</td>
+                <td>{cell(b, a)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <a href={comparePath(props.listing.slug, r.slug)}>
+        Compare {props.listing.name} and {r.name}
+      </a>
     </Card>
   );
 }
@@ -828,6 +890,7 @@ export function ProductPage(props: {
       <div class="two-col">
         <div class="main">
           <JobCard listing={l} category={props.category} needs={props.needs} stats={s} />
+          {props.alternatives[0] ? <NextToCard listing={l} stats={s} rival={props.alternatives[0]} needs={props.needs} /> : null}
           <RatingsCard stats={s} name={l.name} />
           {plans.length ? (
             <Card id="pricing">

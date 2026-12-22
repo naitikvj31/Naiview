@@ -38,7 +38,7 @@ export function ForBusinessesPage() {
 
       <div class="two-col">
         <div class="main">
-          <Card>
+          <Card id="promise">
             <h2 class="h2">Make a promise. Let reviewers prove it.</h2>
             <ol class="steps-list">
               <li>

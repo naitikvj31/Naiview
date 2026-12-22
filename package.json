@@ -26,6 +26,7 @@
     "e2e": "playwright test --project=desktop & E2E_PORT=8789 playwright test --project=phone --output=.data/e2e-results-phone; phone=$?; wait $! && exit $phone",
     "e2e:desktop": "playwright test --project=desktop",
     "lighthouse": "tsx scripts/lighthouse.ts",
+    "test:selenium": "node scripts/selenium.mjs",
     "drill:restore": "tsx scripts/restore-drill.ts"
   },
   "dependencies": {
@@ -45,6 +46,7 @@
     "knip": "^6.57.0",
     "lighthouse": "^13.9.1",
     "oxlint": "^1.98.0",
+    "selenium-webdriver": "^4.51.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",

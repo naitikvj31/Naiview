@@ -1,0 +1,238 @@
+/**
+ * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
+ * buyer, reviewer, voter, reporter, privacy, invites, business owner, claim, invited customer,
+ * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
+ *
+ *   npm run test:selenium              Firefox and Chrome
+ *   npm run test:selenium -- firefox   one browser (safari needs "Allow remote automation")
+ *
+ * It seeds its own server on port 8801 in .data/selenium, so it never touches your dev data.
+ */
+import { spawn, execSync } from 'node:child_process';
+import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { Builder, By } from 'selenium-webdriver';
+import chrome from 'selenium-webdriver/chrome.js';
+import firefox from 'selenium-webdriver/firefox.js';
+import { VirtualAuthenticatorOptions } from 'selenium-webdriver/lib/virtual_authenticator.js';
+
+const PORT = 8801;
+const O = `http://localhost:${PORT}`;
+const DATA = resolve('.data/selenium');
+const LOG = `${DATA}/mail.log`;
+const PROOF = `${DATA}/proof.pdf`;
+const env = { ...process.env, PGLITE_DIR: `${DATA}/pg`, PORT: String(PORT), MAIL_LOG: LOG, LOG_LEVEL: 'warn' };
+
+rmSync(DATA, { recursive: true, force: true });
+mkdirSync(DATA, { recursive: true });
+writeFileSync(PROOF, '%PDF-1.4\n%%EOF');
+execSync('npx tsx scripts/seed.ts', { env, stdio: 'ignore' });
+writeFileSync(`${DATA}/staff.log`, execSync('npx tsx scripts/staff-invite.ts --email meera@naiview.com --name "Meera Iyer" --roles moderator,senior_moderator', { env }));
+const server = spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], { env, stdio: 'ignore' });
+for (let i = 0; i < 200 && !(await fetch(O).then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 150));
+
+let failed = 0;
+try {
+  for (const name of process.argv.slice(2).length ? process.argv.slice(2) : ['firefox', 'chrome']) failed += await journeys(name);
+} finally {
+  server.kill();
+}
+process.exit(failed ? 1 : 0);
+
+async function journeys(name) {
+  const b = new Builder().forBrowser(name);
+  if (name === 'firefox') b.setFirefoxOptions(new firefox.Options().addArguments('-headless'));
+  if (name === 'chrome') b.setChromeOptions(new chrome.Options().addArguments('--headless=new'));
+  const d = await b.build();
+  let ok = 0, bad = 0, part = 'start';
+  const check = (what, pass, extra = '') => {
+    if (pass) ok++;
+    else {
+      bad++;
+      console.log(`  FAIL ${name} [${part}]: ${what} ${extra}`);
+    }
+  };
+  const $ = (css) => d.findElement(By.css(css));
+  const has = async (css) => (await d.findElements(By.css(css))).length;
+  const src = () => d.getPageSource();
+  const at = (re, what) => d.wait(async () => re.test(await d.getCurrentUrl()), 8000).then(() => check(what, true), async () => check(what, false, await d.getCurrentUrl()));
+  const see = (text, what) => d.wait(async () => (await src()).includes(text), 6000).then(() => check(what, true), () => check(what, false, `(no "${text}")`));
+  const tap = async (e) => { await d.executeScript('arguments[0].scrollIntoView({block:"center"})', e); await e.click(); };
+  const click = async (css) => tap(await $(css));
+  const xq = (s) => (s.includes('"') ? `'${s}'` : `"${s}"`);
+  const shown = async (els) => { for (const e of els) if (await e.isDisplayed()) return e; throw new Error(`nothing shown (${els.length} hidden); buttons here: ${(await d.executeScript('return [...document.querySelectorAll("button")].map(b=>b.textContent.trim()).join(" | ")'))}`); };
+  const button = async (text) => tap(await shown(await d.findElements(By.xpath(`//button[normalize-space()=${xq(text)} and not(contains(@class,"visually-hidden"))]`))));
+  const link = async (text) => tap(await d.findElement(By.xpath(`//a[normalize-space()=${xq(text)}]`)));
+  const label = async (text) => tap(await d.findElement(By.xpath(`//label[contains(normalize-space(),${xq(text)})]`)));
+  const type = async (css, v) => { const e = await $(css); await e.clear(); await e.sendKeys(v); };
+  const choose = async (css, v) => { await click(`${css} option[value="${v}"]`); };
+  const mails = () => { try { return readFileSync(LOG, 'utf8').split('\n').filter(Boolean).map(JSON.parse); } catch { return []; } };
+  const mailTo = async (to, from, re) => { for (let i = 0; i < 80; i++) { const m = mails().slice(from).filter((x) => x.to === to && re.test(x.text)).at(-1); if (m) return m; await d.sleep(100); } throw new Error('no mail for ' + to); };
+  const code = async (to, from) => /\b(\d{6})\b/.exec((await mailTo(to, from, /\b\d{6}\b/)).text)[1];
+  const sound = async (p) => {
+    const r = await d.executeScript(`return { h1: document.querySelectorAll('h1').length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth, font: document.fonts.check('16px Inter'), title: document.title }`);
+    check(`${p}: one h1`, r.h1 === 1, r.h1); check(`${p}: fits the screen`, r.over <= 0, r.over); check(`${p}: our font loads`, r.font); check(`${p}: titled`, r.title.endsWith(' | NaiView'), r.title);
+  };
+  const signIn = async (email, as = 'member', details = { name: 'Asha Verma' }) => {
+    if (!/\/signin/.test(await d.getCurrentUrl())) await d.get(`${O}/signin?as=${as}`);
+    const n = mails().length;
+    await type('input[name=email]', email); await click('form[action="/signin"] button[type=submit]'); await at(/\/signin\/code/, `${email}: code page`);
+    await type('input[name=code]', await code(email, n)); if (await has('form[action="/signin/code"] button[type=submit]') && /\/signin\/code/.test(await d.getCurrentUrl())) await click('form[action="/signin/code"] button[type=submit]');
+    await d.wait(async () => !/\/signin\/code/.test(await d.getCurrentUrl()), 8000);
+    if (/\/account\/details/.test(await d.getCurrentUrl())) {
+      await type('#f-name', details.name); await click('label:has(input[name=display][value=first_initial])');
+      if (await has('#f-company')) { await type('#f-company', details.company); await type('#f-website', email.split('@')[1]); }
+      await click('#f-terms'); await click('#f-adult'); await click('form[action="/account/details"] button[type=submit]');
+      await d.wait(async () => !/\/account\/details/.test(await d.getCurrentUrl()), 8000);
+    }
+  };
+  const signOut = async () => { await d.get(O + '/account'); await click('form[action="/signout"] button'); await d.sleep(300); await d.manage().deleteAllCookies(); };
+  const pick = (f, v) => click(`#f-${f} label:has(input[value="${v}"])`);
+  const next = (i) => click(`#step-${i} .form-actions button.btn:not(.btn-secondary):not(.btn-ghost)`);
+  const fillReview = async (title) => {
+    await pick('relationship', 'use_now'); await choose('#f-role', 'manager'); await choose('#f-frequency', 'daily'); await pick('duration', '1_2y'); await next(1);
+    check('step 2 opens', await (await $('#step-2')).isDisplayed());
+    await pick('rating', '4'); await pick('recommend', '8'); await next(2);
+    for (const f of await d.executeScript(`return [...document.querySelectorAll('[id^="f-part_"]')].map(e=>e.id)`)) await click(`#${f} label:has(input[value="4"])`); await next(3);
+    await type('#f-title', title);
+    await type('#f-likes', `${title}. The board is clear and our five sales people learned it in one afternoon without training.`);
+    await type('#f-dislikes', 'Reports take a few seconds to load when the pipeline has many deals.');
+    if (await has('#f-problem')) await type('#f-problem', 'We stopped losing follow-ups that used to live in WhatsApp chats and paper diaries.'); await next(4);
+    await pick('outsideReward', 'no'); await pick('display', 'first_initial'); await click('#f-honest');
+  };
+  const send = () => d.executeScript(`[...document.querySelectorAll('button')].find(b=>/^Send review/.test(b.textContent.trim())).click()`);
+  const tag = `${name}${Date.now() % 1e6}`;
+  // Both browsers share one server, so each claims and votes on its own listing. Votes from a network a business
+  // signed in from don't count for that business, so the vote goes to a product nobody here manages.
+  const T = name === 'chrome'
+    ? { vote: 'saral-sales', claim: 'chakra-crm', product: 'Chakra CRM', owner: 'farhan@chakracrm.example', company: 'Chakra Systems' }
+    : { vote: 'meghdoot-crm', claim: 'taara-crm', product: 'Taara CRM', owner: 'neha@taaracrm.example', company: 'Taara Technologies' };
+  try {
+    const caps = await d.getCapabilities();
+    part = 'pages';
+    for (const [w, h] of [[1440, 900], [500, 844]]) {
+      await d.manage().window().setRect({ width: w, height: h });
+      for (const p of ['/', '/categories', '/categories/crm', '/products/patang-crm/reviews', '/products/patang-crm/alternatives', '/products/patang-crm/pricing', '/compare', '/compare/patang-crm-vs-saral-sales', '/search?q=crm', '/categories/crm?need=tally', '/categories/crm/best-for/whatsapp-follow-ups', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/privacy', '/privacy/choices', '/terms', '/signin', '/write-a-review', '/business/claim']) { await d.get(O + p); await sound(`${p} @${w}`); }
+    }
+    await d.manage().window().setRect({ width: 1280, height: 900 });
+
+    part = 'buyer';
+    await d.get(O + '/categories/crm'); await choose('#f-sort', 'reviews'); await at(/sort=reviews/, 'sort submits by itself');
+    await d.get(O + '/categories/crm');
+    for (const s of ['saral-sales', 'patang-crm']) await click(`label.compare-check:has(input[value="${s}"])`);
+    check('compare bar shows', await (await $('#compare-bar')).isDisplayed()); await click('#compare-go'); await at(/patang-crm-vs-saral-sales$/, 'compare opens');
+    await d.get(O + '/categories/crm/best-for/whatsapp-follow-ups'); await link('See Patang CRM'); await at(/\/products\/patang-crm\/reviews$/, 'need page leads to the winner');
+    check('product shows the closest alternative', (await src()).includes('Next to '));
+    await d.get(O + '/'); await link('See how it works'); await at(/\/for-businesses#promise$/, 'home banner opens the promise part');
+
+    part = 'reviewer';
+    const email = `asha.${tag}@ankurtextiles.example`;
+    await d.get(O + '/products/saral-sales/write'); await at(/\/signin/, 'writing asks to sign in');
+    await signIn(email); await at(/\/saral-sales\/write$/, 'back to the review form');
+    await fillReview('Clear pipeline for a small sales team');
+    await (await $('#f-proof')).sendKeys(PROOF); check('file is named', (await (await $('[data-proof-label]')).getText()).includes('proof.pdf'));
+    await send(); await at(/\/reviews\/sent\/[0-9a-z]{8}$/, 'review is sent'); check('the file waits for the moderator', (await src()).includes('Your file is waiting for the moderator'));
+    const sent = new URL(await d.getCurrentUrl()).pathname, ref = (await (await $('.ref')).getText()).trim();
+    await d.get(O + '/account/reviews'); check('My reviews lists it', (await src()).includes('Clear pipeline for a small sales team'));
+
+    part = 'voter';
+    await d.get(`${O}/products/${T.vote}/reviews`);
+    const yes = await $('article.review a[data-vote="yes"]');
+    const before = Number(await (await yes.findElement(By.css('[data-count]'))).getText());
+    await tap(yes);
+    await d.wait(async () => (await yes.getAttribute('aria-pressed')) === 'true', 8000).then(() => check('vote saves in place', true), () => check('vote saves in place', false));
+    check('count goes up by one', Number(await (await yes.findElement(By.css('[data-count]'))).getText()) === before + 1);
+    await tap(yes); await d.wait(async () => (await yes.getAttribute('aria-pressed')) === 'false', 8000).then(() => check('tapping again takes it back', true), () => check('tapping again takes it back', false));
+
+    part = 'reporter';
+    await d.get(O + '/products/patang-crm/reviews?sort=recent');
+    await tap(await d.findElement(By.xpath(`//a[starts-with(@aria-label,"Report this review by")]`)));
+    await at(/\/reviews\/[0-9a-z]{8}\/report$/, 'report form opens');
+    await button('Send report'); await see('error-summary', 'an empty report lists its problems');
+    await label('It looks fake'); await type('textarea', 'The same text appears word for word in two other reviews of this product.');
+    await button('Send report'); await see('Report sent', 'report is sent');
+
+    part = 'privacy';
+    await d.get(O + '/account/privacy'); let n = mails().length;
+    await button('Request download'); await at(/\/account\/privacy\/confirm\//, 'download asks to confirm it’s you');
+    await type('#f-code', await code(email, n)); await button('Request download'); await at(/done=copy/, 'download is on its way');
+    await see('We’re getting your copy ready', 'says the copy is coming');
+    await d.get(O + '/account/invites'); await button('Stop review invites'); await see('Turn invites back on', 'invites turn off');
+    await button('Turn invites back on'); await see('Stop review invites', 'invites turn back on');
+    await signOut(); await d.get(O + '/account'); await at(/\/signin/, 'signed out');
+
+    part = 'business';
+    const owner = 'riya@patangcrm.example', customer = `kiran.${tag}@kirantraders.example`;
+    await signIn(owner, 'business');
+    await d.get(O + '/business/listings/patang-crm'); await link('Invite customers'); await at(/\/invites$/, 'invites page');
+    n = mails().length;
+    await type('#f-first_name', 'Kiran'); await type('#f-email', customer); await click('#f-consent'); await button('Send invite');
+    await see('Invite sent.', 'invite is sent');
+    const invite = await mailTo(customer, n, /\/r\//);
+    await d.get(O + '/business/listings/patang-crm'); await link('Edit details'); await at(/\/details$/, 'details page');
+    await type('#f-tagline', 'Simple CRM for Indian sales teams, with WhatsApp built in and GST quotes.'); await button('Save changes');
+    await see('Saved', 'details save');
+    await d.get(O + '/business/listings/patang-crm/reviews');
+    const box = await d.findElements(By.css('article.review textarea'));
+    if (box.length) { await box[0].sendKeys('Thank you. We fixed the slow reports this week.'); await tap(await d.findElement(By.xpath(`//article[contains(@class,"review")]//button[normalize-space()="Post reply"]`))); await see('Reply posted', 'reply is posted'); }
+    else check('a review waits for a reply', false);
+    await signOut();
+
+    part = 'claim';
+    await d.get(`${O}/business/claim/${T.claim}`); await at(/\/signin/, 'claiming asks to sign in');
+    await signIn(T.owner, 'business', { name: 'Neha Verma', company: T.company });
+    await at(new RegExp(`/business/claim/${T.claim}$`), 'back to the claim'); await button(`Claim ${T.product}`);
+    await at(new RegExp(`/business/listings/${T.claim}$`), 'listing is claimed'); await see('Verified business', 'shows as verified');
+    await d.get(`${O}/business/listings/${T.claim}/promises`);
+    await button('Promise this (Usable in Hindi)');
+    await see('Promise made', 'promise is made');
+    await signOut();
+
+    part = 'invited customer';
+    await d.get(new URL(/https?:\/\/\S+\/r\/[A-Za-z0-9_-]{20}/.exec(invite.text)[0]).href.replace(/^https?:\/\/[^/]+/, O));
+    await see('asked for your review of Patang CRM', 'invite link opens');
+    n = mails().length; await button('Start my review'); await at(/\/signin\/code/, 'code page');
+    await type('input[name=code]', await code(customer, n)); if (/\/signin\/code/.test(await d.getCurrentUrl())) await click('form[action="/signin/code"] button[type=submit]');
+    await d.wait(async () => !/\/signin\/code/.test(await d.getCurrentUrl()), 8000);
+    if (/\/account\/details/.test(await d.getCurrentUrl())) { await type('#f-name', 'Kiran Rao'); await click('label:has(input[name=display][value=first_initial])'); await click('#f-terms'); await click('#f-adult'); await click('form[action="/account/details"] button[type=submit]'); }
+    await at(/\/products\/patang-crm\/write/, 'the review form opens'); await see('through Patang Labs’ invite', 'the form says it came from an invite');
+    await fillReview('Follow-ups no longer slip'); await send(); await at(/\/reviews\/sent\/[0-9a-z]{8}$/, 'invited review is sent');
+    await signOut();
+
+    if (name === 'chrome') {
+      // Staff sign in with two passkeys; Chrome's own virtual authenticator stands in for each device.
+      part = 'desk';
+      const device = () => { const o = new VirtualAuthenticatorOptions(); o.setProtocol('ctap2'); o.setTransport('internal'); o.setHasResidentKey(true); o.setHasUserVerification(true); o.setIsUserVerified(true); return d.addVirtualAuthenticator(o); };
+        await device();
+      await d.get(/http\S+onboarding\S+/.exec(readFileSync(`${DATA}/staff.log`, 'utf8'))[0]);
+      await type('input[type=email]', 'meera@naiview.com'); await button('Continue');
+      await see('Add a passkey', 'the desk asks for a first passkey'); await button('Add a passkey'); await see('Passkey 1, added', 'first passkey added');
+      await d.removeVirtualAuthenticator(); await device();
+      await button('Add your second passkey'); await see('Your two passkeys are saved.', 'second passkey added');
+      await button('Use passkey'); await at(/\/signin\/role/, 'two roles: the desk asks which one');
+      await click('label:has(input[name=role][value=moderator])'); await button('Continue');
+      await at(/\/reviews$/, 'the desk opens on the queue'); await see(ref, 'the queue lists the sent review');
+      const row = await d.findElement(By.xpath(`//tr[contains(.,${xq(ref)})]`));
+      await tap(await row.findElement(By.xpath(`.//button[starts-with(normalize-space(),"Take")]`))); await see(`Review ${ref}`, 'the moderator takes the review');
+      const file = await (await d.findElement(By.xpath(`//a[contains(normalize-space(),"Open the file")]`))).getAttribute('href');
+      check('the proof opens for the holder', (await d.executeAsyncScript('fetch(arguments[0]).then(r => arguments[1](r.status))', file)) === 200);
+      await label('Publish'); await label('Yes, an invoice or receipt'); await button('Continue');
+      await at(/\/reviews\?done=publish/, 'the review is published');
+      check('the file is gone after the decision', (await d.executeAsyncScript('fetch(arguments[0]).then(r => arguments[1](r.status))', file)) === 404);
+      await d.manage().deleteAllCookies();
+      part = 'reviewer after';
+      await d.get(O + '/signin'); await signIn(email);
+      await d.get(O + sent); await see('Your review is live', 'the writer sees it live');
+      await see('What buyers see', 'and sees it as buyers do');
+      await d.get(O + '/products/saral-sales/reviews?sort=recent'); await see('Clear pipeline for a small sales team', 'buyers see it');
+      await signOut();
+    }
+    console.log(`${name} ${caps.getBrowserVersion()}: ${ok} passed, ${bad} failed`);
+  } catch (e) {
+    bad++;
+    console.log(`${name}: stopped in ${part} after ${ok} passed, ${bad - 1} failed: ${String(e.message).split('\n')[0]} at ${await d.getCurrentUrl().catch(() => '?')}`);
+  } finally {
+    await d.quit();
+  }
+  return bad;
+}
