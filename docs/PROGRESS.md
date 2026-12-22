@@ -206,6 +206,7 @@ Sources of truth:
   - `npm run drill:restore` restores today's dump, or a real backup with `--from`, into a new database. It checks the rows in every table, the audit chain, that the keys open the copy, and that the site serves a page from it. On the test database with 176,106 reviews: an 11.1 MB dump in 1.3 s, a 4.9 s restore, 208,788 rows matching. It caught a changed audit row and a wrong key, both tried on purpose.
   - Restores and privacy: a delete request and Keep my account each write a "privacy ledger" line, account id only, to the log, which lives outside the database. `scripts/privacy-replay.ts` puts them back after a restore: a dry run first, then `--apply`. Erasures redo themselves within the hour, because their date has passed.
   - `npm run db:migrate` for deploys and restores. The seed script also takes a local PostgreSQL and refuses any other machine.
+  - `npm run deploy` stamps asset links with a hash of the files. The Worker had a fixed "v1", so after a second deploy browsers would have kept the old stylesheet for a year.
   - The privacy notice now says backups are kept 30 days.
   - Checks: 480 tests, 496 browser tests (252 desktop, 244 phone).
 - [x] Sign-in asks "are you a person" only under pressure (Cloudflare Turnstile, section 15), 2026-12-22

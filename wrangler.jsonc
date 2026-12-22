@@ -18,7 +18,7 @@
     "PublicSite": { "type": "worker", "cache": { "enabled": true } }
   },
   "triggers": { "crons": ["*/5 * * * *", "7 * * * *"] }, // CRONS in src/app.tsx: deliver events, hourly housekeeping
-  "vars": { "APP_ENV": "production", "SITE_URL": "https://naiview.com", "ADMIN_URL": "https://admin.naiview.com", "TRUST_STAGE": "launch", "ASSET_VERSION": "v1" },
+  "vars": { "APP_ENV": "production", "SITE_URL": "https://naiview.com", "ADMIN_URL": "https://admin.naiview.com", "TRUST_STAGE": "launch" },
   "observability": { "enabled": true },
   "send_metrics": false
 }
