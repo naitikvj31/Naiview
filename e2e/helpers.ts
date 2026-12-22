@@ -152,6 +152,15 @@ export async function checkPage(page: Page) {
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       unlabelled,
       imgsWithoutAlt: Array.from(document.images).filter((i) => !i.hasAttribute('alt')).length,
+      // A spoken name must include the words on screen (WCAG 2.5.3), or "click NaiView for businesses" finds nothing.
+      nameMismatch: Array.from(document.querySelectorAll('a[aria-label], button[aria-label]'))
+        .filter((el) => {
+          // Spaces are left out: "NaiView" and "Trust desk" sit side by side with none between them.
+          const bare = (t: string) => t.replace(/\s+/g, '').toLowerCase();
+          const seen = bare((el as HTMLElement).innerText);
+          return seen && !bare(el.getAttribute('aria-label')!).includes(seen);
+        })
+        .map((el) => el.outerHTML.slice(0, 80)),
     };
   });
   expect(r.h1, 'exactly one h1').toBe(1);
@@ -159,6 +168,7 @@ export async function checkPage(page: Page) {
   expect(r.overflow, 'page wider than the screen').toBeLessThanOrEqual(0);
   expect(r.unlabelled, 'fields without a label').toEqual([]);
   expect(r.imgsWithoutAlt).toBe(0);
+  expect(r.nameMismatch, 'spoken name leaves out the words on screen').toEqual([]);
 }
 
 const OUTSIDE = /^https:\/\/[^/]*\.example\//;

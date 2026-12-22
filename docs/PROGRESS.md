@@ -157,6 +157,12 @@ Sources of truth:
   - Speed on 4,017 products and 176,106 reviews: every public page within 0.4 ms of the code before. With 20,000 reviews waiting, a senior's queue took 292 ms; one index brought it to 0.5 ms.
   - The browser suite takes 1.1 minutes instead of 2: the emails share one window.
   - Checks: 418 tests, 486 browser tests on desktop and phone.
+- [x] Audit round on the new code, 2026-12-22 (Playwright, Selenium, OWASP ZAP, k6, Lighthouse, Puppeteer):
+  - Lighthouse with the site in production mode: 100 for speed, accessibility, best practice and SEO on 7 pages, phone and desktop. SEO was 63 to 66 before only because development blocks indexing.
+  - Fixed: the logo on business and desk pages showed "NaiView for businesses" but was announced as "NaiView home", and the promise buttons showed "Promise this" but were announced as "Promise: {need}". Voice control finds a control by the words on screen, so the spoken name now starts with them. Every page in the browser suite now checks this.
+  - ZAP, signed in as a reviewer and as a moderator, on the new pages: no real finding. It did submit the forms (it published two reviews and filed an appeal).
+  - k6 up to 200 requests a second on 4,017 products: 0 of 5,899 failed, 95% within 11 ms. Firefox through Selenium: 167 of 167, attaching a file included. Puppeteer: works without JavaScript, no outside requests, slow 4G phone pages in about a second.
+  - Proof files open in Chrome under the desk's security headers, PDFs in Chrome's own viewer.
 
 ## Module wiring plan (no import cycles)
 
@@ -179,7 +185,7 @@ Sources of truth:
 0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, A02’s new-device detection, and sending each Later email when its feature is built. Group J (support cases) is a separate team’s work.
 1. Desk, second part: the reports queue with deadlines, emails to both sides, and edge-cache purge when a review comes down; a screen to manage needs; the C04 reminder; filters once the queue is long.
    - It is also what sets listings to suspended or discontinued. The blueprint keeps those pages public with a banner (ProductPage already has both banners) but `isPublicListing` hides them today. Open them then, and decide whether they take new reviews and appear in search.
-2. Finish the four audits: Lighthouse SEO in production mode, and ZAP on the new pages.
+2. Lighthouse in CI: fail the build when a page drops below 100.
 3. Then the loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)

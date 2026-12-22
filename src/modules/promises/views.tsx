@@ -49,8 +49,9 @@ export function PromisesPage(props: { listing: ListingRow; categoryName: string;
                   <form method="post" action={`/business/listings/${l.slug}/promises`}>
                     <CsrfField token={props.csrf} />
                     <input type="hidden" name="need" value={r.need.slug} />
-                    <button type="submit" class="btn btn-secondary btn-sm" name="action" value={r.promised ? 'withdraw' : 'make'} disabled={!r.promised && full} aria-label={`${r.promised ? 'Withdraw' : 'Promise'}: ${r.need.name}`}>
+                    <button type="submit" class="btn btn-secondary btn-sm" name="action" value={r.promised ? 'withdraw' : 'make'} disabled={!r.promised && full}>
                       {r.promised ? 'Withdraw' : 'Promise this'}
+                      <span class="visually-hidden"> ({r.need.name})</span>
                     </button>
                   </form>
                 ) : null}

@@ -73,7 +73,8 @@ function LogoMark(props: { size?: number }) {
 
 export function Logo(props: { sub?: string }) {
   return (
-    <a href="/" class="logo" aria-label="NaiView home">
+    // The spoken name starts with the words on screen, so voice control finds the link by what it shows.
+    <a href="/" class="logo" aria-label={props.sub ? `NaiView ${props.sub}, home` : 'NaiView home'}>
       <LogoMark />
       <span class="wordmark">
         Nai<span>View</span>

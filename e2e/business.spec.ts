@@ -120,7 +120,7 @@ test('claim a listing, add a link, stop it', async ({ page }, info) => {
   await page.getByRole('link', { name: 'Make a promise' }).click();
   await expect(page).toHaveURL(new RegExp(`/business/listings/${t.slug}/promises$`));
   await checkPage(page);
-  await page.getByRole('button', { name: 'Promise: Usable in Hindi' }).click();
+  await page.getByRole('button', { name: 'Promise this (Usable in Hindi)' }).click();
   await expect(page.getByRole('status')).toContainText('Promise made');
   await expect(page.getByText('1 of 3 promises made')).toBeVisible();
   await expect(page.locator('#code-hindi')).toHaveValue(new RegExp(`/badge/${t.slug}/hindi\\.svg`));
@@ -130,7 +130,7 @@ test('claim a listing, add a link, stop it', async ({ page }, info) => {
   await page.goto(`/products/${t.slug}/reviews`);
   await expect(page.locator('.job-rows li', { hasText: 'Usable in Hindi' }).locator('.chip')).toHaveText(/Promise kept|Partly kept|Promise not kept|Waiting for answers/);
   await page.goto(`/business/listings/${t.slug}/promises`);
-  await page.getByRole('button', { name: 'Withdraw: Usable in Hindi' }).click();
+  await page.getByRole('button', { name: 'Withdraw (Usable in Hindi)' }).click();
   await expect(page.getByRole('status')).toContainText('Promise withdrawn');
   await expect(page.getByText('0 of 3 promises made')).toBeVisible();
 
