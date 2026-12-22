@@ -381,4 +381,21 @@ const A22 = define({
   }),
 });
 
-export const emailsA = { A01, A01hi, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22 };
+const A23 = define({
+  ...row('A23', 'Confirm it’s you', 'Now', 'Account holder', 'Before a data download or an account delete (section 58); works once, for 10 minutes'),
+  sample: { code: '615204', what: 'delete your account' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: `${v.code} is your code to ${v.what}`,
+    preheader: 'It works for 10 minutes. Don’t share it.',
+    blocks: [
+      { kind: 'h', text: 'Confirm it’s you' },
+      { kind: 'p', text: md`You asked to ${v.what} on NaiView. Enter this code within 10 minutes to go ahead.` },
+      { kind: 'code', code: v.code },
+      { kind: 'notice', tone: 'warn', text: 'Didn’t ask? Don’t share the code. Nothing happens without it.' },
+      { kind: 'p', text: md`Someone may be using a browser where you’re signed in. ${link('Sign out everywhere else', at(ctx.siteUrl, '/account#devices'))}, then change your email password, since your codes arrive there.` },
+    ],
+  }),
+});
+
+export const emailsA = { A01, A01hi, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23 };

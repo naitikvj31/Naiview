@@ -76,6 +76,7 @@ legend { padding: 0; }
 .wrap-narrow { max-width: 1040px; }
 .wrap-form { max-width: 1180px; }
 .wrap-slim { max-width: 760px; }
+.wrap-confirm { max-width: 600px; padding-top: 40px; }
 .stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .stack-lg { gap: 24px; }
 .stack-sm { gap: 8px; }
@@ -274,6 +275,7 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .alert { display: flex; gap: 10px; align-items: flex-start; border-radius: var(--radius); padding: 12px 14px; font-size: 14px; line-height: 21px; border: 1px solid transparent; }
 .alert svg { margin-top: 1px; }
 .alert-title { font-weight: 600; }
+.alert-action { margin-top: 10px; }
 .alert-teal { background: var(--teal50); color: var(--teal-d); border-color: #b9dcd9; }
 .alert-info { background: var(--blue-bg); color: #194185; border-color: #b2ddff; }
 .alert-ok { background: var(--ok-bg); color: #054f31; border-color: #abefc6; }
@@ -741,3 +743,29 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .swatch { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; min-width: 64px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font-size: 13px; color: var(--label); }
 .swatch:has(input:checked) { border: 2px solid var(--teal); padding: 7px; }
 .swatch:has(input:focus-visible) { outline: 3px solid #5fb3ae; outline-offset: 2px; }
+
+/* Confirm it's you (Y01): the change being confirmed, then the code. */
+.confirm-what { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); }
+.confirm-icon { width: 40px; height: 40px; flex: none; border-radius: var(--radius); background: var(--teal50); color: var(--teal-d); display: flex; align-items: center; justify-content: center; }
+.confirm-title { font-size: 16px; line-height: 24px; }
+.code-field .input { font-size: 22px; letter-spacing: 0.3em; font-weight: 600; }
+
+/* Your data and privacy (Y02). On a phone the table of what we keep becomes a list. */
+.check-stack { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.copies { list-style: none; border: 1px solid var(--line); border-radius: var(--radius); }
+.copies li { padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.copies li + li { border-top: 1px solid var(--line); }
+.keep-list { display: none; }
+.keep-list > div { padding: 12px 0; display: flex; flex-direction: column; gap: 4px; }
+.keep-list > div + div { border-top: 1px solid var(--line); }
+.keep-list dt { font-weight: 600; }
+.keep-list dd { color: var(--slate); }
+.link-list { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); padding-top: 12px; }
+.link-list a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; font-weight: 600; text-decoration: none; }
+.small-list li { font-size: 14px; line-height: 21px; color: var(--label); }
+.field-word { max-width: 360px; }
+@media (max-width: 560px) {
+  .keep-table { display: none; }
+  .keep-list { display: flex; flex-direction: column; }
+  .privacy-actions > .btn { flex: 1 1 100%; }
+}

@@ -20,6 +20,9 @@ export const OTP = {
 
 export const SESSION_DAYS = 30;
 
+/** Confirm it's you (section 58): a fresh email code before a data download or an account delete. */
+export const CONFIRM = { digits: 6, ttlMin: 10, maxTries: 5, resendAfterSec: 30, sendsPerHour: 5 } as const;
+
 /**
  * How long finished sign-in records are kept (sections 13 and 28). Codes go once used or expired;
  * the hour of grace only covers a request that is still finishing. Ended sessions are kept 30 days
@@ -64,6 +67,10 @@ export const MSG = {
   signedOut: 'You are signed out.',
   signedOutOthers: 'You are signed out everywhere else. We emailed you to confirm.',
   emailsSaved: 'Your email choices are saved.',
+  confirmSendLimit: (minutes: number) => `We’ve sent you 5 codes in the last hour. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+  confirmWrong: (left: number) => `That code isn’t right. ${left} ${left === 1 ? 'try' : 'tries'} left.`,
+  confirmUsedUp: 'That was the 5th wrong code, so this one stopped working. Tap Resend code for a new one.',
+  confirmExpired: 'This code has expired. Codes work for 10 minutes. Tap Resend code for a new one.',
 } as const;
 
 export type SignInInput =

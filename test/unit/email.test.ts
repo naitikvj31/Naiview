@@ -19,9 +19,9 @@ const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) =>
 const withoutStyle = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, '');
 
 describe('email templates', () => {
-  it('covers all 191 emails of blueprint section 91, plus a Hindi sign-in code', () => {
+  it('covers the 191 emails of blueprint section 91, A23 added since, and a Hindi sign-in code', () => {
     const ids = new Set(keys.map((k) => EMAILS[k].id));
-    const perGroup = { A: 22, B: 18, C: 28, D: 3, E: 6, F: 21, G: 26, H: 17, I: 15, J: 14, K: 14, L: 4, M: 3 };
+    const perGroup = { A: 23, B: 18, C: 28, D: 3, E: 6, F: 21, G: 26, H: 17, I: 15, J: 14, K: 14, L: 4, M: 3 };
     const expected = Object.entries(perGroup).flatMap(([g, n]) => Array.from({ length: n }, (_, i) => `${g}${String(i + 1).padStart(2, '0')}`));
     expect([...ids].sort()).toEqual(expected);
     expect(EMAILS.A01hi.build(EMAILS.A01hi.sample, ctx).lang).toBe('hi');

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgSchema, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 export const identity = pgSchema('identity');
 
@@ -27,6 +27,12 @@ export const users = identity.table(
     /** Email when a business replies to one of this person's reviews (C12). On unless they turn it off. */
     replyEmails: boolean('reply_emails').notNull().default(true),
     termsAcceptedAt: ts('terms_accepted_at'),
+    /** When the person asked us to delete the account, we erase it at this time; null when nothing is waiting. */
+    deleteAt: ts('delete_at'),
+    /** What happens to the published reviews: kept as "Former member", or deleted with the account. */
+    deleteKeepReviews: boolean('delete_keep_reviews'),
+    /** When the "3 days left" email went, so it goes once. */
+    deleteRemindedAt: ts('delete_reminded_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
@@ -35,6 +41,7 @@ export const users = identity.table(
     check('users_kind_ck', sql`${t.kind} in ('member','staff')`),
     check('users_display_style_ck', sql`${t.displayStyle} in ('full','first_initial','initials')`),
     check('users_level_ck', sql`${t.verificationLevel} between 0 and 3`),
+    index('users_delete_at_idx').on(t.deleteAt).where(sql`${t.deleteAt} is not null`),
   ],
 );
 
@@ -94,3 +101,32 @@ export const sessions = identity.table(
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
 );
+
+/**
+ * Confirm it's you (section 58): a fresh code for one risky change, asked even inside a live session, so a stolen
+ * session cookie can't take data out or delete the account. Each code is tied to the change it allows and to the
+ * session that asked, and works once.
+ */
+export const confirmations = identity.table(
+  'confirmations',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    action: text('action').notNull().$type<ConfirmAction>(),
+    /** What exactly is being confirmed, such as the parts of a download. Shown back on the confirm page. */
+    detail: jsonb('detail').notNull().$type<Record<string, unknown>>(),
+    codeHash: text('code_hash').notNull(),
+    attempts: smallint('attempts').notNull().default(0),
+    createdAt: ts('created_at').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+  },
+  (t) => [index('confirmations_user_idx').on(t.userId), check('confirmations_action_ck', sql`${t.action} in ('data.download','account.delete')`)],
+);
+
+export type ConfirmAction = 'data.download' | 'account.delete';

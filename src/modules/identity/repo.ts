@@ -1,10 +1,11 @@
 /** Identity's database access. Only this module touches the identity schema. */
-import { and, eq, gt, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { loginCodes, loginPauses, sessions, users } from './tables';
+import { confirmations, loginCodes, loginPauses, sessions, users } from './tables';
 
 export type UserRow = typeof users.$inferSelect;
 export type LoginCodeRow = typeof loginCodes.$inferSelect;
+export type ConfirmationRow = typeof confirmations.$inferSelect;
 
 export async function findUserByEmailHash(db: Db, emailHash: string): Promise<UserRow | undefined> {
   const rows = await db.select().from(users).where(eq(users.emailHash, emailHash)).limit(1);
@@ -155,4 +156,94 @@ export async function revokeOtherSessions(db: Db, userId: string, keepId: string
     .where(and(eq(sessions.userId, userId), ne(sessions.id, keepId), isNull(sessions.revokedAt), gt(sessions.expiresAt, now)))
     .returning({ one: sql<number>`1` });
   return ended.length;
+}
+
+/** One open confirmation per session: asking again closes the one before. */
+export async function openConfirmation(db: Db, row: typeof confirmations.$inferInsert, now: Date): Promise<void> {
+  await db.update(confirmations).set({ usedAt: now }).where(and(eq(confirmations.sessionId, row.sessionId), isNull(confirmations.usedAt)));
+  await db.insert(confirmations).values(row);
+}
+
+/** Only the session that asked can see or use a confirmation. */
+export async function findConfirmation(db: Db, id: string, userId: string, sessionId: string): Promise<ConfirmationRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(confirmations)
+    .where(and(eq(confirmations.id, id), eq(confirmations.userId, userId), eq(confirmations.sessionId, sessionId), isNull(confirmations.usedAt)))
+    .limit(1);
+  return row;
+}
+
+/** Like takeTry for sign-in codes: the try is counted before the code is compared. Null when none are left. */
+export async function takeConfirmTry(db: Db, id: string, max: number): Promise<number | null> {
+  const rows = await db
+    .update(confirmations)
+    .set({ attempts: sql`${confirmations.attempts} + 1` })
+    .where(and(eq(confirmations.id, id), isNull(confirmations.usedAt), lt(confirmations.attempts, max)))
+    .returning({ attempts: confirmations.attempts });
+  return rows[0]?.attempts ?? null;
+}
+
+/** Marks it used. False when it already was, so two requests sent together can't both act. */
+export async function spendConfirmation(db: Db, id: string, now: Date): Promise<boolean> {
+  const rows = await db.update(confirmations).set({ usedAt: now }).where(and(eq(confirmations.id, id), isNull(confirmations.usedAt))).returning({ id: confirmations.id });
+  return rows.length > 0;
+}
+
+export async function renewConfirmation(db: Db, id: string, codeHash: string, now: Date, expiresAt: Date): Promise<void> {
+  await db.update(confirmations).set({ codeHash, attempts: 0, createdAt: now, expiresAt }).where(and(eq(confirmations.id, id), isNull(confirmations.usedAt)));
+}
+
+/** Confirmations that were used or ran out before `before`. */
+export async function deleteSpentConfirmations(db: Db, before: Date): Promise<number> {
+  const gone = await db
+    .delete(confirmations)
+    .where(or(lt(confirmations.usedAt, before), lt(confirmations.expiresAt, before)))
+    .returning({ id: confirmations.id });
+  return gone.length;
+}
+
+export async function setDeletion(db: Db, id: string, d: { at: Date; keepReviews: boolean } | null, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(users)
+    .set(d ? { deleteAt: d.at, deleteKeepReviews: d.keepReviews, deleteRemindedAt: null, updatedAt: now } : { deleteAt: null, deleteKeepReviews: null, deleteRemindedAt: null, updatedAt: now })
+    .where(and(eq(users.id, id), d ? isNull(users.deleteAt) : isNotNull(users.deleteAt)))
+    .returning({ id: users.id });
+  return rows.length > 0;
+}
+
+/** Accounts whose delete date has come, oldest first. */
+export async function deletionsDue(db: Db, now: Date, limit: number): Promise<UserRow[]> {
+  return db.select().from(users).where(and(isNotNull(users.deleteAt), lte(users.deleteAt, now))).orderBy(users.deleteAt).limit(limit);
+}
+
+/** Accounts deleted within `until` that haven't had the reminder. */
+export async function remindersDue(db: Db, now: Date, until: Date, limit: number): Promise<UserRow[]> {
+  return db
+    .select()
+    .from(users)
+    .where(and(isNotNull(users.deleteAt), gt(users.deleteAt, now), lte(users.deleteAt, until), isNull(users.deleteRemindedAt)))
+    .orderBy(users.deleteAt)
+    .limit(limit);
+}
+
+export async function markReminded(db: Db, id: string, now: Date): Promise<boolean> {
+  const rows = await db.update(users).set({ deleteRemindedAt: now }).where(and(eq(users.id, id), isNull(users.deleteRemindedAt))).returning({ id: users.id });
+  return rows.length > 0;
+}
+
+/** Removes the account and every sign-in record that names it. Sessions and confirmations go with the row. */
+export async function eraseUser(db: Db, user: Pick<UserRow, 'id' | 'emailHash'>): Promise<void> {
+  await db.delete(loginCodes).where(eq(loginCodes.emailHash, user.emailHash));
+  await db.delete(loginPauses).where(eq(loginPauses.emailHash, user.emailHash));
+  await db.delete(users).where(eq(users.id, user.id));
+}
+
+/** Every session, ended ones too, newest first: the sign-in history in a data download. */
+export async function allSessions(db: Db, userId: string) {
+  return db
+    .select({ createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, expiresAt: sessions.expiresAt, revokedAt: sessions.revokedAt, userAgent: sessions.userAgent })
+    .from(sessions)
+    .where(eq(sessions.userId, userId))
+    .orderBy(desc(sessions.createdAt));
 }

@@ -16,8 +16,9 @@ export interface Viewer {
   verificationLevel: number;
   createdAt: Date;
   companyName: string | null;
+  /** Set while the person's request to delete the account waits: the day we erase it. */
+  deleteAt: Date | null;
 }
-
 
 /** A NaiView team member signed in to the staff desk. Filled by the staff module. */
 export interface StaffViewer {

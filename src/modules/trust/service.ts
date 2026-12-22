@@ -56,3 +56,13 @@ export async function scoreReasons(db: Db, reviewId: string): Promise<{ code: st
   const [row] = await db.select({ reasons: riskScores.reasonCodes }).from(riskScores).where(eq(riskScores.reviewId, reviewId)).orderBy(desc(riskScores.at)).limit(1);
   return (row?.reasons ?? []).toSorted((a, b) => b.points - a.points);
 }
+
+/** Erasing an account: its device links go, so the device no longer points to anyone (section 59). */
+export async function forgetUser(db: Db, userId: string): Promise<void> {
+  await db.delete(deviceLinks).where(eq(deviceLinks.userId, userId));
+}
+
+/** Scoring runs of reviews that are being deleted. */
+export async function forgetScores(db: Db, reviewIds: string[]): Promise<void> {
+  if (reviewIds.length) await db.delete(riskScores).where(inArray(riskScores.reviewId, reviewIds));
+}

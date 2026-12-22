@@ -38,6 +38,8 @@ const ICONS = {
   list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"></path>',
   key: '<circle cx="8" cy="15" r="4"></circle><path d="M11 12l9-9M17 6l3 3M15 8l2 2"></path>',
   plus: '<path d="M12 5v14M5 12h14"></path>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"></path>',
 } satisfies Record<string, string>;
 
 export type IconName = keyof typeof ICONS;

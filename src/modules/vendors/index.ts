@@ -1,3 +1,3 @@
 export { vendorRoutes } from './routes';
 export { canEditListing } from './domain';
-export { provedDomain, roleFor, vendorEmailHandlers } from './service';
+export { leaveAllTeams, ownedAlone, provedDomain, roleFor, teamsOf, vendorEmailHandlers } from './service';

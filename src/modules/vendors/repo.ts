@@ -52,3 +52,9 @@ export async function hasActiveOwner(db: Db, vendorId: string): Promise<boolean>
     .limit(1);
   return rows.length > 0;
 }
+
+/** Erasing an account: the person leaves every business team. The businesses and their pages stay. */
+export async function leaveAllTeams(db: Db, userId: string): Promise<number> {
+  const gone = await db.delete(vendorMembers).where(eq(vendorMembers.userId, userId)).returning({ v: vendorMembers.vendorId });
+  return gone.length;
+}

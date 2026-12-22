@@ -4,7 +4,7 @@ import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
 import { formatDate } from '../../platform/text';
 import {
-  Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, Icon, KeyValue, LinkButton, Logo, Segmented, TextField,
+  Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, Icon, type IconName, KeyValue, LinkButton, Logo, Segmented, TextField,
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
 import type { Audience } from './domain';
@@ -208,6 +208,7 @@ export function AccountPage(props: {
   return (
     <div class="wrap wrap-narrow">
       {props.flash ? <Alert tone="ok" role="status">{props.flash}</Alert> : null}
+      {v.deleteAt ? <DeleteWaiting at={v.deleteAt} csrf={props.csrf} /> : null}
       <div class="stack-sm stack">
         <h1 class="h1">Your account</h1>
         <p class="sub">Signed in as {v.emailMasked}. Your email is never shown on NaiView.</p>
@@ -226,7 +227,9 @@ export function AccountPage(props: {
             />
           </Card>
           <Card>
-            <h2 class="h2">Signed-in devices</h2>
+            <h2 class="h2" id="devices">
+              Signed-in devices
+            </h2>
             <p class="p">Sign out of any device you don’t recognise.</p>
             <div class="tbl-wrap">
               <table class="tbl">
@@ -294,8 +297,8 @@ export function AccountPage(props: {
             <LinkButton href="/business" kind="secondary" icon="box" block>
               My business listings
             </LinkButton>
-            <LinkButton href="/privacy/choices" kind="secondary" icon="lock" block>
-              Privacy choices
+            <LinkButton href="/account/privacy" kind="secondary" icon="lock" block>
+              Your data and privacy
             </LinkButton>
             <form method="post" action="/signout">
               <CsrfField token={props.csrf} />
@@ -323,5 +326,75 @@ export function EmailStopPage(props: { done: boolean; token: string }) {
         <Button>Stop reply emails</Button>
       </form>
     </StatusPage>
+  );
+}
+
+/** While a delete waits: the date, and the way back (section 59). Shown on the account and privacy pages. */
+export function DeleteWaiting(props: { at: Date; keepNote?: string; csrf: string }) {
+  return (
+    <Alert tone="warn" title={`Your account will be deleted on ${formatDate(props.at)}`}>
+      {props.keepNote ? <p>{props.keepNote}</p> : null}
+      <form method="post" action="/account/delete/cancel" class="alert-action">
+        <CsrfField token={props.csrf} />
+        <Button>Keep my account</Button>
+      </form>
+    </Alert>
+  );
+}
+
+/**
+ * Confirm it's you (screen Y01, section 58): a fresh code before one risky change. The box names the change, so a
+ * code can't be talked out of someone for something else.
+ */
+export function ConfirmPage(props: {
+  about: string;
+  detail: string;
+  masked: string;
+  action: string;
+  resendAction: string;
+  cancelHref: string;
+  button: { label: string; icon: IconName; kind?: 'primary' | 'danger' };
+  resendAt: Date;
+  error?: string;
+  info?: string;
+  csrf: string;
+}) {
+  return (
+    <div class="wrap wrap-confirm">
+      <div class="stack-sm stack">
+        <h1 class="h1">Confirm it’s you</h1>
+        <p class="sub">We ask again before anything that takes your data out or deletes it.</p>
+      </div>
+      <Card>
+        <div class="confirm-what">
+          <span class="confirm-icon">
+            <Icon name="lock" size={20} />
+          </span>
+          <div class="stack-xs stack">
+            <span class="p">You’re about to</span>
+            <strong class="confirm-title">{props.about}</strong>
+            <span class="p">{props.detail}</span>
+          </div>
+        </div>
+        <p class="p" role="status">
+          {props.info ?? `We sent a 6-digit code to ${props.masked}. It works for 10 minutes.`}
+        </p>
+        <form method="post" action={props.action} class="stack" novalidate>
+          <CsrfField token={props.csrf} />
+          <TextField id="code" label="6-digit code" error={props.error} autocomplete="one-time-code" inputmode="numeric" maxlength={12} pattern="[0-9 ]*" class="code-field" autofocus />
+          <Button size="lg" block kind={props.button.kind ?? 'primary'} icon={props.button.icon}>
+            {props.button.label}
+          </Button>
+        </form>
+        <form method="post" action={props.resendAction} class="row">
+          <CsrfField token={props.csrf} />
+          <button type="submit" class="linkish" data-wait-until={String(props.resendAt.getTime())}>
+            Resend code
+          </button>
+          <a href={props.cancelHref}>Cancel</a>
+        </form>
+      </Card>
+      <p class="small">Someone using your signed-in browser can’t do this without the code from your inbox. Didn’t ask for it? Cancel, then sign out everywhere else from your account.</p>
+    </div>
   );
 }

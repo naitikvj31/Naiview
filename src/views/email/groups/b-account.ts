@@ -1,5 +1,5 @@
-import type { Block } from '../layout';
-import { appeal, at, define, guidelines, hi, inventory, link, lit, md, notYou, plural, sign } from '../kit';
+import { appeal, at, define, guidelines, hi, inventory, link, lit, md, only, plural, sign } from '../kit';
+import type { Block, EmailContext } from '../layout';
 
 const row = inventory('B');
 
@@ -21,15 +21,26 @@ const B01 = define({
   }),
 });
 
+/**
+ * For a change the reader may not have made. A delete or its cancel needs someone signed in as them, so the fix is to
+ * sign out the other browsers and lock the inbox the codes go to.
+ */
+const stranger = (ctx: EmailContext, what: string): Block => ({
+  kind: 'p',
+  text: md`Didn’t ${what}? Someone may be using a browser where you’re signed in. ${link('Sign out everywhere else', at(ctx.siteUrl, '/account#devices'))}, then change your email password, since your codes arrive there.`,
+});
+
 /** What deleting an account does to the reviews, as the person chose. */
 const reviewsFate = (keep: boolean, count: number, done: boolean) =>
-  keep
-    ? `Your ${plural(count, 'review')} ${done ? 'stay' : 'will stay'} up under the name “Former member”, without your photo.`
+  count === 0
+    ? ''
+    : keep
+    ? `Your ${plural(count, 'review')} ${done ? 'stay' : 'will stay'} up under the name “Former member”.`
     : `Your ${plural(count, 'review')} ${done ? 'were' : 'will be'} deleted with the account.`;
 
 const B02 = define({
-  ...row('B02', 'Your data is ready', 'Later', 'Account holder', '“Download my data” finishes; the link lasts 24 hours'),
-  sample: { firstName: 'Aarav', size: '2.4 MB', expires: '22 Dec 2026, 4:10 pm IST', downloadPath: '/account/data/download/X7K2' },
+  ...row('B02', 'Your data is ready', 'Now', 'Account holder', '“Download your data” finishes, within 24 hours; the link lasts 7 days'),
+  sample: { firstName: 'Aarav', size: '2.4 MB', expires: '29 Dec 2026, 4:10 pm IST', downloadPath: '/account/privacy/copies/0194a3f2-7c1e-7d4a-9b2e-3f5a6c7d8e9f' },
   build: (v, ctx) => ({
     stream: 'account',
     subject: 'Your NaiView data is ready to download',
@@ -39,13 +50,13 @@ const B02 = define({
       { kind: 'p', text: md`Hi ${v.firstName}, the copy of your NaiView data you asked for is ready, as one ZIP file.` },
       { kind: 'facts', rows: [['Size', v.size], ['Link works until', v.expires]] },
       { kind: 'button', label: 'Download your data', href: at(ctx.siteUrl, v.downloadPath) },
-      { kind: 'small', text: 'You’ll need to sign in to download it. After the link stops, ask again from your account.' },
+      { kind: 'small', text: 'You’ll need to sign in to download it. After the link stops, ask again from Your data and privacy.' },
     ],
   }),
 });
 
 const B03 = define({
-  ...row('B03', 'Account deletion scheduled', 'Later', 'Account holder', '“Delete my account”: 30 days to change your mind, and what happens to the reviews'),
+  ...row('B03', 'Account deletion scheduled', 'Now', 'Account holder', '“Delete my account”: 30 days to change your mind, and what happens to the reviews'),
   sample: { firstName: 'Aarav', date: '20 Jan 2027', keepReviews: true, reviews: 3 },
   build: (v, ctx) => ({
     stream: 'account',
@@ -54,15 +65,15 @@ const B03 = define({
     blocks: [
       { kind: 'h', text: 'Your account will be deleted' },
       { kind: 'p', text: md`Hi ${v.firstName}, as you asked, we’ll erase your account and personal data on ${v.date}. After that we can’t bring them back.` },
-      { kind: 'p', text: reviewsFate(v.keepReviews, v.reviews, false) },
+      ...only(v.reviews > 0, { kind: 'p', text: reviewsFate(v.keepReviews, v.reviews, false) }),
       { kind: 'button', label: 'Keep my account', href: at(ctx.siteUrl, '/account/delete/cancel') },
-      ...notYou(ctx, 'ask for this'),
+      stranger(ctx, 'ask for this'),
     ],
   }),
 });
 
 const B04 = define({
-  ...row('B04', 'Deletion in 3 days (proposed)', 'Later', 'Account holder', '3 days before erasure'),
+  ...row('B04', 'Deletion in 3 days', 'Now', 'Account holder', '3 days before erasure'),
   sample: { firstName: 'Aarav', date: '20 Jan 2027' },
   build: (v, ctx) => ({
     stream: 'account',
@@ -77,7 +88,7 @@ const B04 = define({
 });
 
 const B05 = define({
-  ...row('B05', 'Deletion cancelled', 'Later', 'Account holder', 'The person cancels'),
+  ...row('B05', 'Deletion cancelled', 'Now', 'Account holder', 'The person cancels'),
   sample: { firstName: 'Aarav' },
   build: (v, ctx) => ({
     stream: 'account',
@@ -86,13 +97,13 @@ const B05 = define({
     blocks: [
       { kind: 'h', text: 'Deletion cancelled' },
       { kind: 'p', text: md`Hi ${v.firstName}, you cancelled the deletion, so your account and reviews stay as they were.` },
-      ...notYou(ctx, 'cancel it'),
+      stranger(ctx, 'cancel it'),
     ],
   }),
 });
 
 const B06 = define({
-  ...row('B06', 'Account erased', 'Later', 'Account holder', 'Erasure done; reviews kept as “Former member” or deleted, as chosen'),
+  ...row('B06', 'Account erased', 'Now', 'Account holder', 'Erasure done; reviews kept as “Former member” or deleted, as chosen'),
   sample: { firstName: 'Aarav', keepReviews: true, reviews: 3 },
   build: (v) => ({
     stream: 'account',
@@ -100,7 +111,8 @@ const B06 = define({
     preheader: 'This is the last email we’ll send to this address.',
     blocks: [
       { kind: 'h', text: 'Your account is erased' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we’ve erased your account and personal data, as you asked. ${reviewsFate(v.keepReviews, v.reviews, true)}` },
+      { kind: 'p', text: md`Hi ${v.firstName}, we’ve erased your account and personal data, as you asked.` },
+      ...only(v.reviews > 0, { kind: 'p', text: reviewsFate(v.keepReviews, v.reviews, true) }),
       { kind: 'small', text: 'This is the last email we’ll send to this address. You can join again any time.' },
     ],
   }),

@@ -13,6 +13,7 @@ import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from './modules/identity';
 import { pageRoutes } from './modules/pages';
+import { privacyHandlers, privacyRoutes, sweepPrivacy } from './modules/privacy';
 import { promiseRoutes } from './modules/promises';
 import { reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
 import { accessGate, staffRoutes, sweepStaff } from './modules/staff';
@@ -38,10 +39,13 @@ export function createEventBus(): EventBus {
     .on('review.published', refresh)
     .on('review.status_changed', refresh)
     .on('review.status_changed', purge)
+    // An erased account's reviews: deleted ones leave the counts, kept ones change name.
+    .on('review.erased', refresh)
+    .on('review.erased', purge)
     .on('listing.changed', purge)
     .on('category.changed', purgeCategory);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, vendorEmailHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, vendorEmailHandlers, privacyHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -57,6 +61,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepIdentity(deps)),
     ...(await sweepStaff(deps)),
     ...(await sweepReviews(deps)),
+    ...(await sweepPrivacy(deps)),
     rateLimits: await sweepRateLimits(deps.db, now),
     sentEvents: await sweepSentEvents(deps.db, now),
   };
@@ -111,7 +116,8 @@ function drainAfterWrites(deps: Deps, bus: EventBus, opts: AppOptions): Middlewa
   return async (c, next) => {
     await next();
     if (c.req.method === 'GET' || c.req.method === 'HEAD') return;
-    const work = bus.drain(deps).catch((err) => deps.log('error', 'event drain failed', { error: String(err) }));
+    // A handler may emit the next step (a built copy, then its email); a few passes deliver that now, not at the next cron.
+    const work = bus.drainAll(deps, 3).catch((err) => deps.log('error', 'event drain failed', { error: String(err) }));
     if (opts.defer === 'inline') await work;
     else if (opts.defer) opts.defer(work);
   };
@@ -160,6 +166,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
 
   app.route('/', discoveryRoutes());
   app.route('/', identityRoutes());
+  app.route('/', privacyRoutes());
   app.route('/', reviewRoutes());
   app.route('/', vendorRoutes());
   app.route('/', commerceRoutes());

@@ -170,6 +170,7 @@ const WHOLE = new Intl.NumberFormat('en-US');
 const CENTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+const MOMENT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
 
 /** 1200 as "1,200". */
 export const num = (n: number): string => WHOLE.format(n);
@@ -181,6 +182,9 @@ export function formatUsd(cents: number): string {
 
 /** "21 Dec 2026", in India's time zone. */
 export const formatDate = (d: Date): string => DAY.format(d);
+
+/** "29 Dec 2026, 11:40 am", in India's time zone. */
+export const formatMoment = (d: Date): string => MOMENT.format(d).replace(' at ', ', ');
 
 /** "Dec 2026", in India's time zone. */
 export const formatMonth = (d: Date): string => MONTH.format(d);

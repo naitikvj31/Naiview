@@ -117,3 +117,17 @@ export async function saveDetails(deps: Deps, viewer: Viewer, listing: ListingRo
     return true;
   });
 }
+
+/** Businesses this person is the only active owner of. Deleting the account would leave them with no one in charge. */
+export async function ownedAlone(deps: Pick<Deps, 'db'>, userId: string): Promise<string[]> {
+  const mine = (await repo.membershipsOf(deps.db, userId)).filter((m) => m.role === 'owner' && m.status === 'active');
+  const alone = await Promise.all(mine.map(async (m) => ((await repo.activeOwners(deps.db, m.vendorId)).length === 1 ? m.vendor.name : null)));
+  return alone.filter((n): n is string => n !== null);
+}
+
+/** The business teams part of a data download. */
+export async function teamsOf(deps: Pick<Deps, 'db'>, userId: string) {
+  return (await repo.membershipsOf(deps.db, userId)).map((m) => ({ business: m.vendor.name, domain: m.vendor.domain, role: m.role, status: m.status, since: m.createdAt.toISOString() }));
+}
+
+export const leaveAllTeams = repo.leaveAllTeams;

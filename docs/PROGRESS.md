@@ -187,6 +187,19 @@ Sources of truth:
   - Speed: public pages run the same queries as before. The desk listing page adds one audit query on an existing index, run alongside the others (0.2 ms with 3,000 open reports for the same kind of query).
   - Checks: 463 tests, 490 browser tests (249 desktop, 241 phone). The business A to Z run now also edits details: a wrong price is refused with the field named, then a new plan, a feature and a colour are saved and seen by a fresh visitor.
 
+- [x] Your data and privacy, and Confirm it’s you (blueprint 58 and 59, needs canvas boards 23 to 25, migration 0012), 2026-12-22
+  - `/account/privacy`: what we keep, why and for how long; download your data; delete your account; your rights. Linked from the account page and the footer of every page.
+  - Download: pick the parts, confirm with a code, and the ZIP is built in the background, sealed with its own key and emailed (B02). The link works for 7 days, only for its owner while signed in; then the file is deleted. Twice in 30 days; a third ask is told the date.
+  - Left out of the download: risk scores, check reasons, trust weight, IP and device hashes, and team notes, because they would show how the checks work. A lawyer should confirm this.
+  - Delete: type DELETE, choose to keep the reviews (the default) or delete them, then confirm with a code. Erased 30 days later; Keep my account, on the account page and the privacy page, cancels. One reminder 3 days before (B04). The only owner of a business is asked to hand it over first.
+  - Erasure: kept reviews show “Former member” and lose their IP and device hashes; every other review, its replies, reports, appeals and proof files, the sign-in records and copies are deleted. Counts and cached pages update. The audit log keeps the bare account id so its chain stays whole; the email address is gone everywhere, and B06 is sent from an encrypted copy.
+  - Confirm it’s you: a 6-digit email code tied to one action and one signed-in browser. It lasts 10 minutes, 5 wrong tries end it, a new one can be sent after 30 seconds, 5 an hour at most. Passkeys, an app, backup codes, and payout or email changes wait until those features exist. The bigger code digits also show on the sign-in code page.
+  - Emails sent for real now: A23 (new, the confirm code) and B02 to B06, so 33 of 192.
+  - Events: after a write, the outbox now runs up to 3 rounds, so an event a handler emits (a built copy, then its email) goes out at once instead of at the next 5-minute cron. Found by the browser test. It runs after the response.
+  - Not built: the nominee (B07, B08) and consent records from section 59.
+  - Speed, read from the code, not measured: public pages run the same queries; a signed-in request reads one more column of the same row. Housekeeping finds due deletions through a partial index.
+  - Checks: 479 tests, 496 browser tests (252 desktop, 244 phone). New browser runs: download with a wrong code, then the right one, and open the ZIP; delete, see the warning on the account page, then keep the account.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.
@@ -198,10 +211,11 @@ Sources of truth:
   - home, `/categories`, category, product reviews, alternatives, compare and search
   - SEO title and description templates, JSON-LD, `sitemap.xml`, `robots.txt`, `llms.txt`
 - vendors imports catalog and identity: claim and the business dashboard.
+- privacy imports identity, reviews, vendors and trust: the download, the delete and the erasure that runs 30 days later.
 - commerce imports catalog, vendors and identity: `/go/`, website links (C01) and clicks.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.
-- Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
+- Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
 
 ## Next
 

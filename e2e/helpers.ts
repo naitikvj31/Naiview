@@ -16,10 +16,20 @@ function mailLines(): { to: string; kind: string; text: string }[] {
 /** How many emails have been sent so far; pass it to codeFor to wait for the next one. */
 export const mailCount = () => mailLines().length;
 
-/** Waits for a new sign-in email to this address and returns its 6-digit code. */
-export async function codeFor(email: string, before: number): Promise<string> {
+/** Waits for a new email of this kind to this address. */
+export async function mailOf(email: string, kind: string, before: number) {
   for (let i = 0; i < 50; i++) {
-    const mine = mailLines().slice(before).filter((m) => m.to === email && (m.kind === 'A01' || m.kind === 'F01'));
+    const m = mailLines().slice(before).find((x) => x.to === email && x.kind === kind);
+    if (m) return m;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`no ${kind} email was sent to ${email}`);
+}
+
+/** Waits for a new code email (sign-in by default) to this address and returns its 6-digit code. */
+export async function codeFor(email: string, before: number, kinds: string[] = ['A01', 'F01']): Promise<string> {
+  for (let i = 0; i < 50; i++) {
+    const mine = mailLines().slice(before).filter((m) => m.to === email && kinds.includes(m.kind));
     const code = mine.length ? /\b(\d{6})\b/.exec(mine[mine.length - 1]!.text)?.[1] : undefined;
     if (code) return code;
     await new Promise((r) => setTimeout(r, 100));

@@ -2,11 +2,12 @@
 import { randomDigits, randomToken, timingSafeEqual, uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import { ipPrefix, type Viewer } from '../../platform/http/context';
-import { audit, emit, hitLimit } from '../../platform/store';
+import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
 import { emailDomain, maskEmail } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { type Audience, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
+import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
 import * as repo from './repo';
+import type { ConfirmAction } from './tables';
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -200,6 +201,7 @@ export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer
     verificationLevel: user.verificationLevel,
     createdAt: user.createdAt,
     companyName: user.companyName,
+    deleteAt: user.deleteAt,
   };
 }
 
@@ -311,10 +313,174 @@ function summariseAgent(ua: string): string {
 }
 
 /** Deletes finished sign-in records (hourly housekeeping). Returns how many of each went. */
-export async function sweepIdentity(deps: Deps): Promise<{ codes: number; pauses: number; sessions: number }> {
+export async function sweepIdentity(deps: Deps): Promise<{ codes: number; pauses: number; sessions: number; confirmations: number }> {
   const now = deps.now().getTime();
-  const codes = await repo.deleteSpentCodes(deps.db, new Date(now - RETENTION.spentCodeGraceMin * MIN));
+  const grace = new Date(now - RETENTION.spentCodeGraceMin * MIN);
+  const codes = await repo.deleteSpentCodes(deps.db, grace);
   const pauses = await repo.deleteEndedPauses(deps.db, new Date(now));
   const sessions = await repo.deleteEndedSessions(deps.db, new Date(now - RETENTION.endedSessionDays * DAY));
-  return { codes, pauses, sessions };
+  const confirmations = await repo.deleteSpentConfirmations(deps.db, grace);
+  return { codes, pauses, sessions, confirmations };
+}
+
+// ---- Confirm it's you (section 58) ----
+
+/** How the code email and the confirm page name each change. */
+const CONFIRM_WHAT: Record<ConfirmAction, string> = { 'data.download': 'download your data', 'account.delete': 'delete your account' };
+
+type Signed = Pick<Viewer, 'id' | 'sessionId'>;
+
+/** Sends a code for one change and returns the confirmation to show. */
+export async function startConfirmation(deps: Deps, viewer: Signed, action: ConfirmAction, detail: Record<string, unknown>): Promise<{ kind: 'sent'; id: string } | { kind: 'error'; message: string }> {
+  const now = deps.now();
+  const user = await repo.findUserById(deps.db, viewer.id);
+  if (!user) return { kind: 'error', message: MSG.sendFailed };
+  const hit = await hitLimit(deps.db, `confirm-send:${viewer.id}`, CONFIRM.sendsPerHour, 3600, now);
+  if (!hit.ok) return { kind: 'error', message: MSG.confirmSendLimit(Math.ceil(hit.retryAfterSec / 60)) };
+  const id = uuidv7(now.getTime());
+  const code = randomDigits(CONFIRM.digits);
+  const row = { id, userId: viewer.id, sessionId: viewer.sessionId, action, detail, codeHash: await deps.keys.hash('confirm', `${id}:${code}`), createdAt: now, expiresAt: new Date(now.getTime() + CONFIRM.ttlMin * MIN) };
+  await deps.db.transaction((tx) => repo.openConfirmation(tx, row, now));
+  try {
+    await sendEmail(deps, await deps.keys.decrypt(user.emailEnc), 'A23', { code, what: CONFIRM_WHAT[action] });
+  } catch (err) {
+    deps.log('error', 'confirm code email failed', { error: String(err) });
+    await repo.spendConfirmation(deps.db, id, now);
+    return { kind: 'error', message: MSG.sendFailed };
+  }
+  return { kind: 'sent', id };
+}
+
+export interface ConfirmView {
+  id: string;
+  action: ConfirmAction;
+  detail: Record<string, unknown>;
+  masked: string;
+  resendAt: Date;
+}
+
+/** The confirmation this session opened, while it can still be used or renewed. */
+export async function confirmationView(deps: Deps, viewer: Signed & Pick<Viewer, 'emailMasked'>, id: string): Promise<ConfirmView | null> {
+  const row = await repo.findConfirmation(deps.db, id, viewer.id, viewer.sessionId);
+  if (!row) return null;
+  return { id: row.id, action: row.action, detail: row.detail, masked: viewer.emailMasked, resendAt: new Date(row.createdAt.getTime() + CONFIRM.resendAfterSec * 1000) };
+}
+
+export async function resendConfirmation(deps: Deps, viewer: Signed, id: string): Promise<{ kind: 'sent' } | { kind: 'error'; message: string } | { kind: 'gone' }> {
+  const now = deps.now();
+  const row = await repo.findConfirmation(deps.db, id, viewer.id, viewer.sessionId);
+  const user = row ? await repo.findUserById(deps.db, viewer.id) : undefined;
+  if (!row || !user) return { kind: 'gone' };
+  const waitMs = row.createdAt.getTime() + CONFIRM.resendAfterSec * 1000 - now.getTime();
+  if (waitMs > 0) return { kind: 'error', message: MSG.resendWait(Math.ceil(waitMs / 1000)) };
+  const hit = await hitLimit(deps.db, `confirm-send:${viewer.id}`, CONFIRM.sendsPerHour, 3600, now);
+  if (!hit.ok) return { kind: 'error', message: MSG.confirmSendLimit(Math.ceil(hit.retryAfterSec / 60)) };
+  const code = randomDigits(CONFIRM.digits);
+  await repo.renewConfirmation(deps.db, id, await deps.keys.hash('confirm', `${id}:${code}`), now, new Date(now.getTime() + CONFIRM.ttlMin * MIN));
+  await sendEmail(deps, await deps.keys.decrypt(user.emailEnc), 'A23', { code, what: CONFIRM_WHAT[row.action] });
+  return { kind: 'sent' };
+}
+
+export type ConfirmResult = { kind: 'done' } | { kind: 'wrong' | 'expired' | 'usedUp'; message: string } | { kind: 'gone' };
+
+/**
+ * Checks the code and, when it is right, runs the change in the same transaction that spends the code: if the change
+ * fails, the code still works, and two requests sent together can't both run it.
+ */
+export async function useConfirmation(
+  deps: Deps,
+  viewer: Signed,
+  id: string,
+  code: string,
+  act: (tx: Deps['db'], c: { action: ConfirmAction; detail: Record<string, unknown> }) => Promise<void>,
+): Promise<ConfirmResult> {
+  const { db, keys } = deps;
+  const now = deps.now();
+  const row = await repo.findConfirmation(db, id, viewer.id, viewer.sessionId);
+  if (!row) return { kind: 'gone' };
+  if (row.expiresAt <= now) return { kind: 'expired', message: MSG.confirmExpired };
+  const tries = await repo.takeConfirmTry(db, row.id, CONFIRM.maxTries);
+  if (tries === null) return { kind: 'usedUp', message: MSG.confirmUsedUp };
+  if (!timingSafeEqual(await keys.hash('confirm', `${row.id}:${code}`), row.codeHash)) {
+    return tries >= CONFIRM.maxTries ? { kind: 'usedUp', message: MSG.confirmUsedUp } : { kind: 'wrong', message: MSG.confirmWrong(CONFIRM.maxTries - tries) };
+  }
+  const done = await db.transaction(async (tx) => {
+    if (!(await repo.spendConfirmation(tx, row.id, now))) return false;
+    await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'confirm.passed', target: `user:${viewer.id}`, detail: { for: row.action } }, now);
+    await act(tx, { action: row.action, detail: row.detail });
+    return true;
+  });
+  return done ? { kind: 'done' } : { kind: 'gone' };
+}
+
+// ---- Deleting an account (section 59). The privacy module runs the flow; the account's own state lives here. ----
+
+/** Starts the wait before erasure. False when a delete was already waiting. */
+export async function markDeletion(tx: Deps['db'], userId: string, at: Date, keepReviews: boolean, now: Date): Promise<boolean> {
+  if (!(await repo.setDeletion(tx, userId, { at, keepReviews }, now))) return false;
+  await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.delete_scheduled', target: `user:${userId}`, detail: { at: at.toISOString(), keepReviews } }, now);
+  return true;
+}
+
+/** "Keep my account". False when no delete was waiting. */
+export async function clearDeletion(tx: Deps['db'], userId: string, now: Date): Promise<boolean> {
+  if (!(await repo.setDeletion(tx, userId, null, now))) return false;
+  await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.delete_cancelled', target: `user:${userId}` }, now);
+  return true;
+}
+
+export async function pendingDeletion(deps: Pick<Deps, 'db'>, userId: string): Promise<{ at: Date; keepReviews: boolean } | null> {
+  const user = await repo.findUserById(deps.db, userId);
+  return user?.deleteAt ? { at: user.deleteAt, keepReviews: user.deleteKeepReviews ?? true } : null;
+}
+
+export const deletionsDue = repo.deletionsDue;
+export const remindersDue = repo.remindersDue;
+export const markReminded = repo.markReminded;
+
+/** Erases the account row and its sign-in records. The audit log keeps that it happened, under the bare id. */
+export async function eraseAccount(tx: Deps['db'], user: { id: string; emailHash: string }, detail: Record<string, unknown>, now: Date): Promise<void> {
+  await repo.eraseUser(tx, user);
+  await audit(tx, { actorId: null, actorKind: 'system', action: 'account.erased', target: `user:${user.id}`, detail }, now);
+}
+
+/** What the account's own history says, in words, for the data download. */
+const HISTORY: Record<string, string> = {
+  'account.created': 'Created the account',
+  'session.started': 'Signed in',
+  'session.ended_others': 'Signed out everywhere else',
+  'emails.started': 'Turned an email on',
+  'emails.stopped': 'Turned an email off',
+  'confirm.passed': 'Confirmed it was them with a code',
+  'data.requested': 'Asked for a copy of their data',
+  'data.downloaded': 'Downloaded a copy of their data',
+  'account.delete_scheduled': 'Asked to delete the account',
+  'account.delete_cancelled': 'Kept the account',
+};
+
+/** The account part of a data download: profile, choices, sign-ins and history. */
+export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, userId: string) {
+  const user = await repo.findUserById(deps.db, userId);
+  if (!user) return null;
+  const [sessions, trail] = await Promise.all([repo.allSessions(deps.db, userId), auditTrail(deps.db, `user:${userId}`, Object.keys(HISTORY), 1000)]);
+  return {
+    account: {
+      name: user.displayName,
+      email: await deps.keys.decrypt(user.emailEnc),
+      nameOnReviews: user.displayStyle === 'full' ? 'Full name' : user.displayStyle === 'initials' ? 'Initials' : 'First name and initial',
+      company: user.companyName,
+      companyWebsite: user.companyWebsite,
+      memberSince: user.createdAt.toISOString(),
+      termsAccepted: user.termsAcceptedAt?.toISOString() ?? null,
+      emailChoices: { businessReplies: user.replyEmails, productNews: user.newsletter },
+      deleteOn: user.deleteAt?.toISOString() ?? null,
+    },
+    signIns: sessions.map((s) => ({
+      device: s.userAgent ?? 'A browser',
+      signedIn: s.createdAt.toISOString(),
+      lastActive: s.lastSeenAt.toISOString(),
+      ended: (s.revokedAt ?? (s.expiresAt <= deps.now() ? s.expiresAt : null))?.toISOString() ?? null,
+    })),
+    history: trail.map((r) => ({ what: HISTORY[r.action] ?? r.action, at: r.at.toISOString() })),
+  };
 }

@@ -99,6 +99,7 @@ export function pageRoutes() {
       <Article crumbs="Security" title="Security" lead="How we protect your account and data, and how to tell us about a problem.">
         <ul class="list">
           <li>Sign-in uses one-time codes; NaiView staff use passkeys only.</li>
+          <li>Downloading your data or deleting your account needs a fresh code from your inbox, even when you’re signed in.</li>
           <li>Emails and proof files are stored encrypted; session tokens are stored only as secure hashes.</li>
           <li>All traffic uses HTTPS. Pages block inline scripts with a strict content policy.</li>
           <li>Certifications such as ISO 27001 and SOC 2 are planned, not yet held.</li>
@@ -130,12 +131,16 @@ export function pageRoutes() {
           <li>Sign-in codes: about an hour after they are used or expire.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
           <li>Records of signed-in devices: 30 days after the session ends.</li>
-          <li>Your account and reviews: until you ask us to delete them.</li>
+          <li>A copy of your data you download: 7 days.</li>
+          <li>Your account: until you delete it. We erase it 30 days after you ask, and you choose whether your published reviews stay up under the name “Former member”.</li>
         </ul>
         <h2 class="h2">Visit tags</h2>
         <p class="p">When you click Visit website, NaiView may add tags (utm_source=naiview and a random visit id) to the link so the business can count visits from NaiView. The tags never include your name, email or account. You can turn them off on the privacy choices page.</p>
         <h2 class="h2">Your rights</h2>
-        <p class="p">India’s Digital Personal Data Protection Act, 2023 lets you see, correct or delete your data and withdraw your consent. Email privacy@naiview.com and we’ll do it.</p>
+        <p class="p">
+          India’s Digital Personal Data Protection Act, 2023 lets you see, correct or delete your data and withdraw your consent. Download a copy or delete your account from{' '}
+          <a href="/account/privacy">Your data and privacy</a>. For anything else, email privacy@naiview.com.
+        </p>
         <p class="p">
           <a href="/privacy/choices">Privacy choices</a>
         </p>

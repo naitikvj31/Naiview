@@ -206,8 +206,12 @@ describe('deciding a reader report', () => {
     const r = await live('taara-crm');
     await report(readers[0]!, r.id, 'other', 'The writer says the product has a mobile app, but it has none yet.');
     const [a, b] = await Promise.all([decide(mod, r.id, { outcome: 'keep', note: why }), decide(mod2, r.id, { outcome: 'remove', removeReason: 'fake', note: why })]);
-    expect([a.headers.get('location'), b.headers.get('location')].sort()).toEqual([`/reports?done=gone&r=${r.id}`, `/reports?done=keep&r=${r.id}`].sort());
-    expect((await row(r.id)).status).toBe('published');
+    // Either may win; the other is told it was already decided, and the review shows the winner's decision.
+    const where = [a.headers.get('location'), b.headers.get('location')];
+    expect(where.filter((w) => w === `/reports?done=gone&r=${r.id}`)).toHaveLength(1);
+    const kept = where.includes(`/reports?done=keep&r=${r.id}`);
+    expect(kept || where.includes(`/reports?done=remove&r=${r.id}`)).toBe(true);
+    expect((await row(r.id)).status).toBe(kept ? 'published' : 'removed');
     const target = `review:${(await row(r.id)).id}`;
     const decided = (await env.deps.db.select().from(auditLog)).filter((x) => x.action === 'report.decided' && x.target === target);
     expect(decided).toHaveLength(1);
