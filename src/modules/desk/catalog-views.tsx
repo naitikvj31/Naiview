@@ -1,8 +1,8 @@
 /** Catalog screens for the Trust lead: a listing's standing (A07) and a category's needs (A08). */
 import type { FieldError } from '../../platform/forms';
 import { formatDate, num, plural } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Icon, SelectField, TextArea, TextField } from '../../views/ui';
-import { type CategoryRow, type ListingRow, type ListingStanding, MAX_NEEDS, type NeedRow } from '../catalog';
+import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Icon, KeyValue, SelectField, TextArea, TextField } from '../../views/ui';
+import { type CategoryRow, type ListingRow, type ListingStanding, MAX_NEEDS, NEW_LISTING_TYPES, type NeedRow } from '../catalog';
 
 const STANDING: Record<ListingStanding, { label: string; hint: string; tone: 'ok' | 'bad' | 'warn' }> = {
   live: { label: 'Live', hint: 'In lists, search and rankings.', tone: 'ok' },
@@ -27,15 +27,68 @@ export interface ListingLine {
   category: string;
 }
 
-export function ListingsPage(props: { q: string; lines: ListingLine[] }) {
+export interface DraftLine {
+  listing: ListingRow;
+  category: string;
+  askedAt: Date;
+}
+
+function DraftsWaiting(props: { drafts: DraftLine[] }) {
+  if (props.drafts.length === 0) return null;
+  return (
+    <div class="tbl-wrap desk-table">
+      <h2 class="h3">New listings waiting ({props.drafts.length})</h2>
+      <table class="tbl tbl-cards">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Asked by</th>
+            <th>Category</th>
+            <th>Sent</th>
+            <th>
+              <span class="visually-hidden">Action</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {props.drafts.map(({ listing: l, category, askedAt }) => (
+            <tr>
+              <td>
+                <span class="strong">{l.name}</span>
+              </td>
+              <td data-label="Asked by">
+                {l.companyName} · {l.websiteDomain}
+              </td>
+              <td data-label="Category">{category}</td>
+              <td data-label="Sent">{formatDate(askedAt)}</td>
+              <td class="num">
+                <a href={`/listings/${l.slug}`} class="btn btn-secondary btn-sm">
+                  Check<span class="visually-hidden"> {l.name}</span>
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function ListingsPage(props: { q: string; lines: ListingLine[]; drafts: DraftLine[]; done?: string }) {
   return (
     <>
       <div class="desk-head">
         <div>
           <h1 class="h1">Listings</h1>
-          <p class="sub">Suspend a listing, or mark it no longer sold. Every change is logged.</p>
+          <p class="sub">Check new listings, suspend a listing, or mark it no longer sold. Every change is logged.</p>
         </div>
       </div>
+      {props.done ? (
+        <Alert tone="ok" role="status">
+          {props.done}
+        </Alert>
+      ) : null}
+      <DraftsWaiting drafts={props.drafts} />
       <SearchForm q={props.q} />
       {props.lines.length === 0 ? (
         <Card>
@@ -311,3 +364,93 @@ export function NeedsPage(props: {
     </>
   );
 }
+
+export interface DraftView {
+  listing: ListingRow;
+  category: string;
+  askedAt: Date;
+  askedBy: { name: string | null; emailMasked: string } | null;
+  /** Listings already live at the same website. */
+  sameSite: ListingRow[];
+}
+
+/** A new listing a business asked for: the desk checks the website and the business, then publishes or turns it down. */
+export function DraftPage(props: { draft: DraftView; reason: string; errors: FieldError[]; csrf: string }) {
+  const d = props.draft;
+  const l = d.listing;
+  return (
+    <div class="stack stack-lg">
+      <div class="desk-head">
+        <div>
+          <h1 class="h1">{l.name}</h1>
+          <p class="sub">A new listing, waiting since {formatDate(d.askedAt)}. Buyers can’t see it yet.</p>
+        </div>
+      </div>
+      <ErrorSummary errors={props.errors} />
+      <Card>
+        <KeyValue
+          rows={[
+            ['Product', l.name],
+            ['One line', l.tagline],
+            ['Category', d.category],
+            ['Kind', NEW_LISTING_TYPES.find(([k]) => k === l.type)?.[1] ?? l.type],
+            ['Company', l.companyName],
+            [
+              'Website',
+              <a href={`https://${l.websiteDomain}`} rel="noopener noreferrer nofollow" target="_blank">
+                {l.websiteDomain}
+              </a>,
+            ],
+            ['Asked by', d.askedBy ? `${d.askedBy.name ?? 'No name'} · ${d.askedBy.emailMasked}` : 'Account deleted'],
+            ['Proof', `Signed in with a work email at ${l.websiteDomain}`],
+          ]}
+        />
+        {d.sameSite.length ? (
+          <p class="small">
+            Also live at this website: {d.sameSite.map((x) => x.name).join(', ')}. Check this isn’t one of them under another name.
+          </p>
+        ) : null}
+      </Card>
+      <Card>
+        <h2 class="h2">Check</h2>
+        <ul class="checklist">
+          {[
+            'The website works and says what the product does and how to buy it.',
+            'The name is the product’s own, not a competitor’s or a lookalike.',
+            'It isn’t already on NaiView under another name.',
+            'It belongs in this category.',
+          ].map((t) => (
+            <li>
+              <Icon name="check" size={16} />
+              <span>{t}</span>
+            </li>
+          ))}
+        </ul>
+        <form method="post" action={`/listings/${l.slug}/publish`}>
+          <CsrfField token={props.csrf} />
+          <Button>Publish {l.name}</Button>
+        </form>
+      </Card>
+      <Card>
+        <h2 class="h2">Turn it down</h2>
+        <form method="post" action={`/listings/${l.slug}/decline`} class="stack">
+          <CsrfField token={props.csrf} />
+          <TextArea
+            id="reason"
+            label="Why we didn’t add it"
+            hint={`Finish the sentence for the business: “We didn’t add it, because …”. ${DECLINE.min} to ${DECLINE.max} characters.`}
+            value={props.reason}
+            error={errFor(props.errors, 'reason')}
+            rows={3}
+            maxlength={DECLINE.max + 50}
+          />
+          <div>
+            <Button kind="danger">Turn it down</Button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+export const DECLINE = { min: 10, max: 200 } as const;

@@ -1,9 +1,9 @@
 /** Catalog's database access. Only this module touches the catalog schema. */
-import { and, asc, count, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
-import { type ListingDetails, MAX_NEEDS, type NeedInput, needSlug } from './domain';
-import { categories, listings, MAX_PROMISES, needs, slugHistory } from './tables';
+import { type ListingDetails, MAX_NEEDS, type NeedInput, type NewListing, needSlug } from './domain';
+import { categories, listingRequests, listings, MAX_PROMISES, needs, slugHistory } from './tables';
 
 export type CategoryRow = typeof categories.$inferSelect;
 export type ListingRow = typeof listings.$inferSelect;
@@ -333,4 +333,128 @@ export async function needById(db: Db, id: string): Promise<NeedRow | undefined>
 
 export async function listingsOfVendor(db: Db, vendorId: string): Promise<ListingRow[]> {
   return db.select().from(listings).where(eq(listings.vendorId, vendorId)).orderBy(asc(listings.name));
+}
+
+// ---- New listings a business asks for ----------------------------------------------------------------
+
+export type ListingRequestRow = typeof listingRequests.$inferSelect;
+
+/** A listing by this name that buyers can see, or one already waiting. Names are compared without case. */
+export async function listingNamed(db: Db, name: string): Promise<ListingRow | undefined> {
+  const rows = await db
+    .select({ l: listings, declined: listingRequests.declinedAt })
+    .from(listings)
+    .leftJoin(listingRequests, eq(listingRequests.listingId, listings.id))
+    .where(and(sql`lower(${listings.name}) = lower(${name})`, sql`${listings.state} <> 'merged'`))
+    .limit(5);
+  return rows.find((r) => !(r.l.state === 'draft' && r.declined))?.l;
+}
+
+/** An address part nobody uses or used: the name's, or the name's with a number after it. */
+async function freeSlug(db: Db, name: string): Promise<string> {
+  const base = needSlug(name).slice(0, 60).replace(/-+$/, '') || 'listing';
+  for (let i = 1; i < 50; i++) {
+    const slug = i === 1 ? base : `${base}-${i}`;
+    const [taken] = await db.select({ id: listings.id }).from(listings).where(eq(listings.slug, slug)).limit(1);
+    const [old] = taken ? [] : await db.select({ s: slugHistory.oldSlug }).from(slugHistory).where(eq(slugHistory.oldSlug, slug)).limit(1);
+    if (!taken && !old) return slug;
+  }
+  return `${base}-${uuidv7().slice(-6)}`;
+}
+
+/** Adds the product as a draft of this business, and remembers who asked. */
+export async function insertDraft(db: Db, v: NewListing, o: { vendorId: string; by: string; color: string }, now: Date): Promise<ListingRow> {
+  const [row] = await db
+    .insert(listings)
+    .values({
+      id: uuidv7(now.getTime()),
+      vendorId: o.vendorId,
+      type: v.type,
+      slug: await freeSlug(db, v.name),
+      name: v.name,
+      tagline: v.tagline,
+      companyName: v.company,
+      websiteDomain: v.domain,
+      primaryCategoryId: v.categoryId,
+      state: 'draft',
+      logoColor: o.color,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+  await db.insert(listingRequests).values({ listingId: row!.id, requestedBy: o.by, createdAt: now });
+  return row!;
+}
+
+/** Drafts this person asked for, waiting or turned down. */
+export async function requestsBy(db: Db, userId: string): Promise<{ listing: ListingRow; request: ListingRequestRow }[]> {
+  const rows = await db
+    .select({ listing: listings, request: listingRequests })
+    .from(listingRequests)
+    .innerJoin(listings, eq(listings.id, listingRequests.listingId))
+    .where(and(eq(listingRequests.requestedBy, userId), eq(listings.state, 'draft')))
+    .orderBy(asc(listingRequests.createdAt));
+  return rows;
+}
+
+/** Drafts waiting for the desk, oldest first. */
+export async function draftsWaiting(db: Db, limit = 50): Promise<{ listing: ListingRow; request: ListingRequestRow }[]> {
+  return db
+    .select({ listing: listings, request: listingRequests })
+    .from(listingRequests)
+    .innerJoin(listings, eq(listings.id, listingRequests.listingId))
+    .where(and(eq(listings.state, 'draft'), isNull(listingRequests.declinedAt)))
+    .orderBy(asc(listingRequests.createdAt))
+    .limit(limit);
+}
+
+export async function requestOf(db: Db, listingId: string): Promise<ListingRequestRow | undefined> {
+  return (await db.select().from(listingRequests).where(eq(listingRequests.listingId, listingId)).limit(1))[0];
+}
+
+/** Puts a waiting draft live as the asking business's page. False when it isn't waiting any more. */
+export async function publishDraft(db: Db, listingId: string, now: Date): Promise<boolean> {
+  const [req] = await db.select().from(listingRequests).where(eq(listingRequests.listingId, listingId)).for('update');
+  if (!req || req.declinedAt) return false;
+  const rows = await db
+    .update(listings)
+    .set({ state: 'claimed', claimedAt: now, updatedAt: now })
+    .where(and(eq(listings.id, listingId), eq(listings.state, 'draft')))
+    .returning({ id: listings.id });
+  return rows.length === 1;
+}
+
+/** Turns a waiting draft down. False when it isn't waiting any more. */
+export async function declineDraft(db: Db, listingId: string, reason: string, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(listingRequests)
+    .set({ declinedAt: now, declineReason: reason })
+    .where(
+      and(
+        eq(listingRequests.listingId, listingId),
+        isNull(listingRequests.declinedAt),
+        inArray(listingRequests.listingId, db.select({ id: listings.id }).from(listings).where(eq(listings.state, 'draft'))),
+      ),
+    )
+    .returning({ id: listingRequests.listingId });
+  return rows.length === 1;
+}
+
+/** Deletes drafts turned down before this time. Returns how many. */
+export async function sweepDeclinedDrafts(db: Db, before: Date): Promise<number> {
+  const old = await db
+    .select({ id: listingRequests.listingId })
+    .from(listingRequests)
+    .innerJoin(listings, eq(listings.id, listingRequests.listingId))
+    .where(and(isNotNull(listingRequests.declinedAt), lt(listingRequests.declinedAt, before), eq(listings.state, 'draft')));
+  const ids = old.map((r) => r.id);
+  if (!ids.length) return 0;
+  await db.delete(listings).where(and(inArray(listings.id, ids), eq(listings.state, 'draft')));
+  await db.delete(listingRequests).where(inArray(listingRequests.listingId, ids));
+  return ids.length;
+}
+
+/** Listings buyers can see at this website, to spot a product listed twice. */
+export async function listedAt(db: Db, domain: string): Promise<ListingRow[]> {
+  return db.select().from(listings).where(and(eq(listings.websiteDomain, domain), inArray(listings.state, OPEN_STATES))).orderBy(asc(listings.name)).limit(20);
 }

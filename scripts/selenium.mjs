@@ -114,6 +114,8 @@ async function journeys(name) {
   const tag = `${name}${Date.now() % 1e6}`;
   // Both browsers share one server, so each claims and votes on its own listing. Votes from a network a business
   // signed in from don't count for that business, so the vote goes to a product nobody here manages.
+  // One business each: a second person at a domain already on NaiView lists through its team, not alone.
+  const NEW = name === 'chrome' ? { name: 'Kosh Ledger Chrome', slug: 'kosh-ledger-chrome', domain: 'koshledger.example' } : { name: 'Bahi Books', slug: 'bahi-books', domain: 'bahibooks.example' };
   const T = name === 'chrome'
     ? { vote: 'saral-sales', claim: 'chakra-crm', product: 'Chakra CRM', owner: 'farhan@chakracrm.example', company: 'Chakra Systems' }
     : { vote: 'meghdoot-crm', claim: 'taara-crm', product: 'Taara CRM', owner: 'neha@taaracrm.example', company: 'Taara Technologies' };
@@ -251,6 +253,17 @@ async function journeys(name) {
     await see('Promise made', 'promise is made');
     await signOut();
 
+    part = 'new listing';
+    await d.get(O + '/business/new'); await at(/\/signin/, 'listing a product asks to sign in');
+    await signIn(`anil.${tag}@${NEW.domain}`, 'business', { name: 'Anil Kumar', company: 'Kosh Labs' });
+    await at(/\/business\/new$/, 'back to the new listing form'); await sound('new listing page');
+    await button('Send for checking'); await see('Choose a category.', 'an empty form lists its problems');
+    await type('#f-name', NEW.name); await click('#f-category option:nth-child(2)'); await label('Software or app');
+    await type('#f-tagline', 'Sales ledger and follow-ups for small distributors.'); await button('Send for checking');
+    await at(/\/business\?sent=/, 'the new listing is sent'); await see('Being checked', 'it waits for the desk');
+    check('nobody else can open it yet', (await fetch(`${O}/products/${NEW.slug}/reviews`)).status === 404);
+    await signOut();
+
     part = 'invited customer';
     await d.get(new URL(/https?:\/\/\S+\/r\/[A-Za-z0-9_-]{20}/.exec(invite.text)[0]).href.replace(/^https?:\/\/[^/]+/, O));
     await see('asked for your review of Patang CRM', 'invite link opens');
@@ -305,6 +318,12 @@ async function journeys(name) {
       await tap(await d.findElement(By.xpath('//a[starts-with(normalize-space(),"Open")]'))); await at(/\/people\/[0-9a-f-]{36}$/, 'their account opens');
       await type('#f-lock-reason', 'Testing the lock from the desk journey'); await button('Lock account'); await see('Account locked. Every session ended.', 'the account locks');
       await type('#f-unlock-reason', 'Done testing the lock, unlocking again'); await button('Unlock account'); await see('Account unlocked.', 'and unlocks');
+      part = 'new listings';
+      await d.get(new URL(await d.getCurrentUrl()).origin + '/signin/role?next=/listings');
+      await click('label:has(input[name=role][value=admin])'); await button('Continue'); await at(/:\d+\/listings$/, 'an admin opens Listings');
+      await see('New listings waiting', 'new listings wait for a check'); await link(`Check ${NEW.name}`); await at(new RegExp(`/listings/${NEW.slug}$`), 'the new listing opens');
+      await button(`Publish ${NEW.name}`); await see(`${NEW.name} is live.`, 'the desk publishes it');
+      check('buyers can open it now', (await fetch(`${O}/products/${NEW.slug}/reviews`)).status === 200);
       await d.manage().deleteAllCookies();
       part = 'reviewer after';
       await d.get(O + '/signin'); await signIn(email);

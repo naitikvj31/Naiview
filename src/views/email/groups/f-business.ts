@@ -349,4 +349,20 @@ const F21 = define({
   }),
 });
 
-export const emailsF = { F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21 };
+const F22 = define({
+  ...row('F22', 'New listing not added', 'Now', 'The person who asked', 'The desk turns down a new listing'),
+  sample: { firstName: 'Nikhil', product: 'LedgerLeaf', reason: 'its website doesn’t say what the product does or how to buy it' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `We didn’t add ${v.product} to NaiView`,
+    preheader: 'Here’s why, and what to do next.',
+    blocks: [
+      { kind: 'h', text: `${v.product} wasn’t added` },
+      { kind: 'p', text: md`Hi ${v.firstName}, a person on our team checked ${v.product} and didn’t add it, because ${v.reason}.` },
+      { kind: 'p', text: md`Once that’s fixed, ${link('list it again', at(ctx.siteUrl, '/business/new'))}. Listing is free, and paying never changes what we decide.` },
+      { kind: 'sign', text: 'The NaiView team' },
+    ],
+  }),
+});
+
+export const emailsF = { F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22 };

@@ -99,6 +99,22 @@ export const listings = catalog.table(
   ],
 );
 
+/**
+ * A business asking to add a product NaiView doesn't list yet. The listing waits as a draft until the desk publishes
+ * it or turns it down; a turned-down draft is deleted 30 days later.
+ */
+export const listingRequests = catalog.table(
+  'listing_requests',
+  {
+    listingId: uuid('listing_id').primaryKey(),
+    requestedBy: uuid('requested_by').notNull(),
+    createdAt: ts('created_at').notNull(),
+    declinedAt: ts('declined_at'),
+    declineReason: text('decline_reason'),
+  },
+  (t) => [index('listing_requests_by_idx').on(t.requestedBy), index('listing_requests_created_idx').on(t.createdAt)],
+);
+
 /** Old slugs keep answering with a 301 forever (section 16). */
 export const slugHistory = catalog.table('slug_history', {
   oldSlug: text('old_slug').primaryKey(),

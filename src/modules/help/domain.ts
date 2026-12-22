@@ -129,9 +129,9 @@ export const ARTICLES: Article[] = [
     slug: 'claim-your-business-page',
     role: 'businesses',
     title: 'Claim your business page',
-    kw: 'claim listing verify owner company work email',
+    kw: 'claim listing verify owner company work email add new product list',
     steps: [
-      'Search for your product and choose Claim.',
+      'Search for your product and choose Claim. Not there? Choose List it on NaiView, and a person checks it before it goes live.',
       'Sign in with an email at your product’s own website domain. Lookalike domains don’t count.',
       'Once it’s yours you can reply to reviews and edit what buyers see. If someone at your company already claimed it, choose Ask to join.',
     ],

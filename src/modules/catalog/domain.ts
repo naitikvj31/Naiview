@@ -36,6 +36,74 @@ export function needSlug(name: string): string {
     .replace(/-+$/, '');
 }
 
+// ---- A product a business asks NaiView to add ----
+
+/** The kinds a business can choose when it lists a product. Local shops and D2C brands come later. */
+export const NEW_LISTING_TYPES = [
+  ['software', 'Software or app'],
+  ['ai_tool', 'AI tool'],
+  ['developer_tool', 'Developer tool'],
+  ['service', 'Service or agency'],
+] as const;
+
+export interface NewListingInput {
+  name: string;
+  company: string;
+  website: string;
+  category: string;
+  type: string;
+  tagline: string;
+}
+
+export interface NewListing {
+  name: string;
+  company: string;
+  /** The website's host, without www. */
+  domain: string;
+  categoryId: string;
+  type: (typeof NEW_LISTING_TYPES)[number][0];
+  tagline: string;
+}
+
+/** The host of what a person typed as their website: "https://www.patang.in/crm" is patang.in. Null when it isn't one. */
+function websiteHost(s: string): string | null {
+  const t = s.trim().toLowerCase();
+  if (!t || t.length > 200 || /\s/.test(t)) return null;
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(t) ? t : `https://${t}`);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    if (u.username || u.password || u.port) return null;
+    const host = u.hostname.replace(/^www\./, '');
+    return /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host) ? host : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Checks the new-listing form. The website's domain is checked against the person's work email by the caller. */
+export function checkNewListing(f: NewListingInput, categoryIds: Set<string>): { ok: true; value: NewListing } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const name = oneLine(f.name);
+  const company = oneLine(f.company);
+  const tagline = oneLine(f.tagline);
+  const n = charCount(name);
+  if (n < 2 || n > 60) errors.push({ field: 'name', message: 'Use 2 to 60 characters.' });
+  else if (hasContact(name) || !needSlug(name)) errors.push({ field: 'name', message: 'Use the product’s name, in letters or numbers.' });
+  const c = charCount(company);
+  if (c < 2 || c > 80) errors.push({ field: 'company', message: 'Use 2 to 80 characters.' });
+  else if (hasContact(company)) errors.push({ field: 'company', message: CONTACT });
+  const domain = websiteHost(f.website);
+  if (!domain) errors.push({ field: 'website', message: 'Enter the website’s address, like patangcrm.in.' });
+  if (!categoryIds.has(f.category)) errors.push({ field: 'category', message: 'Choose a category.' });
+  const type = NEW_LISTING_TYPES.find(([k]) => k === f.type)?.[0];
+  if (!type) errors.push({ field: 'type', message: 'Choose what it is.' });
+  const t = charCount(tagline);
+  if (t < 10 || t > 120) errors.push({ field: 'tagline', message: 'Use 10 to 120 characters.' });
+  else if (hasContact(tagline)) errors.push({ field: 'tagline', message: CONTACT });
+  if (errors.length || !domain || !type) return { ok: false, errors };
+  return { ok: true, value: { name, company, domain, categoryId: f.category, type, tagline } };
+}
+
 // ---- What a business writes on its own listing ----
 
 export const LOGO_COLORS = ['indigo', 'orange', 'green', 'pink', 'blue', 'violet', 'teal'] as const;

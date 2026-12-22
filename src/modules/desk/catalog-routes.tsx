@@ -9,12 +9,15 @@ import { charCount, tidyText } from '../../platform/text';
 import { notFound } from '../../views/errors';
 import { renderDesk } from '../../views/desk';
 import {
-  addNeed, allCategories, type CategoryRow, categoryListingIds, changeNeed, checkNeed, deleteNeed, deskListings, type ListingRow, type ListingStanding, listingBySlug, moveNeedUp,
-  type NeedChange, needById, type NeedRow, needsOf, promiseCounts, setStanding, standingOf,
+  addNeed, allCategories, type CategoryRow, categoryListingIds, changeNeed, checkNeed, declineDraft, deleteNeed, deskListings, draftsWaiting, listedAt, type ListingRow, type ListingStanding,
+  listingBySlug, moveNeedUp, type NeedChange, needById, type NeedRow, needsOf, promiseCounts, publishDraft, requestOf, setStanding, standingOf,
 } from '../catalog';
+import { personFor } from '../identity';
 import { needAnswerCounts, statusCounts } from '../reviews';
 import { namesOf, requireStaff } from '../staff';
-import { type HistoryLine, type ListingLine, ListingPage, ListingsPage, type NeedFormValues, type NeedLine, NeedsPage, standingLabel, type StandingForm } from './catalog-views';
+import {
+  DECLINE, DraftPage, type DraftView, type HistoryLine, type ListingLine, ListingPage, ListingsPage, type NeedFormValues, type NeedLine, NeedsPage, standingLabel, type StandingForm,
+} from './catalog-views';
 import { CATALOG, shell } from './shell';
 
 const STANDINGS: readonly ListingStanding[] = ['live', 'suspended', 'discontinued'];
@@ -25,6 +28,11 @@ const LISTING_DONE: Record<ListingStanding, (name: string) => string> = {
   live: (n) => `${n} is live again.`,
   suspended: (n) => `${n} is suspended. Its owners have an email.`,
   discontinued: (n) => `${n} is marked no longer sold.`,
+};
+
+const DRAFT_DONE: Record<string, (name: string) => string> = {
+  published: (n) => `${n} is live. The business has an email.`,
+  declined: (n) => `${n} wasn’t added. The business has an email with your reason.`,
 };
 
 const NEED_DONE: Record<string, string> = {
@@ -38,6 +46,8 @@ const NEED_DONE: Record<string, string> = {
 /** Why a listing changed, as its history on the desk says it. */
 function historyText(a: { action: string; detail: Record<string, unknown> }, by: string, listing: ListingRow): string {
   if (a.action === 'listing.claimed') return `Claimed by ${listing.companyName}`;
+  if (a.action === 'listing.requested') return `Listed by ${listing.companyName}`;
+  if (a.action === 'listing.published') return `Checked and published by ${by}`;
   if (a.action === 'listing.details') {
     const changed = (a.detail as { changed?: string[] }).changed ?? [];
     return changed.length ? `Details changed by ${listing.companyName}: ${changed.join(', ')}` : `Details saved by ${listing.companyName}, nothing changed`;
@@ -73,10 +83,72 @@ export function catalogRoutes() {
   r.get('/listings', only, async (c) => {
     const db = c.var.deps.db;
     const q = tidyText(c.req.query('q') ?? '').slice(0, 80);
-    const [found, cats] = await Promise.all([deskListings(db, q), allCategories(db)]);
+    const [found, cats, drafts] = await Promise.all([deskListings(db, q), allCategories(db), draftsWaiting(db)]);
     const names = new Map(cats.map((x) => [x.id, x.name]));
     const lines: ListingLine[] = found.map((l) => ({ listing: l, standing: standingOf(l)!, category: names.get(l.primaryCategoryId) ?? '' }));
-    return renderDesk(c, 'Listings', <ListingsPage q={q} lines={lines} />, { shell: await shell(c, '/listings') });
+    const waiting = drafts.map((d) => ({ listing: d.listing, category: names.get(d.listing.primaryCategoryId) ?? '', askedAt: d.request.createdAt }));
+    const doneOn = c.req.query('l') ? await listingBySlug(db, c.req.query('l')!) : undefined;
+    const done = doneOn ? DRAFT_DONE[c.req.query('done') ?? '']?.(doneOn.name) : undefined;
+    return renderDesk(c, 'Listings', <ListingsPage q={q} lines={lines} drafts={waiting} done={done} />, { shell: await shell(c, '/listings') });
+  });
+
+  // ---- New listings a business asked for --------------------------------------------------------------
+
+  async function draftPage(c: Ctx, l: ListingRow, o: { reason?: string; errors?: FieldError[] } = {}) {
+    const deps = c.var.deps;
+    const req = await requestOf(deps.db, l.id);
+    if (!req || req.declinedAt) return notFound(c);
+    const [cats, who, same] = await Promise.all([allCategories(deps.db), personFor(deps, req.requestedBy), listedAt(deps.db, l.websiteDomain)]);
+    const draft: DraftView = {
+      listing: l,
+      category: cats.find((x) => x.id === l.primaryCategoryId)?.name ?? '',
+      askedAt: req.createdAt,
+      askedBy: who ? { name: who.name, emailMasked: who.emailMasked } : null,
+      sameSite: same,
+    };
+    return renderDesk(c, l.name, <DraftPage draft={draft} reason={o.reason ?? ''} errors={o.errors ?? []} csrf={csrfToken(c)} />, {
+      shell: await shell(c, '/listings'),
+      status: o.errors?.length ? 422 : 200,
+    });
+  }
+
+  const draftOf = async (c: Ctx) => {
+    const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
+    return l?.state === 'draft' ? l : undefined;
+  };
+
+  r.post('/listings/:slug/publish', only, async (c) => {
+    const deps = c.var.deps;
+    const l = await draftOf(c);
+    if (!l) return notFound(c);
+    const now = deps.now();
+    const done = await deps.db.transaction(async (tx) => {
+      if (!(await publishDraft(tx, l.id, now))) return false;
+      await audit(tx, { actorId: c.var.staff!.memberId, actorKind: 'staff', action: 'listing.published', target: `listing:${l.id}` }, now);
+      await emit(tx, 'listing.changed', { listingId: l.id }, now);
+      await emit(tx, 'listing.published', { listingId: l.id }, now);
+      return true;
+    });
+    return c.redirect(done ? `/listings?done=published&l=${l.slug}` : '/listings', 303);
+  });
+
+  r.post('/listings/:slug/decline', only, async (c) => {
+    const deps = c.var.deps;
+    const l = await draftOf(c);
+    if (!l) return notFound(c);
+    const raw = str(await c.req.parseBody(), 'reason', 600);
+    const reason = tidyText(raw).replace(/\s+/g, ' ').replace(/^because\s+/i, '').replace(/[.\s]+$/, '');
+    if (charCount(reason) < DECLINE.min || charCount(reason) > DECLINE.max) {
+      return draftPage(c, l, { reason: raw, errors: [{ field: 'reason', message: `Finish the sentence for the business in ${DECLINE.min} to ${DECLINE.max} characters.` }] });
+    }
+    const now = deps.now();
+    const done = await deps.db.transaction(async (tx) => {
+      if (!(await declineDraft(tx, l.id, reason, now))) return false;
+      await audit(tx, { actorId: c.var.staff!.memberId, actorKind: 'staff', action: 'listing.declined', target: `listing:${l.id}`, detail: { reason } }, now);
+      await emit(tx, 'listing.declined', { listingId: l.id }, now);
+      return true;
+    });
+    return c.redirect(done ? `/listings?done=declined&l=${l.slug}` : '/listings', 303);
   });
 
   async function listingPage(c: Ctx, l: ListingRow, o: { form?: StandingForm; errors?: FieldError[]; done?: string } = {}) {
@@ -85,7 +157,7 @@ export function catalogRoutes() {
     const [counts, cats, standingTrail, detailsTrail] = await Promise.all([
       statusCounts(deps.db, [l.id]),
       allCategories(deps.db),
-      auditTrail(deps.db, `listing:${l.id}`, ['listing.claimed', 'listing.standing']),
+      auditTrail(deps.db, `listing:${l.id}`, ['listing.requested', 'listing.published', 'listing.claimed', 'listing.standing']),
       // Fetched apart, so a business saving often never pushes a suspension out of view.
       auditTrail(deps.db, `listing:${l.id}`, ['listing.details'], 5),
     ]);
@@ -112,6 +184,7 @@ export function catalogRoutes() {
 
   r.get('/listings/:slug', only, async (c) => {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
+    if (l?.state === 'draft') return draftPage(c, l);
     if (!l || !standingOf(l)) return notFound(c);
     const done = STANDINGS.find((s) => s === c.req.query('done'));
     return listingPage(c, l, { done: done ? LISTING_DONE[done](l.name) : undefined });

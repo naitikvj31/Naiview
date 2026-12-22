@@ -8,10 +8,11 @@ import { formatDate, num } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, Icon, LinkButton, LogoTile } from '../../views/ui';
-import { categoryById, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, MAX_PLANS, searchListings, TEAM_SIZES } from '../catalog';
+import { categoryById, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, MAX_PLANS, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
 import { requireViewer, takeFlash } from '../identity';
 import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesFor, replyCounts, REPLY_MAX, ReportPage, ReportSentPage, reportOf, saveReply, STATUS_LABEL, statusCounts, VENDOR_REASONS } from '../reviews';
 import { canEditListing, checkClaimEmail } from './domain';
+import { draftNote, newListingRoutes } from './new-listing';
 import { vendorById } from './repo';
 import * as svc from './service';
 import { type DetailsValues, ForBusinessesPage, type InboxTab, ListingDetailsPage, type PlanValues, ReviewsInboxPage } from './views';
@@ -30,6 +31,7 @@ export function vendorRoutes() {
   const r = new Hono<AppEnv>();
   r.use('/business', noteTeamNetwork);
   r.use('/business/*', noteTeamNetwork);
+  newListingRoutes(r);
 
   // Public and cacheable, so it lives apart from /business, which is private to each signed-in person.
   r.get('/for-businesses', (c) => {
@@ -48,8 +50,10 @@ export function vendorRoutes() {
   });
 
   r.get('/business', requireViewer('business'), async (c) => {
-    const mine = await svc.myListings(c.var.deps, c.var.viewer!.id);
-    const flash = takeFlash(c);
+    const [mine, asked] = await Promise.all([svc.myListings(c.var.deps, c.var.viewer!.id), requestsBy(c.var.deps.db, c.var.viewer!.id)]);
+    const requests = new Map(asked.map((a) => [a.listing.id, a.request]));
+    const sent = asked.find((a) => a.listing.slug === c.req.query('sent') && !a.request.declinedAt)?.listing;
+    const flash = sent ? `Thanks. A person checks ${sent.name} before it goes live, and we email you when it does.` : takeFlash(c);
     return render(
       c,
       { ...META, title: 'Your business listings | NaiView' },
@@ -60,19 +64,47 @@ export function vendorRoutes() {
             <h1 class="h1">Your business listings</h1>
             <p class="sub">Signed in as {c.var.viewer!.emailMasked}.</p>
           </div>
-          <LinkButton href="/business/claim" icon="search">
-            Find and claim a listing
-          </LinkButton>
+          <div class="row">
+            <LinkButton href="/business/claim" icon="search">
+              Find and claim a listing
+            </LinkButton>
+            <LinkButton href="/business/new" kind="secondary">
+              List a new product
+            </LinkButton>
+          </div>
         </div>
         {mine.length === 0 ? (
           <Card>
             <h2 class="h2">You don’t manage any listing yet</h2>
             <p class="p">Find your product or service and claim it free with an email at your company’s domain. Claiming lets you add website buttons to your page and see how many buyers use them.</p>
-            <LinkButton href="/business/claim">Find your listing</LinkButton>
+            <div class="row">
+              <LinkButton href="/business/claim">Find your listing</LinkButton>
+              <LinkButton href="/business/new" kind="secondary">
+                Not on NaiView? List it
+              </LinkButton>
+            </div>
           </Card>
         ) : (
           <div class="cards">
-            {mine.map(({ listing: l, role, status }) => (
+            {mine.map(({ listing: l, role, status }) => {
+              if (l.state === 'draft') {
+                const req = requests.get(l.id);
+                const declined = req?.declinedAt && req.declineReason ? { at: req.declinedAt, reason: req.declineReason } : null;
+                return (
+                  <Card>
+                    <div class="row">
+                      <LogoTile name={l.name} color={l.logoColor} />
+                      <div class="stack-xs stack grow">
+                        <span class="strong">{l.name}</span>
+                        <span class="small">{l.websiteDomain}</span>
+                      </div>
+                    </div>
+                    <div class="chips">{declined ? <Chip tone="bad">Not added</Chip> : <Chip tone="warn">Being checked</Chip>}</div>
+                    <p class="small">{draftNote(l, declined)}</p>
+                  </Card>
+                );
+              }
+              return (
               <Card>
                 <div class="row">
                   <LogoTile name={l.name} color={l.logoColor} />
@@ -95,7 +127,8 @@ export function vendorRoutes() {
                   </div>
                 ) : null}
               </Card>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>,
@@ -123,7 +156,11 @@ export function vendorRoutes() {
             Search
           </button>
         </form>
-        {q && found.length === 0 ? <Alert tone="info">We couldn’t find “{q}”. Listing a new business from your website address is coming soon.</Alert> : null}
+        {q && found.length === 0 ? (
+          <Alert tone="info">
+            We couldn’t find “{q}”. <a href="/business/new">List it on NaiView</a>: it’s free, and a person checks it before it goes live.
+          </Alert>
+        ) : null}
         <div class="stack">
           {found.map((l) => (
             <Card class="card-tight">

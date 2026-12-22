@@ -8,7 +8,7 @@ import { type AppEnv, type Ctx, type Defer, EDGE_TAG, withReaderZone } from './p
 import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders } from './platform/http/middleware';
 import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
-import { listingById } from './modules/catalog';
+import { listingById, sweepDeclinedDrafts } from './modules/catalog';
 import { commerceRoutes } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
@@ -70,6 +70,9 @@ export function createEventBus(): EventBus {
 export const CRONS = { deliver: '*/5 * * * *', housekeeping: '7 * * * *' } as const;
 
 /** Deletes records whose retention has run out (section 13). Safe to run at any time, and twice. */
+/** A turned-down new listing stays on the business's home page with the reason this long. */
+const DECLINED_DRAFT_DAYS = 30;
+
 export async function runHousekeeping(deps: Deps): Promise<Record<string, number>> {
   const now = deps.now();
   const counts = {
@@ -81,6 +84,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepTrust(deps)),
     ...(await sweepSafety(deps)),
     ...(await sweepHelp(deps)),
+    declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)),
     rateLimits: await sweepRateLimits(deps.db, now),
     auditChecks: await dailyAuditCheck(deps.db, now),
     sentEvents: await sweepSentEvents(deps.db, now),

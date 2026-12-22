@@ -367,6 +367,14 @@ Sources of truth:
   - The owner sees “Manage my profile” on it. Turning it on or off is logged, is in the data download, and the privacy notice says what it shows.
   - Not built: badges and levels, work email or LinkedIn checks, and the role line from the design. The design's city is left out: NaiView shows the country only.
   - Checks: 703 tests, 528 browser tests (268 desktop, 260 phone), Selenium 286 checks in Firefox and 335 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 674.9 KiB gzip.
+- [x] List a new product (VendorOnboarding in part, Z08 New listings waiting): `/business/new`, and claim search offers it when nothing matches.
+  - Name, company, website, category, kind and one line. The website must be on the domain of the person's work email, as for a claim; free and throwaway email domains can't list.
+  - The product waits as a draft: no public page, no search, no reviews, no invites or website buttons, and the business dashboard says “Being checked”. A business already on NaiView adds products through its team, so a stranger at the same domain can't. A name already listed points to its claim. 3 waiting per person, 10 tries an hour.
+  - The desk (trust leads and admins) sees “New listings waiting” on Listings, checks the website, who asked (name, address partly hidden) and other products at the same site, then publishes or turns it down with a reason.
+  - Publishing makes it the business's claimed page and sends F02. Turning down sends F22 with the reason, shows it on the business home, and deletes the draft 30 days later in housekeeping.
+  - F22 (“We didn’t add {product}”) is a new email, not yet drawn on the emails canvas. Emails are now 192 plus A23 and Hindi A01.
+  - Not built: reading the website to draft the listing (the design's AI step), DNS or file checks for people without a work email, logo upload, and adding categories from the desk.
+  - Checks: 717 tests, 532 browser tests (270 desktop, 262 phone), Selenium 297 checks in Firefox and 351 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 680.3 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -384,6 +392,7 @@ Sources of truth:
 - invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.
 - insights imports catalog, identity, vendors, reviews and invites: the business's review insights page (K10) and its CSV.
 - shortlists imports catalog, identity and discovery: the member's shortlist (B15).
+- catalog keeps new listings as drafts with `listing_requests`; vendors asks for one, and desk publishes or turns it down.
 - reviews owns the public reviewer profile (B07) and asks identity whose profile a code is. app.tsx clears product pages on `profile.changed`.
 - safety imports staff: “Is this really NaiView?” (Y06). desk imports safety for its Scam reports page.
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
