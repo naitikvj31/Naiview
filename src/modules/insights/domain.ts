@@ -20,6 +20,8 @@ const DAY = 86_400_000;
 export interface Fact {
   rating: number;
   parts: Record<string, number>;
+  /** By need id: true when it does the job. Needs the reviewer never had are left out. */
+  needAnswers: Record<string, boolean>;
   recommendScore: number;
   source: string;
   companySizeBand: string | null;
@@ -34,6 +36,16 @@ export interface Group {
   avg: number | null;
 }
 
+/** A need of the category: the share of reviewers who say it does the job. */
+export interface NeedGroup {
+  key: string;
+  label: string;
+  promised: boolean;
+  /** Null when under MIN_GROUP answers. */
+  count: number | null;
+  works: number | null;
+}
+
 export interface Summary {
   count: number;
   avg: number | null;
@@ -42,6 +54,7 @@ export interface Summary {
   parts: Group[];
   sources: Group[];
   sizes: Group[];
+  needs: NeedGroup[];
 }
 
 export interface Window {
@@ -62,7 +75,13 @@ function group(key: string, label: string, values: number[]): Group {
   return { key, label, count: values.length, avg: round1(values.reduce((a, b) => a + b, 0) / values.length) };
 }
 
-export function summarize(facts: Fact[], parts: [string, string][], sources: [string, string][], sizes: [string, string][]): Summary {
+export interface Need {
+  id: string;
+  name: string;
+  promised: boolean;
+}
+
+export function summarize(facts: Fact[], parts: [string, string][], sources: [string, string][], sizes: [string, string][], needs: Need[] = []): Summary {
   const big = facts.length >= MIN_GROUP;
   return {
     count: facts.length,
@@ -74,6 +93,11 @@ export function summarize(facts: Fact[], parts: [string, string][], sources: [st
     sizes: sizes.flatMap(([k, label]) => {
       const mine = facts.filter((f) => f.companySizeBand === k);
       return mine.length ? [group(k, label, mine.map((f) => f.rating))] : [];
+    }),
+    needs: needs.map((n) => {
+      const answers = facts.flatMap((f) => (n.id in f.needAnswers ? [f.needAnswers[n.id]] : []));
+      const big = answers.length >= MIN_GROUP;
+      return { key: n.id, label: n.name, promised: n.promised, count: big ? answers.length : null, works: big ? answers.filter(Boolean).length / answers.length : null };
     }),
   };
 }
@@ -178,6 +202,7 @@ export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to
   groups('Source', s.sources);
   groups('Company size', s.sizes);
   groups('Month', o.months);
+  s.needs.forEach((g) => rows.push(['Does it do the job', g.label, g.count ?? hidden, g.works === null ? '' : `${pct(g.works)} say it works`]));
   for (const [k, label] of STEPS) rows.push(['One-time links', label, o.funnel[k], '']);
   return `${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 }

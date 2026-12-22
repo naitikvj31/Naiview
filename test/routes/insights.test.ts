@@ -54,6 +54,7 @@ describe('who sees insights', () => {
     const page = await res.text();
     expect(page).toContain('Review insights');
     expect(page).toContain('aria-current="page">30 days');
+    expect(page).toContain('Does it do the job');
 
     const rival = new Browser(env);
     await rival.signIn('arvind@meghdoot.example', 'business');

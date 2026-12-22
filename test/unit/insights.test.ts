@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { biggestDrop, change, type Fact, incentiveCheck, insightsCsv, summarize } from '../../src/modules/insights/domain';
 
 const at = new Date('2026-12-10T00:00:00Z');
-const fact = (o: Partial<Fact> = {}): Fact => ({ rating: 4, parts: { support: 4, setup: 0 }, recommendScore: 9, source: 'organic', companySizeBand: '11_50', publishedAt: at, ...o });
+const fact = (o: Partial<Fact> = {}): Fact => ({ rating: 4, parts: { support: 4, setup: 0 }, needAnswers: {}, recommendScore: 9, source: 'organic', companySizeBand: '11_50', publishedAt: at, ...o });
 const PARTS: [string, string][] = [['support', 'Support'], ['setup', 'Getting started']];
 const SOURCES: [string, string][] = [['organic', 'Organic'], ['incentivized', 'Incentivized']];
 const SIZES: [string, string][] = [['11_50', '11–50 people'], ['1_10', '1–10 people']];
@@ -18,6 +18,18 @@ describe('summarize', () => {
     ]);
     expect(s.sizes).toEqual([{ key: '11_50', label: '11–50 people', count: 5, avg: 3.6 }]);
     expect(s.sources[1]).toEqual({ key: 'incentivized', label: 'Incentivized', count: null, avg: null });
+  });
+
+  it('shares who say a need is met, from 5 answers, leaving out reviewers who never had it', () => {
+    const needs = [
+      { id: 'n1', name: 'Works with Tally', promised: true },
+      { id: 'n2', name: 'WhatsApp follow-ups', promised: false },
+    ];
+    const facts = [...Array.from({ length: 4 }, () => fact({ needAnswers: { n1: true, n2: true } })), fact({ needAnswers: { n1: false } }), fact()];
+    expect(summarize(facts, PARTS, SOURCES, SIZES, needs).needs).toEqual([
+      { key: 'n1', label: 'Works with Tally', promised: true, count: 5, works: 0.8 },
+      { key: 'n2', label: 'WhatsApp follow-ups', promised: false, count: null, works: null },
+    ]);
   });
 
   it('shows no average or recommend share under 5 reviews', () => {

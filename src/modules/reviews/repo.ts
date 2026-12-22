@@ -145,6 +145,7 @@ export interface InsightFact {
   rating: number;
   /** A plain object type, so callers can read it by any key. */
   parts: { [K in keyof PartRatings]: number };
+  needAnswers: Record<string, boolean>;
   recommendScore: number;
   source: string;
   companySizeBand: string | null;
@@ -157,6 +158,7 @@ export async function liveSince(db: Db, listingId: string, since: Date): Promise
     .select({
       rating: reviews.rating,
       parts: reviews.parts,
+      needAnswers: reviews.needAnswers,
       recommendScore: reviews.recommendScore,
       source: reviews.source,
       companySizeBand: reviews.companySizeBand,

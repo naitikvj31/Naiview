@@ -279,15 +279,16 @@ Sources of truth:
   - Tiles: average stars, published reviews, the share who chose 9 or 10, and links that became published reviews.
   - The link funnel reads the one-time link records with the same rules as Invite customers (K01): Sent, Opened, Sent a review, Published. It names the step where most people stop, with one thing to try.
   - Stars for each part (“Didn’t use it” isn’t counted), reviews by source with the 90-day incentive checks (more than half incentivized, or incentivized reviews 0.5 stars above the rest), and averages by company size.
+  - “Does it do the job”: for each need of the category, the share of reviewers who say it works, with promised needs marked. It takes the place of the design’s feature thumbs, using the answers reviewers already give.
   - Published reviews only. Any group under 5 reviews or answers shows no number, on screen or in the CSV.
   - The CSV has totals only: stars, parts, sources, sizes, months and link counts. Its link is signed for the listing, the person and the period, works for 24 hours, and isn’t cached. A cell can’t run as a formula in a spreadsheet.
   - It is its own module, `insights`, which reads reviews and invites through their public functions.
   - Different from the design, on purpose:
     - The funnel has 4 steps, not 5. A link records only when the customer presses Start my review (“Opened” on K01), because mail scanners open every link on their own.
     - No “Growth plan” chip, because paid plans aren’t built yet.
-    - No feature thumbs (the thumbs aren’t built).
+    - The needs card instead of feature thumbs: the review form asks about needs, not features.
     - No “Edit the message and reminders” button (K07 isn’t built).
-  - Checks: 584 tests, 510 browser tests (259 desktop, 251 phone), Selenium 235 checks in Firefox and 257 in Chrome. Lighthouse 100 on all 16 runs; script 16.2 KB, pages 1.2 KB larger (the stylesheet); Worker 630.9 KiB gzip.
+  - Checks: 585 tests, 510 browser tests (259 desktop, 251 phone), Selenium 235 checks in Firefox and 257 in Chrome. Lighthouse 100 on all 16 runs; script 16.2 KB, pages 1.3 KB larger (the stylesheet); Worker 631.4 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

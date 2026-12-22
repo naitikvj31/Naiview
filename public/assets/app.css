@@ -603,6 +603,9 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .meters .num, .stat .n { font-variant-numeric: tabular-nums; }
 .groups li { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .groups li:first-child { padding-top: 0; }
+.works { font-size: 14px; }
+.works-ok { color: var(--ok); }
+.works-bad { color: var(--bad); }
 .checks { gap: 10px; }
 .checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 20px; color: var(--label); }
 .checks .ic { flex: none; margin-top: 2px; color: var(--teal-d); }

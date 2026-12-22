@@ -1,8 +1,8 @@
 /** Screen K10: review insights for a business. */
 import { formatDate, num } from '../../platform/text';
-import { Alert, Bar, Card, Crumbs, Icon, LinkButton } from '../../views/ui';
+import { Alert, Bar, Card, Chip, Crumbs, Icon, LinkButton } from '../../views/ui';
 import type { ListingRow } from '../catalog';
-import { biggestDrop, change, type Group, MIN_GROUP, pct, PERIODS, type PeriodKey, STEPS } from './domain';
+import { biggestDrop, change, type Group, MIN_GROUP, type NeedGroup, pct, PERIODS, type PeriodKey, STEPS } from './domain';
 import type { Insights } from './service';
 
 const HIDDEN = `Under ${MIN_GROUP}`;
@@ -72,6 +72,28 @@ function Parts(props: { parts: Group[] }) {
         ))}
       </ul>
       <p class="small">“Didn’t use it” isn’t an answer, so each part can have fewer answers than reviews.</p>
+    </Card>
+  );
+}
+
+function Needs(props: { needs: NeedGroup[] }) {
+  if (!props.needs.length) return null;
+  return (
+    <Card label="Does it do the job">
+      <div class="stack stack-xs">
+        <h2 class="h2">Does it do the job</h2>
+        <p class="small">What reviewers answered for each need of your category. Buyers rank products by these answers.</p>
+      </div>
+      <div>
+        {props.needs.map((g) => (
+          <div class="part-row">
+            <span class="label">
+              {g.label} {g.promised ? <Chip tone="teal">Promised</Chip> : null}
+            </span>
+            {g.works === null ? <span class="small">{HIDDEN} answers</span> : <strong class={`works ${g.works >= 0.8 ? 'works-ok' : g.works < 0.5 ? 'works-bad' : ''}`}>{pct(g.works)} say it works · {num(g.count!)} answers</strong>}
+          </div>
+        ))}
+      </div>
     </Card>
   );
 }
@@ -194,6 +216,7 @@ export function InsightsPage(props: { listing: ListingRow; i: Insights; csv: str
         <div class="main">
           <Funnel i={i} base={base} />
           <Parts parts={n.parts} />
+          <Needs needs={n.needs} />
         </div>
         <div class="side">
           <Sources i={i} />
