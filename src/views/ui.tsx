@@ -484,3 +484,29 @@ export function KeyValue(props: { rows: [string, Child][] }) {
     </dl>
   );
 }
+
+/** The site key, and why the check failed last time. */
+export interface HumanAsk {
+  siteKey: string;
+  error?: string;
+}
+
+/** Cloudflare Turnstile, shown only when a form is being sent far more than usual (platform/human.ts). */
+export function HumanCheck(props: HumanAsk & { why: string }) {
+  return (
+    <div class="human-check">
+      <p>{props.why}</p>
+      <div class="cf-turnstile" data-sitekey={props.siteKey} data-size="flexible" />
+      <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer />
+      <noscript>
+        <span class="err">This check needs JavaScript. Turn it on, or try again in an hour.</span>
+      </noscript>
+      {props.error ? (
+        <span class="err" id="e-human" role="alert">
+          <Icon name="alert" size={14} />
+          {props.error}
+        </span>
+      ) : null}
+    </div>
+  );
+}

@@ -1,11 +1,12 @@
-/** Scam checks and reports. */
-import { and, count, desc, eq, lt } from 'drizzle-orm';
-import { uuidv7 } from '../../platform/crypto';
+/** Scam checks and reports, and complaints to the Grievance Officer. */
+import { and, asc, count, desc, eq, lt } from 'drizzle-orm';
+import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
-import { audit, hitLimit } from '../../platform/store';
+import { audit, emit, hitLimit } from '../../platform/store';
+import { emailDate, sendEmail } from '../../views/email/send';
 import { activeStaffByEmail } from '../staff';
-import { DOMAIN, readPasted, SCAM, type Verdict, verdictOf } from './domain';
-import { scamReports } from './tables';
+import { DOMAIN, GRIEVANCE, type Grievance, readPasted, SCAM, topicLabel, type Verdict, verdictOf } from './domain';
+import { grievances, scamReports } from './tables';
 
 const DAY = 86_400_000;
 const ipKey = (deps: Deps, ip: string) => deps.keys.hash('ip', ip);
@@ -63,8 +64,119 @@ export async function closeScamReport(deps: Deps, staffId: string, id: string): 
   });
 }
 
-/** Daily: reports go a year after they were sent. */
-export async function sweepSafety(deps: Deps): Promise<{ scamReports: number }> {
-  const gone = await deps.db.delete(scamReports).where(lt(scamReports.createdAt, new Date(deps.now().getTime() - SCAM.keepDays * DAY))).returning({ id: scamReports.id });
-  return { scamReports: gone.length };
+// ---- Grievance Officer -------------------------------------------------------------------------------
+
+export type Filed = { kind: 'filed'; caseId: string; dueAt: Date } | { kind: 'limited' };
+
+/**
+ * Anyone may complain, signed in or not, so the form can send B11 to any address: one network may send 3 an hour,
+ * and one address gets at most 3 a day, so it can't be used to flood someone's inbox.
+ */
+export async function fileGrievance(deps: Deps, ip: string, g: Grievance): Promise<Filed> {
+  const now = deps.now();
+  if (!(await hitLimit(deps.db, `grievance:${await ipKey(deps, ip)}`, GRIEVANCE.perHour, 3600, now)).ok) return { kind: 'limited' };
+  if (!(await hitLimit(deps.db, `grievance-to:${await deps.keys.hash('email', g.email)}`, GRIEVANCE.perAddressPerDay, 86_400, now)).ok) return { kind: 'limited' };
+  const [nameEnc, emailEnc] = await Promise.all([deps.keys.encrypt(g.name), deps.keys.encrypt(g.email)]);
+  const dueAt = new Date(now.getTime() + GRIEVANCE.days * DAY);
+  return deps.db.transaction(async (tx) => {
+    for (;;) {
+      const caseId = `GR-${randomId(6).toUpperCase()}`;
+      const [row] = await tx
+        .insert(grievances)
+        .values({ id: uuidv7(), caseId, topic: g.topic, link: g.link, body: g.body, nameEnc, emailEnc, createdAt: now, dueAt })
+        .onConflictDoNothing({ target: grievances.caseId })
+        .returning({ id: grievances.id });
+      if (!row) continue;
+      await audit(tx, { actorKind: 'system', actorId: null, action: 'safety.grievance_filed', target: caseId, detail: { topic: g.topic } }, now);
+      await emit(tx, 'grievance.filed', { id: row.id }, now);
+      return { kind: 'filed', caseId, dueAt };
+    }
+  });
+}
+
+export interface GrievanceView {
+  id: string;
+  caseId: string;
+  topic: string;
+  link: string;
+  body: string;
+  name: string;
+  email: string;
+  status: 'open' | 'decided';
+  decision: string | null;
+  createdAt: Date;
+  dueAt: Date;
+  decidedAt: Date | null;
+}
+
+async function viewOf(deps: Deps, r: typeof grievances.$inferSelect): Promise<GrievanceView> {
+  const [name, email] = await Promise.all([deps.keys.decrypt(r.nameEnc), deps.keys.decrypt(r.emailEnc)]);
+  return { id: r.id, caseId: r.caseId, topic: r.topic, link: r.link, body: r.body, name, email, status: r.status, decision: r.decision, createdAt: r.createdAt, dueAt: r.dueAt, decidedAt: r.decidedAt };
+}
+
+export async function grievanceCounts(deps: Deps): Promise<{ open: number; decided: number }> {
+  const rows = await deps.db.select({ status: grievances.status, n: count() }).from(grievances).groupBy(grievances.status);
+  const n = (s: 'open' | 'decided') => Number(rows.find((r) => r.status === s)?.n ?? 0);
+  return { open: n('open'), decided: n('decided') };
+}
+
+/** Open ones by deadline, soonest first; decided ones newest first. */
+export async function grievanceList(deps: Deps, show: 'open' | 'decided', limit = 100): Promise<GrievanceView[]> {
+  const order = show === 'open' ? asc(grievances.dueAt) : desc(grievances.decidedAt);
+  const rows = await deps.db.select().from(grievances).where(eq(grievances.status, show)).orderBy(order).limit(limit);
+  return Promise.all(rows.map((r) => viewOf(deps, r)));
+}
+
+export async function grievanceByCase(deps: Deps, caseId: string): Promise<GrievanceView | null> {
+  if (!/^GR-[0-9A-Z]{6}$/.test(caseId)) return null;
+  const [row] = await deps.db.select().from(grievances).where(eq(grievances.caseId, caseId)).limit(1);
+  return row ? viewOf(deps, row) : null;
+}
+
+/** False when someone already decided it. The decision goes to the person word for word, in B12. */
+export async function decideGrievance(deps: Deps, staffId: string, caseId: string, decision: string): Promise<boolean> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const rows = await tx
+      .update(grievances)
+      .set({ status: 'decided', decision, decidedBy: staffId, decidedAt: now })
+      .where(and(eq(grievances.caseId, caseId), eq(grievances.status, 'open')))
+      .returning({ id: grievances.id, dueAt: grievances.dueAt });
+    const row = rows[0];
+    if (!row) return false;
+    await audit(tx, { actorKind: 'staff', actorId: staffId, action: 'safety.grievance_decided', target: caseId, detail: { late: now > row.dueAt } }, now);
+    await emit(tx, 'grievance.decided', { id: row.id }, now);
+    return true;
+  });
+}
+
+const firstName = (name: string) => name.split(' ')[0] ?? name;
+
+async function grievanceById(deps: Deps, id: string): Promise<GrievanceView | null> {
+  const [row] = await deps.db.select().from(grievances).where(eq(grievances.id, id)).limit(1);
+  return row ? viewOf(deps, row) : null;
+}
+
+export const safetyHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  // B11 Grievance received: the acknowledgement the IT Rules ask for within 24 hours, sent at once.
+  'grievance.filed': async (deps, p) => {
+    const g = await grievanceById(deps, String(p.id));
+    if (g) await sendEmail(deps, g.email, 'B11', { firstName: firstName(g.name), caseId: g.caseId, about: topicLabel(g.topic), due: emailDate(g.dueAt) });
+  },
+  // B12 Grievance resolved: the decision, and where to appeal.
+  'grievance.decided': async (deps, p) => {
+    const g = await grievanceById(deps, String(p.id));
+    if (g?.decision) await sendEmail(deps, g.email, 'B12', { firstName: firstName(g.name), caseId: g.caseId, decision: g.decision });
+  },
+};
+
+/** Daily: scam reports go a year after they were sent; grievances a year after they were decided. Open ones stay. */
+export async function sweepSafety(deps: Deps): Promise<{ scamReports: number; grievances: number }> {
+  const now = deps.now().getTime();
+  const gone = await deps.db.delete(scamReports).where(lt(scamReports.createdAt, new Date(now - SCAM.keepDays * DAY))).returning({ id: scamReports.id });
+  const decided = await deps.db
+    .delete(grievances)
+    .where(and(eq(grievances.status, 'decided'), lt(grievances.decidedAt, new Date(now - GRIEVANCE.keepDays * DAY))))
+    .returning({ id: grievances.id });
+  return { scamReports: gone.length, grievances: decided.length };
 }

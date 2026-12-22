@@ -11,7 +11,8 @@ import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { type Audience, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
 import * as svc from './service';
-import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, type HumanAsk, LockedPage, SecurePage, SignInPage, ThisWasMePage } from './views';
+import type { HumanAsk } from '../../views/ui';
+import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockedPage, SecurePage, SignInPage, ThisWasMePage } from './views';
 
 const SIGNIN_DESCRIPTION = 'Sign in to NaiView with a one-time code sent to your email. Write reviews, follow their checks and manage your business listing.';
 

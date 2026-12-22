@@ -24,6 +24,7 @@ const STAFF = [
   ['farhan', 'Farhan Ali', 'trust_lead'],
   ['pooja', 'Pooja Sinha', 'moderator'],
   ['omar', 'Omar Sheikh', 'trust_lead'],
+  ['ira', 'Ira Bose', 'trust_lead'],
 ] as const;
 const invites = STAFF.map(([user, name, roles]) => `PGLITE_DIR=${DATA}/pg PORT=${PORT} npx tsx scripts/staff-invite.ts --email ${user}@naiview.com --name "${name}" --roles ${roles} >> ${DATA}/staff.log`).join(' && ');
 

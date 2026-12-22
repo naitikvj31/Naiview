@@ -619,7 +619,7 @@ export function discoveryRoutes() {
     const name = c.req.param('name').replace(/\.xml$/, '');
     if (name === 'core') {
       const help = ['/help', ...ARTICLES.map((a) => `/help/${a.slug}`)];
-      return xml(c, urlset(['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/is-this-naiview', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }))));
+      return xml(c, urlset(['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/is-this-naiview', '/trust/grievance', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }))));
     }
     const file = /^products-([1-9][0-9]{0,3})$/.exec(name);
     if (!file && name !== 'categories' && name !== 'best-for' && name !== 'compare') return notFound(c);

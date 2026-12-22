@@ -150,6 +150,7 @@ export function pageRoutes() {
           <li>The known-browser and time zone cookies: one year in your browser.</li>
           <li>Your shortlist and notes: until you remove them or delete your account.</li>
           <li>Scam reports: one year.</li>
+          <li>Grievances: your name, email and complaint, until one year after our decision.</li>
           <li>Earlier versions of your reviews: as long as the review, and erased with your account even if you keep the review up.</li>
           <li>A copy of your data you download: 7 days.</li>
           <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>
@@ -162,6 +163,10 @@ export function pageRoutes() {
         <p class="p">
           India’s Digital Personal Data Protection Act, 2023 lets you see, correct or delete your data and withdraw your consent. Download a copy or delete your account from{' '}
           <a href="/account/privacy">Your data and privacy</a>. For anything else, email privacy@naiview.com.
+        </p>
+        <h2 class="h2">Complaints</h2>
+        <p class="p">
+          Write to our <a href="/trust/grievance">Grievance Officer</a>. You get a case number at once and a decision within 15 days. If you’re not happy with how we handled your personal data, you can then complain to the Data Protection Board of India.
         </p>
         <p class="p">
           <a href="/privacy/choices">Privacy choices</a>
@@ -182,7 +187,7 @@ export function pageRoutes() {
         <h2 class="h2">Businesses</h2>
         <p class="p">Claiming a listing is free. Paid plans are billed in USD; Indian businesses with a GSTIN are charged 18% GST. No plan lets a business remove honest reviews or change rankings.</p>
         <h2 class="h2">Disputes</h2>
-        <p class="p">These terms are governed by the laws of India.</p>
+        <p class="p">These terms are governed by the laws of India. Complaints go to our <a href="/trust/grievance">Grievance Officer</a>, who decides within 15 days.</p>
       </Article>,
     ),
   );

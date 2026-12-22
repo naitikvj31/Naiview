@@ -3,7 +3,7 @@ import type { Ctx } from '../../platform/http/context';
 import type { DeskShell } from '../../views/desk';
 import { queueCounts, reportCounts, type Decider } from '../reviews';
 import { unreadNoCount } from '../help';
-import { scamReportCounts } from '../safety';
+import { grievanceCounts, scamReportCounts } from '../safety';
 import { ROLE_NAME, type StaffRole } from '../staff';
 
 /** Support and admins sign in to the same desk but don't decide reviews. */
@@ -24,6 +24,9 @@ export const PEOPLE: readonly StaffRole[] = ['support', 'trust_lead'];
 /** Who locks and unlocks a member account (Z03). */
 export const LOCK: readonly StaffRole[] = ['trust_lead'];
 
+/** Who decides complaints to the Grievance Officer (Y07). At launch the founder, as a trust lead. */
+export const GRIEVANCES: readonly StaffRole[] = ['trust_lead'];
+
 /** Who adds staff and changes roles (A05). Admins manage access but don't decide reviews. */
 export const TEAM: readonly StaffRole[] = ['admin'];
 
@@ -36,6 +39,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Read scam reports and help feedback', SAFETY],
   ['Find a member and sign them out everywhere', PEOPLE],
   ['Lock or unlock a member account', LOCK],
+  ['Decide grievances', GRIEVANCES],
   ['Read the audit log', AUDIT],
   ['Add staff and change roles', TEAM],
 ];
@@ -82,6 +86,10 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
       items: [{ label: 'Scam reports', href: '/scam-reports', icon: 'shield', count: n.open }, ...(PEOPLE.includes(role) ? [{ label: 'People', href: '/people', icon: 'user' as const }] : [])],
     });
     nav.push({ title: 'Help', items: [{ label: 'Help feedback', href: '/help-feedback', icon: 'chat', count: help }] });
+  }
+  if (GRIEVANCES.includes(role)) {
+    const g = await grievanceCounts(c.var.deps);
+    nav.push({ title: 'Legal and policy', items: [{ label: 'Grievances', href: '/grievances', icon: 'file', count: g.open }] });
   }
   const control: DeskShell['nav'][number]['items'] = [];
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });

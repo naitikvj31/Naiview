@@ -1,8 +1,8 @@
 /** Screen Y06: “Is this really NaiView?” */
 import type { Child } from 'hono/jsx';
 import { num } from '../../platform/text';
-import { Alert, Button, Card, CsrfField, ErrorSummary, errFor, type FieldError, Icon, KeyValue, LinkButton, TextArea, TextField } from '../../views/ui';
-import { ASKS, reportNumber, SCAM, type Verdict } from './domain';
+import { Alert, Button, Card, CsrfField, ErrorSummary, errFor, type FieldError, type HumanAsk, HumanCheck, Icon, KeyValue, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
+import { ASKS, GRIEVANCE, GRIEVANCE_TOPICS, type GrievanceForm, reportNumber, SCAM, type Verdict } from './domain';
 
 export const PATH = '/trust/is-this-naiview';
 
@@ -161,6 +161,93 @@ export function ScamCheckPage(props: { q: string; verdict?: Verdict | null; csrf
             <LinkButton href="/trust/how-we-check" kind="ghost" iconRight="arrow">
               How we check reviews
             </LinkButton>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const GRIEVANCE_PATH = '/trust/grievance';
+export const GRIEVANCE_EMAIL = 'grievance@naiview.com';
+
+export interface GrievanceSent {
+  caseId: string;
+  maskedEmail: string;
+  due: string;
+}
+
+export function GrievancePage(props: {
+  officer: string | null; csrf: string; form: GrievanceForm; errors: FieldError[]; sent?: GrievanceSent; refused?: string; human?: HumanAsk;
+}) {
+  const f = props.form;
+  return (
+    <div class="wrap">
+      <div class="stack stack-sm">
+        <h1 class="h1">Complain to our Grievance Officer</h1>
+        <p class="sub">About a review or reply, your personal data, or a decision on your account. You get a case number by email at once, and a decision within {GRIEVANCE.days} days.</p>
+      </div>
+      <div class="two-col">
+        <div class="main">
+          <Card label="Send a grievance" id="grievance">
+            <h2 class="h2">Send a grievance</h2>
+            {props.sent ? (
+              <Alert tone="ok" role="status" title={`Thank you. Your case is ${props.sent.caseId}.`}>
+                We emailed {props.sent.maskedEmail} to confirm. Our decision comes by {props.sent.due}.
+              </Alert>
+            ) : null}
+            {props.refused ? (
+              <Alert tone="bad" role="alert">
+                {props.refused}
+              </Alert>
+            ) : null}
+            <ErrorSummary errors={props.errors} />
+            <form method="post" action={`${GRIEVANCE_PATH}#grievance`} class="stack" id="grievance-form" novalidate>
+              <CsrfField token={props.csrf} />
+              <RadioList id="topic" legend="What is it about?" options={GRIEVANCE_TOPICS.map(([k, t]) => [k, t])} value={f.topic} error={errFor(props.errors, 'topic')} />
+              <TextField id="link" label="Link to it" optional hint="The NaiView page it’s about, if there is one." value={f.link} error={errFor(props.errors, 'link')} maxlength={300} inputmode="url" autocomplete="off" />
+              <TextArea
+                id="body"
+                label="What happened, and what should we do?"
+                hint={`${GRIEVANCE.bodyMin} to ${num(GRIEVANCE.bodyMax)} characters.`}
+                value={f.body}
+                error={errFor(props.errors, 'body')}
+                rows={6}
+                maxlength={GRIEVANCE.bodyMax}
+              />
+              <TextField id="name" label="Your name" value={f.name} error={errFor(props.errors, 'name')} maxlength={80} autocomplete="name" />
+              <TextField id="email" label="Your email" type="email" hint="For the case number and our decision." value={f.email} error={errFor(props.errors, 'email')} maxlength={254} autocomplete="email" inputmode="email" />
+              {props.human ? <HumanCheck {...props.human} why="Many complaints are coming from this network, so we check you’re a person first." /> : null}
+              <div>
+                <Button icon="mail">Send to the Grievance Officer</Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+        <div class="side">
+          <Card label="Grievance Officer">
+            <h2 class="h2">Grievance Officer</h2>
+            <KeyValue
+              rows={[
+                ...(props.officer ? [['Name', props.officer] as [string, string]] : []),
+                ['Email', GRIEVANCE_EMAIL],
+                ['Case number', 'Within 24 hours, by email'],
+                ['Decision', `Within ${GRIEVANCE.days} days`],
+              ]}
+            />
+          </Card>
+          <Card label="Faster for one review">
+            <h2 class="h2">Faster for one review</h2>
+            <p class="p">Use “Report this review” under it. A moderator looks at reports first, often the same day.</p>
+            <p class="p">For a copy of your data or to delete your account, use your privacy page.</p>
+            <LinkButton href="/account/privacy" kind="ghost" iconRight="arrow">
+              Your data and privacy
+            </LinkButton>
+          </Card>
+          <Card label="If you disagree">
+            <h2 class="h2">If you disagree</h2>
+            <p class="p">You can appeal our decision to the Grievance Appellate Committee at gac.gov.in within 30 days.</p>
+            <p class="p">About your personal data, you can also complain to the Data Protection Board of India.</p>
           </Card>
         </div>
       </div>

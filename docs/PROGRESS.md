@@ -375,6 +375,14 @@ Sources of truth:
   - F22 (“We didn’t add {product}”) is a new email, not yet drawn on the emails canvas. Emails are now 192 plus A23 and Hindi A01.
   - Not built: reading the website to draft the listing (the design's AI step), DNS or file checks for people without a work email, logo upload, and adding categories from the desk.
   - Checks: 717 tests, 532 browser tests (270 desktop, 262 phone), Selenium 297 checks in Firefox and 351 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 680.3 KiB gzip.
+- [x] Grievance Officer (Y07 in part): `/trust/grievance` for anyone, and Legal and policy › Grievances on the desk (decision 0007).
+  - What it is about, a link, what happened, name and email. The case number shows on the page and comes by email at once (B11); the decision is due in 15 days.
+  - Trust leads decide on the desk: open cases by deadline, “Late by” after 15 days, the person's address partly hidden, and a link that opens only when it is a NaiView page. The decision goes word for word by email (B12) with how to appeal to the Grievance Appellate Committee. Filing and deciding are logged.
+  - The officer's name comes from `GRIEVANCE_OFFICER`, required in production. The footer, privacy notice, terms and sitemap link to the page.
+  - Name and email are encrypted; a case is deleted a year after its decision. 3 an hour per network, 3 a day to one address; Turnstile only when far more than usual are sent (the check now lives in `views/ui.tsx` for both forms).
+  - B11 and B12 are now Now.
+  - Not built: the rest of Y07 (court orders, government notices, police requests, the second approver from Legal, hiding in India only, the transparency count).
+  - Checks: 730 tests, 534 browser tests (271 desktop, 263 phone), Selenium 305 checks in Firefox and 364 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 685.2 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -394,7 +402,7 @@ Sources of truth:
 - shortlists imports catalog, identity and discovery: the member's shortlist (B15).
 - catalog keeps new listings as drafts with `listing_requests`; vendors asks for one, and desk publishes or turns it down.
 - reviews owns the public reviewer profile (B07) and asks identity whose profile a code is. app.tsx clears product pages on `profile.changed`.
-- safety imports staff: “Is this really NaiView?” (Y06). desk imports safety for its Scam reports page.
+- safety imports staff: “Is this really NaiView?” (Y06) and the Grievance Officer (Y07). desk imports safety for its Scam reports and Grievances pages.
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
 - privacy also imports shortlists, to put it in the download and erase it.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.

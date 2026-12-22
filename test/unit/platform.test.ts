@@ -30,10 +30,13 @@ describe('configuration', () => {
     expect(() => loadConfig({ ...access, TURNSTILE_SITE_KEY: '1x00000000000000000000AA', TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA' })).toThrow(/test keys/);
     const human = { ...access, TURNSTILE_SITE_KEY: '0x4AAAAAAAsite', TURNSTILE_SECRET_KEY: '0x4AAAAAAAsecret' };
     // Without email nobody could sign in.
-    expect(() => loadConfig(human)).toThrow(/SES_REGION/);
-    const ok = loadConfig({ ...human, SES_REGION: 'ap-south-1', SES_ACCESS_KEY_ID: 'AKIAEXAMPLE000000000', SES_SECRET_ACCESS_KEY: 'example0secret0key0for0tests0only0000000' });
+    expect(() => loadConfig(human)).toThrow(/GRIEVANCE_OFFICER/);
+    const officer = { ...human, GRIEVANCE_OFFICER: 'Asha Verma' };
+    expect(() => loadConfig(officer)).toThrow(/SES_REGION/);
+    const ok = loadConfig({ ...officer, SES_REGION: 'ap-south-1', SES_ACCESS_KEY_ID: 'AKIAEXAMPLE000000000', SES_SECRET_ACCESS_KEY: 'example0secret0key0for0tests0only0000000' });
     expect(ok.turnstile).toEqual({ siteKey: '0x4AAAAAAAsite', secret: '0x4AAAAAAAsecret' });
     expect(ok.siteUrl).toBe('https://naiview.com');
+    expect(ok.grievanceOfficer).toBe('Asha Verma');
     expect(ok.secureCookies).toBe(true);
     expect(ok.access).toEqual({ teamDomain: 'naiview.cloudflareaccess.com', aud: 'a'.repeat(64) });
   });

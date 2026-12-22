@@ -41,6 +41,7 @@ function startSite(): ChildProcess {
       HMAC_KEY: randomBytes(32).toString('base64'),
       ENC_KEY: randomBytes(32).toString('base64'),
       MAIL_POSTAL_ADDRESS: 'NaiView, Example Road, India',
+      GRIEVANCE_OFFICER: 'Sample Officer',
       ACCESS_TEAM_DOMAIN: 'naiview.cloudflareaccess.com',
       ACCESS_AUD: randomBytes(32).toString('hex'),
       // Production won't start without person-check keys. These pages never show the check, so made-up ones do.

@@ -1,5 +1,6 @@
 /** “Is this really NaiView?” (section 63, screen Y06): pure rules, no database. */
-import { charCount, normalizeEmail, tidyText } from '../../platform/text';
+import type { FieldError } from '../../platform/forms';
+import { charCount, normalizeEmail, num, tidyText } from '../../platform/text';
 
 /** Our own domain: every real NaiView link and email address is on it. */
 export const DOMAIN = 'naiview.com';
@@ -113,3 +114,51 @@ export function checkReport(f: ReportForm): { ok: true; text: string; email: str
 }
 
 export const reportNumber = (n: number) => `SC-${n}`;
+
+// ---- Grievance Officer -------------------------------------------------------------------------------
+
+export const GRIEVANCE = { bodyMin: 30, bodyMax: 2000, decisionMin: 20, decisionMax: 1000, days: 15, perHour: 3, perAddressPerDay: 3, keepDays: 365 };
+
+export const GRIEVANCE_TOPICS = [
+  ['content', 'A review, reply or other content on NaiView'],
+  ['data', 'How NaiView handles my personal data'],
+  ['account', 'My account or a decision about it'],
+  ['other', 'Something else'],
+] as const;
+type GrievanceTopic = (typeof GRIEVANCE_TOPICS)[number][0];
+
+export interface GrievanceForm {
+  topic: string;
+  link: string;
+  body: string;
+  name: string;
+  email: string;
+}
+
+export interface Grievance {
+  topic: GrievanceTopic;
+  link: string;
+  body: string;
+  name: string;
+  email: string;
+}
+
+export function checkGrievance(f: GrievanceForm): { ok: true; value: Grievance } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const topic = GRIEVANCE_TOPICS.find(([k]) => k === f.topic)?.[0];
+  if (!topic) errors.push({ field: 'topic', message: 'Choose what it is about.' });
+  const link = tidyText(f.link).replace(/\s+/g, '');
+  if (charCount(link) > 300) errors.push({ field: 'link', message: 'Use up to 300 characters.' });
+  const body = tidyText(f.body);
+  const n = charCount(body);
+  if (n < GRIEVANCE.bodyMin || n > GRIEVANCE.bodyMax) errors.push({ field: 'body', message: `Use ${GRIEVANCE.bodyMin} to ${num(GRIEVANCE.bodyMax)} characters.` });
+  const name = tidyText(f.name).replace(/\s+/g, ' ');
+  if (charCount(name) < 2 || charCount(name) > 80) errors.push({ field: 'name', message: 'Use 2 to 80 characters.' });
+  const email = normalizeEmail(f.email);
+  if (!email) errors.push({ field: 'email', message: 'Enter an email address like name@example.com.' });
+  if (errors.length || !topic || !email) return { ok: false, errors };
+  return { ok: true, value: { topic, link, body, name, email } };
+}
+
+/** What a grievance is about, as the email and the desk say it. */
+export const topicLabel = (t: string): string => GRIEVANCE_TOPICS.find(([k]) => k === t)?.[1] ?? 'Something else';

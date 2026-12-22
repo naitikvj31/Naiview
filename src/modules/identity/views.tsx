@@ -4,7 +4,7 @@ import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
 import { formatDate } from '../../platform/text';
 import {
-  Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, Icon, type IconName, KeyValue, LinkButton, Logo, Segmented, TextField,
+  Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, Segmented, TextField,
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
 import type { Audience } from './domain';
@@ -52,30 +52,6 @@ function AudienceTabs(props: { current: Audience | 'team'; next: string | null }
 }
 
 /** Shown only when the route asks for it: too many tries from one network, or from everywhere at once. */
-export interface HumanAsk {
-  siteKey: string;
-  error?: string;
-}
-
-function HumanCheckBlock(props: HumanAsk) {
-  return (
-    <div class="human-check">
-      <p>Lots of codes are being asked for right now, so we check you’re a person first.</p>
-      <div class="cf-turnstile" data-sitekey={props.siteKey} data-size="flexible" />
-      <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer />
-      <noscript>
-        <span class="err">This check needs JavaScript. Turn it on, or try again in an hour.</span>
-      </noscript>
-      {props.error ? (
-        <span class="err" id="e-human" role="alert">
-          <Icon name="alert" size={14} />
-          {props.error}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
 export function SignInPage(props: {
   audience: Audience | 'team'; next: string | null; email?: string; error?: string; info?: string; csrf: string; human?: HumanAsk;
 }) {
@@ -117,7 +93,7 @@ export function SignInPage(props: {
           placeholder="you@company.com"
           autofocus={!props.human}
         />
-        {props.human ? <HumanCheckBlock {...props.human} /> : null}
+        {props.human ? <HumanCheck {...props.human} why="Lots of codes are being asked for right now, so we check you’re a person first." /> : null}
         <Button size="lg" block>
           Send code
         </Button>

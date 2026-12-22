@@ -1,6 +1,6 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, voter, shortlist, reporter, scam check, help, privacy, invites, business owner (insights, visits, print kit),
+ * buyer, reviewer, voter, shortlist, reporter, scam check, grievance, help, privacy, invites, business owner (insights, visits, print kit),
  * claim, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
  *
@@ -182,6 +182,16 @@ async function journeys(name) {
     await type('#f-text', 'offers@naiveiw.com asked us to pay by UPI to take down a one-star review.'); await button('Send report');
     await see('Your report is SC-', 'the report gets a number'); await sound('scam check page');
 
+    part = 'grievance';
+    await d.get(O + '/'); await link('Grievance Officer'); await at(/\/trust\/grievance$/, 'the footer opens the Grievance Officer'); await sound('grievance page');
+    await button('Send to the Grievance Officer'); await see('Choose what it is about.', 'an empty grievance lists its problems');
+    await pick('topic', 'content'); await type('#f-body', 'A review of my shop gives my home address. I reported it and it is still up.');
+    await type('#f-name', 'Asha Verma'); const wronged = `asha.${name}@shop.example`; await type('#f-email', wronged);
+    const filedFrom = mails().length; await button('Send to the Grievance Officer');
+    await see('Your case is GR-', 'the grievance gets a case number');
+    const grievance = /GR-[0-9A-Z]{6}/.exec(await src())[0];
+    check('the case number comes by email at once', (await mailTo(wronged, filedFrom, new RegExp(grievance))).kind === 'B11');
+
     part = 'help';
     await d.get(O + '/'); await link('Help center'); await at(/\/help$/, 'the footer opens the help center'); await sound('help center');
     await type('#f-q', 'delete account'); await button('Search'); await see('for “delete account”', 'help search finds articles');
@@ -324,6 +334,13 @@ async function journeys(name) {
       await see('New listings waiting', 'new listings wait for a check'); await link(`Check ${NEW.name}`); await at(new RegExp(`/listings/${NEW.slug}$`), 'the new listing opens');
       await button(`Publish ${NEW.name}`); await see(`${NEW.name} is live.`, 'the desk publishes it');
       check('buyers can open it now', (await fetch(`${O}/products/${NEW.slug}/reviews`)).status === 200);
+      part = 'grievances';
+      await d.get(new URL(await d.getCurrentUrl()).origin + '/signin/role?next=/grievances');
+      await click('label:has(input[name=role][value=trust_lead])'); await button('Continue'); await at(/:\d+\/grievances$/, 'a trust lead opens Grievances');
+      await link(grievance); await at(new RegExp(`/grievances/${grievance}$`), 'the case opens'); await see('Asha Verma', 'it says who complained');
+      await type('#f-decision', 'We removed the review. It gave your home address, which our guidelines don’t allow.');
+      const decidedFrom = mails().length; await button('Send decision'); await see('Decision sent. They have it by email.', 'the decision is sent');
+      check('the decision reaches them by email', (await mailTo(wronged, decidedFrom, /gac\.gov\.in/)).kind === 'B12');
       await d.manage().deleteAllCookies();
       part = 'reviewer after';
       await d.get(O + '/signin'); await signIn(email);

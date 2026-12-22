@@ -16,7 +16,7 @@ import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites } from './modules/invites';
 import { helpRoutes, sweepHelp } from './modules/help';
-import { safetyRoutes, sweepSafety } from './modules/safety';
+import { safetyHandlers, safetyRoutes, sweepSafety } from './modules/safety';
 import { shortlistRoutes } from './modules/shortlists';
 import { pageRoutes } from './modules/pages';
 import { privacyHandlers, privacyRoutes, sweepPrivacy } from './modules/privacy';
@@ -60,7 +60,7 @@ export function createEventBus(): EventBus {
     .on('profile.changed', purgeAuthor)
     .on('category.changed', purgeCategory);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, vendorEmailHandlers, privacyHandlers, invitesHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, vendorEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;

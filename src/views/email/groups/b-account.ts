@@ -189,7 +189,7 @@ const B10 = define({
 const grievanceSign = (caseId: string): Block => ({ kind: 'sign', text: `NaiView Grievance Officer · Case ${caseId}` });
 
 const B11 = define({
-  ...row('B11', 'Grievance received', 'Later', 'Complainant', 'The grievance form is sent; case number; acknowledged within 24 hours'),
+  ...row('B11', 'Grievance received', 'Now', 'Complainant', 'The grievance form is sent; case number; acknowledged within 24 hours'),
   sample: { firstName: 'Aarav', caseId: 'GR-2K9D', about: 'A review I reported is still up', due: '5 Jan 2027' },
   build: (v) => ({
     stream: 'trust',
@@ -206,7 +206,7 @@ const B11 = define({
 });
 
 const B12 = define({
-  ...row('B12', 'Grievance resolved', 'Later', 'Complainant', 'Within 15 days; how to appeal to the Grievance Appellate Committee within 30 days'),
+  ...row('B12', 'Grievance resolved', 'Now', 'Complainant', 'Within 15 days; how to appeal to the Grievance Appellate Committee within 30 days'),
   sample: { firstName: 'Aarav', caseId: 'GR-2K9D', decision: 'We removed the review. It named a staff member and gave their phone number, which our guidelines don’t allow.' },
   build: (v) => ({
     stream: 'trust',

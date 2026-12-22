@@ -1,5 +1,5 @@
 // Cloudflare Workers config (section 12). Secrets (HMAC_KEY, ENC_KEY) are set with `wrangler secret put`, never here.
-// ACCESS_TEAM_DOMAIN, ACCESS_AUD, MAIL_POSTAL_ADDRESS, TURNSTILE_SITE_KEY and SES_REGION are still to be added, and the
+// ACCESS_TEAM_DOMAIN, ACCESS_AUD, MAIL_POSTAL_ADDRESS, GRIEVANCE_OFFICER, TURNSTILE_SITE_KEY and SES_REGION are still to be added, and the
 // secrets TURNSTILE_SECRET_KEY, SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY (docs/EMAIL.md); the Worker won't start without them.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
