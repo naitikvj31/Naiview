@@ -65,9 +65,9 @@ const isId = (v: string) => /^[0-9a-f-]{36}$/.test(v);
 export function privacyRoutes() {
   const r = new Hono<AppEnv>();
 
-  r.get('/account/privacy', requireViewer(), (c) => privacyPage(c, freshForms()));
+  r.get('/account/privacy', requireViewer('member', { evenLocked: true }), (c) => privacyPage(c, freshForms()));
 
-  r.post('/account/privacy/download', requireViewer(), async (c) => {
+  r.post('/account/privacy/download', requireViewer('member', { evenLocked: true }), async (c) => {
     const body = await c.req.parseBody({ all: true });
     const raw = body.part;
     const values = (Array.isArray(raw) ? raw : [raw]).filter((v): v is string => typeof v === 'string').slice(0, 10);
@@ -79,7 +79,7 @@ export function privacyRoutes() {
     return c.redirect(`/account/privacy/confirm/${started.id}`, 303);
   });
 
-  r.post('/account/privacy/delete', requireViewer(), async (c) => {
+  r.post('/account/privacy/delete', requireViewer('member', { evenLocked: true }), async (c) => {
     const viewer = c.var.viewer!;
     const body = await c.req.parseBody();
     const input = { keep: str(body, 'keep', 10), word: str(body, 'word', 40) };
@@ -92,12 +92,12 @@ export function privacyRoutes() {
     return c.redirect(`/account/privacy/confirm/${started.id}`, 303);
   });
 
-  r.get('/account/privacy/confirm/:id', requireViewer(), (c) => {
+  r.get('/account/privacy/confirm/:id', requireViewer('member', { evenLocked: true }), (c) => {
     const id = c.req.param('id');
     return isId(id) ? confirmPage(c, id) : c.redirect('/account/privacy', 303);
   });
 
-  r.post('/account/privacy/confirm/:id', requireViewer(), async (c) => {
+  r.post('/account/privacy/confirm/:id', requireViewer('member', { evenLocked: true }), async (c) => {
     const id = c.req.param('id');
     if (!isId(id)) return c.redirect('/account/privacy', 303);
     const view = await confirmationView(c.var.deps, c.var.viewer!, id);
@@ -111,7 +111,7 @@ export function privacyRoutes() {
     return confirmPage(c, id, { error: result.message }, result.kind === 'wrong' ? 422 : 410);
   });
 
-  r.post('/account/privacy/confirm/:id/resend', requireViewer(), async (c) => {
+  r.post('/account/privacy/confirm/:id/resend', requireViewer('member', { evenLocked: true }), async (c) => {
     const id = c.req.param('id');
     if (!isId(id)) return c.redirect('/account/privacy', 303);
     const sent = await resendConfirmation(c.var.deps, c.var.viewer!, id);
@@ -120,7 +120,7 @@ export function privacyRoutes() {
     return confirmPage(c, id, { info: `New code sent to ${c.var.viewer!.emailMasked}. Use the newest code; older ones no longer work.` });
   });
 
-  r.get('/account/privacy/copies/:id', requireViewer(), async (c) => {
+  r.get('/account/privacy/copies/:id', requireViewer('member', { evenLocked: true }), async (c) => {
     const id = c.req.param('id');
     const copy = isId(id) ? await svc.readyCopy(c.var.deps, c.var.viewer!, id) : null;
     if (!copy) return c.redirect('/account/privacy#download', 303);
@@ -132,14 +132,14 @@ export function privacyRoutes() {
     });
   });
 
-  r.get('/account/delete/cancel', requireViewer(), (c) => {
+  r.get('/account/delete/cancel', requireViewer('member', { evenLocked: true }), (c) => {
     const at = c.var.viewer!.deleteAt;
     if (!at) return c.redirect('/account/privacy', 303);
     c.header('Cache-Control', 'private, no-store');
     return render(c, { title: 'Keep your account? | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <KeepPage at={at} csrf={csrfToken(c)} />);
   });
 
-  r.post('/account/delete/cancel', requireViewer(), async (c) => {
+  r.post('/account/delete/cancel', requireViewer('member', { evenLocked: true }), async (c) => {
     await svc.keepAccount(c.var.deps, c.var.viewer!);
     return c.redirect('/account/privacy?done=kept', 303);
   });

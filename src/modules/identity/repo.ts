@@ -1,5 +1,5 @@
 /** Identity's database access. Only this module touches the identity schema. */
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { confirmations, loginCodes, loginPauses, sessions, users } from './tables';
 
@@ -256,4 +256,18 @@ export async function allSessions(db: Db, userId: string) {
     .from(sessions)
     .where(eq(sessions.userId, userId))
     .orderBy(desc(sessions.createdAt));
+}
+
+/** The desk's people search: by part of the name, at most `limit`, newest first. */
+export async function usersByName(db: Db, part: string, limit: number): Promise<UserRow[]> {
+  const like = `%${part.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+  return db.select().from(users).where(ilike(users.displayName, like)).orderBy(sql`${users.createdAt} desc`).limit(limit);
+}
+
+export async function sessionStats(db: Db, userId: string, now: Date): Promise<{ live: number; lastSeenAt: Date | null }> {
+  const [row] = await db
+    .select({ live: sql<number>`count(*) filter (where ${sessions.revokedAt} is null and ${sessions.expiresAt} > ${now})::int`, last: sql<Date | null>`max(${sessions.lastSeenAt})` })
+    .from(sessions)
+    .where(eq(sessions.userId, userId));
+  return { live: row?.live ?? 0, lastSeenAt: row?.last ? new Date(row.last) : null };
 }

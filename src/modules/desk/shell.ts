@@ -18,6 +18,28 @@ export const AUDIT: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Who reads scam reports from the public. */
 export const SAFETY: readonly StaffRole[] = ['support', 'trust_lead', 'admin'];
 
+/** Who finds a member and signs them out everywhere (Z02). */
+export const PEOPLE: readonly StaffRole[] = ['support', 'trust_lead'];
+
+/** Who locks and unlocks a member account (Z03). */
+export const LOCK: readonly StaffRole[] = ['trust_lead'];
+
+/** Who adds staff and changes roles (A05). Admins manage access but don't decide reviews. */
+export const TEAM: readonly StaffRole[] = ['admin'];
+
+/** The Team page's “Who can do what”, built from the lists above so it can't drift from what the desk allows. */
+export const WHO_CAN: [string, readonly StaffRole[]][] = [
+  ['Decide new reviews and reports', DECIDERS],
+  ['Decide high-risk reviews, appeals and questions from moderators', DECIDERS.filter((r) => r !== 'moderator')],
+  ['See proof files while deciding', DECIDERS],
+  ['Suspend a listing, edit a category’s needs', CATALOG],
+  ['Read scam reports and help feedback', SAFETY],
+  ['Find a member and sign them out everywhere', PEOPLE],
+  ['Lock or unlock a member account', LOCK],
+  ['Read the audit log', AUDIT],
+  ['Add staff and change roles', TEAM],
+];
+
 export const decider = (c: Ctx): Decider => ({ id: c.var.staff!.memberId, senior: c.var.staff!.role !== 'moderator' });
 
 /** The side menu, with what is waiting in each queue. Two small counts, so every desk page shows them. */
@@ -55,9 +77,15 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   }
   if (SAFETY.includes(role)) {
     const [n, help] = await Promise.all([scamReportCounts(c.var.deps), unreadNoCount(c.var.deps.db)]);
-    nav.push({ title: 'Safety', items: [{ label: 'Scam reports', href: '/scam-reports', icon: 'shield', count: n.open }] });
+    nav.push({
+      title: 'Safety',
+      items: [{ label: 'Scam reports', href: '/scam-reports', icon: 'shield', count: n.open }, ...(PEOPLE.includes(role) ? [{ label: 'People', href: '/people', icon: 'user' as const }] : [])],
+    });
     nav.push({ title: 'Help', items: [{ label: 'Help feedback', href: '/help-feedback', icon: 'chat', count: help }] });
   }
-  if (AUDIT.includes(role)) nav.push({ title: 'Control', items: [{ label: 'Audit log', href: '/audit', icon: 'lock' }] });
+  const control: DeskShell['nav'][number]['items'] = [];
+  if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
+  if (AUDIT.includes(role)) control.push({ label: 'Audit log', href: '/audit', icon: 'lock' });
+  if (control.length) nav.push({ title: 'Control', items: control });
   return { ...base, nav };
 }

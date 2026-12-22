@@ -343,6 +343,22 @@ Sources of truth:
   - The chain is checked once a day in housekeeping, and on Check now (6 an hour). The check reads 5,000 entries at a time, and also confirms that the newest entry of the last good check is still there, so cutting entries off the end shows as a break. Results are kept in `platform.audit_checks`.
   - Not built: a copy of the latest hash kept outside NaiView. Someone who can change both the log and its checks could still hide a cut; that copy needs the Cloudflare account.
   - Checks: 673 tests, 522 browser tests (265 desktop, 257 phone), Selenium 286 checks in Firefox and 311 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 663.2 KiB gzip.
+- [x] Team (A05, O05): `/team` on the desk, for platform admins (Control › Team).
+  - Everyone on the team with roles, passkeys, last sign-in and state; people who left are listed by name.
+  - Add person: name, an address at the company domain and roles. It makes a one-time sign-in link, shown once and stored only as a keyed hash, that works for 5 days and only for that company account. Adding someone who left brings them back with a new link.
+  - Per person: change roles, Reset passkeys (or Make a new link while invited), Remove access. Removing ends every session at once, deletes passkeys and closes open links. Reviews they held go back to the queue within 30 minutes; the audit log keeps what they did.
+  - Nobody changes their own roles or removes themselves, so an admin can't give themselves a review role and there is always an admin left. 30 changes an hour per admin. Every change is in the audit log.
+  - “Who can do what” is built from the role lists the desk enforces (`desk/shell.ts`), so it can't drift.
+  - Not built: the design's other roles (appeals officer, account manager, grievance officer, auditor), 90-day access reviews and break-glass access.
+  - Checks: 694 tests, 526 browser tests (267 desktop, 259 phone), Selenium 286 checks in Firefox and 325 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 672.4 KiB gzip. One round of checks covers Team and People.
+- [x] People and accounts (Z02, Z03), partly: `/people` on the desk, for support and trust leads (Safety › People).
+  - Search by part of a name or by the whole address; addresses are stored encrypted, so part of one can't be searched. The search is posted, so a typed address never lands in the page address, history or request logs. Addresses always show partly hidden. 120 searches an hour per person; each search is logged with how it searched and how many it found, never what was typed.
+  - A person's page: joined, email domain, company, live reviews, signed-in devices, last seen, a waiting deletion. Opening it is logged.
+  - Sign out everywhere (support and trust leads) and Lock or Unlock (trust leads only). Each needs a reason of 10 to 240 characters and is logged.
+  - A locked member can still sign in, but sees only “Your account is locked” with the reason, and the data page, where they download or delete their data. Locking ends every session. Live reviews stay up; the desk removes one through the queue if it breaks the rules.
+  - The privacy notice says what staff see.
+  - Not built: the second approver the design asks for before locking a business owner, reset links (there are no passwords), and viewing an account as the person sees it.
+  - Checks: 694 tests, 526 browser tests (267 desktop, 259 phone), Selenium 286 checks in Firefox and 325 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 672.4 KiB gzip. One round of checks covers Team and People.
 
 ## Module wiring plan (no import cycles)
 

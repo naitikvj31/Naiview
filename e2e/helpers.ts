@@ -109,10 +109,15 @@ export function onboardingLink(name: string): string {
 
 /** A staff member with one role, from the invitation to the desk. The staff spec checks these screens one by one. */
 export async function joinDesk(page: Page, name: string, email: string, home = '/reviews') {
+  await onboardAt(page, onboardingLink(name), email, home);
+}
+
+/** Opens an onboarding link, adds two passkeys and signs in, as a new staff member would. */
+export async function onboardAt(page: Page, link: string, email: string, home: string) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   const first = await addDevice(cdp);
-  await page.goto(onboardingLink(name));
+  await page.goto(link);
   await page.getByLabel('Company email').fill(email);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Add a passkey' }).click();

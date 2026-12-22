@@ -457,3 +457,36 @@ export function ConfirmPage(props: {
     </div>
   );
 }
+
+/** What a locked member sees after signing in (Z03): the reason, and the way to their data, which stays theirs. */
+export function LockedPage(props: { at: Date | null; reason: string | null; csrf: string }) {
+  return (
+    <div class="wrap wrap-narrow">
+      <StatusPage
+        icon="lock"
+        tone="bad"
+        title="Your account is locked"
+        actions={
+          <>
+            <LinkButton href="/account/privacy" kind="secondary">
+              Your data
+            </LinkButton>
+            <form method="post" action="/signout">
+              <CsrfField token={props.csrf} />
+              <Button kind="ghost">Sign out</Button>
+            </form>
+          </>
+        }
+      >
+        <p class="p">
+          {props.at ? `Our Trust team locked it on ${formatDate(props.at)}` : 'Our Trust team locked it'}
+          {props.reason ? `: ${props.reason}` : '.'}
+        </p>
+        <p class="p">You can’t write or change reviews while it is locked. You can still download or delete your data.</p>
+        <p class="p">
+          If you think this is a mistake, write to <a href="mailto:support@naiview.com">support@naiview.com</a> from the address you sign in with.
+        </p>
+      </StatusPage>
+    </div>
+  );
+}

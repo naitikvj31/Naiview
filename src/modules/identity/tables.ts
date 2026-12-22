@@ -33,6 +33,9 @@ export const users = identity.table(
     deleteKeepReviews: boolean('delete_keep_reviews'),
     /** When the "3 days left" email went, so it goes once. */
     deleteRemindedAt: ts('delete_reminded_at'),
+    /** Why the Trust desk locked the account, shown to the person when they sign in. Null unless locked. */
+    lockReason: text('lock_reason'),
+    lockedAt: ts('locked_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },

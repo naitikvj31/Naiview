@@ -137,6 +137,8 @@ export function pageRoutes() {
         </ul>
         <h2 class="h2">What businesses see</h2>
         <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
+        <h2 class="h2">What NaiView staff see</h2>
+        <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data.</p>
         <h2 class="h2">How long we keep it</h2>
         <ul class="list">
           <li>Sign-in codes: about an hour after they are used or expire.</li>

@@ -11,6 +11,7 @@ import {
 } from '@simplewebauthn/server';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import { randomToken, uuidv7 } from '../../platform/crypto';
+import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import type { StaffViewer } from '../../platform/http/context';
 import { audit, hitLimit } from '../../platform/store';
@@ -33,7 +34,12 @@ export async function memberByEmail(deps: Deps, email: string): Promise<MemberRo
   return repo.findMemberByEmailHash(deps.db, await emailHash(deps, email));
 }
 
-/** Creates an invited member and a one-time onboarding link, valid 5 days. The link is returned once and never stored. */
+export const ALREADY_STAFF = 'This person already has a staff account';
+
+/**
+ * Creates an invited member and a one-time onboarding link, valid 5 days. The link is returned once and never stored.
+ * Asking again for someone still invited, or who left, gives them a new link and closes the old ones.
+ */
 export async function inviteMember(
   deps: Deps,
   input: { email: string; name: string; roles: StaffRole[]; invitedBy: string | null },
@@ -44,9 +50,9 @@ export async function inviteMember(
   const now = deps.now();
   const hash = await emailHash(deps, email);
   const existing = await repo.findMemberByEmailHash(deps.db, hash);
-  if (existing && existing.state !== 'invited') throw new Error('This person already has a staff account');
+  if (existing && existing.state !== 'invited' && existing.state !== 'left') throw new Error(ALREADY_STAFF);
   const memberId = existing?.id ?? uuidv7(now.getTime());
-  const token = randomToken(32);
+  let url = '';
   await deps.db.transaction(async (tx) => {
     if (!existing) {
       await repo.insertMember(tx, {
@@ -59,21 +65,119 @@ export async function inviteMember(
         invitedBy: input.invitedBy,
         createdAt: now,
       });
+    } else {
+      await repo.updateMember(tx, memberId, { name: input.name.trim(), roles: input.roles, state: 'invited', invitedBy: input.invitedBy, activatedAt: null });
+      await repo.deletePasskeys(tx, memberId);
     }
-    await repo.insertInvite(tx, {
-      id: uuidv7(now.getTime()),
-      memberId,
-      tokenHash: await deps.keys.hash('staff-invite', token),
-      createdAt: now,
-      expiresAt: new Date(now.getTime() + STAFF.inviteDays * 1440 * MIN),
-    });
+    url = await newInvite(deps, tx, memberId, now);
     await audit(
       tx,
       { actorId: input.invitedBy, actorKind: input.invitedBy ? 'staff' : 'system', action: 'staff.invited', target: `staff:${memberId}`, detail: { roles: input.roles } },
       now,
     );
   });
-  return { memberId, url: `${deps.config.adminUrl}/onboarding/${token}` };
+  return { memberId, url };
+}
+
+/** Closes a member's open links and makes one new link. */
+async function newInvite(deps: Deps, tx: Db, memberId: string, now: Date): Promise<string> {
+  const token = randomToken(32);
+  await repo.closeInvites(tx, memberId, now);
+  await repo.insertInvite(tx, {
+    id: uuidv7(now.getTime()),
+    memberId,
+    tokenHash: await deps.keys.hash('staff-invite', token),
+    createdAt: now,
+    expiresAt: new Date(now.getTime() + STAFF.inviteDays * 1440 * MIN),
+  });
+  return `${deps.config.adminUrl}/onboarding/${token}`;
+}
+
+export interface TeamLine {
+  id: string;
+  name: string;
+  email: string;
+  roles: StaffRole[];
+  state: MemberRow['state'];
+  passkeys: number;
+  lastSignin: Date | null;
+  inviteUntil: Date | null;
+}
+
+/** Everyone who has been on the team, for the admin's Team page (A05, O05). */
+export async function teamOf(deps: Deps): Promise<TeamLine[]> {
+  const [rows, keys, open] = await Promise.all([repo.allMembers(deps.db), repo.passkeyStats(deps.db), repo.openInvites(deps.db, deps.now())]);
+  const keyOf = new Map(keys.map((k) => [k.memberId, k]));
+  const openOf = new Map(open.map((o) => [o.memberId, o.expiresAt]));
+  return Promise.all(
+    rows.map(async (m) => ({
+      id: m.id,
+      name: m.name,
+      email: await deps.keys.decrypt(m.emailEnc),
+      roles: m.roles,
+      state: m.state,
+      passkeys: keyOf.get(m.id)?.count ?? 0,
+      lastSignin: keyOf.get(m.id)?.lastUsedAt ?? null,
+      inviteUntil: m.state === 'invited' ? (openOf.get(m.id) ?? null) : null,
+    })),
+  );
+}
+
+export type TeamChange = { ok: true; url?: string } | { ok: false; error: string };
+
+const NOT_YOURSELF = 'You can’t change your own access. Ask another admin.';
+const GONE = 'This person is no longer on the team.';
+
+/** Sets someone's roles. Nobody changes their own, so an admin can't hand themselves a review role. */
+export async function changeRoles(deps: Deps, by: string, memberId: string, roles: StaffRole[]): Promise<TeamChange> {
+  if (by === memberId) return { ok: false, error: NOT_YOURSELF };
+  if (!roles.length) return { ok: false, error: 'Pick at least one role.' };
+  const m = await repo.findMember(deps.db, memberId);
+  if (!m || m.state === 'left') return { ok: false, error: GONE };
+  const sorted = (r: StaffRole[]) => [...r].sort().join(',');
+  if (sorted(m.roles) === sorted(roles)) return { ok: true };
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    await repo.updateMember(tx, memberId, { roles });
+    await audit(tx, { actorId: by, actorKind: 'staff', action: 'staff.roles_changed', target: `staff:${memberId}`, detail: { from: m.roles, to: roles } }, now);
+  });
+  return { ok: true };
+}
+
+/** When someone leaves: every session ends at once, passkeys and open links go, and the audit log keeps what they did. */
+export async function removeAccess(deps: Deps, by: string, memberId: string): Promise<TeamChange> {
+  if (by === memberId) return { ok: false, error: NOT_YOURSELF };
+  const m = await repo.findMember(deps.db, memberId);
+  if (!m || m.state === 'left') return { ok: false, error: GONE };
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    await repo.updateMember(tx, memberId, { state: 'left' });
+    await repo.revokeSessions(tx, memberId, now);
+    await repo.deletePasskeys(tx, memberId);
+    await repo.closeInvites(tx, memberId, now);
+    await audit(tx, { actorId: by, actorKind: 'staff', action: 'staff.removed', target: `staff:${memberId}`, detail: { roles: m.roles } }, now);
+  });
+  return { ok: true };
+}
+
+/**
+ * A new onboarding link, for someone whose link ran out or who lost their passkeys. Their passkeys and sessions end;
+ * the link works only for their own company account, so no one else can use it to get in.
+ */
+export async function freshLink(deps: Deps, by: string, memberId: string): Promise<TeamChange> {
+  if (by === memberId) return { ok: false, error: NOT_YOURSELF };
+  const m = await repo.findMember(deps.db, memberId);
+  if (!m || m.state === 'left') return { ok: false, error: GONE };
+  const now = deps.now();
+  let url = '';
+  await deps.db.transaction(async (tx) => {
+    await repo.updateMember(tx, memberId, { state: 'invited', activatedAt: null });
+    await repo.revokeSessions(tx, memberId, now);
+    await repo.deletePasskeys(tx, memberId);
+    url = await newInvite(deps, tx, memberId, now);
+    await audit(tx, { actorId: by, actorKind: 'staff', action: 'staff.link_made', target: `staff:${memberId}`, detail: { was: m.state } }, now);
+  });
+  return { ok: true, url };
 }
 
 /** The invited member behind an onboarding link, while the link is open. */

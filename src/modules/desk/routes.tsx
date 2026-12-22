@@ -14,6 +14,8 @@ import { namesOf, requireStaff } from '../staff';
 import { scoreReasons } from '../trust';
 import { catalogRoutes } from './catalog-routes';
 import { auditRoutes } from './audit-routes';
+import { peopleRoutes } from './people-routes';
+import { teamRoutes } from './team-routes';
 import { helpDeskRoutes } from './help-routes';
 import { scamRoutes } from './scam-routes';
 import { CATALOG, DECIDERS, decider, shell } from './shell';
@@ -290,5 +292,7 @@ export function deskRoutes() {
   r.route('/', scamRoutes());
   r.route('/', helpDeskRoutes());
   r.route('/', auditRoutes());
+  r.route('/', teamRoutes());
+  r.route('/', peopleRoutes());
   return r;
 }

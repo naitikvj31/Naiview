@@ -11,7 +11,7 @@ import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { type Audience, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
 import * as svc from './service';
-import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, type HumanAsk, SecurePage, SignInPage, ThisWasMePage } from './views';
+import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, type HumanAsk, LockedPage, SecurePage, SignInPage, ThisWasMePage } from './views';
 
 const SIGNIN_DESCRIPTION = 'Sign in to NaiView with a one-time code sent to your email. Write reviews, follow their checks and manage your business listing.';
 
@@ -49,12 +49,19 @@ function signInUrl(c: Ctx, as: Audience = 'member') {
   return `/signin?as=${as}&next=${encodeURIComponent(next)}`;
 }
 
-/** Requires a signed-in, active account. New accounts finish their details first. */
-export function requireViewer(as: Audience = 'member') {
+/**
+ * Requires a signed-in, active account. New accounts finish their details first. A locked account sees why it is
+ * locked; `evenLocked` lets it through to the pages where a person downloads or deletes their own data.
+ */
+export function requireViewer(as: Audience = 'member', opts: { evenLocked?: boolean } = {}) {
   return createMiddleware<AppEnv>(async (c, next) => {
     const v = c.var.viewer;
     if (!v) return c.redirect(signInUrl(c, as), 303);
-    if (v.state === 'suspended' || v.state === 'banned') return forbidden(c);
+    if (v.state === 'banned') return forbidden(c);
+    if (v.state === 'suspended' && !opts.evenLocked) {
+      const lock = await svc.lockOf(c.var.deps, v.id);
+      return render(c, { title: 'Your account is locked | NaiView', robots: 'noindex, nofollow' }, <LockedPage at={lock?.at ?? null} reason={lock?.reason ?? null} csrf={csrfToken(c)} />, 403);
+    }
     if (v.state === 'pending_details') {
       const url = new URL(c.req.url);
       return c.redirect(`/account/details?next=${encodeURIComponent(safeNextPath(url.pathname + url.search))}`, 303);

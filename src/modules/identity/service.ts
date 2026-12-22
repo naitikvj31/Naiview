@@ -3,7 +3,7 @@ import { randomDigits, randomToken, timingSafeEqual, uuidv7 } from '../../platfo
 import type { Deps } from '../../platform/deps';
 import { ipPrefix, type Viewer } from '../../platform/http/context';
 import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
-import { emailDomain, maskEmail } from '../../platform/text';
+import { emailDomain, maskEmail, normalizeEmail } from '../../platform/text';
 import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
@@ -559,4 +559,109 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
     })),
     history: trail.map((r) => ({ what: HISTORY[r.action] ?? r.action, at: r.at.toISOString() })),
   };
+}
+
+/** What the desk says about a person (Z02, Z03). The address is always partly hidden. */
+export interface PersonLine {
+  id: string;
+  name: string | null;
+  emailMasked: string;
+  state: Viewer['state'];
+  createdAt: Date;
+}
+
+export interface PersonView extends PersonLine {
+  emailDomain: string;
+  companyName: string | null;
+  deleteAt: Date | null;
+  lockReason: string | null;
+  lockedAt: Date | null;
+  liveSessions: number;
+  lastSeenAt: Date | null;
+}
+
+const lineOf = async (deps: Pick<Deps, 'keys'>, u: repo.UserRow): Promise<PersonLine> => ({
+  id: u.id,
+  name: u.displayName,
+  emailMasked: maskEmail(await deps.keys.decrypt(u.emailEnc)),
+  state: u.state as Viewer['state'],
+  createdAt: u.createdAt,
+});
+
+/** By the exact address, or by part of the name. Addresses are stored encrypted, so part of one can't be searched. */
+export async function findPeople(deps: Deps, q: string): Promise<PersonLine[]> {
+  const t = q.trim();
+  if (t.includes('@')) {
+    const email = normalizeEmail(t);
+    const u = email ? await repo.findUserByEmailHash(deps.db, await emailKey(deps, email)) : undefined;
+    return u ? [await lineOf(deps, u)] : [];
+  }
+  if ((t.match(/\p{L}/gu) ?? []).length < 2) return [];
+  return Promise.all((await repo.usersByName(deps.db, t, 20)).map((u) => lineOf(deps, u)));
+}
+
+export async function personFor(deps: Deps, id: string): Promise<PersonView | null> {
+  const u = await repo.findUserById(deps.db, id);
+  if (!u) return null;
+  const s = await repo.sessionStats(deps.db, id, deps.now());
+  return {
+    ...(await lineOf(deps, u)),
+    emailDomain: u.emailDomain,
+    companyName: u.companyName,
+    deleteAt: u.deleteAt,
+    lockReason: u.lockReason,
+    lockedAt: u.lockedAt,
+    liveSessions: s.live,
+    lastSeenAt: s.lastSeenAt,
+  };
+}
+
+interface StaffAct {
+  userId: string;
+  by: string;
+  reason: string;
+}
+
+/** Ends every session of a member, for a stolen phone or a shared computer. They sign in again with a code. */
+export async function signOutEverywhere(deps: Deps, a: StaffAct): Promise<number | null> {
+  const now = deps.now();
+  if (!(await repo.findUserById(deps.db, a.userId))) return null;
+  return deps.db.transaction(async (tx) => {
+    const n = await repo.revokeAllSessions(tx, a.userId, now);
+    await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.signed_out_by_staff', target: `user:${a.userId}`, detail: { reason: a.reason, sessions: n } }, now);
+    return n;
+  });
+}
+
+/**
+ * Locks a member account: sessions end, and after signing in again they see only the reason and their data page,
+ * where they can still download or delete everything. Their published reviews stay unless the desk removes them.
+ */
+export async function lockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
+  const now = deps.now();
+  const u = await repo.findUserById(deps.db, a.userId);
+  if (!u || u.state === 'suspended' || u.state === 'banned') return false;
+  await deps.db.transaction(async (tx) => {
+    await repo.updateUser(tx, a.userId, { state: 'suspended', lockReason: a.reason, lockedAt: now, updatedAt: now });
+    const n = await repo.revokeAllSessions(tx, a.userId, now);
+    await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.locked', target: `user:${a.userId}`, detail: { reason: a.reason, sessions: n } }, now);
+  });
+  return true;
+}
+
+export async function unlockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
+  const now = deps.now();
+  const u = await repo.findUserById(deps.db, a.userId);
+  if (!u || u.state !== 'suspended') return false;
+  await deps.db.transaction(async (tx) => {
+    await repo.updateUser(tx, a.userId, { state: u.displayName ? 'active' : 'pending_details', lockReason: null, lockedAt: null, updatedAt: now });
+    await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.unlocked', target: `user:${a.userId}`, detail: { reason: a.reason } }, now);
+  });
+  return true;
+}
+
+/** Why an account is locked, for the page the person sees. */
+export async function lockOf(deps: Pick<Deps, 'db'>, userId: string): Promise<{ reason: string; at: Date } | null> {
+  const u = await repo.findUserById(deps.db, userId);
+  return u?.lockReason && u.lockedAt ? { reason: u.lockReason, at: u.lockedAt } : null;
 }

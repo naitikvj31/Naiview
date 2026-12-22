@@ -1,6 +1,6 @@
 /**
  * Invites someone to the staff desk and prints their one-time onboarding link (valid 5 days).
- * This is how the first person gets in; after that, a lead invites people from the desk.
+ * This is how the first admin gets in; after that, admins add people on the desk’s Team page.
  *
  *   npm run staff:invite -- --email meera@naiview.com --name "Meera Iyer" --roles moderator,senior_moderator
  */

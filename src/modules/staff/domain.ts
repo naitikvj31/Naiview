@@ -32,3 +32,26 @@ export function isStaffEmail(email: string, domain: string): boolean {
   const at = email.lastIndexOf('@');
   return at > 0 && email.slice(at + 1).toLowerCase() === domain.toLowerCase();
 }
+
+export interface InviteForm {
+  name: string;
+  email: string;
+  roles: string[];
+}
+
+export type InviteErrors = { field: 'name' | 'email' | 'roles'; message: string }[];
+
+/** The desk's Add person form (A05). The address must be at the company domain; the name is what colleagues see. */
+export function checkInvite(f: InviteForm, domain: string): { ok: true; name: string; email: string; roles: StaffRole[] } | { ok: false; errors: InviteErrors } {
+  const errors: InviteErrors = [];
+  const name = f.name.trim().replace(/\s+/g, ' ');
+  const email = f.email.trim().toLowerCase();
+  const asked = [...new Set(f.roles)];
+  const roles = ROLES.filter((r) => asked.includes(r));
+  if ((name.match(/\p{L}/gu) ?? []).length < 2) errors.push({ field: 'name', message: 'Enter their full name.' });
+  else if ([...name].length > 60) errors.push({ field: 'name', message: 'Keep the name under 60 characters.' });
+  if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) errors.push({ field: 'email', message: `Enter their @${domain} address.` });
+  else if (!isStaffEmail(email, domain)) errors.push({ field: 'email', message: `Staff sign in with an @${domain} address. Personal addresses can’t be used.` });
+  if (!roles.length || roles.length !== asked.length) errors.push({ field: 'roles', message: 'Pick at least one role.' });
+  return errors.length ? { ok: false, errors } : { ok: true, name, email, roles };
+}

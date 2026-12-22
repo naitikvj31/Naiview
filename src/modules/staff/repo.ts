@@ -1,5 +1,5 @@
 /** The staff schema's database access. Only this module touches it. */
-import { and, eq, gt, inArray, isNull, lt, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { staffChallenges as challenges, staffInvites as invites, staffMembers as members, staffPasskeys as passkeys, staffSessions as sessions } from './tables';
 
@@ -108,4 +108,40 @@ export async function sweep(db: Db, now: Date): Promise<{ challenges: number; se
     .where(or(lt(sessions.expiresAt, old), lt(sessions.revokedAt, old)))
     .returning({ id: sessions.id });
   return { challenges: c.length, sessions: s.length };
+}
+
+/** The team page (A05, O05): every member, newest first, with what the page shows next to each. */
+export async function allMembers(db: Db): Promise<MemberRow[]> {
+  return db.select().from(members).orderBy(desc(members.createdAt));
+}
+
+export async function passkeyStats(db: Db): Promise<{ memberId: string; count: number; lastUsedAt: Date | null }[]> {
+  return db
+    .select({ memberId: passkeys.memberId, count: sql<number>`count(*)::int`, lastUsedAt: sql<Date | null>`max(${passkeys.lastUsedAt})` })
+    .from(passkeys)
+    .groupBy(passkeys.memberId)
+    .then((rows) => rows.map((r) => ({ ...r, lastUsedAt: r.lastUsedAt ? new Date(r.lastUsedAt) : null })));
+}
+
+export async function openInvites(db: Db, now: Date): Promise<{ memberId: string; expiresAt: Date }[]> {
+  return db
+    .select({ memberId: invites.memberId, expiresAt: sql<Date>`max(${invites.expiresAt})` })
+    .from(invites)
+    .where(and(isNull(invites.usedAt), gt(invites.expiresAt, now)))
+    .groupBy(invites.memberId)
+    .then((rows) => rows.map((r) => ({ memberId: r.memberId, expiresAt: new Date(r.expiresAt) })));
+}
+
+/** Ends every desk session of one member at once. */
+export async function revokeSessions(db: Db, memberId: string, now: Date): Promise<void> {
+  await db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.memberId, memberId), isNull(sessions.revokedAt)));
+}
+
+export async function deletePasskeys(db: Db, memberId: string): Promise<void> {
+  await db.delete(passkeys).where(eq(passkeys.memberId, memberId));
+}
+
+/** Closes every onboarding link still open for a member, so only the newest one works. */
+export async function closeInvites(db: Db, memberId: string, now: Date): Promise<void> {
+  await db.update(invites).set({ usedAt: now }).where(and(eq(invites.memberId, memberId), isNull(invites.usedAt)));
 }
