@@ -200,6 +200,15 @@ Sources of truth:
   - Speed, read from the code, not measured: public pages run the same queries; a signed-in request reads one more column of the same row. Housekeeping finds due deletions through a partial index.
   - Checks: 479 tests, 496 browser tests (252 desktop, 244 phone). New browser runs: download with a wrong code, then the right one, and open the ZIP; delete, see the warning on the account page, then keep the account.
 
+- [x] Launch safety: speed budget, backups and the restore drill (`docs/BACKUPS.md`), 2026-12-22
+  - `npm run lighthouse` runs the site in production mode and checks 8 pages on a phone and a desktop. Every page scores 100 for speed, accessibility, best practice and SEO. Search and sign-in must stay out of search engines, with every other SEO check passing. No page may go over 210 KB, or 18 KB of script (198 KB and 15.5 KB today). A page that misses is tried once more before it fails. It is its own job in CI and takes under 2 minutes. Tried the other way too: a 10 KB script budget fails both pages.
+  - Nightly backup (`.github/workflows/backup.yml`): a whole-database dump, encrypted to a public key before it leaves the runner, kept 30 days in R2 under a bucket lock. The job can write backups but not read them. It needs the secrets and buckets that `docs/BACKUPS.md` lists.
+  - `npm run drill:restore` restores today's dump, or a real backup with `--from`, into a new database. It checks the rows in every table, the audit chain, that the keys open the copy, and that the site serves a page from it. On the test database with 176,106 reviews: an 11.1 MB dump in 1.3 s, a 4.9 s restore, 208,788 rows matching. It caught a changed audit row and a wrong key, both tried on purpose.
+  - Restores and privacy: a delete request and Keep my account each write a "privacy ledger" line, account id only, to the log, which lives outside the database. `scripts/privacy-replay.ts` puts them back after a restore: a dry run first, then `--apply`. Erasures redo themselves within the hour, because their date has passed.
+  - `npm run db:migrate` for deploys and restores. The seed script also takes a local PostgreSQL and refuses any other machine.
+  - The privacy notice now says backups are kept 30 days.
+  - Checks: 480 tests, 496 browser tests (252 desktop, 244 phone).
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.
@@ -220,8 +229,7 @@ Sources of truth:
 ## Next
 
 0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, A02’s new-device detection, and sending each Later email when its feature is built. Group J (support cases) is a separate team’s work.
-1. Lighthouse in CI: fail the build when a page drops below 100.
-2. Then the loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
+1. The loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)
 
@@ -233,7 +241,6 @@ Sources of truth:
 - Hindi pages
 - React dashboard
 - Ask NaiView
-- Lighthouse performance budget
 - OWASP ZAP baseline
 - end-user test scripts for each persona
 

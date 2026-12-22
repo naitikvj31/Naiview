@@ -26,9 +26,12 @@ Sign in with any email: the one-time code prints in the terminal. Every company,
 | `npm run check` | Typecheck, lint, module boundaries, unused code, unit and route tests. Run before every change is called done. |
 | `npm run e2e` | Playwright in Chrome, desktop and phone. Starts its own seeded server on port 8788. |
 | `npm run db:generate` | Writes a migration after a change to any `tables.ts` |
+| `npm run db:migrate` | Applies the migrations to `DATABASE_URL` (deploys and restores) |
 | `npm run db:reset` | Deletes the local database and seeds it again |
 | `npm run build:worker` | Bundles the Worker into `dist/` without deploying |
 | `npm run images` | Redraws the logo PNGs and share picture from `public/favicon.svg` |
+| `npm run lighthouse` | Speed budget: every page 100 in all four Lighthouse scores, phone and desktop, within its byte budget |
+| `npm run drill:restore` | Restores a backup into a new database and checks it is whole (`docs/BACKUPS.md`) |
 
 ## Layout
 
@@ -82,8 +85,8 @@ Modules talk across boundaries with events: a service writes its change and an o
 
 ## Deploying
 
-Not deployed yet. `wrangler.jsonc` describes the Worker; before the first deploy it needs a real Hyperdrive id, a private R2 bucket `naiview-proofs` that deletes files after 31 days, the `HMAC_KEY` and `ENC_KEY` secrets (`wrangler secret put`), an email provider, and migrations applied to the production database. Production refuses to start with development keys.
+Not deployed yet. `wrangler.jsonc` describes the Worker; before the first deploy it needs a real Hyperdrive id, a private R2 bucket `naiview-proofs` that deletes files after 31 days, the `HMAC_KEY` and `ENC_KEY` secrets (`wrangler secret put`), an email provider, migrations applied with `npm run db:migrate`, and the backups set up as `docs/BACKUPS.md` says. Production refuses to start with development keys.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs the audit, `npm run check`, the Worker build and the browser tests on every push and pull request, once the code is on GitHub.
+`.github/workflows/ci.yml` runs the audit, `npm run check`, the Worker build, the browser tests and the Lighthouse budget on every push and pull request, once the code is on GitHub. `.github/workflows/backup.yml` takes the nightly backup.

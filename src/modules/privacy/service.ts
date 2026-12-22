@@ -55,7 +55,7 @@ export async function privacyFacts(deps: Deps, viewer: Viewer): Promise<PrivacyF
     ownedAlone(deps, viewer.id),
     viewer.deleteAt ? pendingDeletion(deps, viewer.id) : null,
   ]);
-  return { copies, askAgainOn: nextAskOn(copies, now), liveReviews, ownedAlone: alone, deletion };
+  return { copies, askAgainOn: nextAskOn(copies, now), liveReviews, ownedAlone: alone, deletion: deletion ?? null };
 }
 
 type Started = { kind: 'sent'; id: string } | { kind: 'error'; message: string };
@@ -201,6 +201,7 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
   'privacy.delete_scheduled': async (deps, p) => {
     const userId = String(p.userId);
     const [to, d, live] = await Promise.all([recipientOf(deps, userId), pendingDeletion(deps, userId), liveReviewCount(deps.db, userId)]);
+    if (d) ledger(deps, { event: 'delete_scheduled', userId, at: d.at.toISOString(), keepReviews: d.keepReviews });
     if (to && d) await sendEmail(deps, to.email, 'B03', { firstName: to.firstName, date: emailDate(d.at), keepReviews: d.keepReviews, reviews: live });
   },
 
@@ -213,6 +214,7 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
   'privacy.delete_cancelled': async (deps, p) => {
     const userId = String(p.userId);
     const [to, d] = await Promise.all([recipientOf(deps, userId), pendingDeletion(deps, userId)]);
+    if (!d) ledger(deps, { event: 'delete_cancelled', userId });
     // Asked to delete again since: that email (B03) says what is true now.
     if (to && !d) await sendEmail(deps, to.email, 'B05', { firstName: to.firstName });
   },
@@ -223,6 +225,38 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
     await sendEmail(deps, to.email, 'B06', { firstName: to.firstName, keepReviews: p.keepReviews === true, reviews: Number(p.reviews) || 0 });
   },
 };
+
+/**
+ * Delete requests and "Keep my account" are also written to the log, which lives outside the database. After a
+ * restore, replaying the entries made since the restore point puts back what people asked for (docs/BACKUPS.md).
+ * Erasures need no entry: a restored account whose date has passed is erased again within the hour.
+ */
+export type LedgerEntry = { event: 'delete_scheduled'; userId: string; at: string; keepReviews: boolean } | { event: 'delete_cancelled'; userId: string };
+
+function ledger(deps: Deps, entry: LedgerEntry): void {
+  deps.log('info', 'privacy ledger', entry);
+}
+
+/** Applies ledger entries in the order given. Each one is safe to apply twice. */
+export async function replayLedger(deps: Deps, entries: LedgerEntry[]): Promise<{ applied: number; already: number; gone: number }> {
+  const now = deps.now();
+  const out = { applied: 0, already: 0, gone: 0 };
+  for (const e of entries) {
+    const user = await pendingDeletion(deps, e.userId);
+    if (user === undefined) {
+      out.gone++;
+      continue;
+    }
+    const changed = await deps.db.transaction(async (tx) => {
+      if (e.event === 'delete_cancelled') return clearDeletion(tx, e.userId, now);
+      if (user && user.at.getTime() === Date.parse(e.at) && user.keepReviews === e.keepReviews) return false;
+      if (user) await clearDeletion(tx, e.userId, now);
+      return markDeletion(tx, e.userId, new Date(e.at), e.keepReviews, now);
+    });
+    out[changed ? 'applied' : 'already']++;
+  }
+  return out;
+}
 
 /** Erases one account whose 30 days are over. Everything in one transaction: it happens whole or not at all. */
 async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKeepReviews: boolean | null }): Promise<void> {

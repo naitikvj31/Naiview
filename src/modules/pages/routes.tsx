@@ -133,6 +133,7 @@ export function pageRoutes() {
           <li>Records of signed-in devices: 30 days after the session ends.</li>
           <li>A copy of your data you download: 7 days.</li>
           <li>Your account: until you delete it. We erase it 30 days after you ask, and you choose whether your published reviews stay up under the name “Former member”.</li>
+          <li>Backups: encrypted copies of our database are kept for 30 days, so an erased account leaves them within 30 days of its erasure.</li>
         </ul>
         <h2 class="h2">Visit tags</h2>
         <p class="p">When you click Visit website, NaiView may add tags (utm_source=naiview and a random visit id) to the link so the business can count visits from NaiView. The tags never include your name, email or account. You can turn them off on the privacy choices page.</p>

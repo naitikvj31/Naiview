@@ -16,13 +16,16 @@
     "check:unused": "knip",
     "check": "npm run typecheck && npm run lint && npm run check:boundaries && npm run check:unused && npm test",
     "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts",
     "db:reset": "rm -rf .data && tsx scripts/seed.ts",
     "staff:invite": "tsx scripts/staff-invite.ts",
     "images": "tsx scripts/make-images.ts",
     "emails:designs": "tsx scripts/email-designs.ts",
     "build:worker": "wrangler deploy --dry-run --outdir dist",
     "e2e": "playwright test --project=desktop & E2E_PORT=8789 playwright test --project=phone --output=.data/e2e-results-phone; phone=$?; wait $! && exit $phone",
-    "e2e:desktop": "playwright test --project=desktop"
+    "e2e:desktop": "playwright test --project=desktop",
+    "lighthouse": "tsx scripts/lighthouse.ts",
+    "drill:restore": "tsx scripts/restore-drill.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
@@ -39,6 +42,7 @@
     "@types/node": "^26.6.12",
     "drizzle-kit": "^0.31.11",
     "knip": "^6.57.0",
+    "lighthouse": "^13.9.1",
     "oxlint": "^1.98.0",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",

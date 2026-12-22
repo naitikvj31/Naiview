@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": ["scripts/*.ts"],
-  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "test/**/*.ts", "e2e/**/*.ts"]
+  "project": ["src/**/*.{ts,tsx}", "scripts/**/*.ts", "test/**/*.ts", "e2e/**/*.ts"],
+  "ignoreBinaries": ["pg_dump", "pg_restore"]
 }

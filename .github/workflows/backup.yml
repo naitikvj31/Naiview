@@ -1,0 +1,45 @@
+name: Nightly backup
+
+# docs/BACKUPS.md. The dump is encrypted to a public key before it leaves the runner, so this job can write
+# backups but never read them; the private key stays offline with the founder.
+on:
+  schedule:
+    - cron: '30 20 * * *' # 02:00 in India
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The secrets live in a protected environment, not in the repository.
+    environment: backups
+    steps:
+      - name: PostgreSQL 17 client and age
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq postgresql-common age
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -yq postgresql-client-17
+      - name: Dump, encrypt and upload
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.BACKUP_R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          name="naiview-$(date -u +%Y%m%dT%H%MZ).dump.age"
+          /usr/lib/postgresql/17/bin/pg_dump --format=custom --no-owner --no-privileges --dbname "$DATABASE_URL" | age --recipient "$AGE_RECIPIENT" > "$name"
+          # An empty or cut-off dump must fail loudly, not be uploaded as if it were a backup.
+          test "$(stat -c %s "$name")" -gt 100000
+          aws s3 cp "$name" "s3://naiview-backups/$name" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          echo "Uploaded $name ($(stat -c %s "$name") bytes)" >> "$GITHUB_STEP_SUMMARY"

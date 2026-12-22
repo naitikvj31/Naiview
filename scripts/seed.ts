@@ -1,8 +1,8 @@
-/** Loads the sample data into the local database. Refuses to run in production. */
+/** Loads the sample data into the local database (PGlite, or a local PostgreSQL in DATABASE_URL). Refuses to run in production. */
 import { createEventBus } from '../src/app';
 import { loadConfig } from '../src/platform/config';
 import { Keyring } from '../src/platform/crypto';
-import { createPgliteDb } from '../src/platform/db/node';
+import { openDatabase } from '../src/platform/db/node';
 import { ConsoleMailer, type Deps, jsonLogger, MemoryFiles, noEdgeCache } from '../src/platform/deps';
 import { maskEmail } from '../src/platform/text';
 import { seedSampleData } from './sample-data';
@@ -11,9 +11,14 @@ if ((process.env.APP_ENV ?? 'development') === 'production') {
   console.error('Refusing to seed a production database.');
   process.exit(1);
 }
+// Sample data must never reach a shared database, so only a server on this machine is accepted.
+if (process.env.DATABASE_URL && !['localhost', '127.0.0.1', '[::1]'].includes(new URL(process.env.DATABASE_URL).hostname)) {
+  console.error('Refusing to seed a database on another machine.');
+  process.exit(1);
+}
 
 const config = loadConfig({ APP_ENV: 'development', SITE_URL: 'http://localhost:8787', ...process.env });
-const handle = await createPgliteDb(process.env.PGLITE_DIR ?? '.data/pg');
+const handle = await openDatabase(process.env.DATABASE_URL, process.env.PGLITE_DIR ?? '.data/pg');
 const deps: Deps = {
   db: handle.db,
   config,

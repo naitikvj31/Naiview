@@ -429,9 +429,11 @@ export async function clearDeletion(tx: Deps['db'], userId: string, now: Date): 
   return true;
 }
 
-export async function pendingDeletion(deps: Pick<Deps, 'db'>, userId: string): Promise<{ at: Date; keepReviews: boolean } | null> {
+/** The delete waiting for this account: null when none, undefined when there is no such account. */
+export async function pendingDeletion(deps: Pick<Deps, 'db'>, userId: string): Promise<{ at: Date; keepReviews: boolean } | null | undefined> {
   const user = await repo.findUserById(deps.db, userId);
-  return user?.deleteAt ? { at: user.deleteAt, keepReviews: user.deleteKeepReviews ?? true } : null;
+  if (!user) return undefined;
+  return user.deleteAt ? { at: user.deleteAt, keepReviews: user.deleteKeepReviews ?? true } : null;
 }
 
 export const deletionsDue = repo.deletionsDue;

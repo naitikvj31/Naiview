@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus, runHousekeeping } from '../../src/app';
 import { listingStats } from '../../src/modules/discovery/tables';
 import { confirmations, sessions, users } from '../../src/modules/identity/tables';
+import { type LedgerEntry, replayLedger } from '../../src/modules/privacy';
 import { dataExports } from '../../src/modules/privacy/tables';
 import { reviews } from '../../src/modules/reviews/tables';
 import { auditLog, outbox } from '../../src/platform/db/tables';
@@ -306,5 +307,39 @@ describe('deleting an account', () => {
     const erased = await env.deps.db.select().from(auditLog).where(and(eq(auditLog.action, 'account.erased'), eq(auditLog.target, `user:${kId}`)));
     expect(erased).toHaveLength(1);
     expect(await verifyAuditChain(env.deps.db)).toBeNull();
+  });
+});
+
+describe('after a restore', () => {
+  it('puts back delete requests and Keep my account from the log, once each', async () => {
+    const email = env.sample.reviewerEmails[6]!;
+    const b = new Browser(env);
+    await b.signIn(email);
+    const id = (await userOf(email))!.id;
+    const fromLog = () => env.logs.filter((l) => l.msg === 'privacy ledger' && l.fields?.userId === id).map((l) => l.fields as LedgerEntry);
+    const setTo = (at: Date | null) => env.deps.db.update(users).set({ deleteAt: at, deleteKeepReviews: at ? false : null }).where(eq(users.id, id));
+
+    await b.post(confirmPath(await b.post('/account/privacy/delete', { keep: 'delete', word: 'DELETE' })), { code: codeIn(email) });
+    const [asked] = fromLog();
+    expect(asked).toMatchObject({ event: 'delete_scheduled', userId: id, keepReviews: false });
+    expect(JSON.stringify(env.logs.filter((l) => l.msg === 'privacy ledger'))).not.toContain('@');
+    const at = new Date((asked as { at: string }).at);
+
+    // Restored from before the request: it comes back with the same date and choice, and only once.
+    await setTo(null);
+    expect(await replayLedger(env.deps, [asked!])).toEqual({ applied: 1, already: 0, gone: 0 });
+    expect((await userOf(email))!.deleteAt).toEqual(at);
+    expect((await userOf(email))!.deleteKeepReviews).toBe(false);
+    expect(await replayLedger(env.deps, [asked!])).toEqual({ applied: 0, already: 1, gone: 0 });
+
+    // Restored from before Keep my account: the restore brings the delete back, and the replay takes it away again.
+    await b.post('/account/delete/cancel', {});
+    const kept = fromLog().at(-1)!;
+    expect(kept).toEqual({ event: 'delete_cancelled', userId: id });
+    await setTo(at);
+    expect(await replayLedger(env.deps, [kept])).toEqual({ applied: 1, already: 0, gone: 0 });
+    expect((await userOf(email))!.deleteAt).toBeNull();
+
+    expect(await replayLedger(env.deps, [{ event: 'delete_cancelled', userId: '01900000-0000-7000-8000-000000000000' }])).toEqual({ applied: 0, already: 0, gone: 1 });
   });
 });
