@@ -329,6 +329,14 @@ Sources of truth:
   - Fixed: in production the server read `__Host-nv_tz`, but the script sets `nv_tz`, so the browser's zone was never read.
   - Code: `platform/zone.ts` (`currentZone`, `inZone`), with `readerZone` and `withReaderZone` in `platform/http/context.ts`.
   - Checks: 644 tests, 518 browser tests (263 desktop, 255 phone), Selenium 272 checks in Firefox and 294 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.5 KB, script 16.2 KB); Worker 652.9 KiB gzip.
+- [x] Help center (H01), partly: `/help`, linked from the footer and the sitemap.
+  - 16 articles, 8 for reviewers and 8 for businesses, each about something that is built: numbered steps, the updated date, reading time and a button to the screen. `test/unit/help.test.ts` checks every number in them against the rule in the code, and that every button opens a real page.
+  - Search needs 2 letters and ranks title matches first. No match points to support@naiview.com.
+  - “Was this helpful?”: Yes counts in one click. No asks what went wrong (required) and an optional comment of up to 300 characters, refused if it holds a password, a code, a card number or contact details. 20 answers an hour per network. No account or address is kept; comments go after 90 days, the counts stay.
+  - Desk: Help › Help feedback for support, trust leads and admins. Every “No”, unread first, with yes and no per article.
+  - Pages carry the feedback form with its CSRF token, so like the scam check they aren't cached. No new CSS.
+  - Not yet: the status line (no status page), Hindi, developer articles (no API) and contact by plan (no tickets or billing).
+  - Checks: 663 tests, 520 browser tests (264 desktop, 256 phone), Selenium 286 checks in Firefox and 308 in Chrome. Lighthouse 100 on all 16 runs; pages 135.1 to 209.6 KB (0.1 KB more, the footer link), script 16.2 KB; Worker 659.7 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -347,6 +355,7 @@ Sources of truth:
 - insights imports catalog, identity, vendors, reviews and invites: the business's review insights page (K10) and its CSV.
 - shortlists imports catalog, identity and discovery: the member's shortlist (B15).
 - safety imports staff: “Is this really NaiView?” (Y06). desk imports safety for its Scam reports page.
+- help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
 - privacy also imports shortlists, to put it in the download and erase it.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.

@@ -98,7 +98,7 @@ const FOOTER: [string, [string, string][]][] = [
   ['For buyers', [['Browse categories', '/categories'], ['Compare products', '/compare'], ['Search', '/search'], ['Write a review', '/write-a-review']]],
   ['For businesses', [['Why list on NaiView', '/for-businesses'], ['Plans', '/for-businesses#plans'], ['Claim your listing', '/business/claim'], ['Your listings', '/business']]],
   ['Trust', [['How we check reviews', '/trust/how-we-check'], ['Review guidelines', '/trust/guidelines'], ['Is this really NaiView?', '/trust/is-this-naiview'], ['Report a security issue', '/.well-known/security.txt']]],
-  ['Company', [['Terms', '/terms'], ['Privacy', '/privacy'], ['Your data and privacy', '/account/privacy']]],
+  ['Company', [['Help center', '/help'], ['Terms', '/terms'], ['Privacy', '/privacy'], ['Your data and privacy', '/account/privacy']]],
 ];
 
 function Footer(props: { isDev?: boolean }) {

@@ -1,0 +1,79 @@
+/** Help articles say only what the code does: every number in them is checked against the rule it describes. */
+import { describe, expect, it } from 'vitest';
+import { MAX_PROMISES } from '../../src/modules/catalog/tables';
+import { VISITS } from '../../src/modules/commerce/domain';
+import { ARTICLES, type Article, checkFeedback, HELP, readingMinutes, searchArticles } from '../../src/modules/help/domain';
+import { INVITE } from '../../src/modules/invites/domain';
+import { DELETION, EXPORT } from '../../src/modules/privacy/domain';
+import { DESK, EDIT_WINDOW_DAYS, EDITS_ALLOWED, REPLY_MAX, REPLY_MIN, REPLY_RATE, REQUEST } from '../../src/modules/reviews/domain';
+import { num } from '../../src/platform/text';
+
+const said = (slug: string) => {
+  const a = ARTICLES.find((x) => x.slug === slug) as Article;
+  return [a.title, ...a.steps].join(' ');
+};
+
+describe('articles match the rules', () => {
+  it('has unique slugs and something for each role', () => {
+    expect(new Set(ARTICLES.map((a) => a.slug)).size).toBe(ARTICLES.length);
+    expect(ARTICLES.filter((a) => a.role === 'reviewers').length).toBeGreaterThanOrEqual(6);
+    expect(ARTICLES.filter((a) => a.role === 'businesses').length).toBeGreaterThanOrEqual(6);
+    for (const a of ARTICLES) expect(a.slug).toMatch(/^[a-z0-9-]+$/);
+  });
+
+  it('uses the real numbers', () => {
+    expect(said('why-is-my-review-being-checked')).toContain(`${DESK.dueHours} hours`);
+    expect(said('why-is-my-review-being-checked')).toContain(`${DESK.proofDays} days`);
+    expect(said('fix-a-review-we-sent-back')).toContain(`within ${DESK.fixDays} days`);
+    expect(said('edit-a-published-review')).toContain(`up to ${EDITS_ALLOWED} times in ${EDIT_WINDOW_DAYS} days`);
+    expect(said('appeal-a-decision')).toContain(`within ${DESK.appealDays} days`);
+    expect(said('download-or-delete-your-data')).toContain(`twice in ${EXPORT.windowDays} days`);
+    expect(EXPORT.perWindow).toBe(2);
+    expect(said('download-or-delete-your-data')).toContain(`works for ${EXPORT.linkDays} days`);
+    expect(said('download-or-delete-your-data')).toContain(`${DELETION.graceDays} days to change your mind`);
+    expect(said('invite-customers')).toContain(`up to ${num(INVITE.rowsMax)} rows`);
+    expect(said('invite-customers')).toContain(`${INVITE.perMonth} invites a month`);
+    expect(said('invite-customers')).toContain(`at most ${INVITE.perPersonIn30Days} invite emails in 30 days`);
+    expect(said('reply-to-reviews')).toContain(`${REPLY_MIN} to ${num(REPLY_MAX)} characters`);
+    expect(said('reply-to-reviews')).toContain(`within ${REPLY_RATE.graceDays} days over the last 12 months`);
+    expect(REPLY_RATE.windowDays).toBe(365);
+    expect(said('report-a-review-as-a-business')).toContain(`${REQUEST.answerDays} days to answer`);
+    expect(said('report-a-review-as-a-business')).toContain(`within ${REQUEST.decideDays} working days`);
+    expect(said('promises')).toContain(`up to ${MAX_PROMISES} things`);
+    expect(said('website-links-and-visits')).toContain(`last ${VISITS.days} days`);
+  });
+
+  it('never mentions what isn’t built', () => {
+    const all = ARTICLES.map((a) => [a.title, a.kw, ...a.steps].join(' ')).join(' ').toLowerCase();
+    for (const missing of ['reward', 'gift card', 'widget', 'api key', 'webhook', 'invoice download', 'gst', 'password reset', 'chat with']) expect(all).not.toContain(missing);
+  });
+});
+
+describe('search and reading time', () => {
+  it('ranks title matches first and ignores one-letter words', () => {
+    expect(searchArticles('edit')[0]!.slug).toBe('edit-a-published-review');
+    expect(searchArticles('a')).toEqual([]);
+    expect(searchArticles('QR')[0]!.slug).toBe('print-a-qr-code');
+    expect(searchArticles('scam').map((a) => a.slug)).toContain('is-this-really-naiview');
+  });
+
+  it('reads every article in about a minute', () => {
+    for (const a of ARTICLES) expect(readingMinutes(a)).toBe(1);
+  });
+});
+
+describe('feedback', () => {
+  it('takes a yes as it is', () => {
+    expect(checkFeedback({ said: 'yes', why: '', comment: 'anything' })).toEqual({ ok: true, value: { helpful: true } });
+  });
+
+  it('needs a reason for a no, and keeps secrets and contact details out', () => {
+    expect(checkFeedback({ said: 'no', why: '', comment: '' }).ok).toBe(false);
+    expect(checkFeedback({ said: 'no', why: 'sideways', comment: '' }).ok).toBe(false);
+    for (const bad of ['my password is hunter2', 'OTP was wrong', 'code 123456', 'card 4111 1111 1111 1111', 'mail me at a@b.example', 'x'.repeat(HELP.commentMax + 1)]) {
+      expect(checkFeedback({ said: 'no', why: 'other', comment: bad }).ok, bad).toBe(false);
+    }
+    expect(checkFeedback({ said: 'no', why: 'outdated', comment: '  The menu moved.  ' })).toEqual({ ok: true, value: { helpful: false, reason: 'outdated', comment: 'The menu moved.' } });
+    expect(checkFeedback({ said: 'no', why: 'unclear', comment: '' })).toEqual({ ok: true, value: { helpful: false, reason: 'unclear', comment: null } });
+  });
+});

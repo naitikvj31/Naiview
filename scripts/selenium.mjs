@@ -1,6 +1,6 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, voter, shortlist, reporter, scam check, privacy, invites, business owner (insights, visits, print kit),
+ * buyer, reviewer, voter, shortlist, reporter, scam check, help, privacy, invites, business owner (insights, visits, print kit),
  * claim, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
  *
@@ -179,6 +179,15 @@ async function journeys(name) {
     await d.wait(async () => (await $('.scam-alert')).isDisplayed(), 4000).then(() => check('ticking an ask shows the warning', true), () => check('ticking an ask shows the warning', false));
     await type('#f-text', 'offers@naiveiw.com asked us to pay by UPI to take down a one-star review.'); await button('Send report');
     await see('Your report is SC-', 'the report gets a number'); await sound('scam check page');
+
+    part = 'help';
+    await d.get(O + '/'); await link('Help center'); await at(/\/help$/, 'the footer opens the help center'); await sound('help center');
+    await type('#f-q', 'delete account'); await button('Search'); await see('for “delete account”', 'help search finds articles');
+    await link('Download your data or delete your account'); await at(/\/help\/download-or-delete-your-data$/, 'an article opens'); await sound('help article');
+    await button('No'); await at(/\/feedback$/, '“No” asks what went wrong');
+    await button('Send feedback'); await see('Choose what went wrong.', 'a reason is needed');
+    await label('Out of date'); await type('#f-comment', 'The download button has a new name.'); await button('Send feedback');
+    await see('updates the article within a week', 'the help team gets the feedback');
 
     part = 'privacy';
     await d.get(O + '/account/privacy'); let n = mails().length;

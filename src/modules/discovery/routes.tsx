@@ -11,6 +11,7 @@ import {
   type NeedRow, needsOf, searchCategories, searchListings, searchNeeds, slugRedirect,
 } from '../catalog';
 import { visitLinks } from '../commerce';
+import { ARTICLES } from '../help';
 import { listPublished, removedNotes, repliesFor, replyRateFor, type SortKey } from '../reviews';
 import { COMPARE_MAX, comparePath, enoughAnswers, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, SITEMAP, titleYear } from './domain';
 import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, type SitemapUrl, urlset, website } from './seo';
@@ -615,7 +616,8 @@ export function discoveryRoutes() {
     const site = c.var.deps.config.siteUrl;
     const name = c.req.param('name').replace(/\.xml$/, '');
     if (name === 'core') {
-      return xml(c, urlset(['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/is-this-naiview', '/privacy', '/terms'].map((p) => ({ loc: site + p }))));
+      const help = ['/help', ...ARTICLES.map((a) => `/help/${a.slug}`)];
+      return xml(c, urlset(['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/is-this-naiview', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }))));
     }
     const file = /^products-([1-9][0-9]{0,3})$/.exec(name);
     if (!file && name !== 'categories' && name !== 'best-for' && name !== 'compare') return notFound(c);

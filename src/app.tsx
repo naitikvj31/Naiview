@@ -15,6 +15,7 @@ import { discoveryRoutes, refreshListingStats } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites } from './modules/invites';
+import { helpRoutes, sweepHelp } from './modules/help';
 import { safetyRoutes, sweepSafety } from './modules/safety';
 import { shortlistRoutes } from './modules/shortlists';
 import { pageRoutes } from './modules/pages';
@@ -73,6 +74,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepInvites(deps)),
     ...(await sweepTrust(deps)),
     ...(await sweepSafety(deps)),
+    ...(await sweepHelp(deps)),
     rateLimits: await sweepRateLimits(deps.db, now),
     sentEvents: await sweepSentEvents(deps.db, now),
   };
@@ -201,6 +203,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', insightsRoutes());
   app.route('/', shortlistRoutes());
   app.route('/', safetyRoutes());
+  app.route('/', helpRoutes());
   app.route('/', promiseRoutes());
   app.route('/', pageRoutes());
 

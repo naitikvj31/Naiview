@@ -2,6 +2,7 @@
 import type { Ctx } from '../../platform/http/context';
 import type { DeskShell } from '../../views/desk';
 import { queueCounts, reportCounts, type Decider } from '../reviews';
+import { unreadNoCount } from '../help';
 import { scamReportCounts } from '../safety';
 import { ROLE_NAME, type StaffRole } from '../staff';
 
@@ -50,8 +51,9 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     });
   }
   if (SAFETY.includes(role)) {
-    const n = await scamReportCounts(c.var.deps);
+    const [n, help] = await Promise.all([scamReportCounts(c.var.deps), unreadNoCount(c.var.deps.db)]);
     nav.push({ title: 'Safety', items: [{ label: 'Scam reports', href: '/scam-reports', icon: 'shield', count: n.open }] });
+    nav.push({ title: 'Help', items: [{ label: 'Help feedback', href: '/help-feedback', icon: 'chat', count: help }] });
   }
   return { ...base, nav };
 }
