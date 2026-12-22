@@ -89,5 +89,15 @@ export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, 
     if (!to) return;
     await sendEmail(deps, to.email, 'F02', { firstName: to.firstName, product: listing.name, business: listing.companyName, listingPath: `/business/listings/${listing.slug}` });
   },
+
+  // G19 Your page is suspended: to every owner, with the reason the Trust desk wrote.
+  'listing.suspended': async (deps, p) => {
+    const listing = await listingById(deps.db, String(p.listingId));
+    if (!listing?.vendorId || listing.state !== 'suspended') return;
+    for (const id of await repo.activeOwners(deps.db, listing.vendorId)) {
+      const to = await recipientOf(deps, id);
+      if (to) await sendEmail(deps, to.email, 'G19', { firstName: to.firstName, product: listing.name, reason: String(p.reason), caseId: String(p.caseId) });
+    }
+  },
 };
 

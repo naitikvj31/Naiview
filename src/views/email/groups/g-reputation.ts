@@ -359,16 +359,16 @@ const G18 = define({
 
 const G19 = define({
   ...sanction('G19', 'Listing suspended', 'A sanction or legal hold'),
-  sample: { firstName: 'Nikhil', product: 'LedgerLeaf', reason: 'reviews of it were bought for the third time this year', appealPath: '/appeals/new?c=S-6V2N', caseId: 'S-6V2N' },
-  build: (v, ctx) => ({
+  sample: { firstName: 'Nikhil', product: 'LedgerLeaf', reason: 'reviews of it were bought for the third time this year', caseId: 'S-6V2N' },
+  build: (v) => ({
     stream: 'trust',
     subject: `We’ve suspended the ${v.product} page`,
     preheader: 'It stays public with a notice. Paid tools stop.',
     blocks: [
       { kind: 'h', text: 'Your page is suspended' },
       { kind: 'p', text: md`Hi ${v.firstName}, we’ve suspended the ${v.product} page because ${v.reason}. While it’s suspended:` },
-      { kind: 'list', items: ['The page stays public, with a suspension notice.', 'Published reviews stay up.', 'Paid tools and review collection stop.'] },
-      appeal(ctx, v.appealPath),
+      { kind: 'list', items: ['The page stays public, with a suspension notice.', 'Published reviews stay up.', 'New reviews, the website button and paid tools stop.'] },
+      { kind: 'p', text: md`Think we got this wrong? Reply to this email within 30 days with case ${v.caseId}. Someone who wasn’t involved will decide within 5 working days.` },
       sign(`Case ${v.caseId}`),
     ],
   }),

@@ -1,5 +1,5 @@
 /** Reviews' database access. Only this module touches the reviews schema. */
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, ne, notExists, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, ne, notExists, type SQLWrapper, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import { isPublicId } from './domain';
 import type { Db } from '../../platform/db/client';
@@ -177,6 +177,14 @@ export async function removedNotes(db: Db, listingId: string, limit = 5): Promis
 }
 
 /** Live reviews of a listing, and how many still have no published reply: one query for the business inbox. */
+/** How many reviews, in any state, answer each need. A need someone has answered keeps its place in the catalog. */
+export async function needAnswerCounts(db: Db, listingIds: SQLWrapper, needIds: string[]): Promise<Map<string, number>> {
+  if (!needIds.length) return new Map();
+  const cols = Object.fromEntries(needIds.map((id, i) => [`n${i}`, sql<number>`count(*) filter (where ${reviews.needAnswers} ? ${id})`.mapWith(Number)]));
+  const [row] = await db.select(cols).from(reviews).where(inArray(reviews.listingId, listingIds));
+  return new Map(needIds.map((id, i) => [id, row?.[`n${i}`] ?? 0]));
+}
+
 export async function replyCounts(db: Db, listingId: string): Promise<{ all: number; needs: number }> {
   const [row] = await db
     .select({ all: sql<number>`count(*)`.mapWith(Number), needs: sql<number>`count(*) filter (where ${isNull(vendorReplies.id)})`.mapWith(Number) })

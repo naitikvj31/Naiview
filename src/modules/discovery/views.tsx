@@ -2,7 +2,7 @@
 import type { Child } from 'hono/jsx';
 import { formatDate, formatUsd, num, plural } from '../../platform/text';
 import { Alert, Bar, Card, Chip, Crumbs, Icon, iconName, KeyValue, LinkButton, LogoTile, RatingLine, SelectField, Stars, WorksFor } from '../../views/ui';
-import type { CategoryRow, ListingRow, NeedRow, PricingPlan } from '../catalog';
+import { type CategoryRow, isListed, type ListingRow, type NeedRow, type PricingPlan } from '../catalog';
 import { PARTS, REPLY_RATE, type ReplyRow, ReviewCard, type ReviewRow } from '../reviews';
 import { avg, comparePath, enoughAnswers, NEEDS, pct, promiseState, type PromiseState } from './domain';
 import type { Place, Ranked, StatsRow } from './service';
@@ -793,9 +793,11 @@ export function ProductPage(props: {
           </div>
           <div class="phero-side">
             <VisitButton linkId={props.visit} from="listing" size="lg" block />
-            <LinkButton href={`/products/${l.slug}/write`} kind="secondary" size="lg" block icon="star">
-              Write a review
-            </LinkButton>
+            {isListed(l) ? (
+              <LinkButton href={`/products/${l.slug}/write`} kind="secondary" size="lg" block icon="star">
+                Write a review
+              </LinkButton>
+            ) : null}
             <div class="phero-links">
               <LinkButton href={`/products/${l.slug}/alternatives`} kind="ghost" size="sm" icon="compare">
                 Alternatives
@@ -912,10 +914,12 @@ export function ProductPage(props: {
             </div>
             {props.reviews.length === 0 ? (
               <Card>
-                <p class="p">{count === 0 ? `Be the first to review ${l.name}.` : 'No reviews match these filters.'}</p>
-                <LinkButton href={`/products/${l.slug}/write`} icon="star">
-                  Write a review
-                </LinkButton>
+                <p class="p">{count === 0 ? (isListed(l) ? `Be the first to review ${l.name}.` : `${l.name} has no reviews.`) : 'No reviews match these filters.'}</p>
+                {isListed(l) ? (
+                  <LinkButton href={`/products/${l.slug}/write`} icon="star">
+                    Write a review
+                  </LinkButton>
+                ) : null}
               </Card>
             ) : (
               props.reviews.map((r) => <ReviewCard review={r} needs={props.needs} reply={props.replies.get(r.id)} />)

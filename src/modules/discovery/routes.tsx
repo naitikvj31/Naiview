@@ -3,11 +3,11 @@ import { Hono } from 'hono';
 import type { Db } from '../../platform/db/client';
 import { type AppEnv, type Ctx, cachePublic, EDGE_TAG, tagEdge } from '../../platform/http/context';
 import { formatMonth, plural } from '../../platform/text';
-import { notFound, StatusPage } from '../../views/errors';
+import { notFound } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
-import { Icon, LinkButton } from '../../views/ui';
+import { Icon } from '../../views/ui';
 import {
-  allCategories, allNeeds, type CategoryRow, categoryById, categoryBySlug, firstNeeds, type ListingRow, isPublicListing, listingById, listingBySlug, listingCounts,
+  allCategories, allNeeds, type CategoryRow, categoryById, categoryBySlug, firstNeeds, type ListingRow, isListed, isPublicListing, listingById, listingBySlug, listingCounts,
   type NeedRow, needsOf, searchCategories, searchListings, searchNeeds, slugRedirect,
 } from '../catalog';
 import { visitLinks } from '../commerce';
@@ -39,8 +39,8 @@ function pageOf(v: string | undefined): number {
 }
 
 /**
- * Finds a listing for a public page. Old slugs and merged listings answer 301 to the current page;
- * draft and suspended listings are 404; discontinued ones say so with 410.
+ * Finds a listing for a public page. Old slugs and merged listings answer 301 to the current page; drafts are 404.
+ * Suspended and discontinued pages open with a notice, and are left out of lists, search and sitemaps.
  */
 async function findListing(c: Ctx, slug: string, suffix: string): Promise<ListingRow | Response> {
   const db = c.var.deps.db;
@@ -52,16 +52,6 @@ async function findListing(c: Ctx, slug: string, suffix: string): Promise<Listin
   if (l.state === 'merged' && l.mergedInto) {
     const target = await listingById(db, l.mergedInto);
     return target && isPublicListing(target) ? c.redirect(`/products/${target.slug}${suffix}`, 301) : notFound(c);
-  }
-  if (l.state === 'discontinued') {
-    return render(
-      c,
-      { title: `${l.name} is no longer available | NaiView`, robots: 'noindex, follow' },
-      <StatusPage icon="info" tone="warn" title={`${l.name} is no longer available`} actions={<LinkButton href={`/products/${l.slug}/alternatives`}>See alternatives</LinkButton>}>
-        <p class="sub">{l.companyName} has stopped offering {l.name}. Past reviews stay on record but are no longer shown.</p>
-      </StatusPage>,
-      410,
-    );
   }
   if (!isPublicListing(l)) return notFound(c);
   return l;
@@ -297,7 +287,8 @@ export function discoveryRoutes() {
     const filtered = filters.sort !== 'recent' || filters.source !== '' || filters.rating !== 0;
     const [[own, ...alternatives], links, replies, replyRate, removed] = await Promise.all([
       loadRanked(deps.db, shown),
-      visitLinks(deps.db, shown),
+      // Suspended and discontinued listings have no website button.
+      visitLinks(deps.db, isListed(l) ? shown : shown.slice(1)),
       repliesFor(deps.db, list.items.map((r) => r.id)),
       // Only a claimed business can reply, so only a claimed listing has a reply rate to show.
       l.state === 'claimed' ? replyRateFor(deps, l) : Promise.resolve(null),
@@ -306,7 +297,7 @@ export function discoveryRoutes() {
     const s = own?.stats;
     const count = s?.reviewCount ?? 0;
     const average = count >= 3 ? Math.round((s!.ratingSum / count) * 10) / 10 : null;
-    const indexable = !filtered && INDEX_RULES.product(count);
+    const indexable = !filtered && isListed(l) && INDEX_RULES.product(count);
     const base = `/products/${l.slug}/reviews`;
     const site = deps.config.siteUrl;
     const year = titleYear(deps.now());
@@ -346,10 +337,12 @@ export function discoveryRoutes() {
                 <Icon name="external" size={17} />
               </a>
             ) : null}
-            <a class="btn btn-secondary grow" href={`/products/${l.slug}/write`}>
-              <Icon name="star" size={17} />
-              Write a review
-            </a>
+            {isListed(l) ? (
+              <a class="btn btn-secondary grow" href={`/products/${l.slug}/write`}>
+                <Icon name="star" size={17} />
+                Write a review
+              </a>
+            ) : null}
           </>
         ),
         jsonLd: [
@@ -390,7 +383,7 @@ export function discoveryRoutes() {
     const others = (await places(deps.db, category.id)).filter((x) => x.id !== l.id);
     const ids = others.slice(0, 10).map((x) => x.id);
     const [items, links] = await Promise.all([loadRanked(deps.db, ids), visitLinks(deps.db, ids)]);
-    const indexable = Object.keys(c.req.query()).length === 0 && INDEX_RULES.alternatives(withReviews(others));
+    const indexable = Object.keys(c.req.query()).length === 0 && isListed(l) && INDEX_RULES.alternatives(withReviews(others));
     const site = deps.config.siteUrl;
     const path = `/products/${l.slug}/alternatives`;
     const year = titleYear(deps.now());
@@ -436,7 +429,7 @@ export function discoveryRoutes() {
     const [item, ...peers] = await loadRanked(deps.db, [l.id, ...others.slice(0, 6).map((x) => x.id)]);
     const link = (await visitLinks(deps.db, [l.id], 'pricing')).get(l.id) ?? (await visitLinks(deps.db, [l.id])).get(l.id);
     const fresh = pricingFresh(l.pricing?.checkedAt, deps.now());
-    const indexable = Object.keys(c.req.query()).length === 0 && fresh;
+    const indexable = Object.keys(c.req.query()).length === 0 && fresh && isListed(l);
     const site = deps.config.siteUrl;
     const path = `/products/${l.slug}/pricing`;
     const from = priceFrom(plans);
@@ -519,7 +512,7 @@ export function discoveryRoutes() {
     const slugs = parseCompare(c.req.param('pair'));
     if (!slugs) return notFound(c);
     const found = await Promise.all(slugs.map((s) => listingBySlug(deps.db, s)));
-    if (found.some((l) => !l || !isPublicListing(l))) {
+    if (found.some((l) => !l || !isListed(l))) {
       // An old slug moves to the current set; anything else is 404 straight away.
       const current = await Promise.all(slugs.map((s, i) => found[i]?.slug ?? slugRedirect(deps.db, s)));
       const all = current.filter((x): x is string => !!x);

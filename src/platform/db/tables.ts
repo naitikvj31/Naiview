@@ -38,6 +38,8 @@ export const auditLog = platform.table(
     hash: text('hash').notNull(),
     at: ts('at').notNull(),
   },
+  // One thing's history (a listing's, on the desk) without reading the whole log.
+  (t) => [index('audit_log_target_idx').on(t.target, t.seq)],
 );
 
 /** Fixed-window counters for rate limits. Keys are keyed hashes, never raw emails or IPs. */

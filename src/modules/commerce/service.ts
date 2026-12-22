@@ -63,7 +63,7 @@ export async function resolveGo(
   }
 
   const host = new URL(link.url).hostname;
-  if (link.status === 'stopped' || listing.state === 'suspended' || (await domainBlocked(db, host))) return { kind: 'stopped', listing };
+  if (link.status === 'stopped' || listing.state === 'suspended' || listing.state === 'discontinued' || (await domainBlocked(db, host))) return { kind: 'stopped', listing };
   if (link.status === 'paused') return { kind: 'paused', listing };
 
   const proved = await provedDomain(deps, listing.vendorId);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { checkNeed, needSlug } from '../../src/modules/catalog/domain';
 import { classifyClick, taggedUrl, validateLink } from '../../src/modules/commerce/domain';
 import { adjustedScore, checkDescription, checkTitle, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, promiseState, rankByNeeds, recencyWeight, titleYear } from '../../src/modules/discovery/domain';
 import { robotsTxt } from '../../src/modules/discovery/seo';
@@ -340,5 +341,20 @@ describe('deciding reports and removal requests (section 26)', () => {
     expect(checkAnswer('x'.repeat(1000))).toEqual([]);
     expect(checkAnswer('x'.repeat(1001))[0]?.field).toBe('answer');
     expect(requestRef('0b6f3a4e-1111-4222-8333-9c2d4e5f6a7b')).toBe('Q-5F6A7B');
+  });
+});
+
+describe('needs the Trust lead keeps (section 26)', () => {
+  it('makes an address once, from the first name', () => {
+    expect(needSlug('Works with Zoho Books')).toBe('works-with-zoho-books');
+    expect(needSlug('  GST-ready quotes!! ')).toBe('gst-ready-quotes');
+    expect(needSlug('हिंदी')).toBe('');
+  });
+  it('keeps names short enough for a badge, and a phrase that ends a title', () => {
+    expect(checkNeed({ name: '  Works   with Tally ', phrase: 'teams that use Tally' })).toEqual({ ok: true, value: { name: 'Works with Tally', phrase: 'teams that use Tally' } });
+    expect(checkNeed({ name: 'ab', phrase: 'teams' })).toMatchObject({ ok: false, errors: [{ field: 'name' }] });
+    expect(checkNeed({ name: 'x'.repeat(33), phrase: 'teams' })).toMatchObject({ ok: false, errors: [{ field: 'name' }] });
+    expect(checkNeed({ name: 'हिंदी में', phrase: 'teams' })).toMatchObject({ ok: false, errors: [{ field: 'name', message: 'Use letters or numbers.' }] });
+    expect(checkNeed({ name: 'Works with Tally', phrase: 'x'.repeat(49) })).toMatchObject({ ok: false, errors: [{ field: 'phrase' }] });
   });
 });

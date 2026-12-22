@@ -626,6 +626,16 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .decide-report:has([name='outcome'][value='hide']:checked) .heard-hide,
 .decide-report:has([name='outcome'][value='change']:checked) .heard-change,
 .decide-report:has([name='outcome'][value='remove']:checked) .heard-remove { display: flex; }
+.decide-listing :is(.when-suspended, .when-other) { display: none; }
+.decide-listing:has([name='standing'][value='suspended']:checked) .when-suspended,
+.decide-listing:has([name='standing']:not([value='suspended']):checked) .when-other { display: block; }
+.desk-search { max-width: 520px; align-items: flex-end; }
+.history { margin: 0; padding: 0; list-style: none; }
+.history li { padding: 10px 0; overflow-wrap: anywhere; }
+.history li + li { border-top: 1px solid var(--line); }
+.need-actions { justify-content: flex-end; flex-wrap: nowrap; }
+.need-fields > .grow { flex: 1 1 240px; }
+.btn-bad-text { color: var(--bad); }
 /* Where a review was removed, buyers see why. */
 .removed-note { display: flex; gap: 12px; align-items: flex-start; border: 1px dashed var(--muted); border-radius: var(--radius); background: var(--paper); padding: 16px 20px; color: var(--label); }
 .removed-note > svg { flex: none; color: var(--slate); margin-top: 2px; }

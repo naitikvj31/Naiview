@@ -6,7 +6,7 @@ import { csrfToken } from '../../platform/http/middleware';
 import { formatMonth } from '../../platform/text';
 import { notFound } from '../../views/errors';
 import { render } from '../../views/render';
-import { categoryById, isPublicListing, listingBySlug, MAX_PROMISES, needsOf, slugRedirect } from '../catalog';
+import { categoryById, isListed, listingBySlug, MAX_PROMISES, needsOf, slugRedirect } from '../catalog';
 import { promiseState, statsFor } from '../discovery';
 import { requireViewer } from '../identity';
 import { canEditListing, roleFor } from '../vendors';
@@ -74,7 +74,7 @@ export function promiseRoutes() {
       const moved = await slugRedirect(db, slug);
       return moved ? c.redirect(badgePath(moved, needSlug), 301) : notFound(c);
     }
-    if (!isPublicListing(l)) return notFound(c);
+    if (!isListed(l)) return notFound(c);
     const [needs, stats] = await Promise.all([needsOf(db, l.primaryCategoryId), statsFor(db, [l.id])]);
     const need = needs.find((n) => n.slug === needSlug);
     const s = stats.get(l.id);

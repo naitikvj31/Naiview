@@ -1,5 +1,5 @@
 export { reviewRoutes } from './routes';
-export { findByPublicId, isLive, listPublished, publishedFacts, removedNotes, repliesFor, replyCounts, statusCounts, type ReplyRow, type ReviewRow, type SortKey } from './repo';
+export { findByPublicId, isLive, listPublished, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, statusCounts, type ReplyRow, type ReviewRow, type SortKey } from './repo';
 export { fileReport, replyRateFor, reportOf, reviewHandlers, saveReply, sweepReviews } from './service';
 export {
   decidedToday, decideReview, type Decider, type HeldReview, heldReview, openProof, previewDecision, putBack, type QueueCounts, queueCounts, type QueueItem, queuePage, takeNext,

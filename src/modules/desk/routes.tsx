@@ -3,50 +3,19 @@ import { Hono } from 'hono';
 import { type FieldError, str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
-import { type DeskShell, renderDesk } from '../../views/desk';
+import { renderDesk } from '../../views/desk';
 import { listingById, listingsByIds, needsOf } from '../catalog';
 import { accountFacts } from '../identity';
 import {
-  decidedToday, decideReport, decideReview, type Decider, type DecisionForm, type HeldReview, heldReview, isPublicId, openCaseProof, openProof, previewDecision,
+  decidedToday, decideReport, decideReview, type DecisionForm, type HeldReview, heldReview, isPublicId, openCaseProof, openProof, previewDecision,
   previewReportDecision, putBack, queueCounts, queuePage, type ReportCase, reportCase, reportCases, reportCounts, type ReportShow, reviewRef, takeNext, takeReview, whoHears,
 } from '../reviews';
-import { namesOf, requireStaff, ROLE_NAME, type StaffRole } from '../staff';
+import { namesOf, requireStaff, ROLE_NAME } from '../staff';
 import { scoreReasons } from '../trust';
+import { catalogRoutes } from './catalog-routes';
+import { CATALOG, DECIDERS, decider, shell } from './shell';
 import { EMPTY_REPORT_FORM, ReportCasePage, type ReportFormValues, ReportsPage } from './report-views';
 import { DecidePage, EMPTY_DECISION, NothingHere, QueuePage } from './views';
-
-/** Support and admins sign in to the same desk but don't decide reviews (section 6). */
-const DECIDERS: readonly StaffRole[] = ['moderator', 'senior_moderator', 'trust_lead'];
-
-const decider = (c: Ctx): Decider => ({ id: c.var.staff!.memberId, senior: c.var.staff!.role !== 'moderator' });
-
-/** The side menu, with what is waiting in each queue. Two small counts, so every desk page shows them. */
-async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
-  const s = c.var.staff!;
-  const base = {
-    name: s.name,
-    initials: s.name.split(/\s+/).map((p) => [...p][0] ?? '').slice(0, 2).join('').toUpperCase(),
-    roleName: ROLE_NAME[s.role!],
-    canSwitch: s.roles.length > 1,
-    current,
-  };
-  if (!DECIDERS.includes(s.role!)) return { ...base, nav: [] };
-  const who = decider(c);
-  const now = c.var.deps.now();
-  const [q, rep] = await Promise.all([queueCounts(c.var.deps.db, who, now), reportCounts(c.var.deps.db, who, now)]);
-  return {
-    ...base,
-    nav: [
-      {
-        title: 'Reviews and trust',
-        items: [
-          { label: 'Review queue', href: '/reviews', icon: 'list', count: q.waiting },
-          { label: 'Reports', href: '/reports', icon: 'flag', count: rep.open },
-        ],
-      },
-    ],
-  };
-}
 
 /** What just happened, told once at the top of the queue. The address holds only a code, never text to show. */
 const DONE: Record<string, (ref: string) => string> = {
@@ -76,6 +45,7 @@ export function deskRoutes() {
 
   r.get('/', requireStaff(), async (c) => {
     if (DECIDERS.includes(c.var.staff!.role!)) return c.redirect('/reviews', 303);
+    if (CATALOG.includes(c.var.staff!.role!)) return c.redirect('/listings', 303);
     return renderDesk(c, 'Home', <NothingHere roleName={ROLE_NAME[c.var.staff!.role!]} />, { shell: await shell(c) });
   });
 
@@ -288,5 +258,6 @@ export function deskRoutes() {
     return reportsDone(c, result.kind === 'gone' ? 'gone' : result.outcome, id);
   });
 
+  r.route('/', catalogRoutes());
   return r;
 }

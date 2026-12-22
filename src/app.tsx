@@ -31,7 +31,15 @@ export function createEventBus(): EventBus {
     const listing = typeof p.listingId === 'string' ? await listingById(deps.db, p.listingId) : undefined;
     if (listing) await deps.edge.purge([EDGE_TAG.listing(listing.id), EDGE_TAG.category(listing.primaryCategoryId), EDGE_TAG.lists]);
   };
-  const bus = new EventBus().on('review.published', refresh).on('review.status_changed', refresh).on('review.status_changed', purge).on('listing.changed', purge);
+  const purgeCategory = async (deps: Deps, p: Record<string, unknown>) => {
+    if (typeof p.categoryId === 'string') await deps.edge.purge([EDGE_TAG.category(p.categoryId), EDGE_TAG.lists]);
+  };
+  const bus = new EventBus()
+    .on('review.published', refresh)
+    .on('review.status_changed', refresh)
+    .on('review.status_changed', purge)
+    .on('listing.changed', purge)
+    .on('category.changed', purgeCategory);
   // Emails go last, after the page data they may link to is up to date.
   for (const handlers of [identityEmailHandlers, reviewHandlers, vendorEmailHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);

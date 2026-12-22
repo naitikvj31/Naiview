@@ -36,6 +36,14 @@ export async function membershipsOf(db: Db, userId: string): Promise<(MemberRow 
   return rows.map((r) => ({ ...r.m, vendor: r.v }));
 }
 
+export async function activeOwners(db: Db, vendorId: string): Promise<string[]> {
+  const rows = await db
+    .select({ u: vendorMembers.userId })
+    .from(vendorMembers)
+    .where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.role, 'owner'), eq(vendorMembers.status, 'active')));
+  return rows.map((r) => r.u);
+}
+
 export async function hasActiveOwner(db: Db, vendorId: string): Promise<boolean> {
   const rows = await db
     .select({ u: vendorMembers.userId })

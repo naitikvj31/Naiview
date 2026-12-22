@@ -1,21 +1,52 @@
 /** Catalog's database access. Only this module touches the catalog schema. */
 import { and, asc, count, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
+import { MAX_NEEDS, type NeedInput, needSlug } from './domain';
 import { categories, listings, MAX_PROMISES, needs, slugHistory } from './tables';
 
 export type CategoryRow = typeof categories.$inferSelect;
 export type ListingRow = typeof listings.$inferSelect;
 export type NeedRow = typeof needs.$inferSelect;
 
-/**
- * States whose page a buyer can open and that appear in lists, search and sitemaps. Drafts never; merged ones redirect.
- * The blueprint keeps suspended and discontinued pages public with a banner, but only the moderation desk sets those
- * states, so they stay hidden until it is built.
- */
-const PUBLIC_STATES: string[] = ['unclaimed', 'claimed'];
+/** In lists, search, rankings and sitemaps. */
+const LISTED_STATES: string[] = ['unclaimed', 'claimed'];
+/** Pages a buyer can open: suspended and discontinued ones stay public with a notice (section 26). Drafts never; merged ones redirect. */
+const OPEN_STATES: string[] = [...LISTED_STATES, 'suspended', 'discontinued'];
 
 export function isPublicListing(l: Pick<ListingRow, 'state'>): boolean {
-  return PUBLIC_STATES.includes(l.state);
+  return OPEN_STATES.includes(l.state);
+}
+
+export function isListed(l: Pick<ListingRow, 'state'>): boolean {
+  return LISTED_STATES.includes(l.state);
+}
+
+/** What the Trust desk can set. Live means claimed or unclaimed, as the listing's owner decides. */
+export type ListingStanding = 'live' | 'suspended' | 'discontinued';
+
+export function standingOf(l: Pick<ListingRow, 'state'>): ListingStanding | null {
+  return isListed(l) ? 'live' : l.state === 'suspended' || l.state === 'discontinued' ? l.state : null;
+}
+
+/** Sets a listing's standing. Returns the row as it was, or null when nothing changed or it can't be set (drafts, merged). */
+export async function setStanding(db: Db, id: string, to: ListingStanding, now: Date): Promise<ListingRow | null> {
+  const [before] = await db.select().from(listings).where(eq(listings.id, id)).for('update');
+  if (!before || standingOf(before) === null || standingOf(before) === to) return null;
+  const state = to === 'live' ? (before.vendorId ? 'claimed' : 'unclaimed') : to;
+  await db.update(listings).set({ state, updatedAt: now }).where(eq(listings.id, id));
+  return before;
+}
+
+/** Listings by name, company or address, in every standing the desk can change. With no words, the ones not live. */
+export async function deskListings(db: Db, q: string, limit = 30): Promise<ListingRow[]> {
+  const p = likePattern(q);
+  return db
+    .select()
+    .from(listings)
+    .where(q ? and(inArray(listings.state, OPEN_STATES), or(ilike(listings.name, p), ilike(listings.companyName, p), ilike(listings.slug, p))) : inArray(listings.state, ['suspended', 'discontinued']))
+    .orderBy(sql`case when ${listings.name} ilike ${p} then 0 else 1 end`, asc(listings.name))
+    .limit(limit);
 }
 
 export async function categoryBySlug(db: Db, slug: string): Promise<CategoryRow | undefined> {
@@ -66,7 +97,7 @@ export interface ListingBrief {
   updatedAt: Date;
 }
 
-const inPublic = (categoryId?: string) => and(inArray(listings.state, PUBLIC_STATES), categoryId ? eq(listings.primaryCategoryId, categoryId) : undefined);
+const inPublic = (categoryId?: string) => and(inArray(listings.state, LISTED_STATES), categoryId ? eq(listings.primaryCategoryId, categoryId) : undefined);
 
 /** Every public listing, or one category's. */
 export async function listingBriefs(db: Db, categoryId?: string): Promise<ListingBrief[]> {
@@ -114,7 +145,7 @@ export async function searchListings(db: Db, q: string, limit = 20): Promise<Lis
     .from(listings)
     .where(
       and(
-        inArray(listings.state, PUBLIC_STATES),
+        inArray(listings.state, LISTED_STATES),
         or(
           ilike(listings.name, p),
           ilike(listings.tagline, p),
@@ -200,6 +231,70 @@ export async function removePromise(db: Db, listingId: string, needId: string): 
     .where(and(eq(listings.id, listingId), sql`${needId}::uuid = any(${listings.promises})`))
     .returning({ id: listings.id });
   return rows.length === 1;
+}
+
+// ---- Needs, as the Trust desk keeps them ---------------------------------------------------------------
+
+/** Every listing in a category, whatever its state, as a subquery: other modules count their own rows by it. */
+export function categoryListingIds(db: Db, categoryId: string) {
+  return db.select({ id: listings.id }).from(listings).where(eq(listings.primaryCategoryId, categoryId));
+}
+
+/** How many listings promise each of these needs. One row, one filter per need. */
+export async function promiseCounts(db: Db, categoryId: string, needIds: string[]): Promise<Map<string, number>> {
+  if (!needIds.length) return new Map();
+  const cols = Object.fromEntries(needIds.map((id, i) => [`n${i}`, sql<number>`count(*) filter (where ${id}::uuid = any(${listings.promises}))`.mapWith(Number)]));
+  const [row] = await db.select(cols).from(listings).where(eq(listings.primaryCategoryId, categoryId));
+  return new Map(needIds.map((id, i) => [id, row?.[`n${i}`] ?? 0]));
+}
+
+export type NeedChange = { kind: 'ok'; need: NeedRow } | { kind: 'full' } | { kind: 'taken' } | { kind: 'gone' };
+
+/** Adds a need at the end. The category row is locked, so two adds at once can't pass the limit. */
+export async function addNeed(db: Db, categoryId: string, input: NeedInput, now: Date): Promise<NeedChange> {
+  const [cat] = await db.select({ id: categories.id }).from(categories).where(eq(categories.id, categoryId)).for('update');
+  if (!cat) return { kind: 'gone' };
+  const existing = await needsOf(db, categoryId);
+  if (existing.length >= MAX_NEEDS) return { kind: 'full' };
+  const slug = needSlug(input.name);
+  if (existing.some((n) => n.slug === slug || n.name.toLowerCase() === input.name.toLowerCase())) return { kind: 'taken' };
+  const sort = Math.max(0, ...existing.map((n) => n.sort)) + 10;
+  const [need] = await db.insert(needs).values({ id: uuidv7(now.getTime()), categoryId, slug, name: input.name, phrase: input.phrase, sort, createdAt: now }).returning();
+  return { kind: 'ok', need: need! };
+}
+
+/** Renames a need. Its address stays, so links and badges keep working. */
+export async function changeNeed(db: Db, id: string, input: NeedInput): Promise<NeedChange> {
+  const [need] = await db.update(needs).set({ name: input.name, phrase: input.phrase }).where(eq(needs.id, id)).returning();
+  return need ? { kind: 'ok', need } : { kind: 'gone' };
+}
+
+/** Swaps a need with the one above it. */
+export async function moveNeedUp(db: Db, id: string): Promise<NeedRow | null> {
+  const [need] = await db.select().from(needs).where(eq(needs.id, id)).for('update');
+  if (!need) return null;
+  const list = await needsOf(db, need.categoryId);
+  const at = list.findIndex((n) => n.id === id);
+  if (at < 1) return null;
+  // Spread the order out first, so equal sort values from the sample data can still swap.
+  for (const [i, n] of list.entries()) {
+    const sort = (i === at ? at - 1 : i === at - 1 ? at : i) * 10 + 10;
+    if (n.sort !== sort) await db.update(needs).set({ sort }).where(eq(needs.id, n.id));
+  }
+  return need;
+}
+
+/** Deletes a need no listing promises. The caller checks reviewers' answers in the same transaction. */
+export async function deleteNeed(db: Db, id: string): Promise<NeedRow | null> {
+  const [gone] = await db
+    .delete(needs)
+    .where(and(eq(needs.id, id), sql`not exists (select 1 from ${listings} where ${id}::uuid = any(${listings.promises}))`))
+    .returning();
+  return gone ?? null;
+}
+
+export async function needById(db: Db, id: string): Promise<NeedRow | undefined> {
+  return (await db.select().from(needs).where(eq(needs.id, id)).limit(1))[0];
 }
 
 export async function listingsOfVendor(db: Db, vendorId: string): Promise<ListingRow[]> {
