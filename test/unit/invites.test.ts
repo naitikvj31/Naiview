@@ -1,6 +1,6 @@
 /** Review invites, the rules without a database: names, emails, customer files, months and fair samples. */
 import { describe, expect, it } from 'vitest';
-import { checkEmail, cleanFirstName, daytimeInIndia, INVITE, monthOf, MSG, parseCsv, randomSample, readCustomers, shownStatus } from '../../src/modules/invites/domain';
+import { checkEmail, checkWording, cleanFirstName, daytimeInIndia, INVITE, monthOf, MSG, parseCsv, randomSample, readCustomers, shownStatus } from '../../src/modules/invites/domain';
 
 const D = { own: 'patangcrm.example', staff: 'naiview.com' };
 
@@ -138,5 +138,21 @@ describe('a fair sample', () => {
     const random = seeded(1);
     for (let i = 0; i < 4000; i++) for (const p of randomSample([0, 1, 2, 3], 1, random)) hits[p]!++;
     for (const h of hits) expect(h).toBeGreaterThan(850);
+  });
+});
+
+describe('checkWording (print kit)', () => {
+  it('passes honest wording, in English or Hindi', () => {
+    for (const t of ['How was your experience? Review us on NaiView.', 'Tell other buyers honestly how we did.', 'NaiView पर दूसरों को अपनी सच्ची राय बताइए।']) expect(checkWording(t), t).toEqual([]);
+  });
+  it('catches ratings, rewards, positive-only and happy-only asks', () => {
+    expect(checkWording('Leave us 5 stars!')).toHaveLength(1);
+    expect(checkWording('Five-star reviews help us')).toHaveLength(1);
+    expect(checkWording('Please write a positive review')).toEqual(['Ask for an honest review, not a positive one.']);
+    expect(checkWording('Review us and win a prize')).toHaveLength(1);
+    expect(checkWording('रिव्यू पर 10% छूट')).toHaveLength(1);
+    expect(checkWording('If you are happy, review us')).toEqual(['Don’t ask only happy customers. Ask everyone the same way.']);
+    expect(checkWording('   ')).toEqual(['Write the line you want to print.']);
+    expect(checkWording('a'.repeat(121))).toEqual(['Keep it to 120 characters so it fits. You have 121.']);
   });
 });

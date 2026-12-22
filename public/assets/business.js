@@ -10,4 +10,10 @@
       if (has() && document.querySelector('[data-tz-auto]')) location.reload();
     }
   } catch { /* no time zone: pages keep the country's, or UTC */ }
+
+  // The print sheet's button: shown only when it can work.
+  document.querySelectorAll('[data-print]').forEach((b) => {
+    b.hidden = false;
+    b.addEventListener('click', () => window.print());
+  });
 })();

@@ -1,17 +1,19 @@
 /** Invites HTTP interface: a business's invite pages (boards 28–30) and the customer's one-time link (31–33). */
 import { Hono } from 'hono';
 import { bool, type FieldError, str } from '../../platform/forms';
-import { type AppEnv, type Ctx, clientIp, ipPrefix } from '../../platform/http/context';
+import { type AppEnv, cachePublic, type Ctx, clientIp, EDGE_TAG, ipPrefix } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { hitLimit, limitReached } from '../../platform/store';
 import { formatDate, maskEmail } from '../../platform/text';
 import { notFound } from '../../views/errors';
 import { render } from '../../views/render';
 import { Button, CsrfField, LinkButton } from '../../views/ui';
-import { type ListingRow, listingBySlug } from '../catalog';
+import { isPublicListing, type ListingRow, listingBySlug } from '../catalog';
 import { requireViewer, signInWithCode } from '../identity';
 import { canEditListing, provedDomain, roleFor } from '../vendors';
-import { checkEmail, cleanFirstName, CODE, INVITE, LINK_ID, MSG } from './domain';
+import { qrSvg } from '../../platform/qr';
+import { checkEmail, checkWording, cleanFirstName, CODE, INVITE, LINK_ID, MSG, type PrintLang } from './domain';
+import { type Design, PrintKitPage, PrintSheetPage } from './print-views';
 import * as svc from './service';
 import { AccountInvitesPage, CheckPage, InvitesPage, LinkPage, LinkState, type LinkStateProps, type OneForm, StopPage } from './views';
 
@@ -272,6 +274,55 @@ export function invitesRoutes() {
       status,
     );
   }
+
+  // ---- Print kit (screen L03) ----------------------------------------------------------------------------
+
+  /** The short link printed on paper: it opens the listing's review form, for anyone, any number of times. */
+  const printLink = (c: Ctx, l: ListingRow) => ({ url: `${c.var.deps.config.siteUrl}/w/${l.slug}`, short: `${c.var.deps.config.siteUrl.replace(/^https?:\/\//, '')}/w/${l.slug}` });
+  const langOf = (c: Ctx): PrintLang => (c.req.query('lang') === 'hi' ? 'hi' : 'en');
+  const qrOf = (c: Ctx, l: ListingRow) => qrSvg(printLink(c, l).url, `QR code for ${printLink(c, l).short}: review ${l.name} on NaiView`)!;
+
+  r.get('/business/listings/:slug/print', requireViewer('business'), async (c) => {
+    const t = await loadTeam(c);
+    if (!t) return notFound(c);
+    const l = t.listing;
+    const copy = c.req.query('copy');
+    const wording = copy === undefined ? null : copy.slice(0, 300);
+    return render(
+      c,
+      { ...NOINDEX, title: `Print kit for ${l.name} | NaiView`, area: 'business' },
+      <PrintKitPage listing={l} lang={langOf(c)} short={printLink(c, l).short} qr={qrOf(c, l)} wording={wording} problems={wording === null ? [] : checkWording(wording)} />,
+    );
+  });
+
+  r.get('/business/listings/:slug/print/:design{insert|standee}', requireViewer('business'), async (c) => {
+    const t = await loadTeam(c);
+    if (!t) return notFound(c);
+    const l = t.listing;
+    const design = c.req.param('design') as Design;
+    return render(
+      c,
+      { ...NOINDEX, title: `${design === 'insert' ? 'Packaging inserts' : 'Counter standee'} for ${l.name} | NaiView`, area: 'business' },
+      <PrintSheetPage listing={l} design={design} lang={langOf(c)} short={printLink(c, l).short} qr={qrOf(c, l)} />,
+    );
+  });
+
+  r.get('/business/listings/:slug/qr.svg', requireViewer('business'), async (c) => {
+    const t = await loadTeam(c);
+    if (!t) return notFound(c);
+    c.header('Content-Type', 'image/svg+xml; charset=utf-8');
+    c.header('Content-Disposition', `attachment; filename="naiview-review-qr-${t.listing.slug}.svg"`);
+    return c.body(qrOf(c, t.listing));
+  });
+
+  // Printed links last for years, so a listing that stops taking reviews sends people to its page instead.
+  r.get('/w/:slug', async (c) => {
+    const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
+    if (!l || !isPublicListing(l)) return notFound(c);
+    c.header('X-Robots-Tag', 'noindex');
+    cachePublic(c, 300, [EDGE_TAG.listing(l.id)]);
+    return c.redirect(l.state === 'claimed' || l.state === 'unclaimed' ? `/products/${l.slug}/write` : `/products/${l.slug}/reviews`, 302);
+  });
 
   // Opening the link changes nothing: mail scanners open links too. Start does the work.
   r.get('/r/:code', async (c) => {

@@ -225,3 +225,25 @@ export function randomSample<T>(items: T[], n: number, random: (max: number) => 
   }
   return a.slice(0, n);
 }
+
+// ---- Print kit (screen L03) ------------------------------------------------------------------------
+
+export const PRINT = { wordingMax: 120 } as const;
+export type PrintLang = 'en' | 'hi';
+
+/** What printed wording can't say. Asking for a rating, a positive review, only happy customers, or offering a reward makes reviews biased. */
+const WORDING: [RegExp, string][] = [
+  [/\b(5|five)[\s-]*stars?\b|5\s*स्टार/i, 'Remove “5 stars”. Printed material can’t ask for a particular rating.'],
+  [/\b(positive|good|great|happy|nice|best)\s+(review|feedback|rating)s?\b/i, 'Ask for an honest review, not a positive one.'],
+  [/discount|cash\s?back|coupon|voucher|free gift|gift card|% off|\boffer\b|\bprize\b|\bwin\b|छूट|इनाम/i, 'Remove the reward. Customers can’t get money, discounts or gifts for a review.'],
+  [/\bif you (liked|loved|enjoyed)\b|\bif (you are |you're |you’re )?happy\b|\bloved\b|\bhappy with\b/i, 'Don’t ask only happy customers. Ask everyone the same way.'],
+];
+
+export function checkWording(raw: string): string[] {
+  const t = raw.trim();
+  if (!t) return ['Write the line you want to print.'];
+  const problems = WORDING.filter(([re]) => re.test(t)).map(([, why]) => why);
+  const n = [...t].length;
+  if (n > PRINT.wordingMax) problems.push(`Keep it to ${PRINT.wordingMax} characters so it fits. You have ${n}.`);
+  return problems;
+}

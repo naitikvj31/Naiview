@@ -7,5 +7,33 @@
 .vbars li { height: 100%; display: flex; align-items: flex-end; }
 .vbars i { display: block; width: 100%; background: var(--teal); border-radius: 4px 4px 0 0; }
 .vbars-x { text-align: center; padding-top: 4px; }
+.zone-form { align-items: flex-end; }
+.zone-form .field { width: 260px; max-width: 100%; }
 @media (max-width: 520px) { .vbars-x li:nth-child(even) { visibility: hidden; } }
 .vh0{height:0%}.vh5{height:5%}.vh10{height:10%}.vh15{height:15%}.vh20{height:20%}.vh25{height:25%}.vh30{height:30%}.vh35{height:35%}.vh40{height:40%}.vh45{height:45%}.vh50{height:50%}.vh55{height:55%}.vh60{height:60%}.vh65{height:65%}.vh70{height:70%}.vh75{height:75%}.vh80{height:80%}.vh85{height:85%}.vh90{height:90%}.vh95{height:95%}.vh100{height:100%}
+/* Print kit (L03): the designs on screen, and only the sheet on paper. */
+.print-designs > .card { gap: 16px; }
+.print-link { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.print-link-big { font-size: 20px; line-height: 28px; margin: 0; }
+.print-title { font-size: 16px; line-height: 22px; }
+.print-qr { display: block; flex: none; }
+.print-qr svg { display: block; width: 100%; height: auto; }
+.print-insert { box-sizing: border-box; width: 9cm; max-width: 100%; height: 5cm; padding: 0.35cm; display: flex; gap: 0.35cm; align-items: center; justify-content: space-between; border: 1px dashed var(--field); border-radius: 6px; background: #fff; color: #000; }
+.print-insert .print-qr { width: 3.4cm; }
+.print-insert .print-link { font-size: 12px; }
+.print-standee { box-sizing: border-box; width: 14.8cm; max-width: 100%; min-height: 21cm; padding: 1.2cm 1cm; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5cm; text-align: center; border: 1px dashed var(--field); border-radius: 8px; background: #fff; color: #000; }
+.print-standee .print-title { font-size: 26px; line-height: 34px; }
+.print-standee .print-qr { width: 8cm; max-width: 100%; }
+.print-designs .print-standee { min-height: 0; padding: 20px; gap: 10px; }
+.print-designs .print-standee .print-title { font-size: 18px; line-height: 24px; }
+.print-designs .print-standee .print-qr { width: 160px; }
+.print-sheet-inserts { display: grid; grid-template-columns: repeat(2, 9cm); gap: 0; justify-content: start; }
+.print-sheet-inserts .print-insert { border-radius: 0; }
+.print-problems { margin: 4px 0 0; padding-left: 18px; }
+@media (max-width: 720px) { .print-sheet-inserts { grid-template-columns: 1fr; } }
+@media print {
+  .no-print, .crumbs { display: none !important; }
+  .wrap { padding: 0 !important; max-width: none !important; }
+  .print-sheet-inserts { grid-template-columns: repeat(2, 9cm); }
+  .print-insert, .print-standee { break-inside: avoid; }
+}

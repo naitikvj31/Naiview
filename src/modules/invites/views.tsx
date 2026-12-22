@@ -79,6 +79,9 @@ export function InvitesPage(props: {
         <Back href={`/business/listings/${l.slug}`}>{l.name} dashboard</Back>
         <h1 class="h1">Invite customers</h1>
         <p class="sub">Give us your customers’ emails. NaiView sends each one a link that works once, from its own address. Reviews that come from it show “Invited by the business”.</p>
+        <p class="small">
+          Meeting customers in person? <a href={`/business/listings/${l.slug}/print`}>Print a QR code</a> for packaging, your counter or invoices.
+        </p>
       </div>
       {props.flash ? (
         <Alert tone="ok" role="status">

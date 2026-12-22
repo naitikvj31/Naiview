@@ -40,8 +40,8 @@ function Chart(props: { v: Visits; by: By; picked: boolean }) {
       <h2 class="h2">Counted visits, last 14 days</h2>
       <figure class="stack stack-sm">
         <figcaption class="small">
-          {top ? `Most on ${dayLabel(best.day)}: ${num(best.counted)}. ` : 'No counted visits in these 14 days. '}
-          {num(days.reduce((t, d) => t + d.counted, 0))} in all. Days are {zoneLabel(props.v.zone)} time.
+          {top ? `${num(days.reduce((t, d) => t + d.counted, 0))} in 14 days. Busiest: ${dayLabel(best.day)}, with ${num(best.counted)}. ` : 'No counted visits in these 14 days. '}
+          Days are {zoneLabel(props.v.zone)} time.
         </figcaption>
         <ZonePicker zone={props.v.zone} by={props.by} picked={props.picked} />
         <div class="vchart" aria-hidden="true">

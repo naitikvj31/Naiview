@@ -43,6 +43,7 @@
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "drizzle-kit": "^0.31.11",
+    "jsqr": "1.4.0",
     "knip": "^6.57.0",
     "lighthouse": "^13.9.1",
     "oxlint": "^1.98.0",

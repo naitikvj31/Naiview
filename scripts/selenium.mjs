@@ -1,6 +1,7 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, voter, shortlist, reporter, scam check, privacy, invites, business owner, claim, invited customer,
+ * buyer, reviewer, voter, shortlist, reporter, scam check, privacy, invites, business owner (insights, visits, print kit),
+ * claim, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
  *
  *   npm run test:selenium              Firefox and Chrome
@@ -224,6 +225,11 @@ async function journeys(name) {
     const zone = await d.executeScript('return Intl.DateTimeFormat().resolvedOptions().timeZone');
     await see(zone === 'Asia/Kolkata' ? 'Days are India time.' : 'Days are ', `days follow the browser’s zone (${zone})`);
     await choose('#f-tz', 'America/New_York'); await at(/tz=America%2FNew_York/, 'another time zone'); await see('Days are US Eastern time.', 'days change zone');
+    await d.get(O + '/business/listings/patang-crm'); await link('Print kit'); await at(/\/print$/, 'print kit'); await sound('print kit page');
+    check('the print kit shows a QR code', (await has('.print-qr svg[role=img]')) >= 2);
+    await type('#f-copy', 'Loved it? Leave us 5 stars and get 10% off!'); await button('Check wording'); await see('Change 3 things before printing', 'the wording check catches a biased ask');
+    await link('हिन्दी'); await see('इस्तेमाल किया?', 'the kit comes in Hindi');
+    await link('Print inserts'); await see('print-insert', 'the insert sheet opens'); check('ten inserts to a sheet', (await has('.print-insert')) === 10);
     await signOut();
 
     part = 'claim';

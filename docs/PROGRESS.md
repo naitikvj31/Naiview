@@ -314,6 +314,14 @@ Sources of truth:
   - Not built yet: trials and demos reported back by the business (needs the conversions API), leads, and “your own office” filtering.
   - Its chart styles and the time zone script are in `business.css` and `business.js`, which only business pages load, so public pages stay the same size.
   - Checks: 624 tests, 516 browser tests (262 desktop, 254 phone), Selenium 262 checks in Firefox and 284 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.5 KB, script 16.2 KB); Worker 646.2 KiB gzip.
+- [x] Print kit (L03), 2026-12-23
+  - `/business/listings/{slug}/print`, from the dashboard and the invites page. A packaging insert (9 × 5 cm, 10 to an A4 sheet), a counter standee (A5) and an invoice footer line, in English or Hindi, each with a QR code. Print pages show only the sheet on paper; the QR code also downloads as SVG.
+  - The QR code opens `naiview.com/w/{slug}`, a short link for anyone, any number of times. It sends people to the review form; once a listing stops taking reviews, to its page.
+  - Wording check: no asking for a rating, a positive review or only happy customers, and no rewards. Works without scripts.
+  - QR codes come from our own encoder (`platform/qr.ts`, versions 1 to 10, level M). Tests read every version and mask back with jsQR, which is a test-only dependency. They also scan the code on the page itself.
+  - Styles are in `business.css`, so public pages don't change.
+  - Not built yet: named links with their own counts (L01, L02) and incentive campaigns (I01 to I05).
+  - Checks: 637 tests, 518 browser tests (263 desktop, 255 phone), Selenium 272 checks in Firefox and 294 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.5 KB, script 16.2 KB); Worker 652.1 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
