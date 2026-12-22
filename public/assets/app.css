@@ -609,6 +609,12 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .checks { gap: 10px; }
 .checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 20px; color: var(--label); }
 .checks .ic { flex: none; margin-top: 2px; color: var(--teal-d); }
+/* Shortlist (B15) */
+.shortlist-item { padding: 16px; gap: 12px; }
+.note-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+.note-form .note-field { flex: 1 1 260px; }
+.check-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; min-height: 32px; cursor: pointer; }
+.check-inline input { width: 18px; height: 18px; accent-color: var(--teal); }
 .stat { display: flex; flex-direction: column; gap: 4px; }
 .stat .n { font-size: 28px; line-height: 34px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .stat .l { font-size: 13px; color: var(--slate); }

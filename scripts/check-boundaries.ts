@@ -23,9 +23,10 @@ const ALLOWED: Record<string, string[]> = {
   pages: [],
   staff: [],
   desk: ['staff', 'reviews', 'catalog', 'identity', 'trust'],
-  privacy: ['identity', 'reviews', 'vendors', 'trust', 'invites'],
+  privacy: ['identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists'],
   invites: ['catalog', 'identity', 'vendors', 'reviews'],
   insights: ['catalog', 'identity', 'vendors', 'reviews', 'invites'],
+  shortlists: ['catalog', 'identity', 'discovery'],
 };
 
 const PURE_FORBIDDEN = [/^drizzle-orm/, /^hono/, /^postgres$/, /\/repo$/, /\/service$/, /\/routes$/, /platform\/db/, /platform\/http/, /platform\/store/];

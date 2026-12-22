@@ -131,6 +131,7 @@ export function pageRoutes() {
           <li>If a business invites you to review its product: the first name and email it gave us, to send the invite. Stored encrypted.</li>
           <li>Which reviews you voted helpful or not, and a coded form of the network and device you voted from, so many votes from one place count once.</li>
           <li>A cookie with a short code for each account that signed in on your browser, so we can tell you when a browser we don’t know signs in. It holds no name or email.</li>
+          <li>The products you save to your shortlist, and your notes on them. No business sees them.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
         <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
@@ -142,6 +143,7 @@ export function pageRoutes() {
           <li>A business team’s networks: 30 days after the team last used them.</li>
           <li>Helpful votes: until you take them back or delete your account. The network and device of a vote: 30 days after you last changed it.</li>
           <li>The known-browser cookie: one year in your browser.</li>
+          <li>Your shortlist and notes: until you remove them or delete your account.</li>
           <li>Earlier versions of your reviews: as long as the review, and erased with your account even if you keep the review up.</li>
           <li>A copy of your data you download: 7 days.</li>
           <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>

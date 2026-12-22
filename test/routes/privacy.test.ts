@@ -11,6 +11,7 @@ import { reviewLinks } from '../../src/modules/invites/tables';
 import { type LedgerEntry, replayLedger } from '../../src/modules/privacy';
 import { dataExports } from '../../src/modules/privacy/tables';
 import { helpfulVotes, reviews } from '../../src/modules/reviews/tables';
+import { shortlistItems } from '../../src/modules/shortlists/tables';
 import { auditLog, outbox } from '../../src/platform/db/tables';
 import { verifyAuditChain } from '../../src/platform/store';
 import { Browser, makeEnv, type TestEnv } from '../helpers';
@@ -157,7 +158,8 @@ describe('download your data', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="naiview-data-\d{4}-\d{2}-\d{2}\.zip"$/);
     const files = unzip(new Uint8Array(await res.arrayBuffer()));
-    expect([...files.keys()]).toEqual(['README.txt', 'account.json', 'review-invites.json', 'reviews.json', 'sign-ins.json']);
+    expect([...files.keys()]).toEqual(['README.txt', 'account.json', 'review-invites.json', 'shortlist.json', 'reviews.json', 'sign-ins.json']);
+    expect(JSON.parse(text(files.get('shortlist.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('review-invites.json')))).toEqual({ invitesStoppedAt: null, invites: [] });
     expect(JSON.parse(text(files.get('account.json'))).email).toBe(email());
     const mine = JSON.parse(text(files.get('reviews.json'))) as Record<string, unknown>[];
@@ -286,6 +288,7 @@ describe('deleting an account', () => {
     const [other] = await env.deps.db.select().from(reviews).where(and(eq(reviews.status, 'published'), notInArray(reviews.authorId, [kId, lId]))).limit(1);
     expect((await k.post(`/reviews/${other!.publicId}/helpful`, { vote: 'yes' })).status).toBe(303);
     expect((await k.post(`/reviews/${lLive[0]!.publicId}/helpful`, { vote: 'yes' })).status).toBe(303);
+    expect((await k.post('/account/shortlist/add', { slug: 'patang-crm' })).status).toBe(303);
 
     env.clock.advance(27 * DAY + 3_600_000);
     expect((await housekeeping()).deletionReminders).toBe(2);
@@ -305,6 +308,7 @@ describe('deleting an account', () => {
     expect(kept.map((r) => [r.status, r.displayName, r.ipPrefixHash, r.deviceHash])).toEqual(kLive.map(() => ['published', 'Former member', null, null]));
     expect(await env.deps.db.select().from(reviews).where(eq(reviews.authorId, lId))).toEqual([]);
     expect(await env.deps.db.select().from(helpfulVotes).where(eq(helpfulVotes.voterId, kId))).toEqual([]);
+    expect(await env.deps.db.select().from(shortlistItems).where(eq(shortlistItems.userId, kId))).toEqual([]);
     expect(await env.deps.db.select().from(helpfulVotes).where(eq(helpfulVotes.reviewId, lLive[0]!.id))).toEqual([]);
     const [otherAfter] = await env.deps.db.select().from(reviews).where(eq(reviews.id, other!.id));
     expect(otherAfter!.helpfulCount).toBe(other!.helpfulCount);

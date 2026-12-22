@@ -15,6 +15,7 @@ import { discoveryRoutes, refreshListingStats } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites } from './modules/invites';
+import { shortlistRoutes } from './modules/shortlists';
 import { pageRoutes } from './modules/pages';
 import { privacyHandlers, privacyRoutes, sweepPrivacy } from './modules/privacy';
 import { promiseRoutes } from './modules/promises';
@@ -196,6 +197,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', commerceRoutes());
   app.route('/', invitesRoutes());
   app.route('/', insightsRoutes());
+  app.route('/', shortlistRoutes());
   app.route('/', promiseRoutes());
   app.route('/', pageRoutes());
 

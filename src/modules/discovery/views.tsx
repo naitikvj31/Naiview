@@ -864,6 +864,11 @@ export function ProductPage(props: {
               <LinkButton href={`/products/${l.slug}/alternatives`} kind="ghost" size="sm" icon="compare">
                 Alternatives
               </LinkButton>
+              {isListed(l) ? (
+                <LinkButton href={`/account/shortlist?add=${l.slug}`} kind="ghost" size="sm" icon="plus" rel="nofollow">
+                  Save to shortlist
+                </LinkButton>
+              ) : null}
               {l.state === 'unclaimed' ? (
                 <LinkButton href={`/business/claim/${l.slug}`} kind="ghost" size="sm" icon="shield">
                   Is this your business? Claim it free
@@ -1267,6 +1272,9 @@ export function ComparePage(props: { items: Ranked[]; category: CategoryRow | un
                     </a>
                     <span class="small">{c.listing.companyName}</span>
                     <VisitButton linkId={props.links.get(c.listing.id)} from="compare" size="sm" />
+                    <a class="small" href={`/account/shortlist?add=${c.listing.slug}`} rel="nofollow">
+                      Save to shortlist
+                    </a>
                     {cols.length > 2 ? (
                       <a class="small" href={comparePath(...cols.filter((x) => x !== c).map((x) => x.listing.slug))}>
                         Remove {c.listing.name}

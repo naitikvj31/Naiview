@@ -16,6 +16,7 @@ import {
 } from '../identity';
 import { eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, reportsExport, reviewsExport, votesExport } from '../reviews';
 import { forgetInvitee, invitesExport } from '../invites';
+import { forgetShortlist, shortlistExport } from '../shortlists';
 import { forgetUser } from '../trust';
 import { leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
 import { DAY_MS, DELETION, EXPORT, type ExportPart, fileSize, partsOf } from './domain';
@@ -130,7 +131,7 @@ export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise
 }
 
 const README: Record<ExportPart, string> = {
-  account: 'account.json: your profile, your email choices and the business teams you belong to; review-invites.json: invites businesses sent you, while we keep them',
+  account: 'account.json: your profile, your email choices and the business teams you belong to; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on',
   signins: 'sign-ins.json: the devices you signed in on, and what you did with your account',
@@ -147,6 +148,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
     if (part === 'account') {
       entries.push({ name: 'account.json', data: json({ ...me.account, businessTeams: await teamsOf(deps, row.userId) }) });
       entries.push({ name: 'review-invites.json', data: json(await invitesExport(deps, row.userId)) });
+      entries.push({ name: 'shortlist.json', data: json(await shortlistExport(deps.db, row.userId)) });
     }
     if (part === 'reviews') entries.push({ name: 'reviews.json', data: json(await reviewsExport(deps.db, row.userId)) });
     if (part === 'reports') {
@@ -273,6 +275,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
   await deps.db.transaction(async (tx) => {
     const reviews = await eraseAuthor(tx, user.id, keep, now);
     await forgetVoter(tx, user.id);
+    await forgetShortlist(tx, user.id);
     const teams = await leaveAllTeams(tx, user.id);
     await forgetUser(tx, user.id);
     await forgetInvitee(tx, user.emailHash, now);

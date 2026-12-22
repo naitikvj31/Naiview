@@ -1,5 +1,5 @@
 /** Public interface of the discovery module: buyer pages, ranking and crawler files. */
 export { discoveryRoutes } from './routes';
-export { needCounts, places, refreshListingStats, statsFor } from './service';
-export { enoughAnswers, NEEDS, type NeedAnswers, promiseState, rankByNeeds } from './domain';
-export { PromiseChip } from './views';
+export { needCounts, places, refreshListingStats, statsFor, toRanked } from './service';
+export { COMPARE_MAX, enoughAnswers, NEEDS, type NeedAnswers, promiseState, rankByNeeds } from './domain';
+export { priceFrom, PromiseChip } from './views';

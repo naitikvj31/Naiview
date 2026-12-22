@@ -289,6 +289,14 @@ Sources of truth:
     - The needs card instead of feature thumbs: the review form asks about needs, not features.
     - No “Edit the message and reminders” button (K07 isn’t built).
   - Checks: 585 tests, 510 browser tests (259 desktop, 251 phone), Selenium 235 checks in Firefox and 257 in Chrome. Lighthouse 100 on all 16 runs; script 16.2 KB, pages 1.3 KB larger (the stylesheet); Worker 631.4 KiB gzip.
+- [x] Shortlist (B15), 2026-12-22
+  - “Save to shortlist” on every product page and on each product of a compare page opens `/account/shortlist?add={slug}`. The public pages stay cached and the same for everyone: saving happens only from the member’s own page, with its CSRF check, so opening a link changes nothing.
+  - Up to 10 products, in the order saved, each with stars, review count, starting price and a private note of up to 200 characters. Remove has Undo; Delete the list removes everything.
+  - Compare these opens the compare page with the products ticked (the first 4 are ticked; compare takes 4 at a time).
+  - Private: no business sees it. It’s in the data download (`shortlist.json`) and erased with the account. The privacy notice says so.
+  - Its own module, `shortlists` (`shortlists.items`, migration 0017). 120 changes an hour per member at most.
+  - Not built yet: a name for the list, sharing with a team, price and rating alerts, and Download as PDF. Each needs emails or permissions that aren’t designed in code yet.
+  - Checks: 592 tests, 512 browser tests (260 desktop, 252 phone), Selenium 245 checks in Firefox and 267 in Chrome. Lighthouse 100 on all 16 runs; product page 209.2 KB, compare 146.5 KB (0.4 to 0.7 KB more, the stylesheet and the Save links), script 16.2 KB; Worker 634.7 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -305,6 +313,8 @@ Sources of truth:
 - commerce imports catalog, vendors and identity: `/go/`, website links (C01) and clicks.
 - invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.
 - insights imports catalog, identity, vendors, reviews and invites: the business's review insights page (K10) and its CSV.
+- shortlists imports catalog, identity and discovery: the member's shortlist (B15).
+- privacy also imports shortlists, to put it in the download and erase it.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.
 - Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.

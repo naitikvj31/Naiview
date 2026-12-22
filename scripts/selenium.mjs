@@ -1,6 +1,6 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, voter, reporter, privacy, invites, business owner, claim, invited customer,
+ * buyer, reviewer, voter, shortlist, reporter, privacy, invites, business owner, claim, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
  *
  *   npm run test:selenium              Firefox and Chrome
@@ -152,6 +152,15 @@ async function journeys(name) {
     await d.wait(async () => (await yes.getAttribute('aria-pressed')) === 'true', 8000).then(() => check('vote saves in place', true), () => check('vote saves in place', false));
     check('count goes up by one', Number(await (await yes.findElement(By.css('[data-count]'))).getText()) === before + 1);
     await tap(yes); await d.wait(async () => (await yes.getAttribute('aria-pressed')) === 'false', 8000).then(() => check('tapping again takes it back', true), () => check('tapping again takes it back', false));
+
+    part = 'shortlist';
+    await d.get(`${O}/products/${T.vote}/reviews`); await link('Save to shortlist'); await at(/\/account\/shortlist\?add=/, 'save asks first');
+    await button('Save to shortlist'); await see('Saved to your shortlist.', 'product is saved');
+    await d.get(O + '/products/patang-crm/reviews'); await link('Save to shortlist'); await button('Save to shortlist'); await see('2 products saved', 'second product is saved');
+    await type('input[name=note]', 'Ask about the Hindi app on Android.'); await click('form.note-form button'); await see('Note saved.', 'note is saved');
+    await button('Compare these'); await at(/\/compare\/[a-z0-9-]+-vs-[a-z0-9-]+$/, 'compare opens from the shortlist');
+    await d.get(O + '/account/shortlist'); await click('form[action="/account/shortlist/clear"] button'); await see('Your shortlist is deleted.', 'list is deleted');
+    await sound('shortlist page');
 
     part = 'reporter';
     await d.get(O + '/products/patang-crm/reviews?sort=recent');
