@@ -162,6 +162,13 @@
       "when": 1797971213934,
       "tag": "0022_account_lock",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797972334662,
+      "tag": "0023_reviewer_profile",
+      "breakpoints": true
     }
   ]
 }

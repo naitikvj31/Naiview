@@ -271,3 +271,12 @@ export async function sessionStats(db: Db, userId: string, now: Date): Promise<{
     .where(eq(sessions.userId, userId));
   return { live: row?.live ?? 0, lastSeenAt: row?.last ? new Date(row.last) : null };
 }
+
+export async function findUserByProfileHandle(db: Db, handle: string): Promise<UserRow | undefined> {
+  const [row] = await db.select().from(users).where(eq(users.profileHandle, handle)).limit(1);
+  return row;
+}
+
+export async function usersWithProfile(db: Db, ids: string[]): Promise<UserRow[]> {
+  return db.select().from(users).where(and(inArray(users.id, ids), isNotNull(users.profileHandle)));
+}

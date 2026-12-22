@@ -306,3 +306,19 @@ export async function reportBy(db: Db, reviewId: string, reporterId: string): Pr
 export async function insertReport(db: Db, row: typeof reviewReports.$inferInsert): Promise<ReportRow | undefined> {
   return (await db.insert(reviewReports).values(row).onConflictDoNothing().returning())[0];
 }
+
+/** A public profile's reviews (B07): live ones written under the name the profile shows, newest first. */
+export async function liveUnderName(db: Db, authorId: string, name: string, limit: number): Promise<ReviewRow[]> {
+  return db
+    .select()
+    .from(reviews)
+    .where(and(eq(reviews.authorId, authorId), inArray(reviews.status, LIVE), eq(reviews.displayName, name)))
+    .orderBy(desc(reviews.publishedAt))
+    .limit(limit);
+}
+
+/** Products with a live review by this person, so their pages can be refreshed when the person's profile changes. */
+export async function liveListingIdsOf(db: Db, authorId: string): Promise<string[]> {
+  const rows = await db.selectDistinct({ id: reviews.listingId }).from(reviews).where(and(eq(reviews.authorId, authorId), inArray(reviews.status, LIVE)));
+  return rows.map((r) => r.id);
+}

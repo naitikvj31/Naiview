@@ -36,6 +36,8 @@ export const users = identity.table(
     /** Why the Trust desk locked the account, shown to the person when they sign in. Null unless locked. */
     lockReason: text('lock_reason'),
     lockedAt: ts('locked_at'),
+    /** The public profile's address (/reviewers/…), only while the person has it on. A new one each time it is turned on. */
+    profileHandle: text('profile_handle').unique(),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },

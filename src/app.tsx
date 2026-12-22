@@ -21,7 +21,7 @@ import { shortlistRoutes } from './modules/shortlists';
 import { pageRoutes } from './modules/pages';
 import { privacyHandlers, privacyRoutes, sweepPrivacy } from './modules/privacy';
 import { promiseRoutes } from './modules/promises';
-import { reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
+import { liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
 import { accessGate, staffRoutes, sweepStaff } from './modules/staff';
 import { vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
@@ -38,6 +38,11 @@ export function createEventBus(): EventBus {
     const listing = typeof p.listingId === 'string' ? await listingById(deps.db, p.listingId) : undefined;
     if (listing) await deps.edge.purge([EDGE_TAG.listing(listing.id), EDGE_TAG.category(listing.primaryCategoryId), EDGE_TAG.lists]);
   };
+  // A profile turned on or off changes the name links on every product page with one of the person's reviews.
+  const purgeAuthor = async (deps: Deps, p: Record<string, unknown>) => {
+    const ids = typeof p.userId === 'string' ? await liveListingIdsOf(deps.db, p.userId) : [];
+    if (ids.length) await deps.edge.purge(ids.map(EDGE_TAG.listing));
+  };
   const purgeCategory = async (deps: Deps, p: Record<string, unknown>) => {
     if (typeof p.categoryId === 'string') await deps.edge.purge([EDGE_TAG.category(p.categoryId), EDGE_TAG.lists]);
   };
@@ -52,6 +57,7 @@ export function createEventBus(): EventBus {
     .on('review.erased', refresh)
     .on('review.erased', purge)
     .on('listing.changed', purge)
+    .on('profile.changed', purgeAuthor)
     .on('category.changed', purgeCategory);
   // Emails go last, after the page data they may link to is up to date.
   for (const handlers of [identityEmailHandlers, reviewHandlers, vendorEmailHandlers, privacyHandlers, invitesHandlers]) {

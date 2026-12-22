@@ -27,6 +27,8 @@ const FLASHES: Record<string, string> = {
   signed_out: MSG.signedOut,
   signed_out_others: MSG.signedOutOthers,
   emails_saved: MSG.emailsSaved,
+  profile_on: MSG.profileOn,
+  profile_off: MSG.profileOff,
 };
 
 /** Loads the signed-in viewer when a session cookie is present. Public cached pages never use this. */
@@ -287,7 +289,15 @@ export function identityRoutes() {
   r.get('/account', requireViewer(), async (c) => {
     const v = c.var.viewer!;
     const [sessions, emails] = await Promise.all([svc.listMySessions(c.var.deps, v.id), svc.emailChoices(c.var.deps, v.id)]);
-    return render(c, { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <AccountPage viewer={v} sessions={sessions} emails={emails} flash={takeFlash(c)} csrf={csrfToken(c)} />);
+    return render(c, { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} flash={takeFlash(c)} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/account/profile', requireViewer(), async (c) => {
+    const on = str(await c.req.parseBody(), 'on', 5) === 'yes';
+    const v = c.var.viewer!;
+    if (on !== !!v.profileHandle) await svc.setPublicProfile(c.var.deps, v.id, on);
+    setFlash(c, on ? 'profile_on' : 'profile_off');
+    return c.redirect('/account#profile', 303);
   });
 
   r.post('/account/sessions/end-others', requireViewer(), async (c) => {

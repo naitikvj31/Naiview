@@ -311,6 +311,17 @@ async function journeys(name) {
       await d.get(O + sent); await see('Your review is live', 'the writer sees it live');
       await see('What buyers see', 'and sees it as buyers do');
       await d.get(O + '/products/saral-sales/reviews?sort=recent'); await see('Clear pipeline for a small sales team', 'buyers see it');
+      part = 'profile';
+      await d.get(O + '/account'); await button('Turn on my public profile'); await see('Your public profile is on.', 'the public profile turns on');
+      // The browser keeps a public page for a minute; a reload asks again.
+      await d.get(O + '/products/saral-sales/reviews?sort=recent'); await d.navigate().refresh();
+      await tap(await d.findElement(By.xpath('//article[contains(@class,"review")][.//h3[normalize-space()="Clear pipeline for a small sales team"]]//a[contains(@class,"who-name")]')));
+      await at(/\/reviewers\/[0-9a-z]{10}$/, 'the name on the review opens the profile'); await sound('profile page');
+      await see('Clear pipeline for a small sales team', 'the profile lists the review');
+      const profile = await d.getCurrentUrl();
+      await link('Manage my profile'); await at(/\/account#profile$/, 'the owner can manage it');
+      await button('Turn it off'); await see('Its link no longer works.', 'the profile turns off');
+      check('the old link is gone', (await fetch(profile)).status === 404);
       part = 'edit';
       await d.get(O + '/account/reviews'); await link('Edit'); await at(/\/edit$/, 'My reviews opens the edit page'); await sound('edit page');
       await type('#f-likes', 'Clear pipeline for a small sales team. Since the last update the reports load at once, even with many deals.');

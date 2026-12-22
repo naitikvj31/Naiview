@@ -1,7 +1,7 @@
 /** Screens B06 (write a review), the sent page, My reviews, reports (K04), and the review card used on product pages. */
 import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
-import { formatDate, num } from '../../platform/text';
+import { formatDate, formatMonth, num, plural } from '../../platform/text';
 import {
   Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, LogoTile, RadioList, Segmented,
   SelectField, Stars, TextArea, TextField,
@@ -15,6 +15,7 @@ import type { EditRow, EditState } from './edits';
 import type { NeedRow } from '../catalog';
 import type { DecisionView } from './moderation';
 import type { ProofRow } from './proofs';
+import type { ProfileView } from './profile';
 import type { ReplyRow, ReportRow, ReviewRow } from './repo';
 import type { EditStatus, ReportReason } from './tables';
 
@@ -895,7 +896,11 @@ function Votes(props: { review: ReviewRow; counts?: boolean }) {
   );
 }
 
-export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string; voteCounts?: boolean; bare?: boolean; children?: Child }) {
+export function ReviewCard(props: {
+  review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string; voteCounts?: boolean; bare?: boolean; children?: Child;
+  /** The writer's public profile, when it is on and shows this card's name. */
+  profile?: string;
+}) {
   const r = props.review;
   const answered = (props.needs ?? []).filter((n) => r.needAnswers[n.id] !== undefined);
   const reply = props.reply;
@@ -909,7 +914,13 @@ export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?
         <div class="who">
           <span class="avatar" aria-hidden="true">{initials(r.displayName)}</span>
           <div class="stack-xs stack">
-            <span class="who-name">{r.displayName}</span>
+            {props.profile ? (
+              <a href={props.profile} class="who-name">
+                {r.displayName}
+              </a>
+            ) : (
+              <span class="who-name">{r.displayName}</span>
+            )}
             <span class="small">{meta || 'Reviewer'}</span>
           </div>
         </div>
@@ -1175,6 +1186,70 @@ export function NoVotePage(props: { title: string; why: string; action: Child })
         {props.why}
       </p>
       {props.action}
+    </div>
+  );
+}
+
+// ---- Public reviewer profile (B07) -----------------------------------------------------------------
+
+export function ReviewerPage(props: { profile: ProfileView; mine: boolean }) {
+  const p = props.profile;
+  return (
+    <div class="wrap wrap-narrow stack stack-lg">
+      <Crumbs items={[{ name: 'Home', href: '/' }, { name: p.name }]} />
+      <Card class="stack stack-md">
+        <div class="who">
+          <span class="avatar" aria-hidden="true">
+            {initials(p.name)}
+          </span>
+          <div class="stack-xs stack">
+            <h1 class="h1">{p.name}</h1>
+            <span class="small">On NaiView since {formatMonth(p.since)}</span>
+          </div>
+        </div>
+        <div class="chips">
+          <Chip icon="check">Email confirmed</Chip>
+          {p.withProof ? (
+            <Chip tone="ok" icon="shield">
+              Proof of use on {plural(p.withProof, 'review')}
+            </Chip>
+          ) : null}
+        </div>
+        <p class="p">
+          {plural(p.items.length, 'review')} · {plural(p.helpful, 'helpful vote')} · {plural(p.categories, 'category', 'categories')}
+        </p>
+        {props.mine ? (
+          <div>
+            <LinkButton href="/account#profile" kind="secondary">
+              Manage my profile
+            </LinkButton>
+          </div>
+        ) : null}
+      </Card>
+      <h2 class="h2">Reviews ({p.items.length})</h2>
+      {p.items.length === 0 ? (
+        <Card>
+          <p class="p">No reviews under this name yet.</p>
+        </Card>
+      ) : (
+        p.items.map((i) => (
+          <article class="card stack stack-sm">
+            <p class="small">
+              <a href={`/products/${i.product.slug}/reviews`}>{i.product.name}</a>
+              {i.category ? ` · ${i.category}` : ''}
+            </p>
+            <ReviewCard review={i.review} bare />
+            <p class="small">
+              {plural(i.review.helpfulCount, 'person', 'people')} found it helpful. Vote or report it on the{' '}
+              <a href={`/products/${i.product.slug}/reviews?sort=recent#r-${i.review.publicId}`}>{i.product.name} page</a>.
+            </p>
+          </article>
+        ))
+      )}
+      <p class="small">
+        {p.name} chose to show this profile. It lists only reviews written under this name; a review posted anonymously or under another name is never
+        linked to it. Every review on NaiView is screened before it goes live.
+      </p>
     </div>
   );
 }

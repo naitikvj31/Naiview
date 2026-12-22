@@ -9,7 +9,7 @@ import { notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
 import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, type NeedRow, needsOf, searchListings } from '../catalog';
-import { requireViewer, takeFlash } from '../identity';
+import { requireViewer, takeFlash, withViewer } from '../identity';
 import { REASON_TEXT } from '../trust';
 import { type EditForm, EMPTY_FORM, isOwnCompany, isPublicId, MEMBER_REASONS, PARTS, REPORT_REASON_TEXT, type ReviewForm, type StepError, validateReview } from './domain';
 import { editState, sendEdit } from './edits';
@@ -18,7 +18,8 @@ import { draftProof, dropDraftProof, proofFor, saveDraftProof } from './proofs';
 import { answerRequest, requestToAnswer } from './reports';
 import { findByPublicId, isLive, repliesFor, type ReviewRow } from './repo';
 import * as svc from './service';
-import { AnsweredPage, AppealPage, EditReviewPage, type FixRequest, type ListingSummary, MyReviewsPage, NoVotePage, ReportPage, ReportSentPage, RespondPage, SentPage, VotePage, WritePage } from './views';
+import { reviewerProfile } from './profile';
+import { AnsweredPage, AppealPage, EditReviewPage, type FixRequest, type ListingSummary, MyReviewsPage, NoVotePage, ReportPage, ReportSentPage, RespondPage, ReviewerPage, SentPage, VotePage, WritePage } from './views';
 import { castVote, voteOf } from './votes';
 
 const DEVICE = 'nv_did';
@@ -123,6 +124,19 @@ function writable(l: ListingRow | undefined): l is ListingRow {
 
 export function reviewRoutes() {
   const r = new Hono<AppEnv>();
+
+  // Public reviewer profiles (B07). Kept out of search engines, and never cached: turning one off takes it down at once.
+  r.get('/reviewers/:handle', withViewer, async (c) => {
+    const handle = c.req.param('handle');
+    const profile = await reviewerProfile(c.var.deps, handle);
+    if (!profile) return notFound(c);
+    const mine = c.var.viewer?.profileHandle === handle;
+    return render(
+      c,
+      { title: `${profile.name}’s reviews | NaiView`, robots: 'noindex, follow', description: `Reviews ${profile.name} wrote on NaiView.` },
+      <ReviewerPage profile={profile} mine={mine} />,
+    );
+  });
   const meta = (name: string) => ({ title: `Write a review of ${name} | NaiView`, robots: 'noindex, nofollow' as const });
 
   r.get('/write-a-review', async (c) => {

@@ -359,6 +359,14 @@ Sources of truth:
   - The privacy notice says what staff see.
   - Not built: the second approver the design asks for before locking a business owner, reset links (there are no passwords), and viewing an account as the person sees it.
   - Checks: 694 tests, 526 browser tests (267 desktop, 259 phone), Selenium 286 checks in Firefox and 325 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 672.4 KiB gzip. One round of checks covers Team and People.
+- [x] Public reviewer profile (B07, K05 in part): `/reviewers/{code}`, off until the member turns it on (Account › Public profile).
+  - Shows the name in the account's display style, when they joined, “Email confirmed”, proof of use, and the live reviews written under that name, with helpful votes and a link to each product. Email, company and proof files are never on it.
+  - A review posted anonymously or under another name is never listed and never linked. On product pages, the name on a review links to the profile only when it is the very name the profile shows.
+  - Each time it goes on it gets a new 10-character code, so a link shared before it was turned off never works again. Off, locked or banned: the page answers 404.
+  - Search engines are asked not to list it, and it is never cached, so turning it off takes it down at once. Turning it on or off clears the cached product pages with that person's reviews.
+  - The owner sees “Manage my profile” on it. Turning it on or off is logged, is in the data download, and the privacy notice says what it shows.
+  - Not built: badges and levels, work email or LinkedIn checks, and the role line from the design. The design's city is left out: NaiView shows the country only.
+  - Checks: 703 tests, 528 browser tests (268 desktop, 260 phone), Selenium 286 checks in Firefox and 335 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 674.9 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -376,6 +384,7 @@ Sources of truth:
 - invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.
 - insights imports catalog, identity, vendors, reviews and invites: the business's review insights page (K10) and its CSV.
 - shortlists imports catalog, identity and discovery: the member's shortlist (B15).
+- reviews owns the public reviewer profile (B07) and asks identity whose profile a code is. app.tsx clears product pages on `profile.changed`.
 - safety imports staff: “Is this really NaiView?” (Y06). desk imports safety for its Scam reports page.
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
 - privacy also imports shortlists, to put it in the download and erase it.

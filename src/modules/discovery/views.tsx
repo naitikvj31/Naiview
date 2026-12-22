@@ -787,6 +787,8 @@ export function ProductPage(props: {
   stats: StatsRow | undefined;
   reviews: ReviewRow[];
   replies: Map<string, ReplyRow>;
+  /** Review id to its writer's public profile, for the reviews whose writer has one on. */
+  profiles: Map<string, string>;
   /** Percent of reviews answered within two days, or null when not shown. */
   replyRate: number | null;
   total: number;
@@ -990,7 +992,7 @@ export function ProductPage(props: {
                 ) : null}
               </Card>
             ) : (
-              props.reviews.map((r) => <ReviewCard review={r} needs={props.needs} reply={props.replies.get(r.id)} />)
+              props.reviews.map((r) => <ReviewCard review={r} needs={props.needs} reply={props.replies.get(r.id)} profile={props.profiles.get(r.id)} />)
             )}
             {(props.removed ?? []).map((note) => (
               <article class="removed-note">

@@ -229,6 +229,8 @@ export function AccountPage(props: {
   viewer: Viewer;
   sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null }[];
   emails: { replies: boolean };
+  /** The name the public profile shows. */
+  profileName: string;
   flash?: string;
   csrf: string;
 }) {
@@ -253,6 +255,39 @@ export function AccountPage(props: {
                 ['Sign-in check', v.verificationLevel >= 1 ? 'Email confirmed' : 'Not confirmed'],
               ]}
             />
+          </Card>
+          <Card>
+            <h2 class="h2" id="profile">
+              Public profile
+            </h2>
+            {v.profileHandle ? (
+              <>
+                <p class="p">
+                  On. Anyone with the link sees your name as “{props.profileName}”, when you joined, and the reviews you wrote under that name. Your name on
+                  those reviews links to it. Search engines are asked not to list it.
+                </p>
+                <p class="p">
+                  <a href={`/reviewers/${v.profileHandle}`}>See your profile</a>
+                </p>
+                <form method="post" action="/account/profile">
+                  <CsrfField token={props.csrf} />
+                  <input type="hidden" name="on" value="no" />
+                  <Button kind="secondary">Turn it off</Button>
+                </form>
+              </>
+            ) : (
+              <>
+                <p class="p">
+                  Off. Turn it on to show your name as “{props.profileName}”, when you joined, and the reviews you wrote under that name, with their helpful
+                  votes. Reviews you posted anonymously or under another name never show. Your email, company and proof files are never on it.
+                </p>
+                <form method="post" action="/account/profile">
+                  <CsrfField token={props.csrf} />
+                  <input type="hidden" name="on" value="yes" />
+                  <Button kind="secondary">Turn on my public profile</Button>
+                </form>
+              </>
+            )}
           </Card>
           <Card>
             <h2 class="h2" id="devices">

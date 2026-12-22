@@ -19,6 +19,8 @@ export interface Viewer {
   companyName: string | null;
   /** Set while the person's request to delete the account waits: the day we erase it. */
   deleteAt: Date | null;
+  /** The public profile's address, when the person turned it on (B07). */
+  profileHandle: string | null;
 }
 
 /** A NaiView team member signed in to the staff desk. Filled by the staff module. */

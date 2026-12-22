@@ -68,6 +68,8 @@ export const MSG = {
   signedOut: 'You are signed out.',
   signedOutOthers: 'You are signed out everywhere else. We emailed you to confirm.',
   emailsSaved: 'Your email choices are saved.',
+  profileOn: 'Your public profile is on.',
+  profileOff: 'Your public profile is off. Its link no longer works.',
   confirmSendLimit: (minutes: number) => `We’ve sent you 5 codes in the last hour. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
   confirmWrong: (left: number) => `That code isn’t right. ${left} ${left === 1 ? 'try' : 'tries'} left.`,
   confirmUsedUp: 'That was the 5th wrong code, so this one stopped working. Tap Resend code for a new one.',

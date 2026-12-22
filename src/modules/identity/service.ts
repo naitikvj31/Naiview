@@ -1,9 +1,9 @@
 /** Identity use cases: one-time code sign-in, sessions and account details (sections 15 and 28). */
-import { randomDigits, randomToken, timingSafeEqual, uuidv7 } from '../../platform/crypto';
+import { randomDigits, randomId, randomToken, timingSafeEqual, uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import { ipPrefix, type Viewer } from '../../platform/http/context';
 import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
-import { emailDomain, maskEmail, normalizeEmail } from '../../platform/text';
+import { displayNameFor, emailDomain, maskEmail, normalizeEmail } from '../../platform/text';
 import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
@@ -203,6 +203,7 @@ export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer
     createdAt: user.createdAt,
     companyName: user.companyName,
     deleteAt: user.deleteAt,
+    profileHandle: user.profileHandle,
   };
 }
 
@@ -532,6 +533,11 @@ const HISTORY: Record<string, string> = {
   'data.downloaded': 'Downloaded a copy of their data',
   'account.delete_scheduled': 'Asked to delete the account',
   'account.delete_cancelled': 'Kept the account',
+  'profile.shown': 'Turned the public profile on',
+  'profile.hidden': 'Turned the public profile off',
+  'account.signed_out_by_staff': 'NaiView support signed them out everywhere',
+  'account.locked': 'The NaiView Trust team locked the account',
+  'account.unlocked': 'The NaiView Trust team unlocked the account',
 };
 
 /** The account part of a data download: profile, choices, sign-ins and history. */
@@ -550,6 +556,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       termsAccepted: user.termsAcceptedAt?.toISOString() ?? null,
       emailChoices: { businessReplies: user.replyEmails, productNews: user.newsletter },
       deleteOn: user.deleteAt?.toISOString() ?? null,
+      publicProfile: user.profileHandle ? `/reviewers/${user.profileHandle}` : null,
     },
     signIns: sessions.map((s) => ({
       device: s.userAgent ?? 'A browser',
@@ -665,3 +672,38 @@ export async function lockOf(deps: Pick<Deps, 'db'>, userId: string): Promise<{ 
   const u = await repo.findUserById(deps.db, userId);
   return u?.lockReason && u.lockedAt ? { reason: u.lockReason, at: u.lockedAt } : null;
 }
+
+/** The name a public profile shows: the account's own name style, the one chosen in the account details. */
+const profileName = (u: Pick<repo.UserRow, 'displayName' | 'displayStyle'>) => displayNameFor(u.displayName ?? '', u.displayStyle);
+
+/**
+ * Turns the public profile on or off (B07). Off by default. Each time it goes on it gets a new address, so a link
+ * shared before it was turned off never works again.
+ */
+export async function setPublicProfile(deps: Deps, userId: string, on: boolean): Promise<string | null> {
+  const now = deps.now();
+  const handle = on ? randomId(10).toLowerCase() : null;
+  await deps.db.transaction(async (tx) => {
+    await repo.updateUser(tx, userId, { profileHandle: handle, updatedAt: now });
+    await audit(tx, { actorId: userId, actorKind: 'user', action: on ? 'profile.shown' : 'profile.hidden', target: `user:${userId}` }, now);
+    await emit(tx, 'profile.changed', { userId }, now);
+  });
+  return handle;
+}
+
+/** Whose profile an address is, while it is on and the account is in good standing. */
+export async function profileByHandle(deps: Pick<Deps, 'db'>, handle: string): Promise<{ userId: string; name: string; since: Date } | null> {
+  if (!/^[0-9a-z]{10}$/.test(handle)) return null;
+  const u = await repo.findUserByProfileHandle(deps.db, handle);
+  return u && u.state === 'active' && u.displayName ? { userId: u.id, name: profileName(u), since: u.createdAt } : null;
+}
+
+/** Profiles of these authors that are on, with the name each shows, for linking review cards to them. */
+export async function profilesOf(deps: Pick<Deps, 'db'>, ids: string[]): Promise<Map<string, { handle: string; name: string }>> {
+  if (!ids.length) return new Map();
+  const rows = await repo.usersWithProfile(deps.db, ids);
+  return new Map(rows.filter((u) => u.state === 'active' && u.displayName).map((u) => [u.id, { handle: u.profileHandle!, name: profileName(u) }]));
+}
+
+/** What the account page says the profile would show. */
+export const profileNameOf = (v: Pick<Viewer, 'displayName' | 'displayStyle'>): string => profileName(v);

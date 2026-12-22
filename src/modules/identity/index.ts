@@ -3,7 +3,7 @@ export { parseCode } from './domain';
 export { identityRoutes, requireViewer, signInWithCode, takeFlash, withViewer } from './routes';
 export {
   accountExport, accountFacts, clearDeletion, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, identityEmailHandlers, lockAccount,
-  markDeletion, markReminded, pendingDeletion, type PersonLine, type PersonView, personFor, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
+  markDeletion, markReminded, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
   sweepIdentity, unlockAccount, useConfirmation,
 } from './service';
 export { ConfirmPage, DeleteWaiting } from './views';
