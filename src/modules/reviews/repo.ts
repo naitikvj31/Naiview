@@ -1,5 +1,5 @@
 /** Reviews' database access. Only this module touches the reviews schema. */
-import { and, asc, count, desc, eq, gt, inArray, isNull, ne, notExists, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, ne, notExists, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import { isPublicId } from './domain';
 import type { Db } from '../../platform/db/client';
@@ -9,7 +9,8 @@ export type ReviewRow = typeof reviews.$inferSelect;
 export type ReplyRow = typeof vendorReplies.$inferSelect;
 
 /** Shown on public pages and counted in scores. A flagged review stays live while it is checked (section 26). */
-export const LIVE: ReviewStatus[] = ['published', 'flagged'];
+/** Shown to buyers. A `flagged` review is hidden while a person checks a report about it. */
+export const LIVE: ReviewStatus[] = ['published'];
 export const isLive = (status: ReviewStatus): boolean => LIVE.includes(status);
 
 export async function insertReview(db: Db, row: typeof reviews.$inferInsert): Promise<void> {
@@ -162,6 +163,17 @@ export async function listPublished(db: Db, listingId: string, o: ListOpts): Pro
     db.select({ total: count() }).from(reviews).where(where),
   ]);
   return { items, total: n?.total ?? 0 };
+}
+
+/** The public notes left where this listing's reviews were removed, newest first. */
+export async function removedNotes(db: Db, listingId: string, limit = 5): Promise<string[]> {
+  const rows = await db
+    .select({ note: reviews.publicNote })
+    .from(reviews)
+    .where(and(eq(reviews.listingId, listingId), eq(reviews.status, 'removed'), isNotNull(reviews.publicNote)))
+    .orderBy(desc(reviews.updatedAt))
+    .limit(limit);
+  return rows.map((r) => r.note!);
 }
 
 /** Live reviews of a listing, and how many still have no published reply: one query for the business inbox. */

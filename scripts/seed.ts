@@ -3,7 +3,7 @@ import { createEventBus } from '../src/app';
 import { loadConfig } from '../src/platform/config';
 import { Keyring } from '../src/platform/crypto';
 import { createPgliteDb } from '../src/platform/db/node';
-import { ConsoleMailer, type Deps, jsonLogger, MemoryFiles } from '../src/platform/deps';
+import { ConsoleMailer, type Deps, jsonLogger, MemoryFiles, noEdgeCache } from '../src/platform/deps';
 import { maskEmail } from '../src/platform/text';
 import { seedSampleData } from './sample-data';
 
@@ -20,6 +20,7 @@ const deps: Deps = {
   keys: await Keyring.create(config.hmacKey, config.encKey),
   mailer: new ConsoleMailer(),
   files: new MemoryFiles(),
+  edge: noEdgeCache,
   now: () => new Date(),
   log: jsonLogger('warn'),
 };

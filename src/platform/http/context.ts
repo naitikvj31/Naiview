@@ -103,7 +103,20 @@ export function ipPrefix(ip: string): string {
  * Cloudflare keeps it for `edgeSeconds`, then for 10 more minutes may show the old copy once while it fetches a new one.
  * A change to a review is therefore seen everywhere within 15 minutes. No s-maxage: it turns that second part off.
  */
-export function cachePublic(c: Ctx, edgeSeconds = 300): void {
+export function cachePublic(c: Ctx, edgeSeconds = 300, tags: string[] = []): void {
   c.header('Cache-Control', 'public, max-age=60');
   c.header('Cloudflare-CDN-Cache-Control', `public, max-age=${edgeSeconds}, stale-while-revalidate=600`);
+  tagEdge(c, tags);
+}
+
+/** What a cached page shows, so it can be purged when that changes. Cloudflare strips the header before visitors see it. */
+export const EDGE_TAG = {
+  listing: (id: string) => `l-${id}`,
+  category: (id: string) => `c-${id}`,
+  /** Pages that list products from many categories: home, search, compare, sitemaps. */
+  lists: 'lists',
+} as const;
+
+export function tagEdge(c: Ctx, tags: string[]): void {
+  c.header('Cache-Tag', ['site', ...tags].join(','));
 }

@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { type AppEnv, type Ctx, cachePublic } from '../../platform/http/context';
 import { type FieldError, str } from '../../platform/forms';
 import { csrfToken } from '../../platform/http/middleware';
-import { num } from '../../platform/text';
+import { formatDate, num } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, Icon, LinkButton, LogoTile } from '../../views/ui';
@@ -211,8 +211,8 @@ export function vendorRoutes() {
     const counts = allCounts[l.id] ?? {};
     const waiting = replies.needs;
     const groups: [string, string[]][] = [
-      ['Live', ['published', 'flagged']],
-      ['Being checked', ['submitted', 'screening', 'in_review', 'needs_info']],
+      ['Live', ['published']],
+      ['Being checked', ['submitted', 'screening', 'in_review', 'needs_info', 'flagged']],
       ['Not published', ['rejected', 'removed']],
     ];
     return render(
@@ -411,6 +411,10 @@ export function vendorRoutes() {
     if (result.kind === 'not_live') return notFound(c);
     if (result.kind === 'too_many') return tooMany(c, result.retryAfterSec, 'reports');
     if (result.kind === 'invalid') return vendorReportPage(c, t, form, result.errors);
+    if (result.kind === 'paused') {
+      const message = `Removal requests for ${t.listing.name} are paused until ${formatDate(result.until)}: more than 5 were turned down in 30 days. You can still reply to the review.`;
+      return vendorReportPage(c, t, form, [{ field: 'reason', message }]);
+    }
     return c.redirect(`/business/listings/${t.listing.slug}/reviews/${t.review.publicId}/report${result.kind === 'ok' ? '?sent=1' : ''}`, 303);
   });
 

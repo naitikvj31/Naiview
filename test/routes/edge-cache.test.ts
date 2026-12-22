@@ -34,8 +34,20 @@ describe('pages Cloudflare may keep', () => {
       expect(anon.status, path).toBe(200);
       expect(own.headers.get('set-cookie'), path).toBeNull();
       expect(await own.text(), path).toBe(await anon.text());
+      // Tagged, so a review coming down can clear every copy that showed it.
+      expect(anon.headers.get('cache-tag'), path).toMatch(/^site(,[a-z0-9-]+)*$/);
     }
     expect(kept).toBeGreaterThan(40);
+  });
+
+  it('tags a product page with its listing and category, and lists with one shared tag', async () => {
+    const b = new Browser(env);
+    const tags = async (path: string) => ((await b.get(path)).headers.get('cache-tag') ?? '').split(',');
+    const product = await tags('/products/patang-crm/reviews');
+    expect(product.filter((t) => t.startsWith('l-'))).toHaveLength(1);
+    expect(product.filter((t) => t.startsWith('c-'))).toHaveLength(1);
+    expect(await tags('/')).toContain('lists');
+    expect(await tags('/categories/crm')).toEqual(expect.arrayContaining(['site', product.find((t) => t.startsWith('c-'))!]));
   });
 
   it('do not change with headers a visitor can make up', async () => {

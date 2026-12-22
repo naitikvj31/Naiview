@@ -10,10 +10,12 @@ import { listingById, type ListingRow } from '../catalog';
 import { emailStopPath, recipientOf } from '../identity';
 import { hasIncentiveLanguage, isBlocked, linkDevice, otherAccountsOnDevice, scoreReview } from '../trust';
 import {
-  checkReply, checkReport, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, reviewRef, trustWeight, type ValidReview, VENDOR_REASONS,
+  checkReply, checkReport, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, requestDates, requestRef, reviewRef, trustWeight,
+  type ValidReview, VENDOR_REASONS,
 } from './domain';
-import { closeUnanswered, enqueue, moderationHandlers, settleQueue, stopClock } from './moderation';
+import { closeUnanswered, enqueue, moderationHandlers, remindProof, settleQueue, stopClock } from './moderation';
 import { attachProof, dropProofOf, proofHandlers, sweepProofs } from './proofs';
+import { closeOrphanReports, pausedUntil, reportHandlers } from './reports';
 import * as repo from './repo';
 import type { ReportRow, ReviewRow } from './repo';
 import type { ReportReason, ReviewStatus } from './tables';
@@ -141,14 +143,15 @@ export async function resubmitReview(deps: Deps, before: ReviewRow, input: Sendi
     return attachProof(tx, { authorId: viewer.id, listingId: listing.id, reviewId: before.id });
   });
   if (hasProof === null) return { kind: 'already', publicId: before.publicId };
-  const status = await screen(deps, { id: before.id, listing, viewer, review, ...from, hasProof });
+  // A review that was live once and came down after a report goes back up only when a person says so.
+  const status = await screen(deps, { id: before.id, listing, viewer, review, ...from, hasProof, personFirst: before.publishedAt !== null });
   return { kind: 'ok', publicId: before.publicId, status };
 }
 
 /** Gathers signals, scores them and moves the review on. A failure leaves it "submitted" for a person. */
 async function screen(
   deps: Deps,
-  r: { id: string; listing: ListingRow; viewer: Viewer; review: ValidReview; ipPrefixHash: string; deviceHash: string | null; formSeconds: number | null; hasProof: boolean },
+  r: { id: string; listing: ListingRow; viewer: Viewer; review: ValidReview; ipPrefixHash: string; deviceHash: string | null; formSeconds: number | null; hasProof: boolean; personFirst?: boolean },
 ): Promise<ReviewStatus> {
   const { db, keys } = deps;
   const now = deps.now();
@@ -194,7 +197,7 @@ async function screen(
       });
 
       // A proof file is worth nothing until someone looks at it, so a review that has one always goes to a person.
-      const to: ReviewStatus = r.hasProof && result.decision === 'published' ? 'in_review' : result.decision;
+      const to: ReviewStatus = (r.hasProof || r.personFirst) && result.decision === 'published' ? 'in_review' : result.decision;
       const hardCode = result.decision === 'rejected' ? (result.reasons[0]?.code ?? null) : null;
       await repo.updateReview(tx, r.id, {
         status: to,
@@ -284,11 +287,13 @@ export type ReportResult =
   | { kind: 'not_live' }
   | { kind: 'own_review' }
   | { kind: 'already'; report: ReportRow }
-  | { kind: 'too_many'; retryAfterSec: number };
+  | { kind: 'too_many'; retryAfterSec: number }
+  | { kind: 'paused'; until: Date };
 
 /**
  * Files a report for the Trust desk. The review stays live: a report alone never hides it, or anyone could hide an
- * honest review by picking "personal details". Urgent reasons get a 24-hour deadline instead.
+ * honest review by picking "personal details". Urgent reasons get a 24-hour deadline instead. A business's report is a
+ * removal request: its reviewer gets 7 days to answer, then a senior decides within 3 working days.
  */
 export async function fileReport(
   deps: Deps,
@@ -303,10 +308,15 @@ export async function fileReport(
   const details = tidyText(input.details);
   const errors = checkReport({ reason: input.reason, details }, input.kind === 'vendor' ? VENDOR_REASONS : MEMBER_REASONS);
   if (errors.length) return { kind: 'invalid', errors };
+  if (input.kind === 'vendor') {
+    const until = await pausedUntil(deps.db, r.listingId, now);
+    if (until) return { kind: 'paused', until };
+  }
   const limit = await hitLimit(deps.db, `report:${input.reporterId}`, REPORTS_PER_DAY, 86_400, now);
   if (!limit.ok) return { kind: 'too_many', retryAfterSec: limit.retryAfterSec };
   const reason = input.reason as ReportReason;
   const priority = reportPriority(reason);
+  const dates = input.kind === 'vendor' ? requestDates(now) : { respondBy: null, dueAt: reportDueAt(now, priority) };
   return deps.db.transaction(async (tx): Promise<ReportResult> => {
     const report = await repo.insertReport(tx, {
       id: uuidv7(now.getTime()),
@@ -318,7 +328,7 @@ export async function fileReport(
       details,
       priority,
       status: 'open',
-      dueAt: reportDueAt(now, priority),
+      ...dates,
       createdAt: now,
     });
     // Two tabs sending at once: the second finds the first.
@@ -346,6 +356,7 @@ const REPLY_EXCERPT = 400;
 export const reviewHandlers: Record<string, EmailHandler> = {
   ...proofHandlers,
   ...moderationHandlers,
+  ...reportHandlers,
 
   // C01 Review received. Checks may already have published it (C02 then) or turned it down, so look first.
   'review.submitted': async (deps, p) => {
@@ -382,12 +393,31 @@ export const reviewHandlers: Record<string, EmailHandler> = {
     });
   },
 
-  // D01 Report received.
+  // D01 Report received. A removal request instead: G04 to the business, C13 to the reviewer.
   'review.reported': async (deps, p) => {
     const report = await repo.findReport(deps.db, String(p.reportId));
     if (!report) return;
     const [to, listing] = await Promise.all([recipientOf(deps, report.reporterId), listingById(deps.db, report.listingId)]);
-    if (!to || !listing) return;
+    if (!listing) return;
+    if (report.reporterKind === 'vendor') {
+      const reason = REPORT_REASON_TEXT[report.reason];
+      if (to) await sendEmail(deps, to.email, 'G04', { firstName: to.firstName, product: listing.name, requestId: requestRef(report.id), reason, due: emailDate(report.dueAt) });
+      const review = await repo.findById(deps.db, report.reviewId);
+      const writer = review && repo.isLive(review.status) ? await recipientOf(deps, review.authorId) : undefined;
+      if (review && writer) {
+        await sendEmail(deps, writer.email, 'C13', {
+          firstName: writer.firstName,
+          product: listing.name,
+          reason,
+          due: emailDate(report.respondBy ?? report.dueAt),
+          respondPath: `/account/reviews/${review.publicId}/respond`,
+          reviewId: reviewRef(review.publicId),
+          requestId: requestRef(report.id),
+        });
+      }
+      return;
+    }
+    if (!to) return;
     await sendEmail(deps, to.email, 'D01', {
       firstName: to.firstName,
       product: listing.name,
@@ -398,7 +428,12 @@ export const reviewHandlers: Record<string, EmailHandler> = {
   },
 };
 
-/** Hourly: proof files past their time, and requests nobody answered. */
+/** Hourly: proof files past their time, reminders, requests nobody answered, and reports left on reviews that are gone. */
 export async function sweepReviews(deps: Deps): Promise<Record<string, number>> {
-  return { proofFiles: await sweepProofs(deps), unansweredReviews: await closeUnanswered(deps) };
+  return {
+    proofFiles: await sweepProofs(deps),
+    proofReminders: await remindProof(deps),
+    unansweredReviews: await closeUnanswered(deps),
+    orphanReports: await closeOrphanReports(deps),
+  };
 }

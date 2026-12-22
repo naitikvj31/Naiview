@@ -61,6 +61,8 @@ export const reviews = reviewsSchema.table(
     ipPrefixHash: text('ip_prefix_hash'),
     deviceHash: text('device_hash'),
     helpfulCount: integer('helpful_count').notNull().default(0),
+    /** Shown in a removed review's place: "A review was removed here on … because …". Set only while it is removed. */
+    publicNote: text('public_note'),
     publishedAt: ts('published_at'),
     editedAt: ts('edited_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -74,6 +76,8 @@ export const reviews = reviewsSchema.table(
     check('reviews_level_ck', sql`${t.verificationLevel} between 0 and 3`),
     index('reviews_listing_published_idx').on(t.listingId, t.publishedAt).where(sql`${t.status} in ('published','flagged')`),
     index('reviews_author_idx').on(t.authorId, t.createdAt),
+    // The public notes left where reviews were removed: a handful per listing at most.
+    index('reviews_removed_idx').on(t.listingId, t.updatedAt).where(sql`${t.status} = 'removed'`),
     uniqueIndex('reviews_one_per_author_uq').on(t.listingId, t.authorId).where(sql`${t.status} <> 'withdrawn'`),
   ],
 );
@@ -134,8 +138,9 @@ export const REPORT_REASONS = [
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
 /**
- * A report on a published review, for the Trust desk's "Flags on published reviews" queue (section 26).
- * One per person per review. The review stays live while it is checked: a report alone never hides it.
+ * A report on a published review, for the Trust desk's reports queue (section 26). One per person per review.
+ * The review stays live while it is checked: a report alone never hides it, only a person does.
+ * A business's report is a removal request: its reviewer is told and has 7 days to answer before a senior decides.
  */
 export const reviewReports = reviewsSchema.table(
   'review_reports',
@@ -152,9 +157,16 @@ export const reviewReports = reviewsSchema.table(
     priority: text('priority').notNull().$type<'urgent' | 'standard'>(),
     status: text('status').notNull().$type<'open' | 'upheld' | 'dismissed'>(),
     dueAt: ts('due_at').notNull(),
+    /** Removal requests only: until when the reviewer may answer. */
+    respondBy: ts('respond_by'),
+    /** The reviewer's note, if they answered a removal request. */
+    answer: text('answer'),
+    answeredAt: ts('answered_at'),
     createdAt: ts('created_at').notNull(),
     decidedAt: ts('decided_at'),
     decidedBy: uuid('decided_by'),
+    /** Why it was decided so, in words the person who reported it reads. */
+    note: text('note').notNull().default(''),
   },
   (t) => [
     uniqueIndex('review_reports_one_each').on(t.reviewId, t.reporterId),
@@ -214,7 +226,8 @@ export const reviewQueue = reviewsSchema.table(
   (t) => [index('review_queue_due_idx').on(t.dueAt, t.reviewId), check('review_queue_kind_ck', sql`${t.kind} in ('new','appeal')`)],
 );
 
-export const DECISIONS = ['publish', 'fix', 'reject'] as const;
+/** `remove` takes down a published review after a report; the others decide a review before it goes live. */
+export const DECISIONS = ['publish', 'fix', 'reject', 'remove'] as const;
 export type DecisionAction = (typeof DECISIONS)[number];
 
 /** Every decision a person made about a review, kept so it can be explained and appealed. */
@@ -237,12 +250,14 @@ export const reviewDecisions = reviewsSchema.table(
     decidedAt: ts('decided_at').notNull(),
     /** Until when the reviewer can answer. Null once they have, or when nothing was asked. */
     replyBy: ts('reply_by'),
+    /** When the reminder before replyBy was sent (C04), so it goes once. */
+    remindedAt: ts('reminded_at'),
   },
   (t) => [
     index('review_decisions_review_idx').on(t.reviewId, t.decidedAt),
     index('review_decisions_staff_idx').on(t.decidedBy, t.decidedAt),
     index('review_decisions_reply_by_idx').on(t.replyBy).where(sql`${t.replyBy} is not null`),
-    check('review_decisions_action_ck', sql`${t.action} in ('publish','fix','reject')`),
+    check('review_decisions_action_ck', sql`${t.action} in ('publish','fix','reject','remove')`),
     check('review_decisions_proof_ck', sql`${t.proof} in ('invoice','screenshot','no')`),
   ],
 );
@@ -262,3 +277,10 @@ export const reviewAppeals = reviewsSchema.table(
   },
   (t) => [check('review_appeals_outcome_ck', sql`${t.outcome} in ('accepted','upheld')`)],
 );
+
+/** A listing whose removal requests are paused: more than 5 were turned down in 30 days (G07). */
+export const requestPauses = reviewsSchema.table('request_pauses', {
+  listingId: uuid('listing_id').primaryKey(),
+  until: ts('until').notNull(),
+  createdAt: ts('created_at').notNull(),
+});

@@ -335,6 +335,19 @@ export const REPORT_REASON_TEXT: Record<ReportReason, string> = {
   extortion: 'The writer asked for money or favours to change it',
 };
 
+/** The same reasons in a few words, for the desk's tables. */
+export const REPORT_REASON_SHORT: Record<ReportReason, string> = {
+  fake: 'It looks fake',
+  conflict: 'Business, staff or a rival',
+  personal_data: 'Shares personal details',
+  abuse: 'Threats, hate or harassment',
+  wrong_product: 'About a different product',
+  other: 'Another guideline',
+  not_customer: 'Never their customer',
+  duplicate: 'Same person reviewed twice',
+  extortion: 'Asked for money or favours',
+};
+
 /** Reasons a member of the public can pick, and reasons the reviewed business can pick. */
 export const MEMBER_REASONS = ['fake', 'conflict', 'personal_data', 'abuse', 'wrong_product', 'other'] as const satisfies readonly ReportReason[];
 export const VENDOR_REASONS = ['not_customer', 'conflict', 'duplicate', 'wrong_product', 'personal_data', 'abuse', 'extortion'] as const satisfies readonly ReportReason[];
@@ -344,19 +357,31 @@ export function reportPriority(reason: ReportReason): 'urgent' | 'standard' {
   return reason === 'personal_data' || reason === 'abuse' || reason === 'extortion' ? 'urgent' : 'standard';
 }
 
-/** When the Trust desk must decide: 24 hours for urgent reports, else 5 working days (Monday to Friday, India time). */
-export function reportDueAt(now: Date, priority: 'urgent' | 'standard'): Date {
+/** `days` working days after `from`: Monday to Friday, India time. */
+export function addWorkingDays(from: Date, days: number): Date {
   const hour = 3_600_000;
-  if (priority === 'urgent') return new Date(now.getTime() + 24 * hour);
   const istOffset = 5.5 * hour;
-  let t = now.getTime();
-  let left = 5;
+  let t = from.getTime();
+  let left = days;
   while (left > 0) {
     t += 24 * hour;
     const weekday = new Date(t + istOffset).getUTCDay();
     if (weekday !== 0 && weekday !== 6) left--;
   }
   return new Date(t);
+}
+
+/** When the Trust desk must decide: 24 hours for urgent reports, else 5 working days. */
+export function reportDueAt(now: Date, priority: 'urgent' | 'standard'): Date {
+  return priority === 'urgent' ? new Date(now.getTime() + 24 * 3_600_000) : addWorkingDays(now, 5);
+}
+
+/** Removal requests from a business: 7 days for the reviewer to answer, then 3 working days for a senior to decide. */
+export const REQUEST = { answerDays: 7, decideDays: 3, answerMax: 1000, pauseAfter: 5, pauseDays: 30 } as const;
+
+export function requestDates(now: Date): { respondBy: Date; dueAt: Date } {
+  const respondBy = new Date(now.getTime() + REQUEST.answerDays * 86_400_000);
+  return { respondBy, dueAt: addWorkingDays(respondBy, REQUEST.decideDays) };
 }
 
 export function checkReport(input: { reason: string; details: string }, allowed: readonly ReportReason[]): FieldError[] {
@@ -505,6 +530,84 @@ export function checkAppeal(body: string): FieldError[] {
   return [];
 }
 
+// ---- Reports, decided (section 26) -----------------------------------------------------------------
+
+/**
+ * What a person can do about a reported review. Hiding is for while privacy or safety may be at risk and leaves the
+ * reports open; the other three close every open report on the review.
+ */
+const REPORT_OUTCOMES = ['keep', 'hide', 'change', 'remove'] as const;
+export type ReportOutcome = (typeof REPORT_OUTCOMES)[number];
+
+/** What a writer can put right in a published review, and what takes it down for good. */
+export const CHANGE_REASONS = ['personal_info', 'abuse', 'off_topic'] as const satisfies readonly DecisionReason[];
+export const REMOVE_REASONS = ['fake', 'conflict', 'incentive_hidden', 'wrong_product', 'personal_info', 'abuse', 'off_topic'] as const satisfies readonly DecisionReason[];
+
+export interface ReportDecisionForm {
+  outcome: string;
+  reason: string;
+  note: string;
+  teamNote: string;
+}
+
+export interface ValidReportDecision {
+  outcome: ReportOutcome;
+  reason: DecisionReason | null;
+  note: string;
+  teamNote: string;
+}
+
+const PART_MAX = 120;
+
+/**
+ * `canHide`: the review is live and a report says it shares personal details, threatens or asks for money.
+ * `waitingUntil`: a removal request's reviewer still has time to answer, so nothing but hiding can be decided yet.
+ */
+export function checkReportDecision(
+  f: ReportDecisionForm,
+  ctx: { canHide: boolean; waitingUntil: string | null },
+): { ok: true; value: ValidReportDecision } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const outcome = REPORT_OUTCOMES.find((o) => o === f.outcome);
+  if (!outcome) errors.push({ field: 'outcome', message: 'Choose what happens to this review.' });
+  else if (outcome === 'hide' && !ctx.canHide) errors.push({ field: 'outcome', message: 'Hide first only a live review reported for personal details, threats or money asked.' });
+  else if (outcome !== 'hide' && ctx.waitingUntil) errors.push({ field: 'outcome', message: `The reviewer can answer until ${ctx.waitingUntil}. Until then you can only hide it.` });
+
+  const pick = (list: readonly DecisionReason[]) => list.find((r) => r === f.reason) ?? null;
+  const reason = outcome === 'change' ? pick(CHANGE_REASONS) : outcome === 'remove' ? pick(REMOVE_REASONS) : null;
+  if ((outcome === 'change' || outcome === 'remove') && !reason) errors.push({ field: 'reason', message: 'Choose the rule it breaks.' });
+
+  const note = tidyText(f.note);
+  const teamNote = tidyText(f.teamNote);
+  const n = charCount(note);
+  if (outcome === 'hide') {
+    if (n < 3 || n > PART_MAX) errors.push({ field: 'note', message: `Say what it shows, such as “someone’s phone number”, in under ${PART_MAX} characters.` });
+  } else if (n < 20) errors.push({ field: 'note', message: 'Explain why in at least 20 characters. Both sides read it.' });
+  else if (n > NOTE_MAX) errors.push({ field: 'note', message: `Keep it under ${num(NOTE_MAX)} characters.` });
+  if (charCount(teamNote) > NOTE_MAX) errors.push({ field: 'teamNote', message: `Keep the note under ${num(NOTE_MAX)} characters.` });
+  if (errors.length || !outcome) return { ok: false, errors };
+  return { ok: true, value: { outcome, reason, note, teamNote } };
+}
+
+/** Why a review is gone, as its public note says it. The date is written in by the caller. */
+const PUBLIC_REASON: Record<(typeof REMOVE_REASONS)[number], (product: string) => string> = {
+  fake: (p) => `the writer didn’t use ${p}`,
+  conflict: () => 'the writer works for, or competes with, this business',
+  incentive_hidden: () => 'the writer got something for it and didn’t say so',
+  wrong_product: () => 'it was about a different product or company',
+  personal_info: () => 'it shared someone’s contact details',
+  abuse: () => 'it contained abuse, hate or threats',
+  off_topic: () => 'it wasn’t about the writer’s own experience',
+};
+
+export function publicNote(reason: (typeof REMOVE_REASONS)[number], product: string, date: string): string {
+  return `A review was removed here on ${date} because ${PUBLIC_REASON[reason](product)}.`;
+}
+
+export function checkAnswer(text: string): FieldError[] {
+  return charCount(text) > REQUEST.answerMax ? [{ field: 'answer', message: `Keep it under ${num(REQUEST.answerMax)} characters.` }] : [];
+}
+
 /** How a review, a decision and an appeal are named to people: "R-8F2K04XA". */
 export const reviewRef = (publicId: string): string => `R-${publicId.toUpperCase()}`;
 export const decisionRef = (publicId: string): string => `D-${publicId.toUpperCase()}`;
@@ -513,4 +616,9 @@ export const appealRef = (publicId: string): string => `P-${publicId.toUpperCase
 /** A report's short reference for emails and support, from its id. */
 export function reportRef(id: string): string {
   return `T-${id.replace(/-/g, '').slice(-6).toUpperCase()}`;
+}
+
+/** A business's report is a removal request, and is named as one: "Q-3T8B9A". */
+export function requestRef(id: string): string {
+  return `Q-${id.replace(/-/g, '').slice(-6).toUpperCase()}`;
 }

@@ -12,7 +12,7 @@ import { createApp, runScheduled } from './app';
 import { type AppConfig, loadConfig } from './platform/config';
 import { Keyring } from './platform/crypto';
 import { createPostgresDb } from './platform/db/client';
-import { type Deps, type FileStore, jsonLogger, UnconfiguredMailer } from './platform/deps';
+import { type Deps, type EdgeCache, type FileStore, jsonLogger, UnconfiguredMailer } from './platform/deps';
 
 interface Bucket {
   put(key: string, value: Uint8Array): Promise<unknown>;
@@ -36,7 +36,18 @@ interface Ctx {
   waitUntil(p: Promise<unknown>): void;
   passThroughOnException(): void;
   readonly props: unknown;
-  readonly exports: { PublicSite: { fetch(request: Request): Promise<Response> } };
+  readonly exports: { PublicSite: { fetch(request: Request): Promise<Response>; purge(tags: string[]): Promise<void> } };
+}
+
+/** Workers Cache: each entry point has its own, so only PublicSite can purge the copies kept in front of it. */
+interface WorkerCache {
+  purge(o: { tags: string[] }): Promise<{ success: boolean; errors?: { code: number; message: string }[] }>;
+}
+
+async function purgeCache(cache: WorkerCache, tags: string[]): Promise<void> {
+  const result = await cache.purge({ tags });
+  // Thrown, the event that asked for it is tried again later.
+  if (!result.success) throw new Error(`cache purge failed: ${(result.errors ?? []).map((e) => e.code).join(', ')}`);
 }
 
 // Config and keys depend only on secrets, so they are built once per isolate.
@@ -58,15 +69,15 @@ const bucketFiles = (bucket: Bucket): FileStore => ({
   delete: (key) => bucket.delete(key),
 });
 
-async function open(env: Env): Promise<{ deps: Deps; close: () => Promise<void> }> {
+async function open(env: Env, edge: EdgeCache): Promise<{ deps: Deps; close: () => Promise<void> }> {
   const { config, keys } = await base(env);
   const handle = createPostgresDb(env.HYPERDRIVE.connectionString, { max: 1 });
-  const deps: Deps = { db: handle.db, config, keys, mailer: new UnconfiguredMailer(), files: bucketFiles(env.PROOFS), now: () => new Date(), log: jsonLogger('info') };
+  const deps: Deps = { db: handle.db, config, keys, mailer: new UnconfiguredMailer(), files: bucketFiles(env.PROOFS), edge, now: () => new Date(), log: jsonLogger('info') };
   return { deps, close: handle.close };
 }
 
-async function answer(request: Request, env: Env, ctx: Omit<Ctx, 'exports'>): Promise<Response> {
-  const { deps, close } = await open(env);
+async function answer(request: Request, env: Env, ctx: Omit<Ctx, 'exports'>, edge: EdgeCache): Promise<Response> {
+  const { deps, close } = await open(env, edge);
   const pending: Promise<unknown>[] = [];
   const app = createApp(deps, { defer: (p) => void pending.push(p) });
   try {
@@ -77,20 +88,33 @@ async function answer(request: Request, env: Env, ctx: Omit<Ctx, 'exports'>): Pr
 }
 
 export class PublicSite extends WorkerEntrypoint<Env> {
+  private get edge(): EdgeCache {
+    const cache = (this.ctx as unknown as { cache: WorkerCache }).cache;
+    return { purge: (tags) => purgeCache(cache, tags) };
+  }
+
   fetch(request: Request): Promise<Response> {
-    return answer(request, this.env, this.ctx);
+    return answer(request, this.env, this.ctx, this.edge);
+  }
+
+  /** Called by the default entry, which serves the desk and runs the crons, when a public page must change now. */
+  purge(tags: string[]): Promise<void> {
+    return this.edge.purge(tags);
   }
 }
+
+/** The desk and the crons reach PublicSite's copies through it. */
+const viaPublicSite = (ctx: Ctx): EdgeCache => ({ purge: (tags) => ctx.exports.PublicSite.purge(tags) });
 
 export default {
   async fetch(request: Request, env: Env, ctx: Ctx): Promise<Response> {
     const isDesk = new URL(request.url).host === new URL(env.ADMIN_URL).host;
-    return isDesk ? answer(request, env, ctx) : ctx.exports.PublicSite.fetch(request);
+    return isDesk ? answer(request, env, ctx, viaPublicSite(ctx)) : ctx.exports.PublicSite.fetch(request);
   },
 
   /** Every 5 minutes: deliver events a request didn't get to. Hourly: housekeeping (see CRONS in app.tsx). */
   async scheduled(event: { cron: string }, env: Env, ctx: Ctx): Promise<void> {
-    const { deps, close } = await open(env);
+    const { deps, close } = await open(env, viaPublicSite(ctx));
     ctx.waitUntil(runScheduled(deps, event.cron).finally(close));
   },
 };

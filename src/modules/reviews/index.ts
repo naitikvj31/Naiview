@@ -1,12 +1,15 @@
 export { reviewRoutes } from './routes';
-export { findByPublicId, isLive, listPublished, publishedFacts, repliesFor, replyCounts, statusCounts, type ReplyRow, type ReviewRow, type SortKey } from './repo';
+export { findByPublicId, isLive, listPublished, publishedFacts, removedNotes, repliesFor, replyCounts, statusCounts, type ReplyRow, type ReviewRow, type SortKey } from './repo';
 export { fileReport, replyRateFor, reportOf, reviewHandlers, saveReply, sweepReviews } from './service';
 export {
   decidedToday, decideReview, type Decider, type HeldReview, heldReview, openProof, previewDecision, putBack, type QueueCounts, queueCounts, type QueueItem, queuePage, takeNext,
   takeReview,
 } from './moderation';
+export {
+  decideReport, openCaseProof, previewReportDecision, type ReportCase, reportCase, type ReportCaseRow, reportCases, type ReportCounts, reportCounts, type ReportShow, whoHears,
+} from './reports';
 export { ReportPage, ReportSentPage, ReviewCard, STATUS_LABEL } from './views';
 export {
-  DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, FIX_REASONS, FREQUENCY, isPublicId, labelOf, PARTS, REJECT_REASONS, REPLY_MAX, REPLY_MIN, REPLY_RATE,
-  reviewRef, VENDOR_REASONS,
+  CHANGE_REASONS, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, FIX_REASONS, FREQUENCY, isPublicId, labelOf, PARTS, proofLine, REJECT_REASONS, REMOVE_REASONS,
+  REPLY_MAX, REPLY_MIN, REPLY_RATE, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportDecisionForm, type ReportOutcome, reviewRef, VENDOR_REASONS,
 } from './domain';

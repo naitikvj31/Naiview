@@ -138,7 +138,7 @@ Sources of truth:
   - Locations are shown as “India” only, never a city or state (founder, 2026-12-21). J02 and J12 had no heading; the browser test caught it.
   - Read through as plain text, all 145: fixed 14 wordings (a repeated “from”, a lowercased “NaiView”, an owner greeted by their own name, “₹84.2” for “₹84.20”).
   - Tests: every inventory id A01 to M03 must exist, and no security, trust, billing, support or staff email may carry an unsubscribe link (16 optional ones do). Checks: 329 unit and route tests (was 184), 384 email browser tests (192 emails × desktop and phone, light and dark, images off).
-  - Open question for the founder: section 91 says paid tools stop after 7 days’ grace (I05, used here, and two other places), but one line in the pricing section says 21 days.
+  - Grace after a failed payment: 7 days (founder, 2026-12-22). One pricing line in the blueprint still says 21 days and needs the same change.
 - [x] Comment pass (2026-12-21): removed 5 doc comments left over from code that had moved or gone (two stacked on one function in each case), a reference to a file that doesn't exist (`canvas lib.py`), and module index headers that only repeated the file name; fixed a stale one (the second email button is a link now, not an outlined button). Every comment left says why, or a rule the code keeps.
 
 - [x] Needs and promises (`docs/decisions/0002-needs-and-promises.md`, migration 0007), 2026-12-21

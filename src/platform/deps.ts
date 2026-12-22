@@ -31,6 +31,25 @@ export interface FileStore {
   delete(key: string): Promise<void>;
 }
 
+/**
+ * Port for the copies Cloudflare keeps of public pages. Pages are tagged when they are served (`tagEdge`); purging a
+ * tag drops every copy that carries it, everywhere, so a review taken down is gone from the site within seconds.
+ */
+export interface EdgeCache {
+  purge(tags: string[]): Promise<void>;
+}
+
+/** Locally nothing keeps copies, so there is nothing to purge. */
+export const noEdgeCache: EdgeCache = { purge: async () => {} };
+
+/** Test edge: remembers what was purged. */
+export class MemoryEdge implements EdgeCache {
+  readonly purged: string[][] = [];
+  async purge(tags: string[]): Promise<void> {
+    this.purged.push(tags);
+  }
+}
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type Logger = (level: LogLevel, msg: string, fields?: Record<string, unknown>) => void;
 
@@ -40,6 +59,7 @@ export interface Deps {
   keys: Keyring;
   mailer: Mailer;
   files: FileStore;
+  edge: EdgeCache;
   now: () => Date;
   log: Logger;
   /** Cloudflare Access signing keys. Tests pass their own; production fetches Access's published keys. */

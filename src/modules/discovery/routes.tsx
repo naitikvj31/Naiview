@@ -1,7 +1,7 @@
 /** Buyer pages and crawler files. Every public page sets its title, description, canonical and robots here. */
 import { Hono } from 'hono';
 import type { Db } from '../../platform/db/client';
-import { type AppEnv, type Ctx, cachePublic } from '../../platform/http/context';
+import { type AppEnv, type Ctx, cachePublic, EDGE_TAG, tagEdge } from '../../platform/http/context';
 import { formatMonth, plural } from '../../platform/text';
 import { notFound, StatusPage } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
@@ -11,7 +11,7 @@ import {
   type NeedRow, needsOf, searchCategories, searchListings, searchNeeds, slugRedirect,
 } from '../catalog';
 import { visitLinks } from '../commerce';
-import { listPublished, repliesFor, replyRateFor, type SortKey } from '../reviews';
+import { listPublished, removedNotes, repliesFor, replyRateFor, type SortKey } from '../reviews';
 import { COMPARE_MAX, comparePath, enoughAnswers, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, SITEMAP, titleYear } from './domain';
 import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, type SitemapUrl, urlset, website } from './seo';
 import { answersByNeed, categoryOf, loadRanked, needCounts, type Place, places, statsFor, topRated, toRanked, totals } from './service';
@@ -99,7 +99,7 @@ export function discoveryRoutes() {
     const site = c.var.deps.config.siteUrl;
     const [cats, needs, top, t] = await Promise.all([allCategories(db), firstNeeds(db, 3), topRated(db, 4), totals(db)]);
     const links = await visitLinks(db, top.map((x) => x.listing.id));
-    cachePublic(c);
+    cachePublic(c, 300, [EDGE_TAG.lists]);
     return render(
       c,
       {
@@ -120,7 +120,7 @@ export function discoveryRoutes() {
   r.get('/categories', async (c) => {
     const db = c.var.deps.db;
     const [cats, n] = await Promise.all([allCategories(db), listingCounts(db)]);
-    cachePublic(c);
+    cachePublic(c, 300, [EDGE_TAG.lists]);
     return render(
       c,
       {
@@ -177,7 +177,7 @@ export function discoveryRoutes() {
     const pageNote = page > 1 ? ` (page ${page})` : '';
     const year = titleYear(deps.now());
     const site = deps.config.siteUrl;
-    cachePublic(c);
+    cachePublic(c, 300, [EDGE_TAG.category(cat.id)]);
     return render(
       c,
       {
@@ -223,7 +223,7 @@ export function discoveryRoutes() {
     const site = deps.config.siteUrl;
     const year = titleYear(deps.now());
     const name = `Best ${cat.listName} for ${need.phrase}`;
-    cachePublic(c);
+    cachePublic(c, 300, [EDGE_TAG.category(cat.id)]);
     return render(
       c,
       {
@@ -294,23 +294,24 @@ export function discoveryRoutes() {
     const pages = Math.max(1, Math.ceil(list.total / PER_PAGE));
     if (page > pages) return notFound(c);
     const shown = [l.id, ...all.filter((x) => x.id !== l.id).slice(0, 4).map((x) => x.id)];
-    const [[own, ...alternatives], links, replies, replyRate] = await Promise.all([
+    const filtered = filters.sort !== 'recent' || filters.source !== '' || filters.rating !== 0;
+    const [[own, ...alternatives], links, replies, replyRate, removed] = await Promise.all([
       loadRanked(deps.db, shown),
       visitLinks(deps.db, shown),
       repliesFor(deps.db, list.items.map((r) => r.id)),
       // Only a claimed business can reply, so only a claimed listing has a reply rate to show.
       l.state === 'claimed' ? replyRateFor(deps, l) : Promise.resolve(null),
+      page === 1 && !filtered ? removedNotes(deps.db, l.id) : Promise.resolve([]),
     ]);
     const s = own?.stats;
     const count = s?.reviewCount ?? 0;
     const average = count >= 3 ? Math.round((s!.ratingSum / count) * 10) / 10 : null;
-    const filtered = filters.sort !== 'recent' || filters.source !== '' || filters.rating !== 0;
     const indexable = !filtered && INDEX_RULES.product(count);
     const base = `/products/${l.slug}/reviews`;
     const site = deps.config.siteUrl;
     const year = titleYear(deps.now());
     const pageNote = page > 1 ? ` (page ${page})` : '';
-    cachePublic(c);
+    cachePublic(c, 300, [EDGE_TAG.listing(l.id), EDGE_TAG.category(category.id)]);
     return render(
       c,
       {
@@ -374,6 +375,7 @@ export function discoveryRoutes() {
         visit={links.get(l.id)}
         alternatives={alternatives}
         altLinks={links}
+        removed={removed}
       />,
     );
   });
@@ -392,7 +394,7 @@ export function discoveryRoutes() {
     const site = deps.config.siteUrl;
     const path = `/products/${l.slug}/alternatives`;
     const year = titleYear(deps.now());
-    cachePublic(c);
+    cachePublic(c, 300, [EDGE_TAG.listing(l.id), EDGE_TAG.category(category.id)]);
     return render(
       c,
       {
@@ -439,7 +441,7 @@ export function discoveryRoutes() {
     const path = `/products/${l.slug}/pricing`;
     const from = priceFrom(plans);
     const checked = formatMonth(new Date(l.pricing!.checkedAt));
-    cachePublic(c);
+    cachePublic(c, 300, [EDGE_TAG.listing(l.id), EDGE_TAG.category(category.id)]);
     return render(
       c,
       {
@@ -498,7 +500,7 @@ export function discoveryRoutes() {
     const wanted = c.req.query('category');
     const category = cats.find((x) => (wanted === undefined ? x.id === first?.primaryCategoryId : x.slug === wanted));
     const options = category ? (await places(db, category.id)).sort((a, b) => a.name.localeCompare(b.name)) : [];
-    cachePublic(c);
+    cachePublic(c, 300, [EDGE_TAG.lists]);
     return render(
       c,
       {
@@ -544,7 +546,7 @@ export function discoveryRoutes() {
     const listed = `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
     const total = items.reduce((n, i) => n + i.count, 0);
     const year = titleYear(deps.now());
-    cachePublic(c);
+    cachePublic(c, 300, ls.map((l) => EDGE_TAG.listing(l.id)));
     return render(
       c,
       {
@@ -581,7 +583,7 @@ export function discoveryRoutes() {
     const ids = found.map((l) => l.id);
     const [stats, links] = await Promise.all([statsFor(db, ids), visitLinks(db, ids)]);
     const items = found.map((l) => toRanked(l, stats.get(l.id)));
-    cachePublic(c, 60);
+    cachePublic(c, 60, [EDGE_TAG.lists]);
     return render(
       c,
       {
@@ -598,12 +600,14 @@ export function discoveryRoutes() {
 
   r.get('/robots.txt', (c) => {
     c.header('Cache-Control', 'public, max-age=3600');
+    tagEdge(c, [EDGE_TAG.lists]);
     return c.text(robotsTxt(c.var.deps.config.siteUrl, c.var.deps.config.env === 'production'));
   });
 
   const xml = (c: Ctx, body: string) => {
     c.header('Content-Type', 'application/xml; charset=utf-8');
     c.header('Cache-Control', 'public, max-age=3600');
+    tagEdge(c, [EDGE_TAG.lists]);
     return c.body(body);
   };
 
@@ -664,6 +668,7 @@ export function discoveryRoutes() {
     const cats = await allCategories(db);
     const pages = await needPages(db, byCategory(await places(db)));
     c.header('Cache-Control', 'public, max-age=3600');
+    tagEdge(c, [EDGE_TAG.lists]);
     return c.text(
       [
         '# NaiView',

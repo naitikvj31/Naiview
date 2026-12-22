@@ -64,7 +64,7 @@ const C03 = define({
 });
 
 const C04 = define({
-  ...row('C04', 'Proof reminder (proposed)', 'Desk', 'Reviewer', '3 days before the 14 days end'),
+  ...row('C04', 'Proof reminder', 'Desk', 'Reviewer', '3 days before the 14 days end'),
   sample: { firstName: 'Aarav', product: 'LedgerLeaf', due: '4 Jan 2027', proofPath: '/account/reviews/8f2k04xa/fix', reviewId: 'R-8F2K' },
   build: (v, ctx) => ({
     stream: 'trust',
@@ -82,10 +82,10 @@ const C04 = define({
 
 const C05 = define({
   ...row('C05', 'Time to answer ended', 'Desk', 'Reviewer', '14 days pass with no proof, or 30 with no change'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', asked: 'proof' as 'proof' | 'change', writePath: '/products/ledgerleaf/write', reviewId: 'R-8F2K' },
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', asked: 'proof' as 'proof' | 'change', wasLive: false, writePath: '/products/ledgerleaf/write', reviewId: 'R-8F2K' },
   build: (v, ctx) => ({
     stream: 'trust',
-    subject: `Your review of ${v.product} wasn’t published`,
+    subject: v.wasLive ? `Your review of ${v.product} won’t come back` : `Your review of ${v.product} wasn’t published`,
     preheader: v.asked === 'proof' ? 'The 14 days to add proof have passed.' : 'The 30 days to change it have passed.',
     blocks: [
       { kind: 'h', text: v.asked === 'proof' ? 'The time to add proof has run out' : 'The time to change your review has run out' },
@@ -94,7 +94,7 @@ const C05 = define({
         text:
           v.asked === 'proof'
             ? md`Hi ${v.firstName}, we didn’t get proof that you use ${v.product} within 14 days, so your review wasn’t published.`
-            : md`Hi ${v.firstName}, we asked for one change to your review of ${v.product} and didn’t get it within 30 days, so it wasn’t published.`,
+            : md`Hi ${v.firstName}, we asked for one change to your review of ${v.product} and didn’t get it within 30 days, so it ${v.wasLive ? 'stays off NaiView' : 'wasn’t published'}.`,
       },
       { kind: 'p', text: v.asked === 'proof' ? 'This doesn’t count against you. If you still use it, write a new review and add proof when you send it.' : 'This doesn’t count against you. If you still use it, you can write a new review.' },
       { kind: 'button', label: 'Write a new review', href: at(ctx.siteUrl, v.writePath) },
@@ -259,7 +259,7 @@ const C12 = define({
 
 const C13 = define({
   ...row('C13', 'Someone asked to remove your review', 'Desk', 'Reviewer', 'A removal request is filed; 7 days to add proof'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', reason: 'Not a real customer', due: '28 Dec 2026', respondPath: '/account/reviews/R-8F2K/respond', reviewId: 'R-8F2K', requestId: 'Q-3T8B' },
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', reason: 'Not a real customer', due: '28 Dec 2026', respondPath: '/account/reviews/8f2k04xa/respond', reviewId: 'R-8F2K', requestId: 'Q-3T8B' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `Someone asked us to remove your ${v.product} review`,
@@ -278,7 +278,7 @@ const C13 = define({
 
 const C14 = define({
   ...row('C14', 'Your review is hidden while we check', 'Desk', 'Reviewer', 'Personal data or threats are confirmed'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', part: 'someone’s phone number', reviewId: 'R-8F2K', decisionId: 'D-4C9V' },
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', part: 'someone’s phone number', reviewId: 'R-8F2K' },
   build: (v) => ({
     stream: 'trust',
     subject: `We’ve hidden your ${v.product} review while we check it`,
@@ -287,15 +287,15 @@ const C14 = define({
       { kind: 'h', text: 'Your review is hidden for now' },
       hi(v.firstName),
       { kind: 'p', text: md`Your review of ${v.product} seems to include ${v.part}, so we’ve hidden it. When privacy or safety may be at risk, we hide first and check after.` },
-      { kind: 'p', text: 'A moderator will check within 3 working days. If they confirm it, edit that part and the review goes back up. If not, it goes back up as it was.' },
-      sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
+      { kind: 'p', text: 'A moderator will check within 3 working days. If they confirm it, we’ll ask you to edit that part, and the review goes back up once you have. If not, it goes back up as it was.' },
+      sign(`Review ${v.reviewId}`),
     ],
   }),
 });
 
 const C15 = define({
   ...row('C15', 'Your review stays up', 'Desk', 'Reviewer', 'A report or removal request is turned down'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', reviewPath: '/products/ledgerleaf/reviews#r-R-8F2K', reviewId: 'R-8F2K', requestId: 'Q-3T8B' },
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', reviewPath: '/products/ledgerleaf/reviews#r-8f2k04xa', reviewId: 'R-8F2K', requestId: 'Q-3T8B' as string | undefined },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `Your ${v.product} review stays up`,
@@ -304,24 +304,35 @@ const C15 = define({
       { kind: 'h', text: 'Your review stays up' },
       { kind: 'p', text: md`Hi ${v.firstName}, someone asked us to look at your review of ${v.product}. It follows our ${guidelines(ctx)}, so it stays up as you wrote it. You don’t need to do anything.` },
       { kind: 'button2', label: 'See your review', href: at(ctx.siteUrl, v.reviewPath) },
-      sign(`Review ${v.reviewId}`, `Request ${v.requestId}`),
+      sign(`Review ${v.reviewId}`, ...(v.requestId ? [`Request ${v.requestId}`] : [])),
     ],
   }),
 });
 
 const C16 = define({
-  ...row('C16', 'Please change one part', 'Desk', 'Reviewer', 'A request ends with “edit one part”'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', part: 'the second answer names a staff member and calls them dishonest', due: '4 Jan 2027', editPath: '/account/reviews/R-8F2K/fix', appealPath: '/appeals/new?d=D-8L2F', reviewId: 'R-8F2K', decisionId: 'D-8L2F' },
+  ...row('C16', 'Please change one part', 'Desk', 'Reviewer', 'A report ends with “change one part”'),
+  sample: {
+    firstName: 'Aarav',
+    product: 'LedgerLeaf',
+    reasonText: REVIEW_REASON_TEXT.abuse as string,
+    moderatorNote: 'The second answer names a staff member and calls them dishonest. Describe what happened instead.' as string | undefined,
+    due: '21 Jan 2027',
+    editPath: '/account/reviews/8f2k04xa/fix',
+    appealPath: '/appeals/new?d=D-8L2F',
+    reviewId: 'R-8F2K',
+    decisionId: 'D-8L2F',
+  },
   build: (v, ctx) => ({
     stream: 'trust',
-    subject: `Please edit one part of your ${v.product} review`,
-    preheader: `By ${v.due}. The rest of your review stays up.`,
+    subject: `Please change one part of your ${v.product} review`,
+    preheader: `It’s hidden until you do. You have until ${v.due}.`,
     blocks: [
-      { kind: 'h', text: 'Please edit one part of your review' },
+      { kind: 'h', text: 'Please change one part of your review' },
       hi(v.firstName),
-      { kind: 'p', text: md`A senior moderator looked into a request about your ${v.product} review and found one part that breaks our ${guidelines(ctx)}: ${v.part}.` },
-      { kind: 'p', text: md`Please change it by ${v.due}. The rest of your review stays up until then. If it isn’t changed, we’ll remove the review and post a public note saying why.` },
-      { kind: 'button', label: 'Edit my review', href: at(ctx.siteUrl, v.editPath) },
+      { kind: 'p', text: md`We looked into a report about your review of ${v.product}. One part breaks our ${guidelines(ctx)}: ${v.reasonText}` },
+      ...fromModerator(v.moderatorNote),
+      { kind: 'p', text: md`Until you change it, buyers don’t see your review. Change it by ${v.due} and a moderator puts it back up. After that it won’t come back.` },
+      { kind: 'button', label: 'Change my review', href: at(ctx.siteUrl, v.editPath) },
       appeal(ctx, v.appealPath),
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
     ],
@@ -377,6 +388,7 @@ const C19 = define({
     firstName: 'Aarav',
     product: 'LedgerLeaf',
     reasonText: REVIEW_REASON_TEXT.incentive_hidden as string,
+    moderatorNote: 'A gift card from the business is mentioned in your second answer, and the review doesn’t say so.' as string | undefined,
     publicNote: 'A review was removed here on 21 Dec 2026 because the writer got something for it and didn’t say so.',
     appealPath: '/appeals/new?d=D-3M8J',
     reviewId: 'R-8F2K',
@@ -389,7 +401,9 @@ const C19 = define({
     blocks: [
       { kind: 'h', text: 'Your review was removed' },
       hi(v.firstName),
-      { kind: 'p', text: md`We’ve removed your review of ${v.product} because ${v.reasonText} This note now shows in its place:` },
+      { kind: 'p', text: md`We’ve removed your review of ${v.product} because ${v.reasonText}` },
+      ...fromModerator(v.moderatorNote),
+      { kind: 'p', text: 'This note now shows in its place:' },
       { kind: 'quote', body: v.publicNote },
       appeal(ctx, v.appealPath),
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),

@@ -605,6 +605,31 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .decide .when-fix, .decide .when-reject, .decide .when-email { display: none; }
 .decide:has([name='action'][value='fix']:checked) :is(.when-fix, .when-email), .decide:has([name='action'][value='reject']:checked) :is(.when-reject, .when-email) { display: block; }
 
+/* Reports: links that narrow a queue, and only the questions and emails the picked decision needs. */
+.desk-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.desk-filter { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--field); background: var(--white); color: var(--label); font-size: 14px; font-weight: 600; text-decoration: none; }
+.desk-filter:hover { background: var(--paper); }
+.desk-filter[aria-current] { border-color: var(--teal); background: var(--teal50); color: var(--teal-d); }
+.desk-filter-n { font-weight: 500; font-variant-numeric: tabular-nums; }
+.report-card { gap: 12px; }
+.report-card .h3 svg { color: var(--warn); flex: none; }
+.report-card.ask { border-color: var(--warn); }
+.proof-row { border-top: 1px solid var(--line); padding-top: 12px; }
+.heard-mail { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--paper); overflow-wrap: anywhere; }
+.decide-report :is(.when-change, .when-remove, .when-hide, .when-final), .decide-report .heard, .decide-report .heard > div { display: none; }
+.decide-report:has([name='outcome']:checked) .heard { display: flex; }
+.decide-report:has([name='outcome'][value='keep']:checked) .when-final,
+.decide-report:has([name='outcome'][value='hide']:checked) .when-hide,
+.decide-report:has([name='outcome'][value='change']:checked) :is(.when-change, .when-final),
+.decide-report:has([name='outcome'][value='remove']:checked) :is(.when-remove, .when-final) { display: block; }
+.decide-report:has([name='outcome'][value='keep']:checked) .heard-keep,
+.decide-report:has([name='outcome'][value='hide']:checked) .heard-hide,
+.decide-report:has([name='outcome'][value='change']:checked) .heard-change,
+.decide-report:has([name='outcome'][value='remove']:checked) .heard-remove { display: flex; }
+/* Where a review was removed, buyers see why. */
+.removed-note { display: flex; gap: 12px; align-items: flex-start; border: 1px dashed var(--muted); border-radius: var(--radius); background: var(--paper); padding: 16px 20px; color: var(--label); }
+.removed-note > svg { flex: none; color: var(--slate); margin-top: 2px; }
+
 @media (max-width: 1100px) {
   .desk-grid { grid-template-columns: minmax(0, 1fr); }
 }

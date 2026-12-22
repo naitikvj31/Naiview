@@ -1,7 +1,7 @@
 /** Promises HTTP interface: the business's promises page and the public badge. */
 import { Hono } from 'hono';
 import { str } from '../../platform/forms';
-import { type AppEnv, type Ctx, cachePublic } from '../../platform/http/context';
+import { type AppEnv, type Ctx, cachePublic, EDGE_TAG } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { formatMonth } from '../../platform/text';
 import { notFound } from '../../views/errors';
@@ -80,7 +80,7 @@ export function promiseRoutes() {
     const s = stats.get(l.id);
     const a = need ? s?.needs[need.id] : undefined;
     const kept = need && a && l.promises.includes(need.id) && promiseState(a) === 'kept';
-    cachePublic(c, 3600);
+    cachePublic(c, 3600, [EDGE_TAG.listing(l.id)]);
     c.header('Cache-Control', 'public, max-age=3600');
     c.header('Content-Type', 'image/svg+xml; charset=utf-8');
     const month = formatMonth(c.var.deps.now());

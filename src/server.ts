@@ -10,7 +10,7 @@ import { createApp, runHousekeeping } from './app';
 import { loadConfig } from './platform/config';
 import { Keyring } from './platform/crypto';
 import { openDatabase } from './platform/db/node';
-import { ConsoleMailer, type Deps, type FileStore, jsonLogger, type Mailer, UnconfiguredMailer } from './platform/deps';
+import { ConsoleMailer, type Deps, type FileStore, jsonLogger, type Mailer, noEdgeCache, UnconfiguredMailer } from './platform/deps';
 import type { AppEnv } from './platform/http/context';
 
 // The asset version follows the file contents, so a changed stylesheet is never served from a stale cache.
@@ -54,6 +54,7 @@ const deps: Deps = {
   // Codes are printed to the terminal in development; production must configure a real provider.
   mailer: config.env === 'production' ? new UnconfiguredMailer() : devMailer(),
   files: folderFiles(`${process.env.PGLITE_DIR ?? '.data/pg'}-proofs`),
+  edge: noEdgeCache,
   now: () => new Date(),
   log,
 };

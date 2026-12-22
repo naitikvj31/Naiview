@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { loadConfig } from '../src/platform/config';
 import { Keyring } from '../src/platform/crypto';
 import { openDatabase } from '../src/platform/db/node';
-import { type Deps, jsonLogger, MemoryFiles, UnconfiguredMailer } from '../src/platform/deps';
+import { type Deps, jsonLogger, MemoryFiles, noEdgeCache, UnconfiguredMailer } from '../src/platform/deps';
 import { inviteMember, ROLES, type StaffRole } from '../src/modules/staff';
 
 const { values } = parseArgs({ options: { email: { type: 'string' }, name: { type: 'string' }, roles: { type: 'string' } } });
@@ -28,6 +28,7 @@ const deps: Deps = {
   keys: await Keyring.create(config.hmacKey, config.encKey),
   mailer: new UnconfiguredMailer(),
   files: new MemoryFiles(),
+  edge: noEdgeCache,
   now: () => new Date(),
   log: jsonLogger('warn'),
 };

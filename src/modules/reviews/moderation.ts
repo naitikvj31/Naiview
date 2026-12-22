@@ -98,7 +98,7 @@ export async function decidedToday(db: Db, staffId: string, now: Date): Promise<
     .from(reviewDecisions)
     .where(and(eq(reviewDecisions.decidedBy, staffId), gte(reviewDecisions.decidedAt, midnight)))
     .groupBy(reviewDecisions.action);
-  const out = { publish: 0, fix: 0, reject: 0 };
+  const out = { publish: 0, fix: 0, reject: 0, remove: 0 };
   for (const r of rows) out[r.action] = r.n;
   return out;
 }
@@ -237,13 +237,13 @@ export async function decideReview(deps: Deps, who: Decider, publicId: string, f
     // Turning an appeal down keeps the first decision, so a review that needed one change can still be changed.
     const first = appeal ? (await decisionsOf(tx, review.id)).find((x) => x.id === appeal.decisionId) : undefined;
     const d = first && checked.value.action === 'reject' ? { ...checked.value, action: first.action, reason: first.reason as DecisionReason | null } : checked.value;
-    const status = d.action === 'publish' ? 'published' : d.action === 'fix' ? 'needs_info' : 'rejected';
+    const status = d.action === 'publish' ? 'published' : d.action === 'fix' ? 'needs_info' : d.action === 'remove' ? 'removed' : 'rejected';
     const shown = d.proof === 'invoice' || d.proof === 'screenshot' ? d.proof : null;
 
     await repo.updateReview(tx, review.id, {
       status,
       ...(shown ? { verificationLevel: 3, proofMethod: shown, trustWeight: trustWeight(3) } : {}),
-      ...(status === 'published' ? { publishedAt: now } : {}),
+      ...(status === 'published' ? { publishedAt: now, publicNote: null } : {}),
       updatedAt: now,
     });
     await repo.recordStatus(tx, { reviewId: review.id, from: review.status, to: status, actorId: who.id, actorKind: 'staff', reasonCode: d.reason }, now);
@@ -345,7 +345,7 @@ export async function decisionFor(deps: Pick<Deps, 'db' | 'now'>, review: Review
     reasonText: d.reason ? REVIEW_REASON_TEXT[d.reason as DecisionReason] : '',
     note: d.note,
     replyBy: d.replyBy,
-    canAppeal: !appeal && inTime && (review.status === 'rejected' || review.status === 'needs_info') && d.action !== 'publish',
+    canAppeal: !appeal && inTime && (review.status === 'rejected' || review.status === 'needs_info' || review.status === 'removed') && d.action !== 'publish',
     appeal: appeal ? { ref: appealRef(appeal.publicId), dueAt: appeal.dueAt, decided: appeal.outcome !== null } : null,
   };
 }
@@ -403,7 +403,7 @@ export async function fileAppeal(deps: Deps, review: ReviewRow, text: string): P
 export async function closeUnanswered(deps: Deps): Promise<number> {
   const now = deps.now();
   const late = await deps.db
-    .select({ id: reviews.id, reason: reviewDecisions.reason })
+    .select({ id: reviews.id, reason: reviewDecisions.reason, wasLive: sql<boolean>`${reviews.publishedAt} is not null` })
     .from(reviewDecisions)
     .innerJoin(reviews, eq(reviews.id, reviewDecisions.reviewId))
     .where(and(lt(reviewDecisions.replyBy, now), eq(reviews.status, 'needs_info')))
@@ -413,10 +413,29 @@ export async function closeUnanswered(deps: Deps): Promise<number> {
       await repo.updateReview(tx, r.id, { status: 'withdrawn', updatedAt: now });
       await repo.recordStatus(tx, { reviewId: r.id, from: 'needs_info', to: 'withdrawn', actorId: null, actorKind: 'system', reasonCode: 'no_answer' }, now);
       await stopClock(tx, r.id);
-      await emit(tx, 'review.unanswered', { reviewId: r.id, reason: r.reason }, now);
+      await emit(tx, 'review.unanswered', { reviewId: r.id, reason: r.reason, wasLive: r.wasLive }, now);
     });
   }
   return late.length;
+}
+
+/** Three days before the 14 days to add proof end, one reminder (C04). */
+export async function remindProof(deps: Deps): Promise<number> {
+  const now = deps.now();
+  const soon = new Date(now.getTime() + 3 * DAY);
+  const due = await deps.db
+    .select({ id: reviewDecisions.id })
+    .from(reviewDecisions)
+    .innerJoin(reviews, eq(reviews.id, reviewDecisions.reviewId))
+    .where(and(eq(reviewDecisions.reason, 'no_proof'), isNull(reviewDecisions.remindedAt), gte(reviewDecisions.replyBy, now), lt(reviewDecisions.replyBy, soon), eq(reviews.status, 'needs_info')))
+    .limit(200);
+  for (const d of due) {
+    await deps.db.transaction(async (tx) => {
+      const [marked] = await tx.update(reviewDecisions).set({ remindedAt: now }).where(and(eq(reviewDecisions.id, d.id), isNull(reviewDecisions.remindedAt))).returning({ id: reviewDecisions.id });
+      if (marked) await emit(tx, 'review.proof_reminder', { decisionId: d.id }, now);
+    });
+  }
+  return due.length;
 }
 
 /** Emails about decisions and appeals (group C). */
@@ -443,11 +462,28 @@ export const moderationHandlers: Record<string, (deps: Deps, p: Record<string, u
     await sendEmail(deps, to.email, 'C20', { firstName: to.firstName, product: listing.name, appealId: appealRef(a.publicId), due: emailDate(a.dueAt), reviewId: reviewRef(review.publicId) });
   },
 
+  'review.proof_reminder': async (deps, p) => {
+    const [d] = await deps.db.select().from(reviewDecisions).where(eq(reviewDecisions.id, String(p.decisionId))).limit(1);
+    const review = d ? await repo.findById(deps.db, d.reviewId) : undefined;
+    // Proof sent, or the review closed, since the reminder was queued: nothing to remind.
+    if (!d?.replyBy || !review || review.status !== 'needs_info') return;
+    const [to, listing] = await Promise.all([recipientOf(deps, review.authorId), listingById(deps.db, review.listingId)]);
+    if (!to || !listing) return;
+    await sendEmail(deps, to.email, 'C04', { firstName: to.firstName, product: listing.name, due: emailDate(d.replyBy), proofPath: `/account/reviews/${review.publicId}/fix`, reviewId: reviewRef(review.publicId) });
+  },
+
   'review.unanswered': async (deps, p) => {
     const review = await repo.findById(deps.db, String(p.reviewId));
     if (!review) return;
     const [to, listing] = await Promise.all([recipientOf(deps, review.authorId), listingById(deps.db, review.listingId)]);
     if (!to || !listing) return;
-    await sendEmail(deps, to.email, 'C05', { firstName: to.firstName, product: listing.name, asked: p.reason === 'no_proof' ? 'proof' : 'change', writePath: `/products/${listing.slug}/write`, reviewId: reviewRef(review.publicId) });
+    await sendEmail(deps, to.email, 'C05', {
+      firstName: to.firstName,
+      product: listing.name,
+      asked: p.reason === 'no_proof' ? 'proof' : 'change',
+      wasLive: p.wasLive === true,
+      writePath: `/products/${listing.slug}/write`,
+      reviewId: reviewRef(review.publicId),
+    });
   },
 };

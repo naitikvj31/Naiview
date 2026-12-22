@@ -166,7 +166,7 @@ export const EMPTY_DECISION: DecisionForm = { action: '', proof: '', fixReason: 
 
 const options = (codes: readonly (keyof typeof DECISION_REASONS)[]) => codes.map((c): [string, string] => [c, DECISION_REASONS[c]]);
 
-const ACTION_DONE = { publish: 'Published', fix: 'Asked for a change', reject: 'Not published' } as const;
+const ACTION_DONE = { publish: 'Published', fix: 'Asked for a change', reject: 'Not published', remove: 'Removed after a report' } as const;
 
 function Choice(props: { value: string; label: string; hint: string; form: DecisionForm }) {
   return (

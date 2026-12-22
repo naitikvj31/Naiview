@@ -11,12 +11,13 @@ import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
 import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, type NeedRow, needsOf, searchListings } from '../catalog';
 import { requireViewer, takeFlash } from '../identity';
 import { REASON_TEXT } from '../trust';
-import { EMPTY_FORM, isPublicId, MEMBER_REASONS, PARTS, type ReviewForm, type StepError, validateReview } from './domain';
+import { EMPTY_FORM, isPublicId, MEMBER_REASONS, PARTS, REPORT_REASON_TEXT, type ReviewForm, type StepError, validateReview } from './domain';
 import { decisionFor, fileAppeal, reviewByDecision } from './moderation';
 import { draftProof, dropDraftProof, proofFor, saveDraftProof } from './proofs';
+import { answerRequest, requestToAnswer } from './reports';
 import { findByPublicId, isLive, type ReviewRow } from './repo';
 import * as svc from './service';
-import { AppealPage, type FixRequest, type ListingSummary, MyReviewsPage, ReportPage, ReportSentPage, SentPage, WritePage } from './views';
+import { AnsweredPage, AppealPage, type FixRequest, type ListingSummary, MyReviewsPage, ReportPage, ReportSentPage, RespondPage, SentPage, WritePage } from './views';
 
 const DEVICE = 'nv_did';
 const ONE_YEAR = 365 * 86400;
@@ -369,6 +370,63 @@ export function reviewRoutes() {
     if (result.kind === 'invalid') return appealPage(c, t, body, result.errors);
     if (result.kind === 'too_many') return tooMany(c, result.retryAfterSec, 'appeals');
     return done();
+  });
+
+  // ---- Answering a removal request (C13) -------------------------------------------------------------
+
+  async function requestTarget(c: Ctx) {
+    const deps = c.var.deps;
+    const id = c.req.param('publicId');
+    const review = isPublicId(id) ? await svc.findMine(deps, c.var.viewer!.id, id) : undefined;
+    if (!review) return null;
+    const [[listing], request] = await Promise.all([listingsByIds(deps.db, [review.listingId]), requestToAnswer(deps, review)]);
+    return listing ? { review, listing, request } : null;
+  }
+
+  const respondPage = async (c: Ctx, t: NonNullable<Awaited<ReturnType<typeof requestTarget>>>, answer = '', errors: FieldError[] = []) =>
+    render(
+      c,
+      { title: 'Answer a removal request | NaiView', robots: 'noindex, nofollow' },
+      <RespondPage
+        review={t.review}
+        listingName={t.listing.name}
+        reason={REPORT_REASON_TEXT[t.request!.reason]}
+        respondBy={t.request!.respondBy!}
+        answer={answer}
+        errors={errors}
+        csrf={csrfToken(c)}
+        proof={await draftProof(c.var.deps.db, t.review.authorId, t.listing.id)}
+      />,
+      errors.length ? 422 : 200,
+    );
+
+  const answered = (c: Ctx, t: NonNullable<Awaited<ReturnType<typeof requestTarget>>>, dueAt: Date | null) =>
+    render(c, { title: 'Answer a removal request | NaiView', robots: 'noindex, nofollow' }, <AnsweredPage listingName={t.listing.name} dueAt={dueAt} back="/account/reviews" />);
+
+  r.get('/account/reviews/:publicId/respond', requireViewer(), async (c) => {
+    const t = await requestTarget(c);
+    if (!t) return notFound(c);
+    return t.request ? respondPage(c, t) : answered(c, t, null);
+  });
+
+  r.post('/account/reviews/:publicId/respond', requireViewer(), async (c) => {
+    const deps = c.var.deps;
+    const t = await requestTarget(c);
+    if (!t) return notFound(c);
+    if (!t.request) return answered(c, t, null);
+    const form = await c.req.parseBody();
+    const answer = str(form, 'answer', 3000);
+    const who = { authorId: t.review.authorId, listingId: t.listing.id };
+    if (str(form, 'intent', 12) === 'drop_proof') {
+      await dropDraftProof(deps, who.authorId, who.listingId);
+      return respondPage(c, t, answer);
+    }
+    const file = fileIn(form);
+    const fileError = file ? await saveDraftProof(deps, who, file) : null;
+    if (fileError) return respondPage(c, t, answer, [{ field: 'proof', message: fileError }]);
+    const result = await answerRequest(deps, t.review, answer);
+    if (result.kind === 'invalid') return respondPage(c, t, answer, result.errors);
+    return answered(c, t, result.kind === 'ok' ? result.dueAt : null);
   });
 
   // ---- Reports (K04). Anyone signed in may report a live review, except its writer and the business it is about,

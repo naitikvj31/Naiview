@@ -4,9 +4,10 @@ import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import type { Deps } from './platform/deps';
 import { EventBus, sweepSentEvents } from './platform/events';
-import type { AppEnv, Ctx } from './platform/http/context';
+import { type AppEnv, type Ctx, EDGE_TAG } from './platform/http/context';
 import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders } from './platform/http/middleware';
 import { sweepRateLimits } from './platform/store';
+import { listingById } from './modules/catalog';
 import { commerceRoutes } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
@@ -24,7 +25,13 @@ export function createEventBus(): EventBus {
   const refresh = async (deps: Deps, p: Record<string, unknown>) => {
     if (typeof p.listingId === 'string') await refreshListingStats(deps, p.listingId);
   };
-  const bus = new EventBus().on('review.published', refresh).on('review.status_changed', refresh);
+  // A review that comes down, or goes back up, must leave every copy of the pages that showed it (section 26).
+  // New reviews don't purge: they show within 15 minutes anyway.
+  const purge = async (deps: Deps, p: Record<string, unknown>) => {
+    const listing = typeof p.listingId === 'string' ? await listingById(deps.db, p.listingId) : undefined;
+    if (listing) await deps.edge.purge([EDGE_TAG.listing(listing.id), EDGE_TAG.category(listing.primaryCategoryId), EDGE_TAG.lists]);
+  };
+  const bus = new EventBus().on('review.published', refresh).on('review.status_changed', refresh).on('review.status_changed', purge).on('listing.changed', purge);
   // Emails go last, after the page data they may link to is up to date.
   for (const handlers of [identityEmailHandlers, reviewHandlers, vendorEmailHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
@@ -86,7 +93,7 @@ const fileBodies = bodyLimit({
       413,
     ),
 });
-const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/fix|appeals\/new)$/;
+const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/(fix|respond)|appeals\/new)$/;
 
 /** Only someone signed in may send a large body, and only to a form that takes a file. Needs withViewer before it. */
 const bodyLimits: MiddlewareHandler<AppEnv> = (c, next) => (c.var.viewer && FILE_FORMS.test(c.req.path) ? fileBodies : smallBodies)(c, next);

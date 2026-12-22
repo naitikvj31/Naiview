@@ -1,4 +1,4 @@
-/** Reports on published reviews (section 49 K04, section 26): who may report, what is kept, and that a report never hides a review by itself. */
+/** Reports on published reviews (section 49 K04, section 26): who may report, what is kept, and that filing a report never hides a review by itself. */
 import { and, desc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listings } from '../../src/modules/catalog/tables';
@@ -117,11 +117,12 @@ describe('a buyer reports a review', () => {
     expect((await buyer.get('/reviews/NOT-AN-ID/report')).status).toBe(404);
   });
 
-  it('treats a flagged review as live, as public pages do', async () => {
+  it('keeps a review hidden for checking off public pages, and out of new reports', async () => {
     const [, , , , , , r] = await liveReviews('saral-sales');
     await env.deps.db.update(reviews).set({ status: 'flagged' }).where(eq(reviews.id, r!.id));
-    expect(await (await buyer.get('/products/saral-sales/reviews')).text()).toContain(`id="r-${r!.publicId}"`);
-    expect((await buyer.get(`/reviews/${r!.publicId}/report`)).status).toBe(200);
+    expect(await (await buyer.get('/products/saral-sales/reviews')).text()).not.toContain(`id="r-${r!.publicId}"`);
+    expect((await buyer.get(`/reviews/${r!.publicId}/report`)).status).toBe(404);
+    await env.deps.db.update(reviews).set({ status: 'published' }).where(eq(reviews.id, r!.id));
   });
 
   it('refuses a report without the form token', async () => {

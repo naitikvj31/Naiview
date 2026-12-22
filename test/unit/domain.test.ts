@@ -3,7 +3,7 @@ import { classifyClick, taggedUrl, validateLink } from '../../src/modules/commer
 import { adjustedScore, checkDescription, checkTitle, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, promiseState, rankByNeeds, recencyWeight, titleYear } from '../../src/modules/discovery/domain';
 import { robotsTxt } from '../../src/modules/discovery/seo';
 import { badgeCode, claimLine } from '../../src/modules/promises/domain';
-import { checkAppeal, checkDecision, checkReply, checkReport, describeFile, MEMBER_REASONS, proofTypeOf, replyRate, reportDueAt, reportPriority, VENDOR_REASONS } from '../../src/modules/reviews/domain';
+import { addWorkingDays, checkAnswer, checkAppeal, checkDecision, checkReply, checkReport, checkReportDecision, describeFile, MEMBER_REASONS, proofTypeOf, publicNote, replyRate, reportDueAt, reportPriority, requestDates, requestRef, VENDOR_REASONS } from '../../src/modules/reviews/domain';
 import { scoreSignals, type Signals } from '../../src/modules/trust/domain';
 import { checkClaimEmail } from '../../src/modules/vendors/domain';
 import { containsContactDetails, hostBelongsTo, safeNextPath } from '../../src/platform/text';
@@ -293,5 +293,52 @@ describe('reports (section 49 K04, section 26)', () => {
     expect(checkReport({ reason: 'extortion', details }, VENDOR_REASONS)).toEqual([]);
     expect(checkReport({ reason: 'fake', details: 'short' }, MEMBER_REASONS)[0]?.message).toContain('at least 20');
     expect(checkReport({ reason: 'fake', details: 'x'.repeat(501) }, MEMBER_REASONS)[0]?.message).toContain('under 500');
+  });
+});
+
+describe('deciding reports and removal requests (section 26)', () => {
+  const why = 'The receipt shows the writer paid for a different product.';
+  const open = { canHide: false, waitingUntil: null };
+  const form = (o: Partial<{ outcome: string; reason: string; note: string; teamNote: string }>) => ({ outcome: '', reason: '', note: '', teamNote: '', ...o });
+
+  it('counts working days in India time, skipping the weekend', () => {
+    // Friday 23:00 in India is still Friday; one working day later is Monday.
+    expect(addWorkingDays(new Date('2026-12-18T17:30:00Z'), 1).toISOString()).toBe('2026-12-21T17:30:00.000Z');
+    expect(addWorkingDays(new Date('2026-12-21T04:00:00Z'), 3).toISOString()).toBe('2026-12-24T04:00:00.000Z');
+  });
+  it('gives the reviewer 7 days, then the desk 3 working days', () => {
+    const { respondBy, dueAt } = requestDates(new Date('2026-12-21T04:00:00Z'));
+    expect(respondBy.toISOString()).toBe('2026-12-28T04:00:00.000Z');
+    expect(dueAt.toISOString()).toBe('2026-12-31T04:00:00.000Z');
+  });
+  it('keeps the reviewer\'s chance to answer: only hiding before the date', () => {
+    const waiting = { canHide: true, waitingUntil: '28 Dec 2026' };
+    expect(checkReportDecision(form({ outcome: 'remove', reason: 'fake', note: why }), waiting)).toMatchObject({ ok: false, errors: [{ field: 'outcome' }] });
+    expect(checkReportDecision(form({ outcome: 'hide', note: 'a phone number' }), waiting)).toMatchObject({ ok: true, value: { outcome: 'hide', reason: null } });
+  });
+  it('hides first only when a report says privacy or safety is at risk', () => {
+    expect(checkReportDecision(form({ outcome: 'hide', note: 'a phone number' }), open)).toMatchObject({ ok: false, errors: [{ field: 'outcome' }] });
+    expect(checkReportDecision(form({ outcome: 'hide', note: 'x'.repeat(121) }), { ...open, canHide: true })).toMatchObject({ ok: false, errors: [{ field: 'note' }] });
+  });
+  it('needs a rule from the right list to ask for a change or remove', () => {
+    expect(checkReportDecision(form({ outcome: 'change', reason: 'fake', note: why }), open)).toMatchObject({ ok: false, errors: [{ field: 'reason' }] });
+    expect(checkReportDecision(form({ outcome: 'change', reason: 'personal_info', note: why }), open)).toMatchObject({ ok: true, value: { reason: 'personal_info' } });
+    expect(checkReportDecision(form({ outcome: 'remove', reason: 'fake', note: why }), open)).toMatchObject({ ok: true, value: { reason: 'fake' } });
+    // Keeping it up carries no rule, even if one was sent.
+    expect(checkReportDecision(form({ outcome: 'keep', reason: 'fake', note: why }), open)).toMatchObject({ ok: true, value: { reason: null } });
+  });
+  it('asks for a reason both sides can read', () => {
+    expect(checkReportDecision(form({ outcome: 'keep', note: 'ok' }), open)).toMatchObject({ ok: false, errors: [{ field: 'note' }] });
+    expect(checkReportDecision(form({ outcome: 'keep', note: 'x'.repeat(1001) }), open)).toMatchObject({ ok: false, errors: [{ field: 'note' }] });
+    expect(checkReportDecision(form({ outcome: 'nuke', note: why }), open)).toMatchObject({ ok: false, errors: [{ field: 'outcome' }] });
+  });
+  it('writes a public note that names the rule, never the writer', () => {
+    expect(publicNote('fake', 'Saral Sales', '22 Dec 2026')).toBe('A review was removed here on 22 Dec 2026 because the writer didn’t use Saral Sales.');
+    expect(publicNote('conflict', 'Saral Sales', '22 Dec 2026')).toContain('works for, or competes with');
+  });
+  it('limits the reviewer\'s answer and names the request', () => {
+    expect(checkAnswer('x'.repeat(1000))).toEqual([]);
+    expect(checkAnswer('x'.repeat(1001))[0]?.field).toBe('answer');
+    expect(requestRef('0b6f3a4e-1111-4222-8333-9c2d4e5f6a7b')).toBe('Q-5F6A7B');
   });
 });

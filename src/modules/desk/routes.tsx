@@ -1,4 +1,4 @@
-/** The Trust desk's work (screens A03 and A04): the review queue, one review at a time, its proof file and the decision. */
+/** The Trust desk's work (screens A03 to A06): the review queue, one review at a time with its proof file, and reports. */
 import { Hono } from 'hono';
 import { type FieldError, str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
@@ -7,11 +7,12 @@ import { type DeskShell, renderDesk } from '../../views/desk';
 import { listingById, listingsByIds, needsOf } from '../catalog';
 import { accountFacts } from '../identity';
 import {
-  decidedToday, decideReview, type Decider, type DecisionForm, type HeldReview, heldReview, isPublicId, openProof, previewDecision, putBack, queueCounts, queuePage, reviewRef,
-  takeNext, takeReview,
+  decidedToday, decideReport, decideReview, type Decider, type DecisionForm, type HeldReview, heldReview, isPublicId, openCaseProof, openProof, previewDecision,
+  previewReportDecision, putBack, queueCounts, queuePage, type ReportCase, reportCase, reportCases, reportCounts, type ReportShow, reviewRef, takeNext, takeReview, whoHears,
 } from '../reviews';
 import { namesOf, requireStaff, ROLE_NAME, type StaffRole } from '../staff';
 import { scoreReasons } from '../trust';
+import { EMPTY_REPORT_FORM, ReportCasePage, type ReportFormValues, ReportsPage } from './report-views';
 import { DecidePage, EMPTY_DECISION, NothingHere, QueuePage } from './views';
 
 /** Support and admins sign in to the same desk but don't decide reviews (section 6). */
@@ -19,15 +20,31 @@ const DECIDERS: readonly StaffRole[] = ['moderator', 'senior_moderator', 'trust_
 
 const decider = (c: Ctx): Decider => ({ id: c.var.staff!.memberId, senior: c.var.staff!.role !== 'moderator' });
 
-function shell(c: Ctx, waiting: number | null): DeskShell {
+/** The side menu, with what is waiting in each queue. Two small counts, so every desk page shows them. */
+async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   const s = c.var.staff!;
-  return {
+  const base = {
     name: s.name,
     initials: s.name.split(/\s+/).map((p) => [...p][0] ?? '').slice(0, 2).join('').toUpperCase(),
     roleName: ROLE_NAME[s.role!],
     canSwitch: s.roles.length > 1,
-    nav: waiting === null ? [] : [{ title: 'Reviews and trust', items: [{ label: 'Review queue', href: '/reviews', icon: 'list', count: waiting }] }],
-    current: '/reviews',
+    current,
+  };
+  if (!DECIDERS.includes(s.role!)) return { ...base, nav: [] };
+  const who = decider(c);
+  const now = c.var.deps.now();
+  const [q, rep] = await Promise.all([queueCounts(c.var.deps.db, who, now), reportCounts(c.var.deps.db, who, now)]);
+  return {
+    ...base,
+    nav: [
+      {
+        title: 'Reviews and trust',
+        items: [
+          { label: 'Review queue', href: '/reviews', icon: 'list', count: q.waiting },
+          { label: 'Reports', href: '/reports', icon: 'flag', count: rep.open },
+        ],
+      },
+    ],
   };
 }
 
@@ -42,14 +59,24 @@ const DONE: Record<string, (ref: string) => string> = {
   empty: () => 'Nothing is waiting. Well done.',
 };
 
+const REPORT_DONE: Record<string, (ref: string) => string> = {
+  keep: (r) => `${r} stays up. Everyone who needs to know has an email.`,
+  hide: (r) => `${r} is hidden. Its writer knows. Decide it within 3 working days.`,
+  change: (r) => `${r} is hidden until its writer changes it.`,
+  remove: (r) => `${r} is removed. A public note says why.`,
+  gone: (r) => `${r} has no open reports left. Someone decided it.`,
+};
+
+const SHOW: readonly ReportShow[] = ['all', 'urgent', 'late', 'business'];
+
 export function deskRoutes() {
   const r = new Hono<AppEnv>();
   const only = requireStaff(DECIDERS);
   const after = (c: Ctx, what: keyof typeof DONE, id = '') => c.redirect(`/reviews?done=${what}${id ? `&r=${id}` : ''}`, 303);
 
-  r.get('/', requireStaff(), (c) => {
+  r.get('/', requireStaff(), async (c) => {
     if (DECIDERS.includes(c.var.staff!.role!)) return c.redirect('/reviews', 303);
-    return renderDesk(c, 'Home', <NothingHere roleName={ROLE_NAME[c.var.staff!.role!]} />, { shell: shell(c, null) });
+    return renderDesk(c, 'Home', <NothingHere roleName={ROLE_NAME[c.var.staff!.role!]} />, { shell: await shell(c) });
   });
 
   r.get('/reviews', only, async (c) => {
@@ -65,7 +92,7 @@ export function deskRoutes() {
       c,
       'Review queue',
       <QueuePage items={items} counts={counts} today={today} products={new Map(listings.map((l) => [l.id, l.name]))} names={names} me={who.id} now={now} csrf={csrfToken(c)} done={done} />,
-      { shell: shell(c, counts.waiting) },
+      { shell: await shell(c) },
     );
   });
 
@@ -88,11 +115,10 @@ export function deskRoutes() {
     const deps = c.var.deps;
     const who = decider(c);
     const { review } = held;
-    const [listing, author, risks, counts, names] = await Promise.all([
+    const [listing, author, risks, names] = await Promise.all([
       listingById(deps.db, review.listingId),
       accountFacts(deps, review.authorId),
       scoreReasons(deps.db, review.id),
-      queueCounts(deps.db, who, deps.now()),
       namesOf(deps, [...held.decisions.map((d) => d.decidedBy), ...(held.queue.askedBy ? [held.queue.askedBy] : [])]),
     ]);
     const needs = listing ? await needsOf(deps.db, listing.primaryCategoryId) : [];
@@ -115,7 +141,7 @@ export function deskRoutes() {
         question={o.question ?? ''}
         questionError={o.questionError}
       />,
-      { shell: shell(c, counts.waiting), status: o.errors?.length || o.questionError ? 422 : 200 },
+      { shell: await shell(c), status: o.errors?.length || o.questionError ? 422 : 200 },
     );
   }
 
@@ -168,6 +194,98 @@ export function deskRoutes() {
     const result = await decideReview(deps, who, id, form, listing.name);
     if (result.kind === 'invalid') return decidePage(c, held, { form, errors: result.errors });
     return after(c, result.kind === 'gone' ? 'gone' : result.action, id);
+  });
+
+  // ---- Reports on live reviews (section 26) ---------------------------------------------------------
+
+  const reportsDone = (c: Ctx, what: keyof typeof REPORT_DONE, id: string) => c.redirect(`/reports?done=${what}&r=${id}`, 303);
+
+  r.get('/reports', only, async (c) => {
+    const deps = c.var.deps;
+    const who = decider(c);
+    const now = deps.now();
+    const show = SHOW.find((s) => s === c.req.query('show')) ?? 'all';
+    const [cases, counts] = await Promise.all([reportCases(deps.db, who, show, now), reportCounts(deps.db, who, now)]);
+    const listings = await listingsByIds(deps.db, [...new Set(cases.map((x) => x.listingId))]);
+    const id = c.req.query('r') ?? '';
+    const done = REPORT_DONE[c.req.query('done') ?? '']?.(isPublicId(id) ? reviewRef(id) : 'That review');
+    return renderDesk(
+      c,
+      'Reports',
+      <ReportsPage cases={cases} counts={counts} show={show} senior={who.senior} products={new Map(listings.map((l) => [l.id, l.name]))} now={now} done={done} />,
+      { shell: await shell(c, '/reports') },
+    );
+  });
+
+  async function casePage(c: Ctx, found: ReportCase, o: { form?: ReportFormValues; errors?: FieldError[]; emails?: { to: string; subject: string; text: string }[] } = {}) {
+    const deps = c.var.deps;
+    const listing = await listingById(deps.db, found.review.listingId);
+    const named = { name: listing?.name ?? 'the product', slug: listing?.slug ?? '' };
+    return renderDesk(
+      c,
+      reviewRef(found.review.publicId),
+      <ReportCasePage
+        found={found}
+        product={named.name}
+        now={deps.now()}
+        csrf={csrfToken(c)}
+        form={o.form ?? EMPTY_REPORT_FORM}
+        errors={o.errors ?? []}
+        heard={whoHears(deps, found, named)}
+        emails={o.emails ?? []}
+      />,
+      { shell: await shell(c, '/reports'), status: o.errors?.length ? 422 : 200 },
+    );
+  }
+
+  r.get('/reports/:id', only, async (c) => {
+    const id = c.req.param('id');
+    if (!isPublicId(id)) return c.notFound();
+    const found = await reportCase(c.var.deps, decider(c), id);
+    return found ? casePage(c, found) : reportsDone(c, 'gone', id);
+  });
+
+  r.get('/reports/:id/proof', only, async (c) => {
+    const id = c.req.param('id');
+    const file = isPublicId(id) ? await openCaseProof(c.var.deps, decider(c), id) : null;
+    if (!file) return c.text('This file is gone, or the report was decided.', 404);
+    return c.body(file.bytes, 200, { 'Content-Type': file.contentType, 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store' });
+  });
+
+  r.post('/reports/:id/decide', only, async (c) => {
+    const deps = c.var.deps;
+    const id = c.req.param('id');
+    if (!isPublicId(id)) return c.notFound();
+    const who = decider(c);
+    const body = await c.req.parseBody();
+    const values: ReportFormValues = {
+      outcome: str(body, 'outcome', 10),
+      changeReason: str(body, 'changeReason', 30),
+      removeReason: str(body, 'removeReason', 30),
+      part: str(body, 'part', 400),
+      note: str(body, 'note', 3000),
+      teamNote: str(body, 'teamNote', 3000),
+      reason: '',
+    };
+    const form = {
+      outcome: values.outcome,
+      reason: values.outcome === 'change' ? values.changeReason : values.outcome === 'remove' ? values.removeReason : '',
+      note: values.outcome === 'hide' ? values.part : values.note,
+      teamNote: values.teamNote,
+    };
+    const found = await reportCase(deps, who, id);
+    if (!found) return reportsDone(c, 'gone', id);
+    const listing = await listingById(deps.db, found.review.listingId);
+    if (!listing) return c.notFound();
+    // Hiding takes the part it shows in place of the reason: its error belongs on that field.
+    const onForm = (errors: FieldError[]) => errors.map((e) => (values.outcome === 'hide' && e.field === 'note' ? { ...e, field: 'part' } : e));
+    if (str(body, 'intent', 10) !== 'send') {
+      const { errors, emails } = await previewReportDecision(deps, found, form, listing);
+      return casePage(c, found, { form: values, errors: onForm(errors), emails });
+    }
+    const result = await decideReport(deps, who, id, form, listing.name);
+    if (result.kind === 'invalid') return casePage(c, found, { form: values, errors: onForm(result.errors) });
+    return reportsDone(c, result.kind === 'gone' ? 'gone' : result.outcome, id);
   });
 
   return r;

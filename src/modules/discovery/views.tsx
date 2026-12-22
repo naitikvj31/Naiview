@@ -733,6 +733,8 @@ export function ProductPage(props: {
   visit: string | undefined;
   alternatives: Ranked[];
   altLinks: LinkMap;
+  /** Public notes left where reviews were removed, newest first: shown on the first page when nothing is filtered. */
+  removed?: string[];
 }) {
   const l = props.listing;
   const s = props.stats;
@@ -754,8 +756,15 @@ export function ProductPage(props: {
   return (
     <div class="wrap">
       <Crumbs items={[{ name: 'Home', href: '/' }, { name: props.category.name, href: `/categories/${props.category.slug}` }, { name: l.name }]} />
-      {l.state === 'suspended' ? <Alert tone="bad" title="This listing is under review">NaiView is checking this business. Its reviews stay visible while we do.</Alert> : null}
-      {l.state === 'discontinued' ? <Alert tone="warn" title="No longer sold">This product is no longer sold. Its reviews stay for reference and it is left out of rankings.</Alert> : null}
+      {l.state === 'suspended' ? <Alert tone="bad" title="This listing is under review">NaiView is checking this business. Its reviews stay visible, and new reviews are paused.</Alert> : null}
+      {l.state === 'discontinued' ? (
+        <Alert tone="warn" title="No longer sold">
+          <p>Its reviews stay for reference. It’s left out of rankings and search.</p>
+          <p>
+            <a href={`/products/${l.slug}/alternatives`}>See alternatives</a>
+          </p>
+        </Alert>
+      ) : null}
       <Card>
         <div class="phero">
           <div class="phero-main">
@@ -911,6 +920,18 @@ export function ProductPage(props: {
             ) : (
               props.reviews.map((r) => <ReviewCard review={r} needs={props.needs} reply={props.replies.get(r.id)} />)
             )}
+            {(props.removed ?? []).map((note) => (
+              <article class="removed-note">
+                <Icon name="flag" size={20} />
+                <div>
+                  <p class="strong">Review removed</p>
+                  <p class="p">{note}</p>
+                  <p class="small">
+                    <a href="/trust/how-we-check">How we check reviews</a>
+                  </p>
+                </div>
+              </article>
+            ))}
             <Pager label="Review pages" page={f.page} pages={pages} href={qs} />
           </section>
         </div>

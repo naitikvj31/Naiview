@@ -9,7 +9,7 @@ import {
 import {
   APPEAL_MAX, APPEAL_MIN, COMPANY_SIZE, describeFile, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
   RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, writingSuggestions,
-  proofOf, reviewRef,
+  proofOf, REQUEST, reviewRef,
 } from './domain';
 import type { NeedRow } from '../catalog';
 import type { DecisionView } from './moderation';
@@ -80,7 +80,7 @@ function Suggestions(props: { form: ReviewForm }) {
 }
 
 /** Adding a proof file: on the review form, when changing a review, and with an appeal. */
-function ProofField(props: { title: string; text: string; proof?: ProofRow; error?: string }) {
+function ProofField(props: { title: string; text: string; proof?: ProofRow; error?: string; lock?: string }) {
   return (
     <section class="proof" aria-labelledby="proof-title">
       <div>
@@ -125,7 +125,7 @@ function ProofField(props: { title: string; text: string; proof?: ProofRow; erro
       </p>
       <p class="proof-lock">
         <Icon name="lock" />
-        <span>Only our moderator opens it. We delete the file as soon as they decide.</span>
+        <span>{props.lock ?? 'Only our moderator opens it. We delete the file as soon as they decide.'}</span>
       </p>
     </section>
   );
@@ -421,7 +421,7 @@ export const STATUS_LABEL: Record<string, [string, 'ok' | 'blue' | 'warn' | 'bad
   in_review: ['Being checked', 'blue'],
   needs_info: ['Needs your reply', 'warn'],
   published: ['Live', 'ok'],
-  flagged: ['Live, being checked', 'warn'],
+  flagged: ['Hidden while we check', 'warn'],
   rejected: ['Not published', 'bad'],
   removed: ['Removed', 'bad'],
   withdrawn: ['Withdrawn', 'neutral'],
@@ -531,6 +531,61 @@ export function AppealPage(props: { decision: DecisionView; listingName: string;
           </Button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** A business asked to remove this review: the writer may answer once, with a note, a file or both (C13). */
+export function RespondPage(props: { review: ReviewRow; listingName: string; reason: string; respondBy: Date; answer: string; errors: FieldError[]; csrf: string; proof?: ProofRow }) {
+  return (
+    <div class="wrap wrap-slim">
+      <div class="stack stack-sm">
+        <p class="small">
+          Review {reviewRef(props.review.publicId)} · {props.listingName}
+        </p>
+        <h1 class="h1">Someone asked us to remove your review</h1>
+        <p class="sub">They say: “{props.reason}.” We don’t share who asked.</p>
+      </div>
+      <Alert tone="info">
+        <p>
+          Your review stays up while we look. Answer by <strong>{formatDate(props.respondBy)}</strong> if you want to. A senior moderator decides either way.
+        </p>
+      </Alert>
+      <ErrorSummary errors={props.errors} />
+      <form method="post" action={`/account/reviews/${props.review.publicId}/respond`} class="stack stack-lg" enctype="multipart/form-data" novalidate>
+        <CsrfField token={props.csrf} />
+        <TextArea id="answer" label="Anything we should know?" optional hint={`Up to ${num(REQUEST.answerMax)} characters`} value={props.answer} error={errFor(props.errors, 'answer')} rows={5} maxlength={REQUEST.answerMax + 200} />
+        <ProofField
+          title="Add proof"
+          text="An invoice, or a screenshot of you signed in. You can hide the prices."
+          proof={props.proof}
+          error={errFor(props.errors, 'proof')}
+          lock="Only the senior moderator opens it. Deleted as soon as they decide."
+        />
+        <div class="form-actions">
+          <Button name="intent" value="send">
+            Send my answer
+          </Button>
+        </div>
+        <p class="small">You can answer once.</p>
+      </form>
+    </div>
+  );
+}
+
+export function AnsweredPage(props: { listingName: string; dueAt: Date | null; back: string }) {
+  return (
+    <div class="status">
+      <span class="status-ic">
+        <Icon name="check" size={28} />
+      </span>
+      <h1 class="h1">{props.dueAt ? 'We’ve got your answer' : 'This request is closed'}</h1>
+      <p class="sub">
+        {props.dueAt
+          ? `A senior moderator will decide on your ${props.listingName} review by ${formatDate(props.dueAt)} and email you.`
+          : 'You’ve answered already, or the time to answer has passed. We’ll email you the decision.'}
+      </p>
+      <LinkButton href={props.back}>Back to my reviews</LinkButton>
     </div>
   );
 }
@@ -796,7 +851,9 @@ export function ReportSentPage(props: { report: ReportRow; already: boolean; bac
       <p class="sub">
         {props.already
           ? `You reported it on ${formatDate(r.createdAt)}: “${REPORT_REASON_TEXT[r.reason]}”. Each person can report a review once.`
-          : 'Thank you. The review stays up while a person at NaiView checks it against our guidelines.'}{' '}
+          : r.reporterKind === 'vendor'
+            ? 'The review stays up while we look. We’ll tell its writer, without saying who asked, and give them 7 days to answer.'
+            : 'Thank you. The review stays up while a person at NaiView checks it against our guidelines.'}{' '}
         {r.status === 'open' ? `We will decide by ${formatDate(r.dueAt)} and tell you what we decided.` : 'We have decided on it and told you what we decided.'}
       </p>
       <LinkButton href={props.back}>{props.backLabel}</LinkButton>

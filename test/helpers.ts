@@ -4,7 +4,7 @@ import { createApp, createEventBus } from '../src/app';
 import { loadConfig } from '../src/platform/config';
 import { Keyring } from '../src/platform/crypto';
 import { createPgliteDb } from '../src/platform/db/node';
-import { type Deps, type LogLevel, MemoryFiles, MemoryMailer } from '../src/platform/deps';
+import { type Deps, type LogLevel, MemoryEdge, MemoryFiles, MemoryMailer } from '../src/platform/deps';
 
 export const ORIGIN = 'http://localhost';
 export const DESK = 'http://desk.localhost';
@@ -14,6 +14,7 @@ export interface TestEnv {
   deps: Deps;
   mailer: MemoryMailer;
   files: MemoryFiles;
+  edge: MemoryEdge;
   clock: { now: Date; advance(ms: number): void };
   sample: SampleSummary;
   logs: { level: LogLevel; msg: string; fields?: Record<string, unknown> }[];
@@ -25,6 +26,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
   const config = loadConfig({ APP_ENV: 'test', SITE_URL: ORIGIN, ...env });
   const mailer = new MemoryMailer();
   const files = new MemoryFiles();
+  const edge = new MemoryEdge();
   const clock = {
     now: new Date('2026-12-21T06:00:00.000Z'),
     advance(ms: number) {
@@ -38,6 +40,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
     keys: await Keyring.create(config.hmacKey, config.encKey),
     mailer,
     files,
+    edge,
     now: () => clock.now,
     log: (level, msg, fields) => void logs.push({ level, msg, fields }),
   };
@@ -45,7 +48,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
   const bus = createEventBus();
   await bus.drainAll(deps);
   const app = createApp(deps, { bus, defer: 'inline' });
-  return { app, deps, mailer, files, clock, sample, logs, close: () => handle.close() };
+  return { app, deps, mailer, files, edge, clock, sample, logs, close: () => handle.close() };
 }
 
 let ipCounter = 10;
