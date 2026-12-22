@@ -2,7 +2,7 @@
 import { and, asc, count, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
-import { MAX_NEEDS, type NeedInput, needSlug } from './domain';
+import { type ListingDetails, MAX_NEEDS, type NeedInput, needSlug } from './domain';
 import { categories, listings, MAX_PROMISES, needs, slugHistory } from './tables';
 
 export type CategoryRow = typeof categories.$inferSelect;
@@ -231,6 +231,40 @@ export async function removePromise(db: Db, listingId: string, needId: string): 
     .where(and(eq(listings.id, listingId), sql`${needId}::uuid = any(${listings.promises})`))
     .returning({ id: listings.id });
   return rows.length === 1;
+}
+
+// ---- A business's own edits ---------------------------------------------------------------------------
+
+/** The keys a business writes in `attributes`; anything else there (head office, city) is ours and stays. */
+const OWN_ATTRIBUTES = ['features', 'integrations', 'founded', 'teamSize', 'languages', 'supportHours'];
+
+/**
+ * Saves what a business typed. Prices are dated now: saving says they are current. `seen` is the `updatedAt` the form
+ * was drawn from; false means someone saved in between, and nothing was written.
+ */
+export async function saveListingDetails(db: Db, id: string, seen: Date, d: ListingDetails, now: Date): Promise<boolean> {
+  const own = {
+    ...(d.features.length ? { features: d.features } : {}),
+    ...(d.integrations.length ? { integrations: d.integrations } : {}),
+    ...(d.founded !== null ? { founded: d.founded } : {}),
+    ...(d.teamSize ? { teamSize: d.teamSize } : {}),
+    ...(d.languages.length ? { languages: d.languages } : {}),
+    ...(d.supportHours ? { supportHours: d.supportHours } : {}),
+  };
+  const rows = await db
+    .update(listings)
+    .set({
+      tagline: d.tagline,
+      logoColor: d.logoColor,
+      pricing: d.plans.length ? { plans: d.plans, checkedAt: now.toISOString() } : null,
+      attributes: sql`(${listings.attributes} - ${sql.raw(`array[${OWN_ATTRIBUTES.map((k) => `'${k}'`).join(',')}]`)}::text[]) || ${JSON.stringify(own)}::jsonb`,
+      // At least a millisecond on, so two saves in the same millisecond still differ and the second is caught.
+      updatedAt: sql`greatest(${now.toISOString()}::timestamptz, date_trunc('milliseconds', ${listings.updatedAt}) + interval '1 millisecond')`,
+    })
+    // Milliseconds: what a JavaScript date holds, whatever precision the column keeps.
+    .where(and(eq(listings.id, id), sql`date_trunc('milliseconds', ${listings.updatedAt}) = ${seen.toISOString()}::timestamptz`))
+    .returning({ id: listings.id });
+  return rows.length > 0;
 }
 
 // ---- Needs, as the Trust desk keeps them ---------------------------------------------------------------

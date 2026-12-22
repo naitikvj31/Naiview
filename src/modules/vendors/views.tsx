@@ -1,6 +1,6 @@
 /** Business pages: the public page for businesses and the reviews inbox. */
 import { num } from '../../platform/text';
-import { Alert, Button, Card, Chip, Crumbs, CsrfField, Icon, LinkButton, TextArea } from '../../views/ui';
+import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, type FieldError, Icon, LinkButton, LogoTile, SelectField, TextArea, TextField } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { REPLY_MAX, REPLY_MIN, type ReplyRow, ReviewCard, type ReviewRow } from '../reviews';
 
@@ -247,6 +247,222 @@ export function ReviewsInboxPage(props: {
           </span>
           {props.page < props.pages ? <a href={`${base}?show=${props.tab}&page=${props.page + 1}`}>Older reviews</a> : <span></span>}
         </nav>
+      ) : null}
+    </div>
+  );
+}
+
+/** One price row as the form holds it: what was typed, not yet checked. */
+export interface PlanValues {
+  name: string;
+  price: string;
+  unit: string;
+  bestFor: string;
+  trial: string;
+}
+
+export interface DetailsValues {
+  tagline: string;
+  plans: PlanValues[];
+  features: string;
+  integrations: string;
+  founded: string;
+  team: string;
+  languages: string;
+  support: string;
+  colour: string;
+}
+
+/** Screen 20: the details a business keeps on its own page. Plans are added and removed by submit buttons, so it works without JavaScript. */
+export function ListingDetailsPage(props: {
+  listing: ListingRow;
+  categoryName: string;
+  values: DetailsValues;
+  /** The `updatedAt` this form was drawn from, so a save over someone else's is caught. */
+  version: number;
+  csrf: string;
+  errors?: FieldError[];
+  flash?: { tone: 'ok' | 'warn'; text: string };
+  teamSizes: readonly string[];
+  colours: readonly string[];
+  maxPlans: number;
+}) {
+  const l = props.listing;
+  const v = props.values;
+  const errors = props.errors ?? [];
+  const e = (field: string) => errFor(errors, field);
+  return (
+    <div class="wrap wrap-narrow">
+      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Details' }]} />
+      <div class="stack stack-sm">
+        <h1 class="h1">Details buyers see</h1>
+        <p class="sub">Changes show on your public page within a minute.</p>
+      </div>
+      {props.flash ? (
+        <Alert tone={props.flash.tone} role="status">
+          {props.flash.text}
+        </Alert>
+      ) : null}
+      <ErrorSummary errors={errors.map((x) => ({ ...x, message: `${fieldName(x.field, v.plans)}: ${x.message[0]!.toLowerCase()}${x.message.slice(1)}` }))} />
+      <section class="fixed-facts" aria-label="Checked by NaiView">
+        <p>
+          <span>Name</span> <strong>{l.name}</strong>
+        </p>
+        <p>
+          <span>Category</span> <strong>{props.categoryName}</strong>
+        </p>
+        <p>
+          <span>Website</span> <strong>{l.websiteDomain}</strong>
+        </p>
+        <p class="small">Our team checks these three, so they can’t be changed here.</p>
+      </section>
+      <form method="post" action={`/business/listings/${l.slug}/details`} class="stack stack-lg" novalidate>
+        {/* Enter in any field saves: the first submit button in a form is the one Enter presses. */}
+        <button type="submit" name="op" value="save" class="visually-hidden" tabindex={-1} aria-hidden="true">
+          Save changes
+        </button>
+        <CsrfField token={props.csrf} />
+        <input type="hidden" name="v" value={String(props.version)} />
+        <Card label="Short description">
+          <h2 class="h2">Short description</h2>
+          <TextField id="tagline" label={`One line about ${l.name}`} value={v.tagline} maxlength={160} hint="Shown under the name in lists and search results. 10 to 120 characters." error={e('tagline')} />
+        </Card>
+        <Card label="Prices">
+          <div class="stack stack-xs">
+            <h2 class="h2" id="f-plans">
+              Prices
+            </h2>
+            <p class="p">In US dollars. Leave the price empty for a custom quote; 0 means free.</p>
+          </div>
+          {e('plans') ? <p class="err">{e('plans')}</p> : null}
+          <div class="plans">
+            <div class="plan-head" aria-hidden="true">
+              <span>Plan</span>
+              <span>Price, USD</span>
+              <span>Per</span>
+              <span>Best for</span>
+              <span>Free trial, days</span>
+              <span />
+            </div>
+            {v.plans.map((p, i) => {
+              const name = p.name.trim() || `plan ${i + 1}`;
+              return (
+                <fieldset class="plan">
+                  <legend>{p.name.trim() ? `${p.name.trim()} plan` : `Plan ${i + 1}`}</legend>
+                  <PlanField part="name" id={`plan-${i}-name`} name="plan_name" label="Plan name" value={p.name} maxlength={60} error={e(`plan-${i}-name`)} />
+                  <PlanField part="price" id={`plan-${i}-price`} name="plan_price" label="Price, USD" value={p.price} inputmode="decimal" maxlength={12} error={e(`plan-${i}-price`)} />
+                  <PlanField part="unit" id={`plan-${i}-unit`} name="plan_unit" label="Per" value={p.unit} maxlength={40} error={e(`plan-${i}-unit`)} />
+                  <PlanField part="best" id={`plan-${i}-best`} name="plan_best" label="Best for" value={p.bestFor} maxlength={80} error={e(`plan-${i}-best`)} />
+                  <PlanField part="trial" id={`plan-${i}-trial`} name="plan_trial" label="Free trial, days" value={p.trial} inputmode="numeric" maxlength={3} error={e(`plan-${i}-trial`)} />
+                  <button type="submit" name="remove" value={String(i)} class="btn btn-secondary btn-bad-text p-rm" aria-label={`Remove the ${name} plan`}>
+                    Remove
+                  </button>
+                </fieldset>
+              );
+            })}
+          </div>
+          <div class="row plan-add">
+            {v.plans.length < props.maxPlans ? (
+              <button type="submit" name="op" value="add" class="btn btn-secondary">
+                <Icon name="plus" size={16} /> Add a plan
+              </button>
+            ) : null}
+            <span class="small">Up to {props.maxPlans} plans.</span>
+          </div>
+          <Alert tone="info">Saving dates your prices today. Your pricing page can appear in search only while its prices are under 90 days old.</Alert>
+        </Card>
+        <div class="cards">
+          <Card label="Features">
+            <h2 class="h2">Features</h2>
+            <TextArea id="features" label={`What ${l.name} does`} value={v.features} rows={9} maxlength={1200} hint="One per line, up to 12. Name what it does: “WhatsApp follow-ups”, not “Smart engagement”." error={e('features')} />
+          </Card>
+          <Card label="Integrations">
+            <h2 class="h2">Integrations</h2>
+            <TextArea id="integrations" label="Tools it connects to" value={v.integrations} rows={9} maxlength={1200} hint="One per line, up to 20." error={e('integrations')} />
+          </Card>
+        </div>
+        <Card label="Company">
+          <h2 class="h2">Company</h2>
+          <div class="company-fields">
+            <TextField id="founded" label="Year founded" value={v.founded} inputmode="numeric" maxlength={4} error={e('founded')} />
+            <SelectField id="team" label="Team size" value={v.team} placeholder="Not given" options={props.teamSizes.map((t) => [t, `${t} people`])} error={e('team')} />
+            <TextField id="languages" label="Languages" value={v.languages} maxlength={300} hint="Separate with commas" error={e('languages')} />
+            <TextField id="support" label="Support hours" value={v.support} maxlength={80} hint="Days, hours and time zone" error={e('support')} />
+          </div>
+        </Card>
+        <Card label="Logo colour">
+          <fieldset class="fs" id="f-colour">
+            <legend>
+              <h2 class="h2">Logo colour</h2>
+            </legend>
+            <p class="p">Your logo shows as your initials on this colour.</p>
+            <div class="swatches">
+              {props.colours.map((c) => (
+                <label class="swatch">
+                  <input type="radio" name="colour" value={c} checked={v.colour === c} class="visually-hidden" />
+                  <LogoTile name={l.name} color={c} />
+                  <span>{c[0]!.toUpperCase() + c.slice(1)}</span>
+                </label>
+              ))}
+            </div>
+            {e('colour') ? <p class="err">{e('colour')}</p> : null}
+          </fieldset>
+        </Card>
+        <div class="row details-actions">
+          <Button type="submit" name="op" value="save">
+            Save changes
+          </Button>
+          <LinkButton href={`/business/listings/${l.slug}`} kind="secondary">
+            Cancel
+          </LinkButton>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+const FIELD_NAMES: Record<string, string> = {
+  tagline: 'Short description',
+  plans: 'Prices',
+  features: 'Features',
+  integrations: 'Integrations',
+  founded: 'Year founded',
+  team: 'Team size',
+  languages: 'Languages',
+  support: 'Support hours',
+  colour: 'Logo colour',
+};
+const PLAN_PARTS: Record<string, string> = { name: 'name', price: 'price', unit: 'per', best: 'best for', trial: 'free trial' };
+
+/** The page has many fields and short messages, so the summary at the top says which field each one is about. */
+function fieldName(field: string, plans: PlanValues[]): string {
+  const m = /^plan-(\d+)-(\w+)$/.exec(field);
+  if (!m) return FIELD_NAMES[field] ?? field;
+  const i = Number(m[1]);
+  const name = plans[i]?.name.trim();
+  return `${name ? `${name} plan` : `Plan ${i + 1}`}, ${PLAN_PARTS[m[2]!] ?? m[2]}`;
+}
+
+/** A price cell: its label is read aloud everywhere, and seen only on narrow screens where the column heads are gone. */
+function PlanField(props: { part: string; id: string; name: string; label: string; value: string; inputmode?: string; maxlength: number; error?: string }) {
+  return (
+    <div class={`field p-${props.part}`}>
+      <label for={`f-${props.id}`}>{props.label}</label>
+      <input
+        id={`f-${props.id}`}
+        name={props.name}
+        class="input"
+        value={props.value}
+        inputmode={props.inputmode as never}
+        maxlength={props.maxlength}
+        aria-invalid={props.error ? 'true' : undefined}
+        aria-describedby={props.error ? `e-${props.id}` : undefined}
+      />
+      {props.error ? (
+        <span class="err" id={`e-${props.id}`}>
+          <Icon name="alert" size={14} />
+          {props.error}
+        </span>
       ) : null}
     </div>
   );

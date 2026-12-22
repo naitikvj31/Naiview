@@ -1,10 +1,10 @@
-/** Vendors use cases: claim a listing, look up a person's role for a listing. */
+/** Vendors use cases: claim a listing, look up a person's role, save the details a business keeps. */
 import { uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit } from '../../platform/store';
 import { sendEmail } from '../../views/email/send';
-import { listingById, type ListingRow, listingsOfVendor, markClaimed } from '../catalog';
+import { changedParts, detailsOf, type ListingDetails, listingById, type ListingRow, listingsOfVendor, markClaimed, saveListingDetails } from '../catalog';
 import { recipientOf } from '../identity';
 import { checkClaimEmail, type VendorRole } from './domain';
 import * as repo from './repo';
@@ -101,3 +101,19 @@ export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, 
   },
 };
 
+
+/**
+ * Saves the details a business keeps on its page. `seen` is when the form was drawn; false means a teammate saved
+ * after that, and nothing was written.
+ */
+export async function saveDetails(deps: Deps, viewer: Viewer, listing: ListingRow, seen: Date, details: ListingDetails): Promise<boolean> {
+  const now = deps.now();
+  const changed = changedParts(detailsOf(listing), details);
+  return deps.db.transaction(async (tx) => {
+    if (!(await saveListingDetails(tx, listing.id, seen, details, now))) return false;
+    await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'listing.details', target: `listing:${listing.id}`, detail: { changed } }, now);
+    // Saving re-dates prices, which decides whether the pricing page is indexed, so even an unchanged save purges.
+    if (changed.length || details.plans.length) await emit(tx, 'listing.changed', { listingId: listing.id }, now);
+    return true;
+  });
+}

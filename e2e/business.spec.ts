@@ -134,8 +134,37 @@ test('claim a listing, add a link, stop it', async ({ page }, info) => {
   await expect(page.getByRole('status')).toContainText('Promise withdrawn');
   await expect(page.getByText('0 of 3 promises made')).toBeVisible();
 
+  // Details buyers see (screen 20): a new plan, a feature and a colour, refused once, then saved and shown to buyers.
+  await page.goto(`/business/listings/${t.slug}`);
+  await page.getByRole('link', { name: 'Edit details' }).click();
+  await expect(page).toHaveURL(new RegExp(`/business/listings/${t.slug}/details$`));
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Add a plan' }).click();
+  const added = page.locator('fieldset.plan').nth(2);
+  await added.getByRole('textbox', { name: 'Plan name' }).fill('Scale');
+  await added.getByRole('textbox', { name: 'Price, USD' }).fill('19,5x');
+  await added.getByRole('textbox', { name: 'Per' }).fill('per user / month');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.locator('#error-summary')).toContainText('Scale plan, price: use a number, like 12 or 12.50.');
+  await expect(added.getByRole('textbox', { name: 'Price, USD' })).toHaveAttribute('aria-invalid', 'true');
+  await checkPage(page);
+  await added.getByRole('textbox', { name: 'Price, USD' }).fill('19.50');
+  const features = page.getByRole('textbox', { name: `What ${t.name} does` });
+  await features.fill(`${await features.inputValue()}\nHindi invoices`);
+  // The radio is hidden; people press the colour's tile.
+  await page.locator('label.swatch', { hasText: 'Violet' }).click();
+  await expect(page.getByRole('radio', { name: 'Violet' })).toBeChecked();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page).toHaveURL(/details\?done=saved$/);
+  await expect(page.getByRole('status')).toContainText('Saved. Your public page shows it within a minute.');
+  await expect(page.locator('fieldset.plan')).toHaveCount(3);
+  await page.goto(`/products/${t.slug}/pricing`);
+  await expect(page.getByText('$19.50').first()).toBeVisible();
+  // This browser opened the reviews page a minute ago and may keep that copy for 60 seconds, as the page says; a fresh visitor sees the change.
+  expect(await (await page.request.get(`/products/${t.slug}/reviews`)).text()).toContain('Hindi invoices');
+
   // Another company's pages answer "not found", not "forbidden", so they don't even confirm it exists.
-  for (const path of ['/business/listings/patang-crm', '/business/listings/patang-crm/links', '/business/listings/patang-crm/reviews', '/business/listings/patang-crm/promises']) {
+  for (const path of ['/business/listings/patang-crm', '/business/listings/patang-crm/links', '/business/listings/patang-crm/reviews', '/business/listings/patang-crm/promises', '/business/listings/patang-crm/details']) {
     const r = await page.goto(path);
     expect(r!.status(), path).toBe(404);
   }

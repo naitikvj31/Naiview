@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkNeed, needSlug } from '../../src/modules/catalog/domain';
+import { changedParts, checkListingDetails, checkNeed, type DetailsInput, detailsOf, needSlug, priceCents } from '../../src/modules/catalog/domain';
 import { classifyClick, taggedUrl, validateLink } from '../../src/modules/commerce/domain';
 import { adjustedScore, checkDescription, checkTitle, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, promiseState, rankByNeeds, recencyWeight, titleYear } from '../../src/modules/discovery/domain';
 import { robotsTxt } from '../../src/modules/discovery/seo';
@@ -356,5 +356,62 @@ describe('needs the Trust lead keeps (section 26)', () => {
     expect(checkNeed({ name: 'x'.repeat(33), phrase: 'teams' })).toMatchObject({ ok: false, errors: [{ field: 'name' }] });
     expect(checkNeed({ name: 'हिंदी में', phrase: 'teams' })).toMatchObject({ ok: false, errors: [{ field: 'name', message: 'Use letters or numbers.' }] });
     expect(checkNeed({ name: 'Works with Tally', phrase: 'x'.repeat(49) })).toMatchObject({ ok: false, errors: [{ field: 'phrase' }] });
+  });
+});
+
+describe('details a business keeps (screen 20)', () => {
+  const NOW = new Date('2026-12-21T06:00:00Z');
+  const base: DetailsInput = {
+    tagline: 'CRM for sales teams on WhatsApp.',
+    plans: [{ name: 'Growth', price: '12', unit: 'per user / month', bestFor: 'Small teams', trial: '14' }],
+    features: 'Lead tracking',
+    integrations: '',
+    founded: '',
+    team: '',
+    languages: '',
+    support: '',
+    colour: 'teal',
+  };
+  const fields = (f: Partial<DetailsInput>) => {
+    const r = checkListingDetails({ ...base, ...f }, NOW);
+    return r.ok ? [] : r.errors.map((e) => e.field);
+  };
+
+  it('reads prices as dollars and keeps cents exact', () => {
+    expect([priceCents(''), priceCents('0'), priceCents('12'), priceCents('12.5'), priceCents('$1,299.99'), priceCents(' 9.05 ')]).toEqual([null, 0, 1200, 1250, 129999, 905]);
+    for (const bad of ['12,5x', '-3', '1.234', '1e3', '12.', '1234567']) expect(priceCents(bad), bad).toBeUndefined();
+  });
+
+  it('skips blank plan rows and dedupes list items, keeping the first spelling', () => {
+    const r = checkListingDetails({ ...base, plans: [...base.plans, { name: ' ', price: '', unit: '', bestFor: '', trial: '' }], features: 'WhatsApp\n\n whatsapp \nTally', languages: 'English, hindi,Hindi' }, NOW);
+    expect(r).toMatchObject({ ok: true, value: { plans: [{ name: 'Growth', priceCents: 1200, trialDays: 14 }], features: ['WhatsApp', 'Tally'], languages: ['English', 'hindi'] } });
+  });
+
+  it('says which field breaks which rule', () => {
+    expect(fields({})).toEqual([]);
+    expect(fields({ tagline: 'Too short' })).toEqual(['tagline']);
+    expect(fields({ plans: [{ name: '', price: 'abc', unit: '', bestFor: '', trial: '0' }] })).toEqual(['plan-0-name', 'plan-0-price', 'plan-0-trial']);
+    expect(fields({ plans: Array.from({ length: 7 }, () => base.plans[0]!) })).toEqual(['plans']);
+    expect(fields({ features: Array.from({ length: 13 }, (_, i) => `Feature ${i}`).join('\n') })).toEqual(['features']);
+    expect(fields({ founded: '1899' })).toEqual(['founded']);
+    expect(fields({ founded: '2027' })).toEqual(['founded']);
+    expect(fields({ team: '7 people' })).toEqual(['team']);
+    expect(fields({ colour: 'gold' })).toEqual(['colour']);
+  });
+
+  it('keeps contact details off the page, but lets a tool be called Monday.com', () => {
+    expect(fields({ tagline: 'Call us on +91 98765 43210 today' })).toEqual(['tagline']);
+    expect(fields({ plans: [{ ...base.plans[0]!, bestFor: 'Write to sales@patang.example' }] })).toEqual(['plan-0-best']);
+    expect(fields({ features: 'Lead tracking\nDemo at www.patang.example' })).toEqual(['features']);
+    expect(fields({ support: 'https://patang.example/help' })).toEqual(['support']);
+    expect(fields({ integrations: 'Monday.com\nZoho.in', features: 'Syncs with Monday.com' })).toEqual([]);
+  });
+
+  it('names what a save changed, ignoring the order jsonb keeps keys in', () => {
+    const l = { tagline: 'A', logoColor: 'teal', pricing: { plans: [{ trialDays: 14, bestFor: 'Small teams', unit: 'per user / month', priceCents: 1200, name: 'Growth' }] }, attributes: { features: ['Lead tracking'], headOffice: 'India' } };
+    const before = detailsOf(l);
+    expect(changedParts(before, { ...before })).toEqual([]);
+    expect(changedParts(before, { ...before, plans: [{ name: 'Growth', priceCents: 1200, unit: 'per user / month', bestFor: 'Small teams', trialDays: 14 }] })).toEqual([]);
+    expect(changedParts(before, { ...before, tagline: 'B', teamSize: '1-10', logoColor: 'pink' })).toEqual(['description', 'company facts', 'logo colour']);
   });
 });

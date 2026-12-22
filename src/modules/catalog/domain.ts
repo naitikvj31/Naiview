@@ -1,6 +1,7 @@
-/** Rules for what the Trust desk writes into the catalog. */
+/** Rules for what the Trust desk and businesses write into the catalog. */
 import type { FieldError } from '../../platform/forms';
-import { charCount, tidyText } from '../../platform/text';
+import { charCount, containsEmail, containsPhone, tidyText } from '../../platform/text';
+import type { ListingAttributes, PricingPlan } from './tables';
 
 /** A category's needs fit on one filter row and in a reviewer's form. */
 export const MAX_NEEDS = 8;
@@ -33,4 +34,162 @@ export function needSlug(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 48)
     .replace(/-+$/, '');
+}
+
+// ---- What a business writes on its own listing ----
+
+export const LOGO_COLORS = ['indigo', 'orange', 'green', 'pink', 'blue', 'violet', 'teal'] as const;
+export const TEAM_SIZES = ['1-10', '11-50', '51-200', '201-1000', '1000+'] as const;
+export const MAX_PLANS = 6;
+
+interface PlanInput {
+  name: string;
+  price: string;
+  unit: string;
+  bestFor: string;
+  trial: string;
+}
+
+/** The form as typed. Lists are one item per line, languages separated by commas. */
+export interface DetailsInput {
+  tagline: string;
+  plans: PlanInput[];
+  features: string;
+  integrations: string;
+  founded: string;
+  team: string;
+  languages: string;
+  support: string;
+  colour: string;
+}
+
+export interface ListingDetails {
+  tagline: string;
+  plans: PricingPlan[];
+  features: string[];
+  integrations: string[];
+  founded: number | null;
+  teamSize: string | null;
+  languages: string[];
+  supportHours: string | null;
+  logoColor: string;
+}
+
+const oneLine = (s: string) => tidyText(s).replace(/\s*\n\s*/g, ' ');
+
+// Bare domains pass: "Monday.com" is a product name, and none of this text is ever drawn as a link.
+const hasContact = (s: string) => containsEmail(s) || containsPhone(s) || /\b(?:https?:\/\/|www\.)/i.test(s);
+const CONTACT = 'Remove phone numbers, emails and links. Buyers reach you through the website buttons on your page.';
+
+/** Non-empty lines, each once whatever its case, in the order typed. */
+function items(s: string, sep: RegExp): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const x of s.split(sep).map(oneLine)) {
+    if (!x || seen.has(x.toLowerCase())) continue;
+    seen.add(x.toLowerCase());
+    out.push(x);
+  }
+  return out;
+}
+
+/** "12", "12.50", "$1,200": US cents. Empty is a custom quote (null); anything else unreadable is undefined. */
+export function priceCents(s: string): number | null | undefined {
+  const t = s.replace(/[\s,]/g, '').replace(/^\$/, '');
+  if (!t) return null;
+  const m = /^(\d{1,6})(?:\.(\d{1,2}))?$/.exec(t);
+  return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : undefined;
+}
+
+export function checkListingDetails(f: DetailsInput, now: Date): { ok: true; value: ListingDetails } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const tooLong = (field: string, s: string, max: number) => {
+    if (charCount(s) > max) errors.push({ field, message: `Use up to ${max} characters.` });
+  };
+
+  const tagline = oneLine(f.tagline);
+  const t = charCount(tagline);
+  if (t < 10 || t > 120) errors.push({ field: 'tagline', message: 'Use 10 to 120 characters.' });
+  else if (hasContact(tagline)) errors.push({ field: 'tagline', message: CONTACT });
+
+  const plans: PricingPlan[] = [];
+  f.plans.forEach((p, i) => {
+    const row = { name: oneLine(p.name), unit: oneLine(p.unit), bestFor: oneLine(p.bestFor), price: p.price.trim(), trial: p.trial.trim() };
+    // A row left blank is a plan not added.
+    if (!row.name && !row.unit && !row.bestFor && !row.price && !row.trial) return;
+    if (!row.name) errors.push({ field: `plan-${i}-name`, message: 'Name this plan.' });
+    tooLong(`plan-${i}-name`, row.name, 40);
+    const cents = priceCents(row.price);
+    if (cents === undefined) errors.push({ field: `plan-${i}-price`, message: 'Use a number, like 12 or 12.50.' });
+    tooLong(`plan-${i}-unit`, row.unit, 30);
+    tooLong(`plan-${i}-best`, row.bestFor, 60);
+    const leak = (['name', 'unit', 'bestFor'] as const).find((k) => hasContact(row[k]));
+    const leakField = `plan-${i}-${leak === 'bestFor' ? 'best' : leak}`;
+    if (leak && !errors.some((x) => x.field === leakField)) errors.push({ field: leakField, message: CONTACT });
+    const trial = row.trial ? Number(row.trial) : null;
+    if (trial !== null && !(Number.isInteger(trial) && trial >= 1 && trial <= 365)) errors.push({ field: `plan-${i}-trial`, message: 'Use 1 to 365 days.' });
+    plans.push({ name: row.name, priceCents: cents ?? null, unit: row.unit, bestFor: row.bestFor, trialDays: trial });
+  });
+  if (plans.length > MAX_PLANS) errors.push({ field: 'plans', message: `Up to ${MAX_PLANS} plans.` });
+
+  const features = items(f.features, /\n/);
+  if (features.length > 12) errors.push({ field: 'features', message: 'Up to 12 features.' });
+  else if (features.some((x) => charCount(x) > 60)) errors.push({ field: 'features', message: 'Keep each feature to 60 characters.' });
+  else if (features.some(hasContact)) errors.push({ field: 'features', message: CONTACT });
+  const integrations = items(f.integrations, /\n/);
+  if (integrations.length > 20) errors.push({ field: 'integrations', message: 'Up to 20 tools.' });
+  else if (integrations.some((x) => charCount(x) > 40)) errors.push({ field: 'integrations', message: 'Keep each tool to 40 characters.' });
+  else if (integrations.some(hasContact)) errors.push({ field: 'integrations', message: CONTACT });
+  const languages = items(f.languages, /[,\n]/);
+  if (languages.length > 10) errors.push({ field: 'languages', message: 'Up to 10 languages.' });
+  else if (languages.some((x) => charCount(x) > 30)) errors.push({ field: 'languages', message: 'Keep each language to 30 characters.' });
+  else if (languages.some(hasContact)) errors.push({ field: 'languages', message: CONTACT });
+
+  const year = now.getUTCFullYear();
+  const founded = f.founded.trim() ? Number(f.founded.trim()) : null;
+  if (founded !== null && !(Number.isInteger(founded) && founded >= 1900 && founded <= year)) errors.push({ field: 'founded', message: `Use a year from 1900 to ${year}.` });
+  const team = f.team.trim();
+  if (team && !(TEAM_SIZES as readonly string[]).includes(team)) errors.push({ field: 'team', message: 'Choose a team size.' });
+  const support = oneLine(f.support);
+  if (charCount(support) > 60) errors.push({ field: 'support', message: 'Use up to 60 characters.' });
+  else if (hasContact(support)) errors.push({ field: 'support', message: CONTACT });
+  if (!(LOGO_COLORS as readonly string[]).includes(f.colour)) errors.push({ field: 'colour', message: 'Choose a colour.' });
+
+  if (errors.length) return { ok: false, errors };
+  return {
+    ok: true,
+    value: { tagline, plans, features, integrations, founded, teamSize: team || null, languages, supportHours: support || null, logoColor: f.colour },
+  };
+}
+
+/** What a listing holds now, in the shape a save writes. */
+export function detailsOf(l: { tagline: string; logoColor: string; pricing: { plans: PricingPlan[] } | null; attributes: ListingAttributes }): ListingDetails {
+  const a = l.attributes;
+  return {
+    tagline: l.tagline,
+    plans: l.pricing?.plans ?? [],
+    features: a.features ?? [],
+    integrations: a.integrations ?? [],
+    founded: a.founded ?? null,
+    teamSize: a.teamSize ?? null,
+    languages: a.languages ?? [],
+    supportHours: a.supportHours ?? null,
+    logoColor: l.logoColor,
+  };
+}
+
+/** The parts of the page a save changed, in the words the desk's history uses. */
+export function changedParts(before: ListingDetails, after: ListingDetails): string[] {
+  // Plans compared as arrays: jsonb hands keys back in its own order.
+  const plans = (d: ListingDetails) => JSON.stringify(d.plans.map((p) => [p.name, p.priceCents, p.unit, p.bestFor, p.trialDays]));
+  const company = (d: ListingDetails) => JSON.stringify([d.founded, d.teamSize, d.languages, d.supportHours]);
+  const parts: [string, boolean][] = [
+    ['description', before.tagline !== after.tagline],
+    ['prices', plans(before) !== plans(after)],
+    ['features', JSON.stringify(before.features) !== JSON.stringify(after.features)],
+    ['integrations', JSON.stringify(before.integrations) !== JSON.stringify(after.integrations)],
+    ['company facts', company(before) !== company(after)],
+    ['logo colour', before.logoColor !== after.logoColor],
+  ];
+  return parts.filter(([, changed]) => changed).map(([name]) => name);
 }

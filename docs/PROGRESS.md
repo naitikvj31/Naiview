@@ -173,9 +173,19 @@ Sources of truth:
   - Needs (`/needs`): add, rename, reorder and delete, up to 8 a category. Renaming keeps the address; a need with answers or promises can't be deleted.
   - Copy now says what really happens: a reported review stays up while a person checks it, unless it shares personal details or threatens someone.
   - Bugs found by the new tests: case numbers were lowercase; a need with the same name but a different address could be added twice.
-  - Speed on 4,017 products and 176,106 reviews: the new public rule (only published reviews count) no longer matched its partial index, so a product's review count took 15.6 ms instead of 3.3; migration 0011 fixes it. Old and new code side by side: two copies of the same code differ by up to 1.9 ms depending only on the port, so the test was run both ways; with ports swapped every one of 10 pages is the same or faster (20,000-review product 16.2 and 16.8 ms, sitemap 28.4 and 29.2). Desk with 3,000 open reports: queue 6.6 ms, counts on every desk page 4.0, listing history 0.2.
+  - Speed on 4,017 products and 176,106 reviews: the new public rule (only published reviews count) no longer matched its partial index, so a product's review count took 15.6 ms instead of 3.3; migration 0011 fixes it. Old and new code side by side: two copies of the same code differ by up to 1.9 ms depending only on the port, so the test was run both ways and averaged. 9 of 10 pages are within 0.1 ms; the sitemap is 0.25 to 0.6 ms slower, inside that noise. Desk with 3,000 open reports: queue 6.6 ms, counts on every desk page 4.0, listing history 0.2.
   - Known: the Needs page counts answers by reading the category's reviews, 24 ms for a 26,000-review category (longer when those rows aren't in memory). Staff only. If a category reaches millions of reviews, add a GIN index on `need_answers`.
   - Checks: 450 tests, 490 browser tests (249 desktop, 241 phone), including a new A to Z run: a business asks for a removal, the reviewer answers with a PDF, a senior keeps the review and the file is gone; a reader reports personal details, a moderator hides then removes it; the trust lead suspends a listing, puts it back and edits needs.
+
+- [x] Listing details a business edits (screen 20, needs canvas boards 20 to 22), 2026-12-22
+  - `/business/listings/{slug}/details`: short description, up to 6 price plans, features, integrations, year founded, team size, languages, support hours and logo colour. Name, category and website stay with the Trust desk. Owners, admins and editors only; analysts and billing see the dashboard without the card; other companies get 404.
+  - Works without JavaScript: Add a plan and Remove redraw the form, and Enter saves.
+  - Saving dates the prices, so a pricing page that fell out of search comes back. Cached pages are purged at once; a browser that already had the page shows the change within 60 seconds, as the page says.
+  - Two teammates editing at once: the later save is refused with their typing kept, never written over the first. Each save moves the version on by at least a millisecond, so two saves in the same millisecond are caught too (found by the tests).
+  - Phone numbers, emails and links are refused, as in replies, so the website buttons stay the way buyers reach a business. Tool names like Monday.com still pass. All 17 sample listings save unchanged.
+  - Our own facts (head office) stay as they are. The desk's listing history says what changed ("Details changed by Patang Labs: prices, features"), fetched apart from suspensions so many saves never push one out of view.
+  - Speed: public pages run the same queries as before. The desk listing page adds one audit query on an existing index, run alongside the others (0.2 ms with 3,000 open reports for the same kind of query).
+  - Checks: 463 tests, 490 browser tests (249 desktop, 241 phone). The business A to Z run now also edits details: a wrong price is refused with the field named, then a new plan, a feature and a colour are saved and seen by a fresh visitor.
 
 ## Module wiring plan (no import cycles)
 

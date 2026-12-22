@@ -7,13 +7,13 @@ import { formatDate, num } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, Icon, LinkButton, LogoTile } from '../../views/ui';
-import { listingBySlug, searchListings } from '../catalog';
+import { categoryById, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, MAX_PLANS, searchListings, TEAM_SIZES } from '../catalog';
 import { requireViewer, takeFlash } from '../identity';
 import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesFor, replyCounts, REPLY_MAX, ReportPage, ReportSentPage, reportOf, saveReply, STATUS_LABEL, statusCounts, VENDOR_REASONS } from '../reviews';
 import { canEditListing, checkClaimEmail } from './domain';
 import { vendorById } from './repo';
 import * as svc from './service';
-import { ForBusinessesPage, type InboxTab, ReviewsInboxPage } from './views';
+import { type DetailsValues, ForBusinessesPage, type InboxTab, ListingDetailsPage, type PlanValues, ReviewsInboxPage } from './views';
 
 const META = { robots: 'noindex, nofollow' as const, area: 'business' as const };
 
@@ -260,6 +260,15 @@ export function vendorRoutes() {
               {l.promises.length ? 'See your promises' : 'Make a promise'}
             </LinkButton>
           </Card>
+          {canEditListing(role) ? (
+            <Card>
+              <h2 class="h2">Listing details</h2>
+              <p class="p">Prices, features and company facts. Prices older than 90 days drop out of search.</p>
+              <LinkButton href={`/business/listings/${l.slug}/details`} kind="secondary">
+                Edit details
+              </LinkButton>
+            </Card>
+          ) : null}
           <Card>
             <h2 class="h2">Website links</h2>
             <p class="p">Choose where Visit website, Pricing and Free trial send buyers, and see how many visits NaiView sends you.</p>
@@ -281,6 +290,108 @@ export function vendorRoutes() {
         </div>
       </div>,
     );
+  });
+
+  // Screen 20: the details a business keeps on its own page. Viewers can't open it; another company's listing answers 404.
+  async function editableListing(c: Ctx): Promise<ListingRow | null> {
+    const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
+    if (!l || !canEditListing(await svc.roleFor(c.var.deps, c.var.viewer!.id, l))) return null;
+    return l;
+  }
+
+  const BLANK_PLAN: PlanValues = { name: '', price: '', unit: '', bestFor: '', trial: '' };
+  const dollars = (cents: number | null) => (cents === null ? '' : cents % 100 ? (cents / 100).toFixed(2) : String(cents / 100));
+
+  function valuesOf(l: ListingRow): DetailsValues {
+    const a = l.attributes;
+    const plans = (l.pricing?.plans ?? []).map((p) => ({ name: p.name, price: dollars(p.priceCents), unit: p.unit, bestFor: p.bestFor, trial: p.trialDays === null ? '' : String(p.trialDays) }));
+    return {
+      tagline: l.tagline,
+      plans: plans.length ? plans : [{ ...BLANK_PLAN }],
+      features: (a.features ?? []).join('\n'),
+      integrations: (a.integrations ?? []).join('\n'),
+      founded: a.founded ? String(a.founded) : '',
+      team: a.teamSize ?? '',
+      languages: (a.languages ?? []).join(', '),
+      support: a.supportHours ?? '',
+      colour: l.logoColor,
+    };
+  }
+
+  function formValues(body: Record<string, unknown>): DetailsValues {
+    // Rows past the limit still come back, so the error can say so; past that, the rest is dropped unread.
+    const list = (key: string) => {
+      const v = body[key];
+      return (Array.isArray(v) ? v : [v]).slice(0, MAX_PLANS + 4).map((x) => (typeof x === 'string' ? x.slice(0, 200).replaceAll('\0', '') : ''));
+    };
+    const names = list('plan_name');
+    const [prices, units, best, trials] = [list('plan_price'), list('plan_unit'), list('plan_best'), list('plan_trial')];
+    return {
+      tagline: str(body, 'tagline', 400),
+      plans: names.map((name, i) => ({ name, price: prices[i] ?? '', unit: units[i] ?? '', bestFor: best[i] ?? '', trial: trials[i] ?? '' })),
+      features: str(body, 'features', 2000),
+      integrations: str(body, 'integrations', 2000),
+      founded: str(body, 'founded', 10),
+      team: str(body, 'team', 20),
+      languages: str(body, 'languages', 500),
+      support: str(body, 'support', 200),
+      colour: str(body, 'colour', 20),
+    };
+  }
+
+  async function detailsPage(c: Ctx, l: ListingRow, values: DetailsValues, extra: { errors?: FieldError[]; flash?: { tone: 'ok' | 'warn'; text: string } } = {}, status: 200 | 409 | 422 = 200) {
+    const cat = await categoryById(c.var.deps.db, l.primaryCategoryId);
+    return render(
+      c,
+      { ...META, title: `${l.name} details | NaiView` },
+      <ListingDetailsPage
+        listing={l}
+        categoryName={cat?.name ?? ''}
+        values={values}
+        version={l.updatedAt.getTime()}
+        csrf={csrfToken(c)}
+        errors={extra.errors}
+        flash={extra.flash}
+        teamSizes={TEAM_SIZES}
+        colours={LOGO_COLORS}
+        maxPlans={MAX_PLANS}
+      />,
+      status,
+    );
+  }
+
+  r.get('/business/listings/:slug/details', requireViewer('business'), async (c) => {
+    const l = await editableListing(c);
+    if (!l) return notFound(c);
+    const flash = c.req.query('done') === 'saved' ? { tone: 'ok' as const, text: 'Saved. Your public page shows it within a minute.' } : undefined;
+    return detailsPage(c, l, valuesOf(l), { flash });
+  });
+
+  r.post('/business/listings/:slug/details', requireViewer('business'), async (c) => {
+    const l = await editableListing(c);
+    if (!l) return notFound(c);
+    const body = await c.req.parseBody({ all: true });
+    const values = formValues(body);
+    // Add and Remove redraw the form with the rows changed; only Save writes anything.
+    const remove = str(body, 'remove', 4);
+    if (/^\d{1,2}$/.test(remove)) {
+      values.plans.splice(Number(remove), 1);
+      if (!values.plans.length) values.plans.push({ ...BLANK_PLAN });
+      return detailsPage(c, l, values);
+    }
+    if (str(body, 'op', 10) === 'add') {
+      if (values.plans.length < MAX_PLANS) values.plans.push({ ...BLANK_PLAN });
+      return detailsPage(c, l, values);
+    }
+    const checked = checkListingDetails(values, c.var.deps.now());
+    if (!checked.ok) return detailsPage(c, l, values, { errors: checked.errors }, 422);
+    const seen = Number(str(body, 'v', 20));
+    const saved = Number.isSafeInteger(seen) && (await svc.saveDetails(c.var.deps, c.var.viewer!, l, new Date(seen), checked.value));
+    if (!saved) {
+      const text = 'Someone on your team saved this page while you were editing. Nothing of yours is saved yet: check it and save again.';
+      return detailsPage(c, l, values, { flash: { tone: 'warn', text } }, 409);
+    }
+    return c.redirect(`/business/listings/${l.slug}/details?done=saved`, 303);
   });
 
   // Screen S09: reviews and replies. Another company's listing answers 404, like every business page.

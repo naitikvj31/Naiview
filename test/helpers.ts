@@ -93,10 +93,11 @@ export class Browser {
     return res;
   }
 
-  /** Posts a form like a browser would. Gets a CSRF cookie first if there isn't one. */
-  async post(path: string, form: Record<string, string>, opts: { headers?: Record<string, string>; csrf?: string | null } = {}): Promise<Response> {
+  /** Posts a form like a browser would. Gets a CSRF cookie first if there isn't one. Pairs send a name more than once. */
+  async post(path: string, form: Record<string, string> | [string, string][], opts: { headers?: Record<string, string>; csrf?: string | null } = {}): Promise<Response> {
     if (opts.csrf === undefined && !this.cookies.has('nv_csrf')) await this.get('/signin');
-    const body = new URLSearchParams({ ...(opts.csrf === null ? {} : { _csrf: opts.csrf ?? this.cookies.get('nv_csrf') ?? '' }), ...form });
+    const csrf: [string, string][] = opts.csrf === null ? [] : [['_csrf', opts.csrf ?? this.cookies.get('nv_csrf') ?? '']];
+    const body = new URLSearchParams([...csrf, ...(Array.isArray(form) ? form : Object.entries(form))]);
     const res = await this.env.app.request(this.url(path), {
       method: 'POST',
       body,

@@ -38,6 +38,10 @@ const NEED_DONE: Record<string, string> = {
 /** Why a listing changed, as its history on the desk says it. */
 function historyText(a: { action: string; detail: Record<string, unknown> }, by: string, listing: ListingRow): string {
   if (a.action === 'listing.claimed') return `Claimed by ${listing.companyName}`;
+  if (a.action === 'listing.details') {
+    const changed = (a.detail as { changed?: string[] }).changed ?? [];
+    return changed.length ? `Details changed by ${listing.companyName}: ${changed.join(', ')}` : `Details saved by ${listing.companyName}, nothing changed`;
+  }
   const d = a.detail as { to?: ListingStanding; reason?: string; note?: string };
   const why = d.reason ?? d.note;
   if (d.to === 'suspended') return `Suspended by ${by}${why ? `: ${why}` : ''}`;
@@ -78,11 +82,14 @@ export function catalogRoutes() {
   async function listingPage(c: Ctx, l: ListingRow, o: { form?: StandingForm; errors?: FieldError[]; done?: string } = {}) {
     const deps = c.var.deps;
     const standing = standingOf(l)!;
-    const [counts, cats, trail] = await Promise.all([
+    const [counts, cats, standingTrail, detailsTrail] = await Promise.all([
       statusCounts(deps.db, [l.id]),
       allCategories(deps.db),
       auditTrail(deps.db, `listing:${l.id}`, ['listing.claimed', 'listing.standing']),
+      // Fetched apart, so a business saving often never pushes a suspension out of view.
+      auditTrail(deps.db, `listing:${l.id}`, ['listing.details'], 5),
     ]);
+    const trail = [...standingTrail, ...detailsTrail].sort((a, b) => a.seq - b.seq);
     const staff = await namesOf(deps, [...new Set(trail.filter((a) => a.actorKind === 'staff' && a.actorId).map((a) => a.actorId!))]);
     const history: HistoryLine[] = trail.map((a) => ({ at: a.at, text: historyText(a, staff.get(a.actorId ?? '') ?? 'a former colleague', l) }));
     return renderDesk(

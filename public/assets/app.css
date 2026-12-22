@@ -709,3 +709,35 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
   .hdr, .ftr, .ptabs, .pbar, .compare-bar { display: none !important; }
   body { background: #fff; }
 }
+
+/* Screen 20: a business's own details. Price rows are a table on wide screens and one small form each on a phone. */
+.fixed-facts { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: baseline; }
+.fixed-facts > p { margin: 0; }
+.fixed-facts > p > span { color: var(--slate); }
+.fixed-facts > p > strong { font-weight: 600; }
+.fixed-facts > .small { flex-basis: 100%; }
+.plans { display: flex; flex-direction: column; }
+.plan-head, .plan { display: grid; grid-template-columns: 130px 110px 160px minmax(0, 1fr) 100px 92px; gap: 12px; align-items: start; }
+.plan-head { padding: 10px 12px; font-size: 12px; font-weight: 600; color: var(--slate); background: var(--paper); border-bottom: 1px solid var(--line); }
+.plan { margin: 0; padding: 12px; border: 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.plan > legend, .plan .field > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.plan .field { min-width: 0; }
+@media (max-width: 760px) {
+  .plan-head { display: none; }
+  .plan { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'name name' 'price trial' 'unit unit' 'best best' 'rm rm'; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+  .plan > .p-name { grid-area: name; }
+  .plan > .p-price { grid-area: price; }
+  .plan > .p-unit { grid-area: unit; }
+  .plan > .p-best { grid-area: best; }
+  .plan > .p-trial { grid-area: trial; }
+  .plan > .p-rm { grid-area: rm; }
+  .plan-add > .btn, .details-actions > .btn { flex: 1 1 100%; }
+  .plan > legend { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-weight: 600; padding: 0 4px; }
+  .plan .field > label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+}
+.company-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: end; }
+@media (max-width: 560px) { .company-fields { grid-template-columns: 1fr; } }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.swatch { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; min-width: 64px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font-size: 13px; color: var(--label); }
+.swatch:has(input:checked) { border: 2px solid var(--teal); padding: 7px; }
+.swatch:has(input:focus-visible) { outline: 3px solid #5fb3ae; outline-offset: 2px; }
