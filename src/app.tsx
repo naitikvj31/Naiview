@@ -12,6 +12,7 @@ import { commerceRoutes } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from './modules/identity';
+import { invitesHandlers, invitesRoutes, sweepInvites } from './modules/invites';
 import { pageRoutes } from './modules/pages';
 import { privacyHandlers, privacyRoutes, sweepPrivacy } from './modules/privacy';
 import { promiseRoutes } from './modules/promises';
@@ -45,7 +46,7 @@ export function createEventBus(): EventBus {
     .on('listing.changed', purge)
     .on('category.changed', purgeCategory);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, vendorEmailHandlers, privacyHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, vendorEmailHandlers, privacyHandlers, invitesHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -62,6 +63,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepStaff(deps)),
     ...(await sweepReviews(deps)),
     ...(await sweepPrivacy(deps)),
+    ...(await sweepInvites(deps)),
     rateLimits: await sweepRateLimits(deps.db, now),
     sentEvents: await sweepSentEvents(deps.db, now),
   };
@@ -88,7 +90,7 @@ export interface AppOptions {
 }
 
 /** Paths that read the session. Public, cacheable pages never do, so they can't leak one person's page to another. */
-const SIGNED_IN_PATHS = ['/signin', '/signin/*', '/signout', '/account', '/account/*', '/business', '/business/*', '/products/:slug/write', '/reviews/*', '/write-a-review', '/appeals/*'];
+const SIGNED_IN_PATHS = ['/signin', '/signin/*', '/signout', '/account', '/account/*', '/business', '/business/*', '/products/:slug/write', '/reviews/*', '/write-a-review', '/appeals/*', '/r/*'];
 
 /** Forms are small; anything bigger is refused before it is parsed (section 15). */
 const smallBodies = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.text('Too large', 413) });
@@ -108,8 +110,27 @@ const fileBodies = bodyLimit({
 });
 const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/(fix|respond)|appeals\/new)$/;
 
+/** A customer list: up to 500 KB of CSV, and room for the form around it. */
+const csvBodies = bodyLimit({
+  maxSize: 600 * 1024,
+  onError: (c) =>
+    render(
+      c as Ctx,
+      { title: 'That file is too big | NaiView', robots: 'noindex, nofollow' },
+      <StatusPage icon="alert" tone="warn" title="That file is too big">
+        <p class="sub">Go back and choose a CSV file under 500 KB. You can split a long list and check each part.</p>
+      </StatusPage>,
+      413,
+    ),
+});
+const CSV_FORMS = /^\/business\/listings\/[^/]+\/invites\/check$/;
+
 /** Only someone signed in may send a large body, and only to a form that takes a file. Needs withViewer before it. */
-const bodyLimits: MiddlewareHandler<AppEnv> = (c, next) => (c.var.viewer && FILE_FORMS.test(c.req.path) ? fileBodies : smallBodies)(c, next);
+const bodyLimits: MiddlewareHandler<AppEnv> = (c, next) => {
+  if (!c.var.viewer) return smallBodies(c, next);
+  if (FILE_FORMS.test(c.req.path)) return fileBodies(c, next);
+  return (CSV_FORMS.test(c.req.path) ? csvBodies : smallBodies)(c, next);
+};
 
 /** Runs waiting events after every request that may have changed something. */
 function drainAfterWrites(deps: Deps, bus: EventBus, opts: AppOptions): MiddlewareHandler<AppEnv> {
@@ -170,6 +191,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', reviewRoutes());
   app.route('/', vendorRoutes());
   app.route('/', commerceRoutes());
+  app.route('/', invitesRoutes());
   app.route('/', promiseRoutes());
   app.route('/', pageRoutes());
 

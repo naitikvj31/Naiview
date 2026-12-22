@@ -44,6 +44,8 @@ interface Sending {
   formSeconds: number | null;
   ipPrefix: string;
   deviceId: string | null;
+  /** The invite link it came through, if the form says so. Only invites checks that it really is this person's. */
+  invite?: string | null;
 }
 
 /** What the writer says, as columns: the same for a new review and for one sent again after a fix. */
@@ -73,6 +75,19 @@ const origin = async (keys: Deps['keys'], input: Sending) => ({
   ipPrefixHash: await keys.hash('ip-prefix', input.ipPrefix),
   deviceHash: input.deviceId ? await keys.hash('device', input.deviceId) : null,
 });
+
+/**
+ * A review written through a business's invite shows "Invited by the business" (section 17). Its proof level stays:
+ * the business's list says who it emailed, not that they use the product.
+ */
+export async function markInvited(deps: Deps, reviewId: string, linkId: string): Promise<boolean> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const changed = await repo.setInvited(tx, reviewId, now);
+    if (changed) await audit(tx, { actorId: null, actorKind: 'system', action: 'review.invited', target: `review:${reviewId}`, detail: { linkId } }, now);
+    return changed;
+  });
+}
 
 export async function submitReview(deps: Deps, input: Sending): Promise<SubmitResult> {
   const { db, keys } = deps;
@@ -111,7 +126,7 @@ export async function submitReview(deps: Deps, input: Sending): Promise<SubmitRe
       });
       await repo.recordStatus(tx, { reviewId: id, from: null, to: 'submitted', actorId: viewer.id, actorKind: 'user' }, now);
       await enqueue(tx, id, now);
-      await emit(tx, 'review.submitted', { reviewId: id, listingId: listing.id }, now);
+      await emit(tx, 'review.submitted', { reviewId: id, listingId: listing.id, authorId: viewer.id, ...(input.invite ? { invite: input.invite } : {}) }, now);
       return attachProof(tx, { authorId: viewer.id, listingId: listing.id, reviewId: id });
     });
   } catch (err) {

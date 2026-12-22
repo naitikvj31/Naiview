@@ -217,6 +217,17 @@ Sources of truth:
   - Tried in real Chrome with Cloudflare's test keys, on a desktop and a phone: asked on the 6th try, the widget passed, the code page opened, no blocked scripts.
   - The privacy notice says Cloudflare sees the IP address and browser details when the check is shown. Boards 26 and 27 on the canvas.
   - Checks: 490 tests (10 new), 496 browser tests (252 desktop, 244 phone).
+- [x] Review invites: one-time links a business sends through NaiView (section 17), 2026-12-22
+  - A business invites one customer, or checks a CSV file first and then sends. The check shows rows to fix, who is skipped and why, and the email they'll get. Sending needs four confirmations: they bought it, everyone in the file is invited, they agreed to emails, no reward.
+  - Free plan: 50 invites a calendar month, India time. Over the limit, a random sample of the right size goes, so nobody picks happy customers.
+  - Nobody gets more than 2 invite emails in 30 days, from every business together: the invite, then a resend or one reminder after 4 days (sent 10 am to 7 pm India time). One open invite per person and product.
+  - The link carries a 20-character random code; only its hash is kept. Opening it changes nothing, so mail scanners don't count as opens. It never signs anyone in: Start sends a sign-in code to the invited address.
+  - A review counts as invited only if the person who writes it is the one invited. It shows “Invited by the business” and gains no extra proof level. Anyone else who uses the link, or pastes its id, writes an ordinary review.
+  - Wrong codes are counted per network: after 10 in 15 minutes every link check from it pauses, right codes too. Invite and stop pages tell no other site their address.
+  - Every email has “Stop review invites”, one click from mail apps too. It stops invites from every business and keeps only a hash of the email.
+  - The business sees Sent, Opened, Used, Ended or Cancelled, never the stars, and masked emails. Names and emails are encrypted and deleted 30 days after the invite ends; file checks are deleted after an hour.
+  - Emails E01, E03 and E05 now send. The privacy notice and the data page say what an invite keeps and for how long. Boards 28 to 33 on the canvas.
+  - Checks: 527 tests (37 new), 498 browser tests (253 desktop, 245 phone). Lighthouse still 100 on all 16 runs; the style sheet grew 147 bytes gzipped; Worker 610 KiB gzip (593 before).
 
 ## Module wiring plan (no import cycles)
 
@@ -231,9 +242,10 @@ Sources of truth:
 - vendors imports catalog and identity: claim and the business dashboard.
 - privacy imports identity, reviews, vendors and trust: the download, the delete and the erasure that runs 30 days later.
 - commerce imports catalog, vendors and identity: `/go/`, website links (C01) and clicks.
+- invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.
-- Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
+- Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
 
 ## Next
 
@@ -244,7 +256,6 @@ Sources of truth:
 
 - email provider adapter (Amazon SES)
 - feature thumbs
-- one-time review links and invites
 - helpful votes
 - Hindi pages
 - React dashboard

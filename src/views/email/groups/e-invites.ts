@@ -10,7 +10,7 @@ const INVITE = {
   product: 'LedgerLeaf',
   expires: '20 Jan 2027',
   reviewPath: '/r/inv_9K3T7Q',
-  stopPath: '/emails/stop/sample-token',
+  stopPath: '/invites/stop/sample-token',
 };
 type Invite = typeof INVITE;
 
@@ -23,7 +23,7 @@ const ask = (v: Invite, ctx: EmailContext, reward?: string): Block[] => [
 ];
 
 const E01 = define({
-  ...row('E01', 'Review invite', 'Later', 'Customer', 'A business invites one customer'),
+  ...row('E01', 'Review invite', 'Now', 'Customer', 'A business invites one customer'),
   sample: INVITE,
   build: (v, ctx) => ({
     stream: 'invite',
@@ -49,7 +49,7 @@ const E02 = define({
 });
 
 const E03 = define({
-  ...row('E03', 'Reminder', 'Later', 'Customer', 'Unopened after 4 days'),
+  ...row('E03', 'Reminder', 'Now', 'Customer', 'Unopened after 4 days'),
   sample: { ...INVITE, sent: '17 Dec 2026' },
   build: (v, ctx) => ({
     stream: 'invite',
@@ -83,7 +83,7 @@ const E04 = define({
 });
 
 const E05 = define({
-  ...row('E05', 'Test invite', 'Later', 'The business user', '“Send me a test”; its link can’t post a review'),
+  ...row('E05', 'Test invite', 'Now', 'The business user', '“Send me a test”; its link can’t start a review'),
   sample: { ...INVITE, firstName: 'Nikhil', reviewPath: '/r/test_4B8M2C' },
   build: (v, ctx) => ({
     stream: 'invite',
@@ -92,7 +92,7 @@ const E05 = define({
     preheader: 'This is how your customers will see the invite.',
     why: 'You asked for a test invite from your NaiView business account.',
     blocks: [
-      { kind: 'notice', tone: 'warn', text: 'This is a test. The link opens the review form, but it can’t post a review.' },
+      { kind: 'notice', tone: 'warn', text: 'This is a test. The link shows what your customers see, but it can’t start a review.' },
       ...ask(v, ctx),
     ],
   }),

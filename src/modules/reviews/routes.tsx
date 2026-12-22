@@ -110,6 +110,11 @@ function fileIn(body: Record<string, unknown>): File | null {
   return f instanceof File && f.size > 0 ? f : null;
 }
 
+/** An invite link's id, as the invite page passes it on. Whether it is really this person's is checked later. */
+function inviteIn(v: string | undefined): string | null {
+  return v && /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v) ? v : null;
+}
+
 function writable(l: ListingRow | undefined): l is ListingRow {
   return !!l && (l.state === 'claimed' || l.state === 'unclaimed');
 }
@@ -199,6 +204,7 @@ export function reviewRoutes() {
         startToken={await startToken(c)}
         proof={await draftProof(c.var.deps.db, viewer.id, l.id)}
         notice={flash ? <Alert tone="ok" role="status">{flash}</Alert> : undefined}
+        invite={inviteIn(c.req.query('invite'))}
       />,
     );
   });
@@ -212,6 +218,7 @@ export function reviewRoutes() {
     const form = readForm(body, needs);
     const intent = str(body, 'intent', 12);
     const token = str(body, 't', 80);
+    const invite = fix ? null : inviteIn(str(body, 'invite', 40));
     const again = async (errors: StepError[], o: { preview?: { displayName: string }; at?: number } = {}) =>
       render(
         c,
@@ -225,6 +232,7 @@ export function reviewRoutes() {
           startToken={token || (await startToken(c))}
           proof={await draftProof(deps.db, viewer.id, l.id)}
           fix={fix?.request}
+          invite={invite}
           {...o}
         />,
         errors.length ? 422 : 200,
@@ -253,6 +261,7 @@ export function reviewRoutes() {
       formSeconds: await formSeconds(c, token),
       ipPrefix: ipPrefix(clientIp(c)),
       deviceId: deviceId(c),
+      invite,
     };
     const result = fix ? await svc.resubmitReview(deps, fix.review, sending) : await svc.submitReview(deps, sending);
     if (result.kind === 'own_company') return c.redirect(`/products/${l.slug}/write`, 303);

@@ -59,6 +59,12 @@ export async function findByPublicId(db: Db, publicId: string | undefined): Prom
   return (await db.select().from(reviews).where(eq(reviews.publicId, publicId)).limit(1))[0];
 }
 
+/** Marks a review as written through a business's invite. Only an organic review changes; returns whether it did. */
+export async function setInvited(db: Db, id: string, now: Date): Promise<boolean> {
+  const rows = await db.update(reviews).set({ source: 'invited', updatedAt: now }).where(and(eq(reviews.id, id), eq(reviews.source, 'organic'))).returning({ id: reviews.id });
+  return rows.length > 0;
+}
+
 export async function findById(db: Db, id: string): Promise<ReviewRow | undefined> {
   return (await db.select().from(reviews).where(eq(reviews.id, id)).limit(1))[0];
 }

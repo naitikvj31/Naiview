@@ -92,6 +92,17 @@ function nextOrNull(v: string | undefined | null): string | null {
   return p ? p : null;
 }
 
+/**
+ * Sends a sign-in code to an address another page already knows, such as a review invite's, and moves on to the
+ * code page. The usual limits apply. Returns the reason when no code can go.
+ */
+export async function signInWithCode(c: Ctx, email: string, nextPath: string): Promise<Response | string> {
+  const result = await svc.requestCode(c.var.deps, { email, audience: 'member', nextPath, ip: clientIp(c) });
+  if (result.kind === 'error') return result.message;
+  putCookie(c, CHAL, result.challenge, { maxAgeSec: 15 * 60 });
+  return c.redirect('/signin/code', 303);
+}
+
 export function identityRoutes() {
   const r = new Hono<AppEnv>();
 

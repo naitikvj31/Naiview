@@ -254,6 +254,13 @@ export function vendorRoutes() {
             </LinkButton>
           </Card>
           <Card>
+            <h2 class="h2">Invite customers</h2>
+            <p class="p">Send customers a link that works once. Every review is checked before it goes live.</p>
+            <LinkButton href={`/business/listings/${l.slug}/invites`} icon="mail">
+              Invite customers
+            </LinkButton>
+          </Card>
+          <Card>
             <h2 class="h2">Promises</h2>
             <p class="p">Say what {l.name} does best. When reviewers agree, your page says so and you get a badge for your website.</p>
             <LinkButton href={`/business/listings/${l.slug}/promises`} icon="check">

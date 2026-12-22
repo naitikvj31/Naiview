@@ -42,7 +42,9 @@ export const securityHeaders = createMiddleware<AppEnv>(async (c, next) => {
   const h = c.res.headers;
   h.set('Content-Security-Policy', csp);
   h.set('X-Content-Type-Options', 'nosniff');
-  h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Invite and stop links carry their key in the path: no other site learns it from a page opened from one.
+  // Not no-referrer: then browsers send Origin: null on the page's own forms, and the CSRF check refuses them.
+  h.set('Referrer-Policy', /^\/(r|invites\/stop|emails\/stop)\//.test(c.req.path) ? 'same-origin' : 'strict-origin-when-cross-origin');
   h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()');
   h.set('Cross-Origin-Opener-Policy', 'same-origin');
   // Images made for other places: /brand/ in emails, /badge/ on business websites. Nothing else may load elsewhere.
@@ -98,7 +100,7 @@ export const csrfProtection = (site: 'public' | 'desk') => createMiddleware<AppE
   if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return next();
   // One-click stop links: mail providers POST them from elsewhere (RFC 8058). The signed token in the path is the only
   // key and the route checks it, so a forged request without it can change nothing.
-  if (m === 'POST' && c.req.path.startsWith('/emails/stop/')) return next();
+  if (m === 'POST' && /^\/(emails|invites)\/stop\//.test(c.req.path)) return next();
   const expected = new URL(site === 'desk' ? c.var.deps.config.adminUrl : c.var.deps.config.siteUrl).origin;
   const origin = c.req.header('origin');
   const referer = c.req.header('referer');

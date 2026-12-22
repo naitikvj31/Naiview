@@ -13,6 +13,7 @@ const KEEPS: [string, string, string, string][] = [
   ['Proof files', 'To check that you use the product', 'Until a moderator decides, never more than 30 days', 'Only the moderator deciding your review'],
   ['Reports you sent', 'To check reviews people flag', 'Kept as our record of the decision', 'Our moderators'],
   ['Sign-in records and device signals', 'To stop fake reviews and account theft', 'Devices: 30 days after you sign out. The rest: until you delete your account', 'Our checks. Never businesses'],
+  ['Review invites a business sent you', 'To send the invite and tell if a review came from it', '30 days after the invite ends', 'The business that invited you: whether you opened it and reviewed'],
 ];
 
 export interface PrivacyForms {

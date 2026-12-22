@@ -28,6 +28,14 @@ export async function hitLimit(db: Db, key: string, limit: number, windowSec: nu
   return { ok: count <= limit, count, retryAfterSec };
 }
 
+/** Whether a limit is already used up in this window, without counting this call. */
+export async function limitReached(db: Db, key: string, limit: number, windowSec: number, now: Date): Promise<boolean> {
+  const windowMs = windowSec * 1000;
+  const start = new Date(Math.floor(now.getTime() / windowMs) * windowMs);
+  const [row] = await db.select({ count: rateLimits.count }).from(rateLimits).where(and(eq(rateLimits.key, key), eq(rateLimits.windowStart, start))).limit(1);
+  return (row?.count ?? 0) >= limit;
+}
+
 /** Deletes counters whose window has ended. They can no longer change any decision. Returns how many went. */
 export async function sweepRateLimits(db: Db, now: Date): Promise<number> {
   const ended = new Date(now.getTime() - RATE_WINDOW_MAX_SEC * 1000);

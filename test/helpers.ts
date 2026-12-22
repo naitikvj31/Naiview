@@ -116,11 +116,11 @@ export class Browser {
   }
 
   /** Posts a form that can carry a file, as a browser does for multipart forms. */
-  async postForm(path: string, form: Record<string, string>, file?: File): Promise<Response> {
+  async postForm(path: string, form: Record<string, string>, file?: File, field = 'proof'): Promise<Response> {
     if (!this.cookies.has('nv_csrf')) await this.get('/signin');
     const body = new FormData();
     for (const [k, v] of Object.entries({ _csrf: this.cookies.get('nv_csrf') ?? '', ...form })) body.set(k, v);
-    if (file) body.set('proof', file);
+    if (file) body.set(field, file);
     const res = await this.env.app.request(this.url(path), {
       method: 'POST',
       body,

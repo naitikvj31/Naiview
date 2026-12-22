@@ -261,6 +261,15 @@ export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Prom
   return { replies: user?.replyEmails ?? true };
 }
 
+/** The hash that stands for an email everywhere, the same one an account carries, so others can match without the address. */
+export async function emailKey(deps: Pick<Deps, 'keys'>, email: string): Promise<string> {
+  return deps.keys.hash('email', email);
+}
+
+export async function emailKeyOf(deps: Pick<Deps, 'db'>, userId: string): Promise<string | null> {
+  return (await repo.findUserById(deps.db, userId))?.emailHash ?? null;
+}
+
 /** Optional emails a person can stop with one click. */
 export type EmailTopic = 'replies';
 const TOPICS: EmailTopic[] = ['replies'];

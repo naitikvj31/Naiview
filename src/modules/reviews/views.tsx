@@ -142,6 +142,9 @@ export interface FixRequest {
   proven: boolean;
 }
 
+/** Patang Labs’ invite, Meghdoot’s invite. */
+const owns = (name: string) => (/s$/i.test(name) ? `${name}’` : `${name}’s`);
+
 export function WritePage(props: {
   listing: ListingSummary;
   needs: NeedRow[];
@@ -155,6 +158,8 @@ export function WritePage(props: {
   fix?: FixRequest;
   /** The step to open first; the script otherwise opens the first one with a problem. */
   at?: number;
+  /** The review invite this came through (its link id). */
+  invite?: string | null;
 }) {
   const { listing: l, form: f, errors: e, fix } = props;
   const bad = new Set(e.map((x) => x.step));
@@ -176,6 +181,11 @@ export function WritePage(props: {
           {fix.due ? <p>Send it by {formatDate(fix.due)}.</p> : null}
         </Alert>
       ) : null}
+      {props.invite && !fix ? (
+        <Alert tone="info">
+          You’re reviewing {l.name} through {owns(l.companyName)} invite. Your review shows “Invited by the business”. {l.companyName} can’t see it before it’s published.
+        </Alert>
+      ) : null}
       {props.notice}
       <div class="two-col">
         <div class="main">
@@ -185,6 +195,7 @@ export function WritePage(props: {
             <form method="post" action={action} class="stack stack-lg" enctype="multipart/form-data" data-open={props.at} novalidate>
               <CsrfField token={props.csrf} />
               <input type="hidden" name="t" value={props.startToken} />
+              {props.invite && !fix ? <input type="hidden" name="invite" value={props.invite} /> : null}
 
               <Step n={1} title={`About you and how you use ${l.name}`}>
                 <Segmented

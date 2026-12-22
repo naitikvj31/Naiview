@@ -1,0 +1,563 @@
+/** Review invites (section 17): one-time links a business sends through NaiView, and what happens to them. */
+import { and, count, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { randomBytes, randomToken, uuidv7 } from '../../platform/crypto';
+import type { Db } from '../../platform/db/client';
+import type { Deps } from '../../platform/deps';
+import { audit, emit } from '../../platform/store';
+import { maskEmail } from '../../platform/text';
+import { emailDate, sendEmail } from '../../views/email/send';
+import { listingById, type ListingRow } from '../catalog';
+import { emailKey, emailKeyOf, recipientOf } from '../identity';
+import { markInvited } from '../reviews';
+import { type Customer, daytimeInIndia, INVITE, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
+import { inviteBatches, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
+
+const DAY = 86_400_000;
+export type LinkRow = typeof reviewLinks.$inferSelect;
+
+const codeKey = (deps: Pick<Deps, 'keys'>, code: string) => deps.keys.hash('invite-code', code);
+
+/** A new code for a link: the hash to store, and the code sealed for the email that carries it. */
+async function freshCode(deps: Pick<Deps, 'keys'>): Promise<{ hash: string; sealed: string }> {
+  const code = randomToken(15);
+  return { hash: await codeKey(deps, code), sealed: await deps.keys.encrypt(code) };
+}
+
+// ---- Who may get an invite ------------------------------------------------------------------------------
+
+/** Of these people, who asked for no invites and who already had 2 in 30 days. */
+async function blocked(db: Db, hashes: string[], now: Date): Promise<{ stopped: Set<string>; full: Set<string> }> {
+  const stopped = new Set<string>();
+  const full = new Set<string>();
+  for (let i = 0; i < hashes.length; i += 500) {
+    const part = hashes.slice(i, i + 500);
+    const [stops, sends] = await Promise.all([
+      db.select({ h: inviteStops.emailHash }).from(inviteStops).where(inArray(inviteStops.emailHash, part)),
+      db
+        .select({ h: inviteSends.emailHash, n: count() })
+        .from(inviteSends)
+        .where(and(inArray(inviteSends.emailHash, part), gte(inviteSends.at, new Date(now.getTime() - 30 * DAY))))
+        .groupBy(inviteSends.emailHash),
+    ]);
+    for (const s of stops) stopped.add(s.h);
+    for (const s of sends) if (s.n >= INVITE.perPersonIn30Days) full.add(s.h);
+  }
+  return { stopped, full };
+}
+
+/** People with an open invite for this product. */
+async function withOpenInvite(db: Db, listingId: string, hashes: string[], now: Date): Promise<Set<string>> {
+  const open = new Set<string>();
+  for (let i = 0; i < hashes.length; i += 500) {
+    const rows = await db
+      .select({ h: reviewLinks.emailHash })
+      .from(reviewLinks)
+      .where(and(eq(reviewLinks.listingId, listingId), eq(reviewLinks.status, 'open'), eq(reviewLinks.test, false), gt(reviewLinks.expiresAt, now), inArray(reviewLinks.emailHash, hashes.slice(i, i + 500))));
+    for (const r of rows) if (r.h) open.add(r.h);
+  }
+  return open;
+}
+
+export async function monthUse(db: Db, vendorId: string, now: Date): Promise<{ used: number; left: number; next: Date }> {
+  const { start, next } = monthOf(now);
+  const [row] = await db
+    .select({ n: count() })
+    .from(reviewLinks)
+    .where(and(eq(reviewLinks.vendorId, vendorId), eq(reviewLinks.test, false), gte(reviewLinks.createdAt, start)));
+  const used = row?.n ?? 0;
+  return { used, left: Math.max(0, INVITE.perMonth - used), next };
+}
+
+// ---- Creating links ---------------------------------------------------------------------------------------
+
+export interface Owner {
+  listing: ListingRow;
+  vendorId: string;
+  by: string;
+}
+
+/** Links that ran out still say "open"; close them so the person can be invited again. */
+async function endExpired(db: Db, listingId: string, hashes: string[], now: Date): Promise<void> {
+  for (let i = 0; i < hashes.length; i += 500) {
+    await db
+      .update(reviewLinks)
+      .set({ status: 'ended', closedAt: now })
+      .where(and(eq(reviewLinks.listingId, listingId), eq(reviewLinks.status, 'open'), lte(reviewLinks.expiresAt, now), inArray(reviewLinks.emailHash, hashes.slice(i, i + 500))));
+  }
+}
+
+/** Writes the links and queues their emails, all or nothing. */
+async function insertLinks(deps: Deps, o: Owner, people: (Customer & { hash: string })[], days: number, batchId: string | null): Promise<string[]> {
+  const now = deps.now();
+  const rows = await Promise.all(
+    people.map(async (p) => {
+      const code = await freshCode(deps);
+      return {
+        row: {
+          id: uuidv7(now.getTime()),
+          listingId: o.listing.id,
+          vendorId: o.vendorId,
+          batchId,
+          createdBy: o.by,
+          codeHash: code.hash,
+          emailHash: p.hash,
+          emailEnc: await deps.keys.encrypt(p.email),
+          firstNameEnc: await deps.keys.encrypt(p.firstName),
+          createdAt: now,
+          expiresAt: new Date(now.getTime() + days * DAY),
+        },
+        sealed: code.sealed,
+      };
+    }),
+  );
+  await deps.db.transaction(async (tx) => {
+    for (let i = 0; i < rows.length; i += 200) {
+      const part = rows.slice(i, i + 200);
+      await tx.insert(reviewLinks).values(part.map((r) => r.row));
+      await tx.insert(inviteSends).values(part.map((r) => ({ emailHash: r.row.emailHash, at: now })));
+    }
+    for (const r of rows) await emit(tx, 'invite.send', { linkId: r.row.id, code: r.sealed, kind: 'E01' }, now);
+    await audit(tx, { actorId: o.by, actorKind: 'user', action: 'invites.sent', target: `listing:${o.listing.id}`, detail: { count: rows.length, batchId } }, now);
+  });
+  return rows.map((r) => r.row.id);
+}
+
+export type InviteResult = { kind: 'sent' } | { kind: 'refused'; message: string };
+
+/** One customer, from the form. */
+export async function inviteOne(deps: Deps, o: Owner, person: Customer, days: number): Promise<InviteResult> {
+  const now = deps.now();
+  const hash = await emailKey(deps, person.email);
+  const use = await monthUse(deps.db, o.vendorId, now);
+  if (use.left < 1) return { kind: 'refused', message: MSG.none(emailDate(use.next)) };
+  const { stopped, full } = await blocked(deps.db, [hash], now);
+  if (stopped.has(hash)) return { kind: 'refused', message: MSG.stopped };
+  if (full.has(hash)) return { kind: 'refused', message: MSG.tooMany };
+  await endExpired(deps.db, o.listing.id, [hash], now);
+  if ((await withOpenInvite(deps.db, o.listing.id, [hash], now)).size) return { kind: 'refused', message: MSG.open };
+  try {
+    await insertLinks(deps, o, [{ ...person, hash }], days, null);
+  } catch (err) {
+    // Two clicks at once: the unique index lets only one open invite through.
+    if ((await withOpenInvite(deps.db, o.listing.id, [hash], now)).size) return { kind: 'refused', message: MSG.open };
+    throw err;
+  }
+  return { kind: 'sent' };
+}
+
+/** "Send me a test" goes to the person who asked, can't start a review, and doesn't use the plan. */
+export async function sendTest(deps: Deps, o: Owner): Promise<boolean> {
+  const to = await recipientOf(deps, o.by);
+  if (!to) return false;
+  const now = deps.now();
+  const code = await freshCode(deps);
+  const id = uuidv7(now.getTime());
+  await deps.db.transaction(async (tx) => {
+    await tx.insert(reviewLinks).values({
+      id,
+      listingId: o.listing.id,
+      vendorId: o.vendorId,
+      createdBy: o.by,
+      codeHash: code.hash,
+      emailHash: null,
+      emailEnc: await deps.keys.encrypt(to.email),
+      firstNameEnc: await deps.keys.encrypt(to.firstName),
+      test: true,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + 7 * DAY),
+    });
+    await emit(tx, 'invite.send', { linkId: id, code: code.sealed, kind: 'E05' }, now);
+  });
+  return true;
+}
+
+// ---- Files ------------------------------------------------------------------------------------------------
+
+export interface Check {
+  id: string;
+  fileName: string;
+  rows: number;
+  problems: { row: number; message: string }[];
+  duplicates: number;
+  stopped: number;
+  full: number;
+  open: number;
+  ready: number;
+  left: number;
+  next: Date;
+  createdAt: Date;
+  /** The first person who'd get an invite, for the email preview. */
+  sample: { firstName: string; email: string } | null;
+  expires: Date;
+}
+
+/** Reads a file and keeps who could be invited, encrypted, for an hour. Nothing is sent. */
+export async function checkFile(deps: Deps, o: Owner, fileName: string, text: string, own: string | null): Promise<{ kind: 'ok'; id: string } | { kind: 'bad'; message: string }> {
+  const read = readCustomers(text, { own, staff: deps.config.staffDomain });
+  if (!read.ok) return { kind: 'bad', message: read.message };
+  const now = deps.now();
+  const id = uuidv7(now.getTime());
+  const counts = { rows: read.rows, duplicates: read.duplicates };
+  await deps.db.insert(inviteBatches).values({
+    id,
+    listingId: o.listing.id,
+    createdBy: o.by,
+    fileName: fileName.replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 80) || 'customers.csv',
+    rowsEnc: await deps.keys.encrypt(JSON.stringify({ customers: read.customers, problems: read.problems.slice(0, 200), problemCount: read.problems.length })),
+    counts,
+    createdAt: now,
+  });
+  return { kind: 'ok', id };
+}
+
+interface Draft {
+  batch: typeof inviteBatches.$inferSelect;
+  customers: Customer[];
+  problems: { row: number; message: string }[];
+  problemCount: number;
+}
+
+async function openDraft(deps: Deps, o: Owner, id: string): Promise<Draft | null> {
+  const [batch] = await deps.db.select().from(inviteBatches).where(eq(inviteBatches.id, id)).limit(1);
+  const fresh = batch && batch.createdAt.getTime() > deps.now().getTime() - INVITE.draftMinutes * 60_000;
+  if (!batch || !fresh || batch.status !== 'draft' || !batch.rowsEnc || batch.listingId !== o.listing.id || batch.createdBy !== o.by) return null;
+  const parsed = JSON.parse(await deps.keys.decrypt(batch.rowsEnc)) as Omit<Draft, 'batch'>;
+  return { batch, ...parsed };
+}
+
+/** Who in the file would get an invite now, and why the others wouldn't. */
+async function sortOut(deps: Deps, o: Owner, customers: Customer[]) {
+  const now = deps.now();
+  const hashed = await Promise.all(customers.map(async (c) => ({ ...c, hash: await emailKey(deps, c.email) })));
+  const hashes = hashed.map((c) => c.hash);
+  await endExpired(deps.db, o.listing.id, hashes, now);
+  const [{ stopped, full }, open, use] = await Promise.all([blocked(deps.db, hashes, now), withOpenInvite(deps.db, o.listing.id, hashes, now), monthUse(deps.db, o.vendorId, now)]);
+  const ready = hashed.filter((c) => !stopped.has(c.hash) && !full.has(c.hash) && !open.has(c.hash));
+  return {
+    ready,
+    stopped: hashed.filter((c) => stopped.has(c.hash)).length,
+    full: hashed.filter((c) => !stopped.has(c.hash) && full.has(c.hash)).length,
+    open: hashed.filter((c) => !stopped.has(c.hash) && !full.has(c.hash) && open.has(c.hash)).length,
+    use,
+  };
+}
+
+export async function draftCheck(deps: Deps, o: Owner, id: string): Promise<Check | null> {
+  const d = await openDraft(deps, o, id);
+  if (!d) return null;
+  const s = await sortOut(deps, o, d.customers);
+  return {
+    id,
+    fileName: d.batch.fileName,
+    rows: d.batch.counts.rows ?? 0,
+    problems: d.problems,
+    duplicates: d.batch.counts.duplicates ?? 0,
+    stopped: s.stopped,
+    full: s.full,
+    open: s.open,
+    ready: s.ready.length,
+    left: s.use.left,
+    next: s.use.next,
+    createdAt: d.batch.createdAt,
+    sample: s.ready[0] ? { firstName: s.ready[0].firstName, email: s.ready[0].email } : null,
+    expires: new Date(deps.now().getTime() + INVITE.daysMax * DAY),
+  };
+}
+
+/** Sends a checked file. Over the plan's limit, a random sample of the right size goes, so nobody picks who. */
+export async function sendDraft(deps: Deps, o: Owner, id: string): Promise<{ kind: 'sent'; count: number } | { kind: 'gone' } | { kind: 'refused'; message: string }> {
+  const d = await openDraft(deps, o, id);
+  if (!d) return (await sentBefore(deps, o, id)) ? { kind: 'sent', count: 0 } : { kind: 'gone' };
+  const s = await sortOut(deps, o, d.customers);
+  if (s.use.left < 1) return { kind: 'refused', message: MSG.none(emailDate(s.use.next)) };
+  if (!s.ready.length) return { kind: 'refused', message: MSG.fileNothing };
+  const pick = s.ready.length > s.use.left ? randomSample(s.ready, s.use.left, randomBelow) : s.ready;
+  // Claim the draft first, so a second click can't send the file again.
+  const claimed = await deps.db
+    .update(inviteBatches)
+    .set({ status: 'sent', sentAt: deps.now() })
+    .where(and(eq(inviteBatches.id, id), eq(inviteBatches.status, 'draft')))
+    .returning({ id: inviteBatches.id });
+  if (!claimed.length) return { kind: 'sent', count: 0 };
+  try {
+    await insertLinks(deps, o, pick, INVITE.daysMax, id);
+  } catch (err) {
+    await deps.db.update(inviteBatches).set({ status: 'draft', sentAt: null }).where(eq(inviteBatches.id, id));
+    throw err;
+  }
+  await deps.db
+    .update(inviteBatches)
+    .set({ rowsEnc: null, counts: { ...d.batch.counts, sent: pick.length } })
+    .where(eq(inviteBatches.id, id));
+  return { kind: 'sent', count: pick.length };
+}
+
+/** A second click on Send, after the first one went through. */
+async function sentBefore(deps: Deps, o: Owner, id: string): Promise<boolean> {
+  const [b] = await deps.db.select({ status: inviteBatches.status, listingId: inviteBatches.listingId, by: inviteBatches.createdBy }).from(inviteBatches).where(eq(inviteBatches.id, id)).limit(1);
+  return !!b && b.status === 'sent' && b.listingId === o.listing.id && b.by === o.by;
+}
+
+function randomBelow(max: number): number {
+  // Rejection sampling over 32 bits: no bias towards the start of the list.
+  const limit = Math.floor(0x1_0000_0000 / max) * max;
+  for (;;) {
+    const b = randomBytes(4);
+    const n = ((b[0]! << 24) | (b[1]! << 16) | (b[2]! << 8) | b[3]!) >>> 0;
+    if (n < limit) return n % max;
+  }
+}
+
+// ---- The business's list ----------------------------------------------------------------------------------
+
+export interface LinkView {
+  id: string;
+  firstName: string;
+  email: string;
+  createdAt: Date;
+  expiresAt: Date;
+  status: 'sent' | 'opened' | LinkStatus;
+  resendsLeft: number;
+}
+
+export async function linksOf(deps: Deps, listingId: string, limit = 100): Promise<LinkView[]> {
+  const now = deps.now();
+  const rows = await deps.db
+    .select()
+    .from(reviewLinks)
+    .where(and(eq(reviewLinks.listingId, listingId), eq(reviewLinks.test, false)))
+    .orderBy(desc(reviewLinks.createdAt))
+    .limit(limit);
+  return Promise.all(
+    rows.map(async (r) => ({
+      id: r.id,
+      firstName: r.firstNameEnc ? await deps.keys.decrypt(r.firstNameEnc) : 'Customer',
+      email: r.emailEnc ? maskEmail(await deps.keys.decrypt(r.emailEnc)) : 'removed after 30 days',
+      createdAt: r.createdAt,
+      expiresAt: r.expiresAt,
+      status: shownStatus(r, now),
+      resendsLeft: INVITE.resendsMax - r.resends,
+    })),
+  );
+}
+
+export async function statsOf(db: Db, listingId: string, now: Date): Promise<{ sent: number; opened: number; used: number; ended: number }> {
+  const [row] = await db
+    .select({
+      sent: count(),
+      opened: sql<number>`count(*) filter (where ${reviewLinks.openedAt} is not null)`.mapWith(Number),
+      used: sql<number>`count(*) filter (where ${reviewLinks.status} = 'used')`.mapWith(Number),
+      ended: sql<number>`count(*) filter (where ${reviewLinks.status} = 'ended' or (${reviewLinks.status} = 'open' and ${reviewLinks.expiresAt} <= ${now.toISOString()}::timestamptz))`.mapWith(Number),
+    })
+    .from(reviewLinks)
+    .where(and(eq(reviewLinks.listingId, listingId), eq(reviewLinks.test, false), gte(reviewLinks.createdAt, new Date(now.getTime() - 30 * DAY))));
+  return { sent: row?.sent ?? 0, opened: row?.opened ?? 0, used: row?.used ?? 0, ended: row?.ended ?? 0 };
+}
+
+async function linkOfListing(db: Db, listingId: string, id: string): Promise<LinkRow | undefined> {
+  const [row] = await db.select().from(reviewLinks).where(and(eq(reviewLinks.id, id), eq(reviewLinks.listingId, listingId), eq(reviewLinks.test, false))).limit(1);
+  return row;
+}
+
+/** Sends the invite again with a new code. The last two emails' links both work; older ones stop. */
+export async function resend(deps: Deps, o: Owner, id: string): Promise<InviteResult | null> {
+  const now = deps.now();
+  const link = await linkOfListing(deps.db, o.listing.id, id);
+  if (!link || shownStatus(link, now) === 'ended' || link.status !== 'open' || !link.emailHash) return null;
+  if (link.resends >= INVITE.resendsMax) return { kind: 'refused', message: 'This invite has been sent twice, the most it can be.' };
+  const { stopped, full } = await blocked(deps.db, [link.emailHash], now);
+  if (stopped.has(link.emailHash)) return { kind: 'refused', message: MSG.stopped };
+  if (full.has(link.emailHash)) return { kind: 'refused', message: MSG.tooMany };
+  const code = await freshCode(deps);
+  await deps.db.transaction(async (tx) => {
+    await tx
+      .update(reviewLinks)
+      .set({ prevCodeHash: link.codeHash, codeHash: code.hash, resends: link.resends + 1 })
+      .where(and(eq(reviewLinks.id, id), eq(reviewLinks.resends, link.resends)));
+    await tx.insert(inviteSends).values({ emailHash: link.emailHash!, at: now });
+    await emit(tx, 'invite.send', { linkId: id, code: code.sealed, kind: 'E01' }, now);
+    await audit(tx, { actorId: o.by, actorKind: 'user', action: 'invite.resent', target: `invite:${id}`, detail: {} }, now);
+  });
+  return { kind: 'sent' };
+}
+
+export async function cancel(deps: Deps, o: Owner, id: string): Promise<boolean> {
+  const now = deps.now();
+  const rows = await deps.db
+    .update(reviewLinks)
+    .set({ status: 'cancelled', cancelledBy: 'business', closedAt: now })
+    .where(and(eq(reviewLinks.id, id), eq(reviewLinks.listingId, o.listing.id), eq(reviewLinks.status, 'open'), eq(reviewLinks.test, false)))
+    .returning({ id: reviewLinks.id });
+  if (rows.length) await audit(deps.db, { actorId: o.by, actorKind: 'user', action: 'invite.cancelled', target: `invite:${id}`, detail: {} }, now);
+  return rows.length > 0;
+}
+
+// ---- The customer's side ----------------------------------------------------------------------------------
+
+export interface Opened {
+  link: LinkRow;
+  listing: ListingRow;
+  email: string;
+  /** What the page shows: the invite, or why it can't be used. */
+  state: 'open' | 'used' | 'ended' | 'cancelled';
+}
+
+/** Finds a link by its code, newest or the one before. */
+export async function byCode(deps: Deps, code: string): Promise<Opened | null> {
+  const h = await codeKey(deps, code);
+  const [link] = await deps.db.select().from(reviewLinks).where(or(eq(reviewLinks.codeHash, h), eq(reviewLinks.prevCodeHash, h))).limit(1);
+  return link ? describe(deps, link) : null;
+}
+
+export async function byId(deps: Deps, id: string): Promise<Opened | null> {
+  const [link] = await deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, id)).limit(1);
+  return link ? describe(deps, link) : null;
+}
+
+async function describe(deps: Deps, link: LinkRow): Promise<Opened | null> {
+  const listing = await listingById(deps.db, link.listingId);
+  if (!listing || !link.emailEnc) return null;
+  const s = shownStatus(link, deps.now());
+  const state = s === 'sent' || s === 'opened' ? 'open' : s;
+  return { link, listing, email: await deps.keys.decrypt(link.emailEnc), state };
+}
+
+/** Whether the signed-in person is the one the link was sent to. */
+export async function isFor(deps: Deps, link: LinkRow, userId: string): Promise<boolean> {
+  if (link.test) return false;
+  const mine = await emailKeyOf(deps, userId);
+  return !!mine && mine === link.emailHash;
+}
+
+export async function markOpened(deps: Deps, id: string): Promise<void> {
+  await deps.db.update(reviewLinks).set({ openedAt: deps.now() }).where(and(eq(reviewLinks.id, id), isNull(reviewLinks.openedAt), eq(reviewLinks.status, 'open')));
+}
+
+/** "This isn't my link": nobody can use it now, and the business sees it as cancelled. */
+export async function disown(deps: Deps, id: string): Promise<void> {
+  const now = deps.now();
+  await deps.db.update(reviewLinks).set({ status: 'cancelled', cancelledBy: 'customer', closedAt: now }).where(and(eq(reviewLinks.id, id), eq(reviewLinks.status, 'open')));
+}
+
+// ---- Stopping invites -------------------------------------------------------------------------------------
+
+/** A link in every invite email that stops invites from every business. The signature is the only key. */
+async function stopPath(deps: Pick<Deps, 'keys'>, emailHash: string): Promise<string> {
+  return `/invites/stop/${emailHash}.${await deps.keys.sign('invite-stop', emailHash)}`;
+}
+
+export async function readStop(deps: Pick<Deps, 'keys'>, token: string): Promise<string | null> {
+  const m = /^([0-9a-f]{64})\.([0-9a-f]{32})$/.exec(token);
+  return m && (await deps.keys.verify('invite-stop', m[1]!, m[2]!)) ? m[1]! : null;
+}
+
+export async function stopInvites(deps: Deps, emailHash: string): Promise<void> {
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    await tx.insert(inviteStops).values({ emailHash, at: now }).onConflictDoNothing();
+    // Reminders stop too: every open invite to this person closes.
+    await tx.update(reviewLinks).set({ status: 'cancelled', cancelledBy: 'customer', closedAt: now }).where(and(eq(reviewLinks.emailHash, emailHash), eq(reviewLinks.status, 'open')));
+  });
+}
+
+// ---- Emails, reviews and housekeeping ---------------------------------------------------------------------
+
+type Handler = (deps: Deps, p: Record<string, unknown>) => Promise<void>;
+
+export const invitesHandlers: Record<string, Handler> = {
+  'invite.send': async (deps, p) => {
+    const [link] = await deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, String(p.linkId))).limit(1);
+    if (!link || !link.emailEnc || !link.firstNameEnc || (link.status !== 'open' && !link.test)) return;
+    const listing = await listingById(deps.db, link.listingId);
+    if (!listing) return;
+    const code = await deps.keys.decrypt(String(p.code));
+    const email = await deps.keys.decrypt(link.emailEnc);
+    const v = {
+      firstName: await deps.keys.decrypt(link.firstNameEnc),
+      business: listing.companyName,
+      product: listing.name,
+      expires: emailDate(link.expiresAt),
+      reviewPath: `/r/${code}`,
+      stopPath: link.emailHash ? await stopPath(deps, link.emailHash) : '/privacy',
+    };
+    if (p.kind === 'E05') await sendEmail(deps, email, 'E05', v);
+    else if (p.kind === 'E03') await sendEmail(deps, email, 'E03', { ...v, sent: emailDate(link.createdAt) });
+    else await sendEmail(deps, email, 'E01', v);
+  },
+  // A review sent from an invite counts as invited only if its writer is the person the business invited.
+  'review.submitted': async (deps, p) => {
+    if (typeof p.invite !== 'string' || typeof p.authorId !== 'string' || typeof p.reviewId !== 'string') return;
+    const [link] = await deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, p.invite)).limit(1);
+    if (!link || link.listingId !== p.listingId || !(await isFor(deps, link, p.authorId))) return;
+    const now = deps.now();
+    if (link.status === 'open' && link.expiresAt > now) {
+      const took = await deps.db
+        .update(reviewLinks)
+        .set({ status: 'used', usedAt: now, usedReviewId: p.reviewId, closedAt: now })
+        .where(and(eq(reviewLinks.id, link.id), eq(reviewLinks.status, 'open')))
+        .returning({ id: reviewLinks.id });
+      if (!took.length) return;
+    } else if (!(link.status === 'used' && link.usedReviewId === p.reviewId)) return;
+    await markInvited(deps, p.reviewId, link.id);
+  },
+};
+
+/** Hourly: close links that ran out, send due reminders in daytime, and forget what is no longer needed. */
+export async function sweepInvites(deps: Deps): Promise<Record<string, number>> {
+  const { db } = deps;
+  const now = deps.now();
+  const ended = await db
+    .update(reviewLinks)
+    .set({ status: 'ended', closedAt: now })
+    .where(and(eq(reviewLinks.status, 'open'), lte(reviewLinks.expiresAt, now)))
+    .returning({ id: reviewLinks.id });
+
+  let reminded = 0;
+  if (daytimeInIndia(now)) {
+    const due = await db
+      .select()
+      .from(reviewLinks)
+      .where(
+        and(
+          eq(reviewLinks.status, 'open'),
+          eq(reviewLinks.test, false),
+          isNull(reviewLinks.openedAt),
+          isNull(reviewLinks.remindedAt),
+          lte(reviewLinks.createdAt, new Date(now.getTime() - INVITE.remindAfterDays * DAY)),
+          gt(reviewLinks.expiresAt, new Date(now.getTime() + DAY)),
+        ),
+      )
+      .limit(500);
+    const { stopped, full } = await blocked(db, due.map((l) => l.emailHash!).filter(Boolean), now);
+    for (const link of due) {
+      const h = link.emailHash;
+      if (!h || stopped.has(h) || full.has(h)) {
+        await db.update(reviewLinks).set({ remindedAt: now }).where(eq(reviewLinks.id, link.id));
+        continue;
+      }
+      const code = await freshCode(deps);
+      await db.transaction(async (tx) => {
+        await tx.update(reviewLinks).set({ remindedAt: now, prevCodeHash: link.codeHash, codeHash: code.hash }).where(eq(reviewLinks.id, link.id));
+        await tx.insert(inviteSends).values({ emailHash: h, at: now });
+        await emit(tx, 'invite.send', { linkId: link.id, code: code.sealed, kind: 'E03' }, now);
+      });
+      full.add(h);
+      reminded++;
+    }
+  }
+
+  const scrubbed = await db
+    .update(reviewLinks)
+    .set({ emailEnc: null, firstNameEnc: null, emailHash: null, scrubbedAt: now })
+    .where(and(isNull(reviewLinks.scrubbedAt), or(eq(reviewLinks.test, true), sql`${reviewLinks.status} <> 'open'`), sql`coalesce(${reviewLinks.closedAt}, ${reviewLinks.expiresAt}) <= ${new Date(now.getTime() - INVITE.scrubAfterDays * DAY).toISOString()}::timestamptz`))
+    .returning({ id: reviewLinks.id });
+  const drafts = await db
+    .delete(inviteBatches)
+    .where(and(eq(inviteBatches.status, 'draft'), lte(inviteBatches.createdAt, new Date(now.getTime() - INVITE.draftMinutes * 60_000))))
+    .returning({ id: inviteBatches.id });
+  const sends = await db
+    .delete(inviteSends)
+    .where(lte(inviteSends.at, new Date(now.getTime() - 31 * DAY)))
+    .returning({ one: sql<number>`1` });
+  return { invitesEnded: ended.length, invitesReminded: reminded, invitesScrubbed: scrubbed.length, inviteDrafts: drafts.length, inviteSends: sends.length };
+}

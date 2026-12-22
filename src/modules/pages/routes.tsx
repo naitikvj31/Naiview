@@ -124,15 +124,17 @@ export function pageRoutes() {
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
           <li>A shortened IP address and a device cookie. We use them to stop fake reviews and abuse, and to count a website visit only once.</li>
           <li>Only when sign-in is flooded with requests: Cloudflare Turnstile checks you’re a person, and Cloudflare sees your IP address and browser details for that check.</li>
+          <li>If a business invites you to review its product: the first name and email it gave us, to send the invite. Stored encrypted.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
-        <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found.</p>
+        <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
         <h2 class="h2">How long we keep it</h2>
         <ul class="list">
           <li>Sign-in codes: about an hour after they are used or expire.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
           <li>Records of signed-in devices: 30 days after the session ends.</li>
           <li>A copy of your data you download: 7 days.</li>
+          <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>
           <li>Your account: until you delete it. We erase it 30 days after you ask, and you choose whether your published reviews stay up under the name “Former member”.</li>
           <li>Backups: encrypted copies of our database are kept for 30 days, so an erased account leaves them within 30 days of its erasure.</li>
         </ul>
