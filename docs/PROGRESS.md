@@ -297,6 +297,16 @@ Sources of truth:
   - Its own module, `shortlists` (`shortlists.items`, migration 0017). 120 changes an hour per member at most.
   - Not built yet: a name for the list, sharing with a team, price and rating alerts, and Download as PDF. Each needs emails or permissions that aren’t designed in code yet.
   - Checks: 592 tests, 512 browser tests (260 desktop, 252 phone), Selenium 245 checks in Firefox and 267 in Chrome. Lighthouse 100 on all 16 runs; product page 209.2 KB, compare 146.5 KB (0.4 to 0.7 KB more, the stylesheet and the Save links), script 16.2 KB; Worker 634.7 KiB gzip.
+- [x] Is this really NaiView? (Y06), 2026-12-22
+  - `/trust/is-this-naiview`, linked from the footer and in the sitemap. Anyone can paste an email, link or phone number. Our sending addresses say what each sends; other `@naiview.com` addresses are checked against the active staff list; lookalike domains (our name inside, close spelling, `xn--` letters) and other sites are called out; a phone number is never us (NaiView has no phone line); a plain `http://` link to us gets a “type it yourself” warning.
+  - A real team address is confirmed without the person's name or role, so nobody can map the team from guessed addresses.
+  - “What did they ask for?” ticks show a scam warning as soon as one is ticked (CSS only) and go with the report.
+  - Reports: 20 to 1,000 characters, optional email stored encrypted, numbered SC-1001 upward. The thank-you number is signed, so a made-up link shows nothing. 30 checks and 5 reports an hour per connection. The page is `private, no-store` (it has a CSRF token); the plain page is indexed, checked results aren't.
+  - Desk: Scam reports for support, trust leads and admins, with an open count in the menu; Mark done is logged. Support now starts there instead of an empty page. Reports are deleted after a year, and the privacy notice says so.
+  - Its own module, `safety` (`safety.scam_reports`, migration 0018).
+  - Different from the design on purpose: no phone number (we have none) and nothing about invoices (billing isn't built).
+  - No J09 “report received” email: the address isn't confirmed, so sending to it would let anyone make NaiView email strangers. The page shows the report number instead, and support writes back by hand.
+  - Checks: 613 tests, 514 browser tests (261 desktop, 253 phone), Selenium 254 checks in Firefox and 276 in Chrome. Lighthouse 100 on all 16 runs; pages 135.1 to 209.5 KB (0.3 KB more, the footer link and stylesheet), script 16.2 KB; Worker 640.9 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -314,6 +324,7 @@ Sources of truth:
 - invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.
 - insights imports catalog, identity, vendors, reviews and invites: the business's review insights page (K10) and its CSV.
 - shortlists imports catalog, identity and discovery: the member's shortlist (B15).
+- safety imports staff: “Is this really NaiView?” (Y06). desk imports safety for its Scam reports page.
 - privacy also imports shortlists, to put it in the download and erase it.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.

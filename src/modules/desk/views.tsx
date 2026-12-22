@@ -18,15 +18,6 @@ function howLong(ms: number): string {
   return hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} days`;
 }
 
-export function NothingHere(props: { roleName: string }) {
-  return (
-    <Card>
-      <h1 class="h1">Nothing here for this role yet</h1>
-      <p class="p">{props.roleName}s get their own pages as they are built. Reviews are decided by moderators.</p>
-    </Card>
-  );
-}
-
 function why(item: QueueItem): string {
   if (item.queue.kind === 'appeal') return 'Appeal against a decision';
   if (item.queue.kind === 'edit') return 'An edit to a live review';

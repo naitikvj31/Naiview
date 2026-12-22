@@ -273,6 +273,12 @@ export async function endStaffSession(deps: Deps, viewer: StaffViewer): Promise<
 }
 
 /** Names by member id, for showing who has a piece of work. */
+/** For “Is this really NaiView?”: the name and first role behind an address, only while the person works here. */
+export async function activeStaffByEmail(deps: Pick<Deps, 'db' | 'keys'>, email: string): Promise<{ name: string; role: StaffRole } | null> {
+  const m = await repo.findMemberByEmailHash(deps.db, await emailHash(deps, email));
+  return m && m.state === 'active' && m.roles[0] ? { name: m.name, role: m.roles[0] } : null;
+}
+
 export async function namesOf(deps: Pick<Deps, 'db'>, ids: string[]): Promise<Map<string, string>> {
   return new Map((await repo.namesOf(deps.db, ids)).map((m) => [m.id, m.name]));
 }

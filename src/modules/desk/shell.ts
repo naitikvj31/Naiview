@@ -2,6 +2,7 @@
 import type { Ctx } from '../../platform/http/context';
 import type { DeskShell } from '../../views/desk';
 import { queueCounts, reportCounts, type Decider } from '../reviews';
+import { scamReportCounts } from '../safety';
 import { ROLE_NAME, type StaffRole } from '../staff';
 
 /** Support and admins sign in to the same desk but don't decide reviews. */
@@ -9,6 +10,9 @@ export const DECIDERS: readonly StaffRole[] = ['moderator', 'senior_moderator', 
 
 /** Who changes the catalog: a listing's standing and a category's needs. */
 export const CATALOG: readonly StaffRole[] = ['trust_lead', 'admin'];
+
+/** Who reads scam reports from the public. */
+export const SAFETY: readonly StaffRole[] = ['support', 'trust_lead', 'admin'];
 
 export const decider = (c: Ctx): Decider => ({ id: c.var.staff!.memberId, senior: c.var.staff!.role !== 'moderator' });
 
@@ -44,6 +48,10 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
         { label: 'Needs', href: '/needs', icon: 'grid' },
       ],
     });
+  }
+  if (SAFETY.includes(role)) {
+    const n = await scamReportCounts(c.var.deps);
+    nav.push({ title: 'Safety', items: [{ label: 'Scam reports', href: '/scam-reports', icon: 'shield', count: n.open }] });
   }
   return { ...base, nav };
 }

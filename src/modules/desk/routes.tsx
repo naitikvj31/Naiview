@@ -10,12 +10,13 @@ import {
   decideEdit, decidedToday, decideReport, decideReview, type DecisionForm, type HeldReview, heldReview, isPublicId, openCaseProof, openEditOf, openProof, previewDecision,
   previewReportDecision, putBack, queueCounts, queuePage, type ReportCase, reportCase, reportCases, reportCounts, type ReportShow, reviewRef, takeNext, takeReview, whoHears,
 } from '../reviews';
-import { namesOf, requireStaff, ROLE_NAME } from '../staff';
+import { namesOf, requireStaff } from '../staff';
 import { scoreReasons } from '../trust';
 import { catalogRoutes } from './catalog-routes';
+import { scamRoutes } from './scam-routes';
 import { CATALOG, DECIDERS, decider, shell } from './shell';
 import { EMPTY_REPORT_FORM, ReportCasePage, type ReportFormValues, ReportsPage } from './report-views';
-import { DecidePage, EditDecidePage, EMPTY_DECISION, NothingHere, QueuePage } from './views';
+import { DecidePage, EditDecidePage, EMPTY_DECISION, QueuePage } from './views';
 
 /** What just happened, told once at the top of the queue. The address holds only a code, never text to show. */
 const DONE: Record<string, (ref: string) => string> = {
@@ -45,10 +46,11 @@ export function deskRoutes() {
   const only = requireStaff(DECIDERS);
   const after = (c: Ctx, what: keyof typeof DONE, id = '') => c.redirect(`/reviews?done=${what}${id ? `&r=${id}` : ''}`, 303);
 
-  r.get('/', requireStaff(), async (c) => {
+  // Every role has a home: deciders the queue, admins the catalog, support the scam reports.
+  r.get('/', requireStaff(), (c) => {
     if (DECIDERS.includes(c.var.staff!.role!)) return c.redirect('/reviews', 303);
     if (CATALOG.includes(c.var.staff!.role!)) return c.redirect('/listings', 303);
-    return renderDesk(c, 'Home', <NothingHere roleName={ROLE_NAME[c.var.staff!.role!]} />, { shell: await shell(c) });
+    return c.redirect('/scam-reports', 303);
   });
 
   r.get('/reviews', only, async (c) => {
@@ -283,5 +285,6 @@ export function deskRoutes() {
   });
 
   r.route('/', catalogRoutes());
+  r.route('/', scamRoutes());
   return r;
 }

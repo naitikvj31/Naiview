@@ -615,7 +615,7 @@ export function discoveryRoutes() {
     const site = c.var.deps.config.siteUrl;
     const name = c.req.param('name').replace(/\.xml$/, '');
     if (name === 'core') {
-      return xml(c, urlset(['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/privacy', '/terms'].map((p) => ({ loc: site + p }))));
+      return xml(c, urlset(['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/is-this-naiview', '/privacy', '/terms'].map((p) => ({ loc: site + p }))));
     }
     const file = /^products-([1-9][0-9]{0,3})$/.exec(name);
     if (!file && name !== 'categories' && name !== 'best-for' && name !== 'compare') return notFound(c);

@@ -609,6 +609,12 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .checks { gap: 10px; }
 .checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 20px; color: var(--label); }
 .checks .ic { flex: none; margin-top: 2px; color: var(--teal-d); }
+/* Is this really NaiView? (Y06) */
+.scam-alert { display: none; }
+.scam-asks:has(input:checked) .scam-alert { display: block; }
+.checks-never .ic { color: var(--bad); }
+.scam-list { list-style: none; }
+.scam-body { overflow-wrap: anywhere; }
 /* Shortlist (B15) */
 .shortlist-item { padding: 16px; gap: 12px; }
 .note-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }

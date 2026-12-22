@@ -175,7 +175,7 @@ describe('the queue', () => {
   it('is for moderators only', async () => {
     const support = await deskBrowser(env, 'sana', 'Sana Khan', 'support');
     expect((await support.get('/reviews')).status).toBe(403);
-    expect(await page(support, '/')).toContain('Nothing here for this role yet');
+    expect((await support.get('/')).headers.get('location')).toBe('/scam-reports');
     expect((await mod.get('/')).headers.get('location')).toBe('/reviews');
   });
 

@@ -108,7 +108,7 @@ export function onboardingLink(name: string): string {
 }
 
 /** A staff member with one role, from the invitation to the desk. The staff spec checks these screens one by one. */
-export async function joinDesk(page: Page, name: string, email: string) {
+export async function joinDesk(page: Page, name: string, email: string, home = '/reviews') {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   const first = await addDevice(cdp);
@@ -122,7 +122,7 @@ export async function joinDesk(page: Page, name: string, email: string) {
   await page.getByRole('button', { name: 'Add your second passkey' }).click();
   await expect(page.getByText('Your two passkeys are saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Use passkey' }).click();
-  await expect(page).toHaveURL(`${DESK}/reviews`);
+  await expect(page).toHaveURL(`${DESK}${home}`);
 }
 
 /**

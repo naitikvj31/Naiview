@@ -1,6 +1,6 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, voter, shortlist, reporter, privacy, invites, business owner, claim, invited customer,
+ * buyer, reviewer, voter, shortlist, reporter, scam check, privacy, invites, business owner, claim, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
  *
  *   npm run test:selenium              Firefox and Chrome
@@ -169,6 +169,15 @@ async function journeys(name) {
     await button('Send report'); await see('error-summary', 'an empty report lists its problems');
     await label('It looks fake'); await type('textarea', 'The same text appears word for word in two other reviews of this product.');
     await button('Send report'); await see('Report sent', 'report is sent');
+
+    part = 'scam check';
+    await d.get(O + '/'); await link('Is this really NaiView?'); await at(/\/trust\/is-this-naiview$/, 'the footer opens the scam check');
+    await type('#f-q', 'offers@naiveiw.com'); await button('Check'); await see('naiveiw.com looks like NaiView but isn’t', 'a lookalike sender is caught');
+    check('the scam warning starts hidden', !(await (await $('.scam-alert')).isDisplayed()));
+    await label('Pay to remove or hide a review');
+    await d.wait(async () => (await $('.scam-alert')).isDisplayed(), 4000).then(() => check('ticking an ask shows the warning', true), () => check('ticking an ask shows the warning', false));
+    await type('#f-text', 'offers@naiveiw.com asked us to pay by UPI to take down a one-star review.'); await button('Send report');
+    await see('Your report is SC-', 'the report gets a number'); await sound('scam check page');
 
     part = 'privacy';
     await d.get(O + '/account/privacy'); let n = mails().length;

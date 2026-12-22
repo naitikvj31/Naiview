@@ -93,7 +93,7 @@ describe('housekeeping', () => {
     expect(eventsLeft.map((r) => r.id).sort()).toEqual([eids.sentRecently, eids.deadLetter].sort());
 
     // Running it again changes nothing.
-    expect(await runHousekeeping(env.deps)).toEqual({ codes: 0, pauses: 0, sessions: 0, confirmations: 0, deletionReminders: 0, erased: 0, copiesEnded: 0, copyRows: 0, staffChallenges: 0, staffSessions: 0, proofFiles: 0, proofReminders: 0, unansweredReviews: 0, orphanReports: 0, invitesEnded: 0, invitesReminded: 0, invitesScrubbed: 0, inviteDrafts: 0, inviteSends: 0, teamNetworks: 0, voteSignals: 0, rateLimits: 0, sentEvents: 0 });
+    expect(await runHousekeeping(env.deps)).toEqual({ codes: 0, pauses: 0, sessions: 0, confirmations: 0, deletionReminders: 0, erased: 0, copiesEnded: 0, copyRows: 0, staffChallenges: 0, staffSessions: 0, proofFiles: 0, proofReminders: 0, unansweredReviews: 0, orphanReports: 0, invitesEnded: 0, invitesReminded: 0, invitesScrubbed: 0, inviteDrafts: 0, inviteSends: 0, teamNetworks: 0, voteSignals: 0, scamReports: 0, rateLimits: 0, sentEvents: 0 });
   });
 
   it('keeps a signed-in person signed in', async () => {
