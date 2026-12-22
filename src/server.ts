@@ -21,6 +21,8 @@ const assetHash = createHash('sha256')
   .update(readFileSync('public/assets/app.js'))
   .update(readFileSync('public/assets/desk.js'))
   .update(readFileSync('public/assets/votes.js'))
+  .update(readFileSync('public/assets/business.css'))
+  .update(readFileSync('public/assets/business.js'))
   .digest('hex')
   .slice(0, 10);
 const config = loadConfig({ APP_ENV: 'development', SITE_URL: `http://localhost:${process.env.PORT ?? 8787}`, ASSET_VERSION: assetHash, ...process.env });

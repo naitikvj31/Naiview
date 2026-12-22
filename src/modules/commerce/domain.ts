@@ -1,6 +1,6 @@
 /** Links out of NaiView (sections 84 and 85): link rules, tags, and which clicks count. Pure. */
 import type { FieldError } from '../../platform/forms';
-import { containsEmail, containsPhone, hostBelongsTo, isShortener } from '../../platform/text';
+import { containsEmail, containsPhone, hostBelongsTo, isShortener, toCsv } from '../../platform/text';
 import { LINK_PURPOSES, type LinkPurpose } from './tables';
 
 export const LINK_ID = /^lnk_[A-Z0-9]{5,10}$/;
@@ -120,4 +120,135 @@ export function deviceClass(ua: string): 'mobile' | 'tablet' | 'desktop' {
   if (/iPad|Tablet/i.test(ua)) return 'tablet';
   if (/Mobi|Android|iPhone/i.test(ua)) return 'mobile';
   return 'desktop';
+}
+
+// ---- Visits report (screen C02) --------------------------------------------------------------------
+
+export const VISITS = { days: 30, chartDays: 14 } as const;
+const DAY_MS = 86_400_000;
+
+/** Time zones a business can read its days in. Offsets are all whole quarter hours, which the counts rely on. */
+export const ZONES: [zone: string, label: string][] = [
+  ['UTC', 'UTC'],
+  ['America/Los_Angeles', 'US Pacific'],
+  ['America/Denver', 'US Mountain'],
+  ['America/Chicago', 'US Central'],
+  ['America/New_York', 'US Eastern'],
+  ['America/Sao_Paulo', 'Brazil (São Paulo)'],
+  ['Europe/London', 'United Kingdom'],
+  ['Europe/Berlin', 'Central Europe'],
+  ['Africa/Lagos', 'West Africa'],
+  ['Africa/Johannesburg', 'South Africa'],
+  ['Africa/Nairobi', 'East Africa'],
+  ['Asia/Riyadh', 'Saudi Arabia'],
+  ['Asia/Dubai', 'United Arab Emirates'],
+  ['Asia/Karachi', 'Pakistan'],
+  ['Asia/Kolkata', 'India'],
+  ['Asia/Kathmandu', 'Nepal'],
+  ['Asia/Dhaka', 'Bangladesh'],
+  ['Asia/Jakarta', 'Indonesia (Jakarta)'],
+  ['Asia/Singapore', 'Singapore'],
+  ['Asia/Tokyo', 'Japan'],
+  ['Australia/Sydney', 'Australia (Sydney)'],
+  ['Pacific/Auckland', 'New Zealand'],
+];
+const ZONE_OF: Record<string, string> = {
+  IN: 'Asia/Kolkata', AE: 'Asia/Dubai', SG: 'Asia/Singapore', GB: 'Europe/London', IE: 'Europe/London', DE: 'Europe/Berlin', FR: 'Europe/Berlin', NL: 'Europe/Berlin', ES: 'Europe/Berlin',
+  IT: 'Europe/Berlin', NP: 'Asia/Kathmandu', BD: 'Asia/Dhaka', PK: 'Asia/Karachi', SA: 'Asia/Riyadh', JP: 'Asia/Tokyo', NG: 'Africa/Lagos', KE: 'Africa/Nairobi', ZA: 'Africa/Johannesburg', NZ: 'Pacific/Auckland',
+};
+/** Any real IANA zone name, such as a browser reports. */
+export function isZone(z: string | undefined | null): z is string {
+  if (!z || z.length > 64 || !/^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+){0,2}$/.test(z)) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: z });
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** The zone for a country with one time zone; countries with several start on UTC. */
+export const zoneFor = (country: string | null | undefined): string => ZONE_OF[country ?? ''] ?? 'UTC';
+export const zoneLabel = (z: string): string => ZONES.find(([k]) => k === z)?.[1] ?? z.replace(/_/g, ' ');
+
+/** Minutes the zone is ahead of UTC at that moment. */
+function offsetMinutes(zone: string, at: number): number {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      .formatToParts(new Date(at))
+      .map((x) => [x.type, x.value]),
+  );
+  const asUtc = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second));
+  return Math.round((asUtc - Math.floor(at / 1000) * 1000) / 60_000);
+}
+
+/** When a calendar day (YYYY-MM-DD) begins in the zone. */
+function dayStart(zone: string, ymd: string): number {
+  const guess = Date.parse(`${ymd}T00:00:00Z`);
+  const first = guess - offsetMinutes(zone, guess) * 60_000;
+  return guess - offsetMinutes(zone, first) * 60_000;
+}
+
+const shift = (ymd: string, days: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+
+/** The last n days in the zone, oldest first, as YYYY-MM-DD, and when each begins, plus when the next day begins. */
+export function lastDays(now: Date, n: number, zone = 'UTC'): { days: string[]; starts: number[] } {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const days = Array.from({ length: n }, (_, i) => shift(today, i - n + 1));
+  return { days, starts: [...days, shift(today, 1)].map((d) => dayStart(zone, d)) };
+}
+
+export const FROM_LABEL: Record<FromPage, string> = {
+  listing: 'Your listing',
+  category: 'Category pages',
+  compare: 'Compare pages',
+  alternatives: 'Alternatives pages',
+  pricing: 'Pricing pages',
+  ask: 'Ask NaiView',
+};
+const DEVICE_LABEL: Record<string, string> = { mobile: 'Phone', desktop: 'Computer', tablet: 'Tablet' };
+export const NOT_COUNTED: [reason: 'bot' | 'prefetch' | 'repeat', label: string, why: string][] = [
+  ['bot', 'Bots and crawlers', 'Crawlers, headless browsers and link checkers'],
+  ['prefetch', 'Previews and prefetches', 'A browser or chat app loading the link before anyone clicks'],
+  ['repeat', 'Repeat clicks', 'A second click from one device within 30 seconds counts once'],
+];
+
+export const deviceLabel = (d: string): string => DEVICE_LABEL[d] ?? 'Other';
+
+export function countryName(code: string | null): string {
+  if (!code || !/^[A-Z]{2}$/.test(code) || code === 'XX' || code === 'T1') return 'Unknown';
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+export interface Visits {
+  zone: string;
+  days: string[];
+  all: number;
+  counted: number;
+  notCounted: Record<'bot' | 'prefetch' | 'repeat', number>;
+  perDay: { day: string; all: number; counted: number }[];
+  byPage: [string, number][];
+  byCountry: [string, number][];
+  byDevice: [string, number][];
+}
+
+/** Counts only: days, pages, countries and devices. Never an address, email or name. */
+export function visitsCsv(name: string, v: Visits): string {
+  const rows: (string | number)[][] = [
+    [`Visits NaiView sent to ${name}'s website, ${v.days[0]} to ${v.days.at(-1)}, days in ${zoneLabel(v.zone)} time (${v.zone})`],
+    ['Day', 'Visits', 'Counted after checks'],
+    ...v.perDay.map((d) => [d.day, d.all, d.counted]),
+    [],
+    ['Not counted', 'Visits'],
+    ...NOT_COUNTED.map(([k, label]) => [label, v.notCounted[k]]),
+    [],
+    ['Counted visits by', 'Name', 'Visits'],
+    ...v.byPage.map(([k, n]) => ['Page', k, n]),
+    ...v.byCountry.map(([k, n]) => ['Country', k, n]),
+    ...v.byDevice.map(([k, n]) => ['Device', k, n]),
+  ];
+  return toCsv(rows);
 }

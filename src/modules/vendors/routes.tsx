@@ -295,9 +295,14 @@ export function vendorRoutes() {
           <Card>
             <h2 class="h2">Website links</h2>
             <p class="p">Choose where Visit website, Pricing and Free trial send buyers, and see how many visits NaiView sends you.</p>
-            <LinkButton href={`/business/listings/${l.slug}/links`} icon="link">
-              Manage website links
-            </LinkButton>
+            <div class="row">
+              <LinkButton href={`/business/listings/${l.slug}/links`} icon="link">
+                Manage website links
+              </LinkButton>
+              <LinkButton href={`/business/listings/${l.slug}/visits`} kind="secondary" icon="chart">
+                Visits report
+              </LinkButton>
+            </div>
           </Card>
           <Card>
             <h2 class="h2">Review statuses</h2>

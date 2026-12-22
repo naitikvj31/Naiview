@@ -11,9 +11,10 @@ import type { FieldError } from '../../platform/forms';
 import { type ListingRow, listingBySlug } from '../catalog';
 import { requireViewer } from '../identity';
 import { canEditListing, provedDomain, roleFor } from '../vendors';
-import { COUNTRIES, fromPage, LINK_ID, PURPOSE_LABEL, validateLink } from './domain';
+import { COUNTRIES, fromPage, isZone, LINK_ID, PURPOSE_LABEL, validateLink, visitsCsv, zoneFor } from './domain';
 import * as svc from './service';
 import { LINK_PURPOSES, type LinkPurpose } from './tables';
+import { type By, VisitsPage } from './visits-views';
 
 const NOINDEX = { robots: 'noindex, nofollow' as const };
 
@@ -203,6 +204,11 @@ export function commerceRoutes() {
             </div>
           )}
           <p class="small">Not counted: crawlers, link previews, prefetches, and a second click from the same device within 30 seconds.</p>
+          <div class="row">
+            <LinkButton href={`/business/listings/${l.slug}/visits`} kind="secondary" icon="chart">
+              Visits report
+            </LinkButton>
+          </div>
         </Card>
         {canEdit ? (
           <Card>
@@ -237,6 +243,41 @@ export function commerceRoutes() {
     const done = c.req.query('done');
     const flash = done === 'added' ? 'Link added. It works on your listing straight away.' : done === 'stopped' ? 'Link stopped. Buttons using it are hidden now.' : undefined;
     return linksPage(c, found.listing, found.canEdit, blank, [], 200, flash);
+  });
+
+  /** The zone picked on the page, else the browser's (its cookie), else the visitor's country's, else UTC. */
+  function zoneOf(c: Ctx): { zone: string; guessed: boolean } {
+    const picked = c.req.query('tz');
+    if (isZone(picked)) return { zone: picked, guessed: false };
+    const browser = readCookie(c, 'nv_tz');
+    if (isZone(browser)) return { zone: browser, guessed: false };
+    return { zone: zoneFor(c.req.header('cf-ipcountry')?.toUpperCase()), guessed: true };
+  }
+
+  // Screen C02: what the links bring. Every team role can see it.
+  r.get('/business/listings/:slug/visits', requireViewer('business'), async (c) => {
+    const found = await loadEditable(c);
+    if (!found) return notFound(c);
+    const l = found.listing;
+    const q = c.req.query('by');
+    const by: By = q === 'country' || q === 'device' ? q : 'page';
+    const { zone, guessed } = zoneOf(c);
+    const [v, links] = await Promise.all([svc.visitsOf(c.var.deps, l.id, zone), svc.linksOf(c.var.deps.db, l.id)]);
+    return render(
+      c,
+      { ...NOINDEX, title: `Visits from NaiView for ${l.name} | NaiView`, area: 'business' },
+      <VisitsPage listing={l} v={v} by={by} hasLinks={links.length > 0} picked={c.req.query('tz') === zone} guessed={guessed} />,
+    );
+  });
+
+  r.get('/business/listings/:slug/visits.csv', requireViewer('business'), async (c) => {
+    const found = await loadEditable(c);
+    if (!found) return notFound(c);
+    const l = found.listing;
+    const v = await svc.visitsOf(c.var.deps, l.id, zoneOf(c).zone);
+    c.header('Content-Type', 'text/csv; charset=utf-8');
+    c.header('Content-Disposition', `attachment; filename="naiview-visits-${l.slug}-${v.days.at(-1)}.csv"`);
+    return c.body(visitsCsv(l.name, v));
   });
 
   r.post('/business/listings/:slug/links', requireViewer('business'), async (c) => {

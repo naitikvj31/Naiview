@@ -180,6 +180,12 @@ export function Document(props: { meta: PageMeta; children: Child }) {
           <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
           <link rel="stylesheet" href={`/assets/app.css?v=${v}`} />
           <script src={`/assets/app.js?v=${v}`} defer></script>
+          {m.area === 'business' ? (
+            <>
+              <link rel="stylesheet" href={`/assets/business.css?v=${v}`} />
+              <script src={`/assets/business.js?v=${v}`} defer></script>
+            </>
+          ) : null}
           {(m.jsonLd ?? []).map((d) => (
             <script type="application/ld+json">{raw(jsonForScript(d))}</script>
           ))}

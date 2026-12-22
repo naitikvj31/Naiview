@@ -192,3 +192,13 @@ export const formatMonth = (d: Date): string => MONTH.format(d);
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${num(n)} ${n === 1 ? one : many}`;
 }
+
+/** A CSV file a spreadsheet opens safely: no cell runs as a formula. */
+export function toCsv(rows: (string | number)[][]): string {
+  const cell = (v: string | number) => {
+    let s = String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return `${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
+}

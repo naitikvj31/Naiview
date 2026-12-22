@@ -1,4 +1,5 @@
 /** Review insights for businesses (section 54, screen K10): pure rules, no database. */
+import { toCsv } from '../../platform/text';
 
 export const PERIODS = {
   '30d': { days: 30, label: '30 days' },
@@ -179,13 +180,6 @@ export function byMonth(facts: Fact[]): Group[] {
   return [...months].map(([k, ratings]) => group(k, k, ratings));
 }
 
-/** A spreadsheet can't run a cell as a formula. */
-function cell(v: string | number): string {
-  let s = String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 /** Totals only: stars, part ratings, sources, sizes, months and link counts. Never a name, email or phone number. */
 export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to: Date; summary: Summary; months: Group[]; funnel: Funnel }): string {
   const s = o.summary;
@@ -204,5 +198,5 @@ export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to
   groups('Month', o.months);
   s.needs.forEach((g) => rows.push(['Does it do the job', g.label, g.count ?? hidden, g.works === null ? '' : `${pct(g.works)} say it works`]));
   for (const [k, label] of STEPS) rows.push(['One-time links', label, o.funnel[k], '']);
-  return `${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
+  return toCsv(rows);
 }

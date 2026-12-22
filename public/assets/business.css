@@ -1,0 +1,11 @@
+/* Business pages only, loaded after app.css. Public pages never download it. */
+/* Visits report (C02). Bars use height classes: inline styles are blocked. */
+.vchart { position: relative; padding-top: 20px; }
+.vchart-top { position: absolute; top: 0; left: 0; }
+.vbars, .vbars-x { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px; }
+.vbars { height: 160px; align-items: end; border-top: 1px dashed var(--line); border-bottom: 1px solid var(--field); }
+.vbars li { height: 100%; display: flex; align-items: flex-end; }
+.vbars i { display: block; width: 100%; background: var(--teal); border-radius: 4px 4px 0 0; }
+.vbars-x { text-align: center; padding-top: 4px; }
+@media (max-width: 520px) { .vbars-x li:nth-child(even) { visibility: hidden; } }
+.vh0{height:0%}.vh5{height:5%}.vh10{height:10%}.vh15{height:15%}.vh20{height:20%}.vh25{height:25%}.vh30{height:30%}.vh35{height:35%}.vh40{height:40%}.vh45{height:45%}.vh50{height:50%}.vh55{height:55%}.vh60{height:60%}.vh65{height:65%}.vh70{height:70%}.vh75{height:75%}.vh80{height:80%}.vh85{height:85%}.vh90{height:90%}.vh95{height:95%}.vh100{height:100%}

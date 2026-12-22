@@ -218,6 +218,12 @@ async function journeys(name) {
     const csv = await d.executeScript(`return fetch(document.querySelector('a[href*="insights.csv"]').href).then(async (r) => [r.status, r.headers.get('content-type'), await r.text()])`);
     check('the CSV downloads', csv[0] === 200 && csv[1].startsWith('text/csv') && csv[2].includes('One-time links,Sent,'), csv.slice(0, 2).join(' '));
     check('the CSV has no emails', !csv[2].includes('@'));
+    // A visit from a person's browser (this robot's own browser counts as a bot), then the visits report in the browser's zone.
+    await fetch(`${O}/go/lnk_PATNG1`, { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0 (Macintosh) Chrome/130', 'cf-connecting-ip': `10.77.${name.length}.7` } });
+    await d.get(O + '/business/listings/patang-crm'); await link('Visits report'); await at(/\/visits$/, 'visits report'); await sound('visits page');
+    const zone = await d.executeScript('return Intl.DateTimeFormat().resolvedOptions().timeZone');
+    await see(zone === 'Asia/Kolkata' ? 'Days are India time.' : 'Days are ', `days follow the browser’s zone (${zone})`);
+    await choose('#f-tz', 'America/New_York'); await at(/tz=America%2FNew_York/, 'another time zone'); await see('Days are US Eastern time.', 'days change zone');
     await signOut();
 
     part = 'claim';

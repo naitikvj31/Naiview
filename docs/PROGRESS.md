@@ -307,6 +307,13 @@ Sources of truth:
   - Different from the design on purpose: no phone number (we have none) and nothing about invoices (billing isn't built).
   - No J09 “report received” email: the address isn't confirmed, so sending to it would let anyone make NaiView email strangers. The page shows the report number instead, and support writes back by hand.
   - Checks: 613 tests, 514 browser tests (261 desktop, 253 phone), Selenium 254 checks in Firefox and 276 in Chrome. Lighthouse 100 on all 16 runs; pages 135.1 to 209.5 KB (0.3 KB more, the footer link and stylesheet), script 16.2 KB; Worker 640.9 KiB gzip.
+- [x] Visits from NaiView (C02, with C04's report), 2026-12-23
+  - `/business/listings/{slug}/visits`, from the dashboard and the Website links page; every team role can see it. Last 30 days: visits sent, counted after checks, top page, share on phones; counted visits for the last 14 days as bars (CSS only; “Show as a table” for the numbers); where they came from by page, country or device; what wasn't counted (bots, previews and prefetches, repeat clicks).
+  - Days follow the reader's own time zone, because NaiView is used worldwide. Signed-in browsers keep their zone in an `nv_tz` cookie (set by app.js). Without it, the visitor's country picks the zone when it has only one; otherwise UTC. A picker changes it, and the CSV follows. Counts are grouped by quarter hour, so half-hour and 45-minute zones and summer time come out right.
+  - CSV of the same counts, with no IP addresses, emails or names. Cells can't run as formulas (`toCsv` in platform/text, now shared with review insights).
+  - Not built yet: trials and demos reported back by the business (needs the conversions API), leads, and “your own office” filtering.
+  - Its chart styles and the time zone script are in `business.css` and `business.js`, which only business pages load, so public pages stay the same size.
+  - Checks: 624 tests, 516 browser tests (262 desktop, 254 phone), Selenium 262 checks in Firefox and 284 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.5 KB, script 16.2 KB); Worker 646.2 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

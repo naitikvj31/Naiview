@@ -1,5 +1,5 @@
 /** Commerce use cases: resolve /go/ links, count clicks, manage a seller's website links. */
-import { and, count, desc, eq, gt, inArray, ne } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, inArray, ne, sql } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -7,7 +7,7 @@ import { audit } from '../../platform/store';
 import { hostBelongsTo } from '../../platform/text';
 import { type ListingRow, listingById } from '../catalog';
 import { provedDomain } from '../vendors';
-import { classifyClick, deviceClass, type FromPage, LINK_ALPHABET, taggedUrl, type ValidLink } from './domain';
+import { classifyClick, countryName, deviceClass, deviceLabel, FROM_LABEL, type FromPage, fromPage, LINK_ALPHABET, lastDays, taggedUrl, type ValidLink, type Visits, VISITS } from './domain';
 import { blockedDomains, clicks, type LinkPurpose, outboundLinks } from './tables';
 
 export type LinkRow = typeof outboundLinks.$inferSelect;
@@ -150,4 +150,48 @@ export async function clickCounts(deps: Deps, listingId: string): Promise<Map<st
     out.set(r.linkId, e);
   }
   return out;
+}
+
+/** The visits report (screen C02): the last 30 days in the business's chosen zone, from five small grouped counts. */
+export async function visitsOf(deps: Deps, listingId: string, zone: string): Promise<Visits> {
+  const { days, starts } = lastDays(deps.now(), VISITS.days, zone);
+  const db = deps.db;
+  const inWindow = and(eq(clicks.listingId, listingId), gte(clicks.createdAt, new Date(starts[0]!)));
+  const counted = and(inWindow, eq(clicks.counted, true));
+  // Quarter hours: every zone's day starts on one, so each falls wholly inside a day.
+  const quarter = sql<number>`floor(extract(epoch from ${clicks.createdAt}) / 900)::bigint`;
+  const [quarters, reasons, pages, countries, devices] = await Promise.all([
+    db.select({ q: quarter, counted: clicks.counted, n: count() }).from(clicks).where(inWindow).groupBy(quarter, clicks.counted).orderBy(quarter),
+    db.select({ reason: clicks.notCountedReason, n: count() }).from(clicks).where(and(inWindow, eq(clicks.counted, false))).groupBy(clicks.notCountedReason),
+    db.select({ k: clicks.fromPage, n: count() }).from(clicks).where(counted).groupBy(clicks.fromPage),
+    db.select({ k: clicks.country, n: count() }).from(clicks).where(counted).groupBy(clicks.country),
+    db.select({ k: clicks.deviceClass, n: count() }).from(clicks).where(counted).groupBy(clicks.deviceClass),
+  ]);
+  const list = days.map((day) => ({ day, all: 0, counted: 0 }));
+  let i = 0;
+  for (const r of quarters) {
+    const at = Number(r.q) * 900_000;
+    while (i < list.length - 1 && at >= starts[i + 1]!) i++;
+    if (at < starts[i]! || at >= starts[i + 1]!) continue;
+    list[i]!.all += r.n;
+    if (r.counted) list[i]!.counted += r.n;
+  }
+  const notCounted = { bot: 0, prefetch: 0, repeat: 0 };
+  for (const r of reasons) if (r.reason === 'bot' || r.reason === 'prefetch' || r.reason === 'repeat') notCounted[r.reason] += r.n;
+  const ranked = (rows: { k: string | null; n: number }[], label: (k: string | null) => string): [string, number][] => {
+    const m = new Map<string, number>();
+    for (const r of rows) m.set(label(r.k), (m.get(label(r.k)) ?? 0) + r.n);
+    return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  };
+  return {
+    zone,
+    days,
+    all: list.reduce((t, d) => t + d.all, 0),
+    counted: list.reduce((t, d) => t + d.counted, 0),
+    notCounted,
+    perDay: list,
+    byPage: ranked(pages, (k) => FROM_LABEL[fromPage(k ?? undefined)]),
+    byCountry: ranked(countries, countryName),
+    byDevice: ranked(devices, (k) => deviceLabel(k ?? '')),
+  };
 }
