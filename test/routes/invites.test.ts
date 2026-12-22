@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus, runHousekeeping } from '../../src/app';
 import { listings } from '../../src/modules/catalog/tables';
 import { users } from '../../src/modules/identity/tables';
+import { forgetInvitee, invitesExport } from '../../src/modules/invites';
 import { INVITE, MSG } from '../../src/modules/invites/domain';
 import { inviteBatches, inviteSends, inviteStops, reviewLinks } from '../../src/modules/invites/tables';
 import { reviews } from '../../src/modules/reviews/tables';
@@ -388,6 +389,60 @@ describe('stopping invites', () => {
     const res = await rival.post('/business/listings/meghdoot-crm/invites', one('nisha@pinewood.example', { first_name: 'Nisha' }));
     expect(await res.text()).toContain('asked not to get review invites');
     expect((await new Browser(env).get(`${stop.slice(0, -1)}0`)).status).toBe(404);
+
+    // E06 once, to the address the invite went to, with the way back.
+    const e06 = () => env.mailer.sent.filter((m) => m.to === 'nisha@pinewood.example' && m.kind === 'E06');
+    expect(e06()).toHaveLength(1);
+    expect(e06()[0]!.text).toContain(`${ORIGIN}/account/invites`);
+    await new Browser(env).post(stop, {});
+    expect(e06()).toHaveLength(1);
+  });
+
+  it('turns invites back on only for someone signed in with that address', async () => {
+    const out = await new Browser(env).get('/account/invites');
+    expect(out.status).toBe(303);
+    expect(out.headers.get('location')).toMatch(/^\/signin/);
+
+    const nisha = new Browser(env);
+    await nisha.signIn('nisha@pinewood.example');
+    expect(await (await nisha.get('/account')).text()).toContain('href="/account/invites"');
+    const off = await (await nisha.get('/account/invites')).text();
+    expect(off).toContain('Review invites are off');
+    expect(off).toContain('Turn invites back on');
+
+    const on = await nisha.post('/account/invites', { invites: 'on' });
+    expect(on.headers.get('location')).toBe('/account/invites');
+    expect(await (await nisha.get('/account/invites')).text()).toContain('Review invites are on');
+    const hash = await env.deps.keys.hash('email', 'nisha@pinewood.example');
+    expect(await env.deps.db.select().from(inviteStops).where(eq(inviteStops.emailHash, hash))).toEqual([]);
+    expect((await rival.post('/business/listings/meghdoot-crm/invites', one('nisha@pinewood.example', { first_name: 'Nisha' }))).status).toBe(303);
+    expect(env.mailer.lastTo('nisha@pinewood.example', 'E01')!.text).toContain('Meghdoot');
+
+    // Stopping from the account closes the open invite and sends no E06: the page already says so.
+    await nisha.post('/account/invites', { invites: 'off' });
+    expect(await env.deps.db.select().from(inviteStops).where(eq(inviteStops.emailHash, hash))).toHaveLength(1);
+    expect((await linkFor('nisha@pinewood.example')).status).toBe('cancelled');
+    expect(env.mailer.sent.filter((m) => m.to === 'nisha@pinewood.example' && m.kind === 'E06')).toHaveLength(1);
+    await nisha.post('/account/invites', { invites: 'maybe' });
+    expect(await env.deps.db.select().from(inviteStops).where(eq(inviteStops.emailHash, hash))).toHaveLength(1);
+  });
+
+  it('puts the invites in a data copy and forgets them when the account goes', async () => {
+    const hash = await env.deps.keys.hash('email', 'nisha@pinewood.example');
+    const [me] = await env.deps.db.select().from(users).where(eq(users.emailHash, hash));
+    const copy = await invitesExport(env.deps, me!.id);
+    expect(copy.invitesStoppedAt).toBeInstanceOf(Date);
+    // Both were sent at the same test-clock moment, so their order is not fixed.
+    expect(copy.invites.map((i) => [i.business, i.status, i.cancelledBy]).sort()).toEqual([
+      ['Meghdoot Cloud', 'cancelled', 'customer'],
+      ['Patang Labs', 'cancelled', 'customer'],
+    ]);
+    expect(JSON.stringify(copy)).not.toContain('nisha@');
+
+    expect(await forgetInvitee(env.deps.db, hash, env.clock.now)).toBe(2);
+    expect(await env.deps.db.select().from(reviewLinks).where(eq(reviewLinks.emailHash, hash))).toEqual([]);
+    // The stop stays, so no business can start again.
+    expect(await env.deps.db.select().from(inviteStops).where(eq(inviteStops.emailHash, hash))).toHaveLength(1);
   });
 });
 

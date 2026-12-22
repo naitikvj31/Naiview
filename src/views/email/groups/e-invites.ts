@@ -99,7 +99,7 @@ const E05 = define({
 });
 
 const E06 = define({
-  ...row('E06', 'You won’t get review invites', 'Later', 'Customer', 'The customer stops all invites, from every business'),
+  ...row('E06', 'You won’t get review invites', 'Now', 'Customer', 'The customer stops all invites, from every business'),
   sample: { firstName: 'Kavya' },
   build: (v, ctx) => ({
     stream: 'account',
@@ -109,7 +109,7 @@ const E06 = define({
     blocks: [
       { kind: 'h', text: 'Review invites stopped' },
       { kind: 'p', text: md`Hi ${v.firstName}, no business can send you a review invite through NaiView now. You can still write a review on your own any time.` },
-      { kind: 'button2', label: 'Turn invites back on', href: at(ctx.siteUrl, '/account#emails') },
+      { kind: 'button2', label: 'Turn invites back on', href: at(ctx.siteUrl, '/account/invites') },
     ],
   }),
 });

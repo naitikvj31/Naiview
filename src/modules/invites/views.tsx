@@ -468,3 +468,35 @@ export function StopPage(props: { token: string; done: boolean }) {
     />
   );
 }
+
+/** Board 33: review invites in your account. The button in E06 opens this. */
+export function AccountInvitesPage(props: { stoppedOn: Date | null; csrf: string }) {
+  const off = props.stoppedOn !== null;
+  const back = (
+    <LinkButton href="/account#emails" kind="secondary">
+      Back to your account
+    </LinkButton>
+  );
+  return (
+    <LinkState
+      icon="mail"
+      tone="teal"
+      title={off ? 'Review invites are off' : 'Review invites are on'}
+      text={
+        off
+          ? `You stopped them on ${formatDate(props.stoppedOn!)}. No business can send you one through NaiView.`
+          : `A business can invite you to review a product you bought from it. Nobody gets more than ${INVITE.perPersonIn30Days} invite emails in 30 days, and each one has a link to stop them.`
+      }
+      actions={
+        <>
+          <form method="post" action="/account/invites">
+            <CsrfField token={props.csrf} />
+            <input type="hidden" name="invites" value={off ? 'on' : 'off'} />
+            <Button kind={off ? 'primary' : 'secondary'}>{off ? 'Turn invites back on' : 'Stop review invites'}</Button>
+          </form>
+          {back}
+        </>
+      }
+    />
+  );
+}

@@ -15,6 +15,7 @@ import {
   accountExport, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
 import { eraseAuthor, liveReviewCount, proofFilesOf, reportsExport, reviewsExport } from '../reviews';
+import { forgetInvitee, invitesExport } from '../invites';
 import { forgetUser } from '../trust';
 import { leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
 import { DAY_MS, DELETION, EXPORT, type ExportPart, fileSize, partsOf } from './domain';
@@ -129,7 +130,7 @@ export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise
 }
 
 const README: Record<ExportPart, string> = {
-  account: 'account.json: your profile, your email choices and the business teams you belong to',
+  account: 'account.json: your profile, your email choices and the business teams you belong to; review-invites.json: invites businesses sent you, while we keep them',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions',
   reports: 'reports.json: the reports you sent about reviews',
   signins: 'sign-ins.json: the devices you signed in on, and what you did with your account',
@@ -143,7 +144,10 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
   const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
   const entries: ZipEntry[] = [];
   for (const part of row.parts) {
-    if (part === 'account') entries.push({ name: 'account.json', data: json({ ...me.account, businessTeams: await teamsOf(deps, row.userId) }) });
+    if (part === 'account') {
+      entries.push({ name: 'account.json', data: json({ ...me.account, businessTeams: await teamsOf(deps, row.userId) }) });
+      entries.push({ name: 'review-invites.json', data: json(await invitesExport(deps, row.userId)) });
+    }
     if (part === 'reviews') entries.push({ name: 'reviews.json', data: json(await reviewsExport(deps.db, row.userId)) });
     if (part === 'reports') entries.push({ name: 'reports.json', data: json(await reportsExport(deps.db, row.userId)) });
     if (part === 'signins') entries.push({ name: 'sign-ins.json', data: json({ signIns: me.signIns, history: me.history }) });
@@ -267,6 +271,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     const reviews = await eraseAuthor(tx, user.id, keep, now);
     const teams = await leaveAllTeams(tx, user.id);
     await forgetUser(tx, user.id);
+    await forgetInvitee(tx, user.emailHash, now);
     const copies = await tx.delete(dataExports).where(eq(dataExports.userId, user.id)).returning({ storeKey: dataExports.storeKey });
     for (const { storeKey } of copies) if (storeKey) await emit(tx, 'privacy.copy_dropped', { storeKey }, now);
     await eraseAccount(tx, user, { keptReviews: reviews.kept, deletedReviews: reviews.deleted, leftTeams: teams }, now);

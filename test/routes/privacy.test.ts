@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus, runHousekeeping } from '../../src/app';
 import { listingStats } from '../../src/modules/discovery/tables';
 import { confirmations, sessions, users } from '../../src/modules/identity/tables';
+import { reviewLinks } from '../../src/modules/invites/tables';
 import { type LedgerEntry, replayLedger } from '../../src/modules/privacy';
 import { dataExports } from '../../src/modules/privacy/tables';
 import { reviews } from '../../src/modules/reviews/tables';
@@ -156,7 +157,8 @@ describe('download your data', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="naiview-data-\d{4}-\d{2}-\d{2}\.zip"$/);
     const files = unzip(new Uint8Array(await res.arrayBuffer()));
-    expect([...files.keys()]).toEqual(['README.txt', 'account.json', 'reviews.json', 'sign-ins.json']);
+    expect([...files.keys()]).toEqual(['README.txt', 'account.json', 'review-invites.json', 'reviews.json', 'sign-ins.json']);
+    expect(JSON.parse(text(files.get('review-invites.json')))).toEqual({ invitesStoppedAt: null, invites: [] });
     expect(JSON.parse(text(files.get('account.json'))).email).toBe(email());
     const mine = JSON.parse(text(files.get('reviews.json'))) as Record<string, unknown>[];
     expect(mine.length).toBeGreaterThan(0);
@@ -274,6 +276,12 @@ describe('deleting an account', () => {
     expect(lLive.length).toBeGreaterThan(0);
     const listingId = lLive[0]!.listingId;
     const [statsBefore] = await env.deps.db.select().from(listingStats).where(eq(listingStats.listingId, listingId));
+    const business = new Browser(env);
+    await business.signIn('riya@patangcrm.example', 'business');
+    const sent = await business.post('/business/listings/patang-crm/invites', { first_name: 'Asha', email: keeper(), days: '30', consent: 'yes' });
+    expect(sent.status).toBe(303);
+    const keeperHash = await env.deps.keys.hash('email', keeper());
+    const [invite] = await env.deps.db.select().from(reviewLinks).where(eq(reviewLinks.emailHash, keeperHash));
 
     env.clock.advance(27 * DAY + 3_600_000);
     expect((await housekeeping()).deletionReminders).toBe(2);
@@ -295,6 +303,9 @@ describe('deleting an account', () => {
     const [statsAfter] = await env.deps.db.select().from(listingStats).where(eq(listingStats.listingId, listingId));
     expect(statsAfter!.reviewCount).toBe(statsBefore!.reviewCount - lLive.filter((r) => r.listingId === listingId).length);
     expect(env.edge.purged.flat()).toContain(`l-${listingId}`);
+    // An invite to the old address closes, and the business's copy of the name and email goes now.
+    const [gone] = await env.deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, invite!.id));
+    expect([gone!.status, gone!.cancelledBy, gone!.emailEnc, gone!.firstNameEnc, gone!.emailHash]).toEqual(['cancelled', 'customer', null, null, null]);
 
     // The last email goes to the old address, which travelled encrypted.
     expect(env.mailer.lastTo(keeper(), 'B06')!.text).toContain('stay up under the name “Former member”');

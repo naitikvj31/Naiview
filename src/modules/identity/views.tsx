@@ -314,6 +314,9 @@ export function AccountPage(props: {
                 <Button kind="secondary">Save email choices</Button>
               </div>
             </form>
+            <p class="p">
+              <a href="/account/invites">Review invites from businesses</a>: turn them on or off.
+            </p>
           </Card>
         </div>
         <div class="side">

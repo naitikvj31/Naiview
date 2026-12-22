@@ -13,7 +13,7 @@ import { requireViewer, signInWithCode } from '../identity';
 import { canEditListing, provedDomain, roleFor } from '../vendors';
 import { checkEmail, cleanFirstName, CODE, INVITE, LINK_ID, MSG } from './domain';
 import * as svc from './service';
-import { CheckPage, InvitesPage, LinkPage, LinkState, type LinkStateProps, type OneForm, StopPage } from './views';
+import { AccountInvitesPage, CheckPage, InvitesPage, LinkPage, LinkState, type LinkStateProps, type OneForm, StopPage } from './views';
 
 const NOINDEX = { robots: 'noindex, nofollow' as const };
 const BLANK: OneForm = { firstName: '', email: '', days: String(INVITE.daysMax), consent: false };
@@ -339,6 +339,21 @@ export function invitesRoutes() {
     if (!emailHash) return notFound(c);
     await svc.stopInvites(c.var.deps, emailHash);
     return render(c, meta('Review invites stopped'), <StopPage token={token} done />);
+  });
+
+
+  // ---- Review invites in your account ---------------------------------------------------------------------
+
+  r.get('/account/invites', requireViewer(), async (c) => {
+    const stopped = await svc.stoppedOn(c.var.deps, c.var.viewer!.id);
+    return render(c, meta(stopped ? 'Review invites are off' : 'Review invites are on'), <AccountInvitesPage stoppedOn={stopped} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/account/invites', requireViewer(), async (c) => {
+    const body = await c.req.parseBody();
+    const want = str(body, 'invites');
+    if (want === 'on' || want === 'off') await svc.setInvites(c.var.deps, c.var.viewer!.id, want === 'on');
+    return c.redirect('/account/invites', 303);
   });
 
   return r;

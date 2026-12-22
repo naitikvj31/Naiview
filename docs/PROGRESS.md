@@ -226,8 +226,10 @@ Sources of truth:
   - Wrong codes are counted per network: after 10 in 15 minutes every link check from it pauses, right codes too. Invite and stop pages tell no other site their address.
   - Every email has “Stop review invites”, one click from mail apps too. It stops invites from every business and keeps only a hash of the email.
   - The business sees Sent, Opened, Used, Ended or Cancelled, never the stars, and masked emails. Names and emails are encrypted and deleted 30 days after the invite ends; file checks are deleted after an hour.
-  - Emails E01, E03 and E05 now send. The privacy notice and the data page say what an invite keeps and for how long. Boards 28 to 33 on the canvas.
-  - Checks: 527 tests (37 new), 498 browser tests (253 desktop, 245 phone). Lighthouse still 100 on all 16 runs; the style sheet grew 147 bytes gzipped; Worker 610 KiB gzip (593 before).
+  - Emails E01, E03, E05 and E06 now send. The privacy notice and the data page say what an invite keeps and for how long. Boards 28 to 33 on the canvas.
+  - Stopping from an email link sends E06. Its button opens /account/invites, where only someone signed in with that address can turn invites off or back on.
+  - A data copy's account part now holds review-invites.json. Deleting an account closes its open invites and deletes their names and emails at once; a stop stays, as a hash.
+  - Checks: 529 tests (39 new), 500 browser tests (254 desktop, 246 phone). Lighthouse still 100 on all 16 runs; the style sheet grew 147 bytes gzipped; Worker 611 KiB gzip (593 before).
 
 ## Module wiring plan (no import cycles)
 

@@ -6,7 +6,7 @@ export type ExportPart = (typeof EXPORT_PARTS)[number];
 
 /** The checkbox label, and the short name used in sentences ("a copy of your account and reviews"). */
 export const PART_LABEL: Record<ExportPart, [string, string]> = {
-  account: ['Account and email choices', 'account'],
+  account: ['Account, email choices and review invites', 'account'],
   reviews: ['Reviews, with business replies and our decisions', 'reviews'],
   reports: ['Reports you sent', 'reports'],
   signins: ['Sign-in history', 'sign-in history'],

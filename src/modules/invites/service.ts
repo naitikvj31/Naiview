@@ -1,5 +1,5 @@
 /** Review invites (section 17): one-time links a business sends through NaiView, and what happens to them. */
-import { and, count, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { randomBytes, randomToken, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -451,13 +451,74 @@ export async function readStop(deps: Pick<Deps, 'keys'>, token: string): Promise
   return m && (await deps.keys.verify('invite-stop', m[1]!, m[2]!)) ? m[1]! : null;
 }
 
-export async function stopInvites(deps: Deps, emailHash: string): Promise<void> {
+/** True when this address wasn't stopped before. Only a stop from an email link sends E06: the account page shows the result itself. */
+export async function stopInvites(deps: Deps, emailHash: string, tell = true): Promise<boolean> {
   const now = deps.now();
-  await deps.db.transaction(async (tx) => {
-    await tx.insert(inviteStops).values({ emailHash, at: now }).onConflictDoNothing();
+  return deps.db.transaction(async (tx) => {
+    const fresh = await tx.insert(inviteStops).values({ emailHash, at: now }).onConflictDoNothing().returning({ h: inviteStops.emailHash });
     // Reminders stop too: every open invite to this person closes.
     await tx.update(reviewLinks).set({ status: 'cancelled', cancelledBy: 'customer', closedAt: now }).where(and(eq(reviewLinks.emailHash, emailHash), eq(reviewLinks.status, 'open')));
+    if (fresh.length && tell) await emit(tx, 'invite.stopped', { emailHash }, now);
+    return fresh.length > 0;
   });
+}
+
+// ---- Review invites in your account -----------------------------------------------------------------------
+
+/** When the signed-in person stopped invites, or null while businesses may invite them. */
+export async function stoppedOn(deps: Pick<Deps, 'db'>, userId: string): Promise<Date | null> {
+  const h = await emailKeyOf(deps, userId);
+  if (!h) return null;
+  const [s] = await deps.db.select({ at: inviteStops.at }).from(inviteStops).where(eq(inviteStops.emailHash, h)).limit(1);
+  return s?.at ?? null;
+}
+
+/** Signed in proves the address is theirs, which the hash in a stop link alone can't. */
+export async function setInvites(deps: Deps, userId: string, on: boolean): Promise<void> {
+  const h = await emailKeyOf(deps, userId);
+  if (!h) return;
+  const now = deps.now();
+  if (!on) await stopInvites(deps, h, false);
+  await deps.db.transaction(async (tx) => {
+    if (on) await tx.delete(inviteStops).where(eq(inviteStops.emailHash, h));
+    await audit(tx, { actorId: userId, actorKind: 'user', action: on ? 'invites.allowed' : 'invites.stopped', target: `user:${userId}`, detail: {} }, now);
+  });
+}
+
+/** review-invites.json in a data copy: what businesses sent this person, while we still keep it. */
+export async function invitesExport(deps: Pick<Deps, 'db'>, userId: string) {
+  const h = await emailKeyOf(deps, userId);
+  if (!h) return { invitesStoppedAt: null, invites: [] };
+  const [stop] = await deps.db.select({ at: inviteStops.at }).from(inviteStops).where(eq(inviteStops.emailHash, h)).limit(1);
+  const links = await deps.db.select().from(reviewLinks).where(and(eq(reviewLinks.emailHash, h), eq(reviewLinks.test, false))).orderBy(desc(reviewLinks.createdAt), desc(reviewLinks.id));
+  const invites = [];
+  for (const l of links) {
+    const listing = await listingById(deps.db, l.listingId);
+    invites.push({
+      business: listing?.companyName ?? null,
+      product: listing?.name ?? null,
+      sentAt: l.createdAt,
+      worksUntil: l.expiresAt,
+      status: l.status,
+      cancelledBy: l.cancelledBy,
+      openedAt: l.openedAt,
+      remindedAt: l.remindedAt,
+      usedAt: l.usedAt,
+      closedAt: l.closedAt,
+    });
+  }
+  return { invitesStoppedAt: stop?.at ?? null, invites };
+}
+
+/** Account erasure: open invites close and the name and email go now, not 30 days later. A stop stays, as a hash, or invites could start again. */
+export async function forgetInvitee(db: Db, emailHash: string, now: Date): Promise<number> {
+  await db.update(reviewLinks).set({ status: 'cancelled', cancelledBy: 'customer', closedAt: now }).where(and(eq(reviewLinks.emailHash, emailHash), eq(reviewLinks.status, 'open')));
+  const gone = await db
+    .update(reviewLinks)
+    .set({ emailEnc: null, firstNameEnc: null, emailHash: null, scrubbedAt: now })
+    .where(eq(reviewLinks.emailHash, emailHash))
+    .returning({ id: reviewLinks.id });
+  return gone.length;
 }
 
 // ---- Emails, reviews and housekeeping ---------------------------------------------------------------------
@@ -483,6 +544,20 @@ export const invitesHandlers: Record<string, Handler> = {
     if (p.kind === 'E05') await sendEmail(deps, email, 'E05', v);
     else if (p.kind === 'E03') await sendEmail(deps, email, 'E03', { ...v, sent: emailDate(link.createdAt) });
     else await sendEmail(deps, email, 'E01', v);
+  },
+  // E06, to the address the newest invite went to. None left after the 30-day clean-up: then there is nobody to tell.
+  'invite.stopped': async (deps, p) => {
+    const emailHash = String(p.emailHash);
+    const [stop] = await deps.db.select({ at: inviteStops.at }).from(inviteStops).where(eq(inviteStops.emailHash, emailHash)).limit(1);
+    if (!stop) return;
+    const [link] = await deps.db
+      .select({ emailEnc: reviewLinks.emailEnc, firstNameEnc: reviewLinks.firstNameEnc })
+      .from(reviewLinks)
+      .where(and(eq(reviewLinks.emailHash, emailHash), isNotNull(reviewLinks.emailEnc), isNotNull(reviewLinks.firstNameEnc)))
+      .orderBy(desc(reviewLinks.createdAt))
+      .limit(1);
+    if (!link?.emailEnc || !link.firstNameEnc) return;
+    await sendEmail(deps, await deps.keys.decrypt(link.emailEnc), 'E06', { firstName: await deps.keys.decrypt(link.firstNameEnc) });
   },
   // A review sent from an invite counts as invited only if its writer is the person the business invited.
   'review.submitted': async (deps, p) => {

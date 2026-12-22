@@ -92,8 +92,34 @@ test('invite customers, and one reviews through the link', async ({ page, browse
   await checkPage(them);
   await them.getByRole('button', { name: 'Stop review invites' }).click();
   await expect(them.getByRole('heading', { level: 1 })).toHaveText('Review invites stopped');
+  // E06 confirms it; its button opens the on/off page, which needs that person signed in.
+  const e06 = await mailOf(`vikram.${tag}@two.example`, 'E06', fileBefore);
+  const back = new URL(/Turn invites back on: (\S+)/.exec(e06.text)![1]!);
+  expect(back.pathname).toBe('/account/invites');
+  const outCtx = await browser.newContext({ viewport: info.project.use.viewport ?? null, baseURL: ORIGIN });
+  const out = await outCtx.newPage();
+  await out.goto(back.pathname);
+  await expect(out).toHaveURL(/\/signin/);
+  await outCtx.close();
 
   w.expectClean();
   tw.expectClean();
   await ctx.close();
+});
+
+test('review invites go off and on again from the account', async ({ page }, info) => {
+  const w = watch(page);
+  await asNewVisitor(page, info);
+  await signIn(page, `kavya.${info.project.name}${Date.now() % 1e7}@three.example`, { name: 'Kavya Rao' });
+  await page.goto('/account');
+  await page.getByRole('link', { name: 'Review invites from businesses' }).click();
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('Review invites are on');
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Stop review invites' }).click();
+  await expect(heading).toHaveText('Review invites are off');
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Turn invites back on' }).click();
+  await expect(heading).toHaveText('Review invites are on');
+  w.expectClean();
 });
