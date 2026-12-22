@@ -261,6 +261,19 @@ Sources of truth:
   - The privacy notice and the security page say all of this.
   - Selenium found that its robot signs in more than 10 times a minute from one connection, which the code-try limit rightly stops. The robot now waits for the next minute; the limit is unchanged.
   - Checks: 561 tests, 506 browser tests (257 desktop, 249 phone), Selenium 225 checks in Firefox and 239 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 619.5 KiB gzip.
+- [x] Editing a published review (section 53, K09), 2026-12-22
+  - “Edit” in My reviews and on the sent page opens `/account/reviews/{id}/edit`: the live review, a form for the stars and both texts, why, the versions and the rules. The form uses the same star control and text rules as writing a review.
+  - An edit is a new row in `reviews.review_edits`; the live review changes only when the edit passes. It goes through the same trust checks as a new review (the signal code now lives in `reviews/signals.ts` for both). At launch every edit reaches a person, as every review does.
+  - Up to 3 edits in 30 days, counting replaced ones; the fourth is refused with the date editing opens again. A new edit replaces one still being checked.
+  - “The business asked me”: the writer must say whether anything was offered. Yes stops the edit, points to trust@naiview.com and is written to the audit log; it is never published. A published edit the business asked for shows “Updated after {company} asked”.
+  - Stars raised within 30 days of a business reply always go to a moderator, in every trust stage.
+  - The desk shows an edit as “An edit to a live review”: live words next to the new ones, the check results, Publish the edit or Keep the live version. The review’s own decision form refuses an edit.
+  - Buyers see “Edited” and the date; counts, ratings and cached pages update (`review.edited`). C08 “Your edit is live” is sent by a real action now.
+  - Earlier versions are in the writer’s data download and are erased with the account, even when the review stays up. The privacy notice says so.
+  - A waiting edit closes when the review stops being live (hidden or removed after a report, or appealed), so it can never go live on a review that came down.
+  - Not built yet: the 12-month “write an update” request, the live “What changes” preview, and an email when an edit is turned down (none is designed; the versions box says “Not published”).
+  - Also fixed: a ciphertext test that failed about once in 256 runs because it changed only bits base64 ignores.
+  - Checks: 572 tests, 508 browser tests (258 desktop, 250 phone), Selenium 225 checks in Firefox and 247 in Chrome. Lighthouse 100 on all 16 runs; script 16.2 KB (was 15.8), pages 0.4 to 0.7 KB larger; Worker 625.6 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

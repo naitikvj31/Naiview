@@ -243,6 +243,11 @@ async function journeys(name) {
       await d.get(O + sent); await see('Your review is live', 'the writer sees it live');
       await see('What buyers see', 'and sees it as buyers do');
       await d.get(O + '/products/saral-sales/reviews?sort=recent'); await see('Clear pipeline for a small sales team', 'buyers see it');
+      part = 'edit';
+      await d.get(O + '/account/reviews'); await link('Edit'); await at(/\/edit$/, 'My reviews opens the edit page'); await sound('edit page');
+      await type('#f-likes', 'Clear pipeline for a small sales team. Since the last update the reports load at once, even with many deals.');
+      await choose('#f-reason', 'changed'); await button('Send edit'); await at(/\/edit\?sent=in_review$/, 'the edit waits for a person');
+      await see('Being checked', 'versions show it'); await d.get(O + '/products/saral-sales/reviews?sort=recent'); check('the live version stays up meanwhile', !(await src()).includes('reports load at once'));
       await signOut();
     }
     console.log(`${name} ${caps.getBrowserVersion()}: ${ok} passed, ${bad} failed`);

@@ -13,6 +13,7 @@ import { recipientOf } from '../identity';
 import {
   appealRef, checkAppeal, checkDecision, type DecisionForm, type DecisionReason, decisionRef, DESK, reportDueAt, reviewRef, trustWeight, type ValidDecision,
 } from './domain';
+import { closeOpenEdit } from './edits';
 import { attachProof, dropProofOf, proofFor, readProof } from './proofs';
 import * as repo from './repo';
 import type { ReviewRow } from './repo';
@@ -230,7 +231,8 @@ export async function decideReview(deps: Deps, who: Decider, publicId: string, f
       .from(reviewQueue)
       .where(and(eq(reviewQueue.reviewId, review.id), eq(reviewQueue.claimedBy, who.id)))
       .for('update');
-    if (!queue) return { kind: 'gone' };
+    // An edit to a live review is decided by decideEdit: the review itself stays published.
+    if (!queue || queue.kind === 'edit') return { kind: 'gone' };
     const appeal = queue.kind === 'appeal' ? await appealOf(tx, review.id) : undefined;
     const checked = checkDecision(form, { hasProof: !!(await proofFor(tx, review.id)), appeal: !!appeal, product });
     if (!checked.ok) return { kind: 'invalid', errors: checked.errors };
@@ -391,6 +393,7 @@ export async function fileAppeal(deps: Deps, review: ReviewRow, text: string): P
     await repo.updateReview(tx, review.id, { status: 'in_review', updatedAt: now });
     await repo.recordStatus(tx, { reviewId: review.id, from: review.status, to: 'in_review', actorId: review.authorId, actorKind: 'user', reasonCode: 'appeal' }, now);
     await stopClock(tx, review.id);
+    await closeOpenEdit(tx, review.id, now);
     await tx.insert(reviewQueue).values({ reviewId: review.id, kind: 'appeal', senior: true, dueAt, createdAt: now, notFor: d!.decidedBy });
     await attachProof(tx, { authorId: review.authorId, listingId: review.listingId, reviewId: review.id });
     await audit(tx, { actorId: review.authorId, actorKind: 'user', action: 'review.appealed', target: `review:${review.id}` }, now);

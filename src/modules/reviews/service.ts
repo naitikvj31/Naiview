@@ -4,17 +4,19 @@ import type { Deps } from '../../platform/deps';
 import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
-import { charCount, displayNameFor, isDisposableEmailDomain, jaccard, shingles, tidyText } from '../../platform/text';
+import { displayNameFor, tidyText } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { listingById, type ListingRow, listingsOfVendor } from '../catalog';
+import { listingById, type ListingRow } from '../catalog';
 import { emailStopPath, recipientOf } from '../identity';
-import { hasIncentiveLanguage, isBlocked, linkDevice, type NetworkKind, networkKind, otherAccountsOnDevice, scoreReview, teamsOnNetwork } from '../trust';
+import { type NetworkKind, networkKind, scoreReview } from '../trust';
 import {
   checkReply, checkReport, isOwnCompany, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, requestDates, requestRef, reviewRef, trustWeight,
   type ValidReview, VENDOR_REASONS,
 } from './domain';
 import { closeUnanswered, enqueue, moderationHandlers, remindProof, settleQueue, stopClock } from './moderation';
+import { editHandlers } from './edits';
 import { attachProof, dropProofOf, proofHandlers, sweepProofs } from './proofs';
+import { signalsFor } from './signals';
 import { closeOrphanReports, pausedUntil, reportHandlers } from './reports';
 import { sweepVoteSignals } from './votes';
 import * as repo from './repo';
@@ -180,63 +182,19 @@ async function screen(
     personFirst?: boolean;
   },
 ): Promise<ReviewStatus> {
-  const { db, keys } = deps;
+  const { db } = deps;
   const now = deps.now();
-  const week = new Date(now.getTime() - 7 * 86_400_000);
   try {
     return await db.transaction(async (tx) => {
       await repo.updateReview(tx, r.id, { status: 'screening', updatedAt: now });
       await repo.recordStatus(tx, { reviewId: r.id, from: 'submitted', to: 'screening', actorId: null, actorKind: 'system' }, now);
 
-      let deviceNewToday = false;
-      let clusterCount = 0;
-      if (r.deviceHash) {
-        const firstSeen = await linkDevice(tx, r.deviceHash, r.viewer.id, now);
-        deviceNewToday = now.getTime() - firstSeen.getTime() < 86_400_000;
-        const others = await otherAccountsOnDevice(tx, r.deviceHash, r.viewer.id, now);
-        clusterCount = await repo.countByAuthorsSince(tx, r.listing.id, others, week);
-      }
-      const sameNetwork = await repo.countByNetworkSince(tx, r.listing.id, r.ipPrefixHash, r.viewer.id, week);
-      const networkAuthorsToday = await repo.countNetworkAuthorsSince(tx, r.ipPrefixHash, r.viewer.id, new Date(now.getTime() - 86_400_000));
-      const teams = await teamsOnNetwork(tx, r.ipPrefixHash, now);
-      const ownTeamNetwork = r.listing.vendorId !== null && teams.includes(r.listing.vendorId);
-      let rivalTeamNetwork = false;
-      for (const vendorId of teams) {
-        if (vendorId === r.listing.vendorId) continue;
-        if ((await listingsOfVendor(tx, vendorId)).some((l) => l.primaryCategoryId === r.listing.primaryCategoryId)) {
-          rivalTeamNetwork = true;
-          break;
-        }
-      }
-      const text = `${r.review.likes}\n${r.review.dislikes}\n${r.review.problem}`;
-      const mine = shingles(text);
-      let maxSimilarity = 0;
-      for (const other of await repo.otherTexts(tx, r.listing.id, r.id)) {
-        maxSimilarity = Math.max(maxSimilarity, jaccard(mine, shingles(other)));
-        if (maxSimilarity >= 0.85) break;
-      }
-      const blockHashes = [await keys.hash('user', r.viewer.id), ...(r.deviceHash ? [r.deviceHash] : [])];
-
-      const result = await scoreReview(deps, tx, r.id, {
-        vendorDomainMatch: isOwnCompany(r.viewer, r.listing),
-        blocked: await isBlocked(tx, blockHashes, now),
-        accountAgeMinutes: (now.getTime() - r.viewer.createdAt.getTime()) / 60_000,
-        disposableEmail: isDisposableEmailDomain(r.viewer.emailDomain),
-        deviceNewToday,
-        otherAccountsOnDeviceReviewedListing7d: clusterCount,
-        sameNetworkReviewsOfListing7d: sameNetwork,
-        network: r.network,
-        ownTeamNetwork,
-        rivalTeamNetwork,
-        networkAuthorsToday,
-        formSeconds: r.formSeconds,
-        totalChars: charCount(text) + charCount(r.review.title),
-        maxSimilarity,
-        rating: r.review.rating,
-        recommend: r.review.recommend,
-        incentiveLanguage: hasIncentiveLanguage(`${r.review.title}\n${text}`),
-        verificationLevel: Math.min(r.viewer.verificationLevel, 1),
-      });
+      const result = await scoreReview(
+        deps,
+        tx,
+        r.id,
+        await signalsFor(deps, tx, { ...r, words: r.review }),
+      );
 
       // A proof file is worth nothing until someone looks at it, so a review that has one always goes to a person.
       const to: ReviewStatus = (r.hasProof || r.personFirst) && result.decision === 'published' ? 'in_review' : result.decision;
@@ -399,6 +357,7 @@ export const reviewHandlers: Record<string, EmailHandler> = {
   ...proofHandlers,
   ...moderationHandlers,
   ...reportHandlers,
+  ...editHandlers,
 
   // C01 Review received. Checks may already have published it (C02 then) or turned it down, so look first.
   'review.submitted': async (deps, p) => {

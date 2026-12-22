@@ -122,6 +122,7 @@ export function pageRoutes() {
         <ul class="list">
           <li>Your email, to sign you in. Stored encrypted.</li>
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
+          <li>Earlier versions of a review you edit. Only you and our moderators see them.</li>
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
           <li>A shortened IP address and a device cookie. We use them to stop fake reviews and abuse, and to count a website visit only once.</li>
           <li>The kind of network a review comes from, as Cloudflare reports it (for example a data centre or Tor). We don’t keep it; only the check’s result stays with the review.</li>
@@ -141,6 +142,7 @@ export function pageRoutes() {
           <li>A business team’s networks: 30 days after the team last used them.</li>
           <li>Helpful votes: until you take them back or delete your account. The network and device of a vote: 30 days after you last changed it.</li>
           <li>The known-browser cookie: one year in your browser.</li>
+          <li>Earlier versions of your reviews: as long as the review, and erased with your account even if you keep the review up.</li>
           <li>A copy of your data you download: 7 days.</li>
           <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>
           <li>Your account: until you delete it. We erase it 30 days after you ask, and you choose whether your published reviews stay up under the name “Former member”.</li>

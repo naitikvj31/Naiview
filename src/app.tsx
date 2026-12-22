@@ -41,6 +41,9 @@ export function createEventBus(): EventBus {
     .on('review.published', refresh)
     .on('review.status_changed', refresh)
     .on('review.status_changed', purge)
+    // An edit changes stars and words in place: the counts and every copy of the page that showed the old ones.
+    .on('review.edited', refresh)
+    .on('review.edited', purge)
     // An erased account's reviews: deleted ones leave the counts, kept ones change name.
     .on('review.erased', refresh)
     .on('review.erased', purge)

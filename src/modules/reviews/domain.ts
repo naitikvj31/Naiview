@@ -1,7 +1,7 @@
 /** Writing a review, step by step (section 48): options, rules and every message. Pure functions only. */
 import type { FieldError } from '../../platform/forms';
 import { charCount, containsContactDetails, hostBelongsTo, mostlyCapitals, num, tidyText } from '../../platform/text';
-import type { DecisionAction, PartRatings, ProofAnswer, ProofType, ReportReason } from './tables';
+import type { DecisionAction, EditReason, PartRatings, ProofAnswer, ProofType, ReportReason, ReviewWords } from './tables';
 
 export type Opt = [value: string, label: string];
 
@@ -80,6 +80,57 @@ const LIMITS = {
   dislikes: [20, 2000],
   problem: [0, 2000],
 } as const;
+
+// ---- Editing a published review (section 53) -------------------------------------------------------
+
+/** Up to this many edits in EDIT_WINDOW_DAYS. A new edit replaces one still being checked, and still counts. */
+export const EDITS_ALLOWED = 3;
+export const EDIT_WINDOW_DAYS = 30;
+/** Stars raised this soon after the business replied: a moderator looks first. */
+export const STARS_AFTER_REPLY_DAYS = 30;
+
+export const EDIT_REASON_OPTS: (company: string) => [EditReason, string][] = (company) => [
+  ['mistake', 'I fixed a mistake or added detail'],
+  ['changed', 'My experience changed'],
+  ['fixed', 'The business fixed a problem I mentioned'],
+  ['asked', `${company} asked me to update it`],
+];
+
+export interface EditForm {
+  rating: string;
+  likes: string;
+  dislikes: string;
+  reason: string;
+  offered: string;
+}
+
+export type EditCheck =
+  | { ok: true; value: ReviewWords & { reason: EditReason } }
+  | { ok: false; errors: FieldError[] }
+  /** The business offered something: the edit stops here and is never published. */
+  | { ok: false; offered: true };
+
+/** The edit form's rules: the same text rules as the review form, a reason, and nothing offered for it. */
+export function validateEdit(f: EditForm, live: ReviewWords, company: string): EditCheck {
+  const errors: StepError[] = [];
+  if (!/^[1-5]$/.test(f.rating)) errors.push({ step: 0, field: 'rating', message: 'Choose an overall star rating.' });
+  const likes = tidyText(f.likes);
+  const dislikes = tidyText(f.dislikes);
+  textRule(errors, 'likes', likes, 'Tell us what it does well, in at least 40 characters.');
+  textRule(errors, 'dislikes', dislikes, 'Tell us where it lets you down, in at least 20 characters.');
+  const reason = EDIT_REASON_OPTS(company).find(([k]) => k === f.reason)?.[0];
+  if (!reason) errors.push({ step: 0, field: 'reason', message: 'Choose why you’re editing.' });
+  else if (reason === 'asked') {
+    if (f.offered === 'yes') return { ok: false, offered: true };
+    if (f.offered !== 'no') errors.push({ step: 0, field: 'offered', message: `Tell us whether ${company} offered or gave you anything.` });
+  }
+  const value = { rating: Number(f.rating), likes, dislikes };
+  if (!errors.length && value.rating === live.rating && likes === live.likes && dislikes === live.dislikes) {
+    errors.push({ step: 0, field: 'likes', message: 'Nothing has changed yet. Change the stars or the words, then send.' });
+  }
+  if (errors.length) return { ok: false, errors: errors.map(({ field, message }) => ({ field, message })) };
+  return { ok: true, value: { ...value, reason: reason! } };
+}
 
 export const STEPS = ['About you', 'What works', 'Rate each part', 'In your words', 'Check and send'] as const;
 

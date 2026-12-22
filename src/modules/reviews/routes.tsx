@@ -11,13 +11,14 @@ import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
 import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, type NeedRow, needsOf, searchListings } from '../catalog';
 import { requireViewer, takeFlash } from '../identity';
 import { REASON_TEXT } from '../trust';
-import { EMPTY_FORM, isOwnCompany, isPublicId, MEMBER_REASONS, PARTS, REPORT_REASON_TEXT, type ReviewForm, type StepError, validateReview } from './domain';
+import { type EditForm, EMPTY_FORM, isOwnCompany, isPublicId, MEMBER_REASONS, PARTS, REPORT_REASON_TEXT, type ReviewForm, type StepError, validateReview } from './domain';
+import { editState, sendEdit } from './edits';
 import { decisionFor, fileAppeal, reviewByDecision } from './moderation';
 import { draftProof, dropDraftProof, proofFor, saveDraftProof } from './proofs';
 import { answerRequest, requestToAnswer } from './reports';
-import { findByPublicId, isLive, type ReviewRow } from './repo';
+import { findByPublicId, isLive, repliesFor, type ReviewRow } from './repo';
 import * as svc from './service';
-import { AnsweredPage, AppealPage, type FixRequest, type ListingSummary, MyReviewsPage, NoVotePage, ReportPage, ReportSentPage, RespondPage, SentPage, VotePage, WritePage } from './views';
+import { AnsweredPage, AppealPage, EditReviewPage, type FixRequest, type ListingSummary, MyReviewsPage, NoVotePage, ReportPage, ReportSentPage, RespondPage, SentPage, VotePage, WritePage } from './views';
 import { castVote, voteOf } from './votes';
 
 const DEVICE = 'nv_did';
@@ -327,6 +328,65 @@ export function reviewRoutes() {
     const found = await openRequest(c);
     if (!found) return notFound(c);
     return 'goTo' in found ? c.redirect(found.goTo, 303) : handleForm(c, found.listing, found.fix);
+  });
+
+  // ---- Editing a published review (section 53, K09) -------------------------------------------------
+
+  const EDIT_META = (name: string) => ({ title: `Edit your ${name} review | NaiView`, robots: 'noindex, nofollow' as const });
+
+  async function editPage(c: Ctx, review: ReviewRow, o: { form?: EditForm; errors?: FieldError[]; offered?: boolean; status?: 200 | 422 } = {}) {
+    const deps = c.var.deps;
+    const [[listing], replies, state] = await Promise.all([listingsByIds(deps.db, [review.listingId]), repliesFor(deps.db, [review.id]), editState(deps.db, review.id, deps.now())]);
+    if (!listing) return notFound(c);
+    const sent = c.req.method === 'GET' ? (c.req.query('sent') ?? null) : null;
+    const form = o.form ?? { rating: String(review.rating), likes: review.likesText, dislikes: review.dislikesText, reason: '', offered: '' };
+    return render(
+      c,
+      EDIT_META(listing.name),
+      <EditReviewPage review={review} listing={listing} reply={replies.get(review.id)} state={state} form={form} errors={o.errors ?? []} csrf={csrfToken(c)} sent={sent} offered={o.offered} />,
+      o.status ?? 200,
+    );
+  }
+
+  /** The writer's own live review, or where to send them instead. */
+  async function ownLive(c: Ctx): Promise<ReviewRow | { goTo: string } | null> {
+    const id = c.req.param('publicId') ?? '';
+    const review = isPublicId(id) ? await svc.findMine(c.var.deps, c.var.viewer!.id, id) : undefined;
+    if (!review) return null;
+    return review.status === 'published' ? review : { goTo: `/reviews/sent/${review.publicId}` };
+  }
+
+  r.get('/account/reviews/:publicId/edit', requireViewer(), async (c) => {
+    const found = await ownLive(c);
+    if (!found) return notFound(c);
+    return 'goTo' in found ? c.redirect(found.goTo, 303) : editPage(c, found);
+  });
+
+  r.post('/account/reviews/:publicId/edit', requireViewer(), async (c) => {
+    const deps = c.var.deps;
+    const found = await ownLive(c);
+    if (!found) return notFound(c);
+    if ('goTo' in found) return c.redirect(found.goTo, 303);
+    const body = await c.req.parseBody();
+    const form: EditForm = { rating: str(body, 'rating', 2), likes: str(body, 'likes', 2400), dislikes: str(body, 'dislikes', 2400), reason: str(body, 'reason', 12), offered: str(body, 'offered', 4) };
+    const [[listing], replies] = await Promise.all([listingsByIds(deps.db, [found.listingId]), repliesFor(deps.db, [found.id])]);
+    if (!listing) return notFound(c);
+    const result = await sendEdit(deps, {
+      viewer: c.var.viewer!,
+      review: found,
+      listing,
+      reply: replies.get(found.id),
+      form,
+      ipPrefix: ipPrefix(clientIp(c)),
+      network: clientNetwork(c),
+      deviceId: deviceId(c),
+    });
+    if (result.kind === 'sent') return c.redirect(`/account/reviews/${found.publicId}/edit?sent=${result.status}`, 303);
+    if (result.kind === 'rate_limited') return tooMany(c, result.retryAfterSec, 'reviews');
+    if (result.kind === 'gone') return c.redirect(`/reviews/sent/${found.publicId}`, 303);
+    if (result.kind === 'offered') return editPage(c, found, { form, offered: true, status: 422 });
+    if (result.kind === 'limit') return editPage(c, found, { form, status: 422 });
+    return editPage(c, found, { form, errors: result.errors, status: 422 });
   });
 
   // ---- One appeal (C06, C07) ------------------------------------------------------------------------

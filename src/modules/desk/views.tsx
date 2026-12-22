@@ -4,8 +4,8 @@ import { num, plural } from '../../platform/text';
 import { Alert, Bar, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Icon, Segmented, SelectField, Stars, TextArea } from '../../views/ui';
 import type { NeedRow } from '../catalog';
 import {
-  DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, FIX_REASONS, FREQUENCY, type HeldReview, labelOf, PARTS, type QueueCounts, type QueueItem, REJECT_REASONS,
-  reviewRef,
+  DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, FIX_REASONS, FREQUENCY, type HeldEdit, type HeldReview, labelOf, PARTS, type QueueCounts,
+  type QueueItem, REJECT_REASONS, reviewRef, STARS_AFTER_REPLY_DAYS,
 } from '../reviews';
 import { REASON_TEXT } from '../trust';
 
@@ -29,6 +29,7 @@ export function NothingHere(props: { roleName: string }) {
 
 function why(item: QueueItem): string {
   if (item.queue.kind === 'appeal') return 'Appeal against a decision';
+  if (item.queue.kind === 'edit') return 'An edit to a live review';
   if (item.queue.question) return 'A moderator has a question';
   if (item.review.riskScore === null) return 'The automatic checks didn’t finish';
   return REASON_TEXT[item.review.reasonCodes[0] ?? ''] ?? 'Nothing unusual';
@@ -414,6 +415,122 @@ export function DecidePage(props: {
           </details>
         </Card>
       )}
+    </>
+  );
+}
+
+/** An edit to a live review (section 53): the live words next to the new ones. The live review stays up either way. */
+export function EditDecidePage(props: {
+  held: HeldReview;
+  edit: HeldEdit;
+  product: string;
+  company: string;
+  risks: { code: string; points: number }[];
+  names: Map<string, string>;
+  now: Date;
+  csrf: string;
+}) {
+  const { held, product } = props;
+  const { review: r, queue: q } = held;
+  const e = props.edit.edit;
+  const base = `/reviews/${r.publicId}`;
+  const minutes = Math.max(1, Math.round((q.claimedUntil!.getTime() - props.now.getTime()) / 60_000));
+  const reason = EDIT_REASON_OPTS(props.company).find(([k]) => k === e.reason)?.[1] ?? e.reason;
+  const reply = props.edit.reply;
+  const rows: [string, string, string][] = [
+    ['Stars', `${e.before.rating} of 5`, `${e.rating} of 5`],
+    ['Does well', e.before.likes, e.likesText],
+    ['Lets them down', e.before.dislikes, e.dislikesText],
+  ];
+  return (
+    <>
+      <div class="desk-head">
+        <div>
+          <h1 class="h1">Edit to review {reviewRef(r.publicId)}</h1>
+          <p class="sub">
+            {product} · yours for {plural(minutes, 'more minute')}
+          </p>
+        </div>
+        <form method="post" action={`${base}/back`}>
+          <CsrfField token={props.csrf} />
+          <Button kind="secondary">Put it back</Button>
+        </form>
+      </div>
+      {q.question ? (
+        <Alert tone="info" title={`${props.names.get(q.askedBy ?? '') ?? 'A moderator'} asks`}>
+          <p>{q.question}</p>
+        </Alert>
+      ) : null}
+      {e.personFirst === 'stars_after_reply' ? (
+        <Alert tone="warn" title="Stars went up after a reply">
+          {props.company} replied to this review within {STARS_AFTER_REPLY_DAYS} days, and the edit raises the stars. Check that nothing was offered for it.
+        </Alert>
+      ) : null}
+      <form method="post" action={`${base}/edit-decide`} class="desk-grid decide" novalidate>
+        <CsrfField token={props.csrf} />
+        <div class="stack stack-lg">
+          <Card>
+            <div class="chips">
+              <Chip icon="clock">Waiting {howLong(props.now.getTime() - q.createdAt.getTime())}</Chip>
+              <Chip tone={(e.riskScore ?? 0) > DESK.seniorRisk ? 'warn' : 'neutral'}>Risk {e.riskScore ?? 0} of 100</Chip>
+              <Chip>{reason}</Chip>
+            </div>
+            <p class="strong">{r.displayName}</p>
+            <h2 class="review-title">{r.title}</h2>
+            <div class="tbl-wrap">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th scope="col">Part</th>
+                    <th scope="col">Live now</th>
+                    <th scope="col">The edit</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(([label, was, now]) => (
+                    <tr>
+                      <th scope="row">{label}</th>
+                      <td class="pre">{was}</td>
+                      <td class="pre">{was === now ? 'No change' : <strong>{now}</strong>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+          {reply ? (
+            <Card>
+              <h2 class="h3">Reply from {reply.vendorName}</h2>
+              <p class="pre">{reply.body}</p>
+            </Card>
+          ) : null}
+          <Card>
+            <h2 class="h3">What the checks found</h2>
+            {props.risks.length ? (
+              <ul class="risk-list">
+                {props.risks.map((x) => (
+                  <li>
+                    <span>{REASON_TEXT[x.code] ?? x.code}</span>
+                    <strong>+{x.points}</strong>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p class="p">Nothing raised the risk.</p>
+            )}
+          </Card>
+        </div>
+        <Card class="decide-side">
+          <h2 class="h3">Your decision</h2>
+          <p class="small">Publishing replaces the live stars and words, and the writer gets an email. Keeping the live version leaves the review as it is; the writer sees the edit as not published.</p>
+          <Button name="action" value="publish" icon="check">
+            Publish the edit
+          </Button>
+          <Button name="action" value="reject" kind="secondary">
+            Keep the live version
+          </Button>
+        </Card>
+      </form>
     </>
   );
 }

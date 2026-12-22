@@ -7,7 +7,7 @@ import { renderDesk } from '../../views/desk';
 import { listingById, listingsByIds, needsOf } from '../catalog';
 import { accountFacts } from '../identity';
 import {
-  decidedToday, decideReport, decideReview, type DecisionForm, type HeldReview, heldReview, isPublicId, openCaseProof, openProof, previewDecision,
+  decideEdit, decidedToday, decideReport, decideReview, type DecisionForm, type HeldReview, heldReview, isPublicId, openCaseProof, openEditOf, openProof, previewDecision,
   previewReportDecision, putBack, queueCounts, queuePage, type ReportCase, reportCase, reportCases, reportCounts, type ReportShow, reviewRef, takeNext, takeReview, whoHears,
 } from '../reviews';
 import { namesOf, requireStaff, ROLE_NAME } from '../staff';
@@ -15,7 +15,7 @@ import { scoreReasons } from '../trust';
 import { catalogRoutes } from './catalog-routes';
 import { CATALOG, DECIDERS, decider, shell } from './shell';
 import { EMPTY_REPORT_FORM, ReportCasePage, type ReportFormValues, ReportsPage } from './report-views';
-import { DecidePage, EMPTY_DECISION, NothingHere, QueuePage } from './views';
+import { DecidePage, EditDecidePage, EMPTY_DECISION, NothingHere, QueuePage } from './views';
 
 /** What just happened, told once at the top of the queue. The address holds only a code, never text to show. */
 const DONE: Record<string, (ref: string) => string> = {
@@ -25,6 +25,8 @@ const DONE: Record<string, (ref: string) => string> = {
   back: (r) => `${r} is back in the queue.`,
   senior: (r) => `${r} is with the seniors, with your question.`,
   gone: (r) => `${r} is no longer yours. It was decided, or your 30 minutes ended.`,
+  edit_live: (r) => `The edit to ${r} is live. Its writer has an email.`,
+  edit_kept: (r) => `${r} keeps its live version. The edit won’t be published.`,
   empty: () => 'Nothing is waiting. Well done.',
 };
 
@@ -119,7 +121,29 @@ export function deskRoutes() {
     const id = c.req.param('id');
     if (!isPublicId(id)) return c.notFound();
     const held = await heldReview(c.var.deps, decider(c), id);
+    if (held?.queue.kind === 'edit') return editPage(c, held);
     return held ? decidePage(c, held) : after(c, 'gone', id);
+  });
+
+  async function editPage(c: Ctx, held: HeldReview) {
+    const deps = c.var.deps;
+    const [edit, listing, risks] = await Promise.all([openEditOf(deps.db, held.review.id), listingById(deps.db, held.review.listingId), scoreReasons(deps.db, held.review.id)]);
+    if (!edit) return after(c, 'gone', held.review.publicId);
+    const names = await namesOf(deps, held.queue.askedBy ? [held.queue.askedBy] : []);
+    return renderDesk(
+      c,
+      `Edit to ${reviewRef(held.review.publicId)}`,
+      <EditDecidePage held={held} edit={edit} product={listing?.name ?? 'the product'} company={listing?.companyName ?? 'the business'} risks={risks} names={names} now={deps.now()} csrf={csrfToken(c)} />,
+      { shell: await shell(c) },
+    );
+  }
+
+  r.post('/reviews/:id/edit-decide', only, async (c) => {
+    const id = c.req.param('id');
+    const action = str(await c.req.parseBody(), 'action', 10);
+    if (action !== 'publish' && action !== 'reject') return after(c, 'gone', id);
+    const done = await decideEdit(c.var.deps, decider(c), id, action);
+    return after(c, done === 'published' ? 'edit_live' : done === 'rejected' ? 'edit_kept' : 'gone', id);
   });
 
   r.get('/reviews/:id/proof', only, async (c) => {

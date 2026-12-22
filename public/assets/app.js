@@ -202,6 +202,16 @@
   autosubmit(document);
   $$('[data-js-hide]').forEach((el) => { el.hidden = true; });
 
+  // 9a. A part of a form that matters only for one answer, e.g. data-show-if="f-reason=asked". Shown without JavaScript.
+  $$('[data-show-if]').forEach((part) => {
+    const [id, want] = part.getAttribute('data-show-if').split('=');
+    const field = document.getElementById(id);
+    if (!field) return;
+    const sync = () => { part.hidden = field.value !== want; };
+    field.addEventListener('change', sync);
+    sync();
+  });
+
   // 9b. Proof file: say what was picked, refuse at once what the server would refuse, and shrink big photos first.
   //     Shrinking sends less over a slow connection, and drops the place and time a phone hides inside its photos.
   const proof = $('#f-proof');

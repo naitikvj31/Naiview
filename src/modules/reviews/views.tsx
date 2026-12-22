@@ -9,13 +9,14 @@ import {
 import {
   APPEAL_MAX, APPEAL_MIN, COMPANY_SIZE, describeFile, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
   RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, writingSuggestions,
-  proofOf, reportPriority, REQUEST, reviewRef,
+  proofOf, reportPriority, REQUEST, reviewRef, EDIT_REASON_OPTS, EDIT_WINDOW_DAYS, EDITS_ALLOWED, type EditForm, STARS_AFTER_REPLY_DAYS,
 } from './domain';
+import type { EditRow, EditState } from './edits';
 import type { NeedRow } from '../catalog';
 import type { DecisionView } from './moderation';
 import type { ProofRow } from './proofs';
 import type { ReplyRow, ReportRow, ReviewRow } from './repo';
-import type { ReportReason } from './tables';
+import type { EditStatus, ReportReason } from './tables';
 
 export interface ListingSummary {
   slug: string;
@@ -494,6 +495,11 @@ export function SentPage(props: { review: ReviewRow; listing: { name: string; sl
         <LinkButton href="/account/reviews" kind="secondary">
           My reviews
         </LinkButton>
+        {r.status === 'published' ? (
+          <LinkButton href={`/account/reviews/${r.publicId}/edit`} kind="secondary">
+            Edit your review
+          </LinkButton>
+        ) : null}
       </div>
       {r.status === 'published' ? (
         <section class="stack stack-sm" aria-labelledby="seen">
@@ -653,6 +659,11 @@ export function MyReviewsPage(props: { items: { review: ReviewRow; listingName: 
                     <td>
                       <Chip tone={tone}>{label}</Chip>
                       {r.status === 'published' && helpfulLine(r) ? <div class="small">{helpfulLine(r)}</div> : null}
+                      {r.status === 'published' ? (
+                        <a class="small" href={`/account/reviews/${r.publicId}/edit`} aria-label={`Edit your ${listingName} review`}>
+                          Edit
+                        </a>
+                      ) : null}
                     </td>
                     <td>{formatDate(r.createdAt)}</td>
                   </tr>
@@ -662,6 +673,173 @@ export function MyReviewsPage(props: { items: { review: ReviewRow; listingName: 
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+// ---- Editing a published review (K09) ---------------------------------------------------------------
+
+const VERSION_STATE: Record<EditStatus, [string, 'ok' | 'neutral' | 'warn' | 'bad']> = {
+  checking: ['Being checked', 'warn'],
+  in_review: ['Being checked', 'warn'],
+  published: ['Earlier', 'neutral'],
+  rejected: ['Not published', 'bad'],
+  replaced: ['Replaced', 'neutral'],
+};
+
+interface Version {
+  name: string;
+  state: [string, 'ok' | 'neutral' | 'warn' | 'bad'];
+  meta: string;
+}
+
+/** Newest first: the first version, then every edit. The newest published one is the live version. */
+function versionsOf(review: ReviewRow, edits: EditRow[]): Version[] {
+  const oldest = edits.toReversed();
+  const first = oldest[0]?.before ?? { rating: review.rating };
+  const lastPublished = edits.find((e) => e.status === 'published');
+  const stars = (n: number) => `${n} ${n === 1 ? 'star' : 'stars'}`;
+  const list: Version[] = [
+    { name: `Version 1 · ${stars(first.rating)}`, state: lastPublished ? ['Earlier', 'neutral'] : ['Live', 'ok'], meta: `Published ${review.publishedAt ? formatDate(review.publishedAt) : ''}` },
+    ...oldest.map((e, i) => ({
+      name: `Version ${i + 2} · ${stars(e.rating)}`,
+      state: e === lastPublished ? (['Live', 'ok'] as Version['state']) : VERSION_STATE[e.status],
+      meta: `${e.status === 'published' && e.decidedAt ? `Published ${formatDate(e.decidedAt)}` : `Sent ${formatDate(e.createdAt)}`}`,
+    })),
+  ];
+  return list.toReversed();
+}
+
+const SENT_COPY: Record<string, [title: string, text: string]> = {
+  published: ['Your edit is live', 'Buyers now see the new version, marked “Edited” with today’s date.'],
+  in_review: ['Your edit is in', 'A moderator checks it, usually within 24 hours. The live version stays up meanwhile, and we email you when the new one goes live.'],
+  checking: ['Your edit is in', 'A moderator checks it, usually within 24 hours. The live version stays up meanwhile, and we email you when the new one goes live.'],
+  rejected: ['Your edit didn’t pass our checks', 'The live version stays as it was. You can change the edit and send it again.'],
+};
+
+export function EditReviewPage(props: {
+  review: ReviewRow;
+  listing: { name: string; companyName: string };
+  reply?: ReplyRow;
+  state: EditState;
+  form: EditForm;
+  errors: FieldError[];
+  csrf: string;
+  sent?: string | null;
+  offered?: boolean;
+}) {
+  const { review: r, listing: l, state, form: f, errors: e } = props;
+  const sent = props.sent ? SENT_COPY[props.sent] : undefined;
+  const personFirst = state.edits[0]?.personFirst === 'stars_after_reply' && props.sent !== 'published' && props.sent !== 'rejected';
+  const reasons = EDIT_REASON_OPTS(l.companyName);
+  return (
+    <div class="wrap wrap-form">
+      <div class="stack stack-sm">
+        <h1 class="h1">Edit your {l.name} review</h1>
+        <p class="sub">Fix a mistake, add detail, or tell buyers your experience changed.</p>
+      </div>
+      {sent ? (
+        <Alert tone={props.sent === 'rejected' ? 'warn' : 'ok'} title={sent[0]} role="status">
+          {sent[1]}
+          {personFirst ? ` Your stars went up within ${STARS_AFTER_REPLY_DAYS} days of a reply from ${l.companyName}, so a moderator checks this edit before it goes live. That’s routine; it doesn’t mean you did anything wrong.` : ''}
+        </Alert>
+      ) : null}
+      {props.offered ? (
+        <Alert tone="bad" title="We can’t publish this edit" role="alert">
+          A business may ask you to update your review, but it may not offer or give you anything for it. Your review stays as it is. Please tell us what was offered at{' '}
+          <a href="mailto:trust@naiview.com">trust@naiview.com</a>.
+        </Alert>
+      ) : null}
+      <ErrorSummary errors={e} />
+      <div class="two-col">
+        <div class="main stack">
+          <Card label="Live now">
+            <div class="row row-sm">
+              <h2 class="h3">Live now</h2>
+              <Chip tone="ok" icon="check">
+                {r.editedAt ? `Edited ${formatDate(r.editedAt)}` : `Published ${r.publishedAt ? formatDate(r.publishedAt) : ''}`}
+              </Chip>
+            </div>
+            <ReviewCard review={r} reply={props.reply} bare />
+          </Card>
+          {state.opensAt ? (
+            <Alert tone="warn" title="No more edits for now">
+              You’ve edited this review {EDITS_ALLOWED} times in {EDIT_WINDOW_DAYS} days, the most we allow. You can edit it again from {formatDate(state.opensAt)}.
+            </Alert>
+          ) : (
+            <Card label="Edit your review">
+              <form method="post" action={`/account/reviews/${r.publicId}/edit`} class="stack" novalidate>
+                <CsrfField token={props.csrf} />
+                <div class="stack stack-xs">
+                  <h2 class="h3">Edit your review</h2>
+                  <p class="small">Change what you need. The live version stays up until your edit passes checks.</p>
+                </div>
+                {state.open ? <Alert tone="info">Your last edit is still being checked. If you send a new one, it replaces that edit.</Alert> : null}
+                <Segmented
+                  id="rating"
+                  legend="Overall rating"
+                  options={[5, 4, 3, 2, 1].map((n) => [String(n), `${n} ★ ${STAR_WORDS[n]![0]}`] as [string, string])}
+                  value={f.rating}
+                  error={errFor(e, 'rating')}
+                  class="seg-stars"
+                />
+                <TextArea id="likes" label="What does it do well for you?" value={f.likes} error={errFor(e, 'likes')} minChars={40} maxlength={2200} />
+                <TextArea id="dislikes" label="Where does it let you down?" value={f.dislikes} error={errFor(e, 'dislikes')} minChars={20} maxlength={2200} />
+                <SelectField id="reason" label="Why are you editing?" options={reasons} value={f.reason} error={errFor(e, 'reason')} />
+                <div data-show-if="f-reason=asked">
+                  <RadioList
+                    id="offered"
+                    legend={`Did ${l.companyName} offer or give you anything for the change?`}
+                    hint={`Money, a discount, a gift, a free month or a favour. Answer only if ${l.companyName} asked you to update it.`}
+                    options={[['no', 'No'], ['yes', 'Yes']]}
+                    value={f.offered}
+                    error={errFor(e, 'offered')}
+                  />
+                </div>
+                <p class="small">Buyers will see “Edited” and the date{f.reason === 'asked' ? `, and “Updated after ${l.companyName} asked”` : ''}.</p>
+                <div class="row">
+                  <Button icon="check">Send edit</Button>
+                  <LinkButton href="/account/reviews" kind="ghost">
+                    Cancel
+                  </LinkButton>
+                </div>
+              </form>
+            </Card>
+          )}
+        </div>
+        <div class="side stack">
+          <Card label="Versions">
+            <h2 class="h3">Versions</h2>
+            <ul class="versions">
+              {versionsOf(r, state.edits).map((v) => (
+                <li>
+                  <span class="strong">{v.name}</span>
+                  <Chip tone={v.state[1]}>{v.state[0]}</Chip>
+                  <span class="small">{v.meta}</span>
+                </li>
+              ))}
+            </ul>
+            <p class="small">Only you and NaiView moderators see earlier versions.</p>
+          </Card>
+          <Card label="Rules for edits">
+            <h2 class="h3">Rules for edits</h2>
+            <ul class="checklist">
+              {[
+                'Edit any time. Each edit is checked like a new review',
+                `Up to ${EDITS_ALLOWED} edits in ${EDIT_WINDOW_DAYS} days. A new edit replaces one still being checked`,
+                'Buyers see “Edited” and the date',
+                'A business may ask you to update after fixing a problem, but may not offer anything for it',
+                `Stars raised within ${STARS_AFTER_REPLY_DAYS} days of a business reply: a moderator checks the edit first`,
+                'Edits asked for by the business are labelled, so buyers know',
+              ].map((t) => (
+                <li>
+                  <Icon name="check" /> {t}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }
@@ -717,7 +895,7 @@ function Votes(props: { review: ReviewRow; counts?: boolean }) {
   );
 }
 
-export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string; voteCounts?: boolean; children?: Child }) {
+export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string; voteCounts?: boolean; bare?: boolean; children?: Child }) {
   const r = props.review;
   const answered = (props.needs ?? []).filter((n) => r.needAnswers[n.id] !== undefined);
   const reply = props.reply;
@@ -726,7 +904,7 @@ export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?
   const proof = proofOf(r);
   const parts = Object.entries(r.parts).filter(([, v]) => v > 0);
   return (
-    <article class="card review" id={`r-${r.publicId}`}>
+    <article class={props.bare ? 'review' : 'card review'} id={`r-${r.publicId}`}>
       <div class="review-head">
         <div class="who">
           <span class="avatar" aria-hidden="true">{initials(r.displayName)}</span>
@@ -751,6 +929,7 @@ export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?
           )}
           {r.source === 'invited' ? <Chip tone="blue">Invited by the business</Chip> : null}
           {r.source === 'incentivized' ? <Chip tone="warn">Incentivized</Chip> : null}
+          {r.editAskedBy ? <Chip tone="neutral">Updated after {r.editAskedBy} asked</Chip> : null}
         </div>
       </div>
       <div class="row row-sm">
@@ -809,13 +988,15 @@ export function ReviewCard(props: { review: ReviewRow; needs?: NeedRow[]; reply?
         </section>
       ) : null}
       {props.children}
-      <div class="review-foot">
-        <Votes review={r} counts={props.voteCounts} />
-        <a href={props.report ?? `/reviews/${r.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report this review by ${r.displayName}`}>
-          <Icon name="flag" size={14} /> Report this review
-        </a>
-        <p class="vote-note small" role="status"></p>
-      </div>
+      {props.bare ? null : (
+        <div class="review-foot">
+          <Votes review={r} counts={props.voteCounts} />
+          <a href={props.report ?? `/reviews/${r.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report this review by ${r.displayName}`}>
+            <Icon name="flag" size={14} /> Report this review
+          </a>
+          <p class="vote-note small" role="status"></p>
+        </div>
+      )}
     </article>
   );
 }

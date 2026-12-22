@@ -12,6 +12,7 @@ import { forgetScores } from '../trust';
 import {
   COMPANY_SIZE, DECISION_REASONS, type DecisionReason, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, RELATIONSHIP, REPORT_REASON_SHORT, ROLES,
 } from './domain';
+import { editsExport, eraseEdits } from './edits';
 import { readProof } from './proofs';
 import { isLive, LIVE, repliesFor } from './repo';
 import {
@@ -26,6 +27,8 @@ const FORMER_MEMBER = 'Former member';
 const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
 const DECIDED: Record<string, string> = { publish: 'Published', fix: 'Asked you for a change', reject: 'Not published', remove: 'Taken down' };
 const REPORT_STATUS: Record<string, string> = { open: 'Waiting for a decision', upheld: 'We agreed', dismissed: 'We didn’t agree' };
+const EDIT_WHY: Record<string, string> = { mistake: 'Fixed a mistake or added detail', changed: 'Experience changed', fixed: 'The business fixed a problem', asked: 'The business asked' };
+const EDIT_OUTCOME: Record<string, string> = { checking: 'Being checked', in_review: 'Being checked', published: 'Published', rejected: 'Not published', replaced: 'Replaced by a newer edit' };
 
 export async function liveReviewCount(db: Db, authorId: string): Promise<number> {
   const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(reviews).where(and(eq(reviews.authorId, authorId), inArray(reviews.status, LIVE)));
@@ -37,13 +40,14 @@ export async function reviewsExport(db: Db, authorId: string) {
   const rows = await db.select().from(reviews).where(eq(reviews.authorId, authorId)).orderBy(reviews.createdAt);
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
-  const [listings, needs, decisions, appeals, replies, requests] = await Promise.all([
+  const [listings, needs, decisions, appeals, replies, requests, versions] = await Promise.all([
     listingsByIds(db, [...new Set(rows.map((r) => r.listingId))]),
     allNeeds(db),
     db.select().from(reviewDecisions).where(inArray(reviewDecisions.reviewId, ids)).orderBy(reviewDecisions.decidedAt),
     db.select().from(reviewAppeals).where(inArray(reviewAppeals.reviewId, ids)),
     repliesFor(db, ids),
     db.select().from(reviewReports).where(and(inArray(reviewReports.reviewId, ids), eq(reviewReports.reporterKind, 'vendor'))),
+    editsExport(db, authorId),
   ]);
   const product = new Map(listings.map((l) => [l.id, l.name]));
   const needName = new Map(needs.map((n) => [n.id, n.name]));
@@ -78,6 +82,13 @@ export async function reviewsExport(db: Db, authorId: string) {
       written: iso(r.createdAt),
       published: iso(r.publishedAt),
       edited: iso(r.editedAt),
+      yourEdits: (versions.get(r.id) ?? []).map((e) => ({
+        sent: iso(e.createdAt),
+        why: EDIT_WHY[e.reason],
+        outcome: EDIT_OUTCOME[e.status],
+        before: { stars: e.before.rating, likes: e.before.likes, dislikes: e.before.dislikes },
+        after: { stars: e.rating, likes: e.likesText, dislikes: e.dislikesText },
+      })),
       removedNote: r.publicNote,
       ourDecisions: decisions
         .filter((d) => d.reviewId === r.id)
@@ -147,6 +158,7 @@ export async function eraseAuthor(tx: Db, authorId: string, keepLive: boolean, n
   if (notes.length) {
     await tx.update(reviews).set({ ...forget, title: '', likesText: '', dislikesText: '', problemText: '' }).where(inArray(reviews.id, notes.map((r) => r.id)));
   }
+  await eraseEdits(tx, authorId);
   // Every proof file this person added, sent or not: the rows hold the only keys, and the files follow.
   const files = await tx.delete(reviewProofs).where(eq(reviewProofs.authorId, authorId)).returning({ storeKey: reviewProofs.storeKey });
   for (const { storeKey } of files) await emit(tx, 'proof.dropped', { storeKey }, now);

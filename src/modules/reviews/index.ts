@@ -10,8 +10,9 @@ export {
 export {
   decideReport, openCaseProof, previewReportDecision, type ReportCase, reportCase, type ReportCaseRow, reportCases, type ReportCounts, reportCounts, type ReportShow, whoHears,
 } from './reports';
+export { decideEdit, type HeldEdit, openEditOf } from './edits';
 export { ReportPage, ReportSentPage, ReviewCard, STATUS_LABEL } from './views';
 export {
-  CHANGE_REASONS, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, FIX_REASONS, FREQUENCY, isPublicId, labelOf, PARTS, proofLine, REJECT_REASONS, REMOVE_REASONS,
+  CHANGE_REASONS, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, STARS_AFTER_REPLY_DAYS, FIX_REASONS, FREQUENCY, isPublicId, labelOf, PARTS, proofLine, REJECT_REASONS, REMOVE_REASONS,
   REPLY_MAX, REPLY_MIN, REPLY_RATE, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportDecisionForm, type ReportOutcome, reviewRef, VENDOR_REASONS,
 } from './domain';

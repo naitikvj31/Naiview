@@ -166,7 +166,7 @@ const C07 = define({
 });
 
 const C08 = define({
-  ...row('C08', 'Your edit is live', 'Later', 'Reviewer', 'An edited review passes checks; “Edited” shows'),
+  ...row('C08', 'Your edit is live', 'Live', 'Reviewer', 'An edited review passes checks; “Edited” shows'),
   sample: { firstName: 'Aarav', product: 'LedgerLeaf', reviewId: 'R-8F2K', reviewPath: '/products/ledgerleaf/reviews#r-R-8F2K' },
   build: (v, ctx) => ({
     stream: 'trust',

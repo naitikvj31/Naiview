@@ -67,6 +67,8 @@ export const reviews = reviewsSchema.table(
     publicNote: text('public_note'),
     publishedAt: ts('published_at'),
     editedAt: ts('edited_at'),
+    /** The company that asked for the live edit, shown as “Updated after … asked” (section 53). Null otherwise. */
+    editAskedBy: text('edit_asked_by'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
@@ -214,7 +216,7 @@ export const reviewQueue = reviewsSchema.table(
   'review_queue',
   {
     reviewId: uuid('review_id').primaryKey(),
-    kind: text('kind').notNull().$type<'new' | 'appeal'>(),
+    kind: text('kind').notNull().$type<'new' | 'appeal' | 'edit'>(),
     /** Only senior moderators and the trust lead see it. */
     senior: boolean('senior').notNull().default(false),
     dueAt: ts('due_at').notNull(),
@@ -227,7 +229,52 @@ export const reviewQueue = reviewsSchema.table(
     question: text('question'),
     askedBy: uuid('asked_by'),
   },
-  (t) => [index('review_queue_due_idx').on(t.dueAt, t.reviewId), check('review_queue_kind_ck', sql`${t.kind} in ('new','appeal')`)],
+  (t) => [index('review_queue_due_idx').on(t.dueAt, t.reviewId), check('review_queue_kind_ck', sql`${t.kind} in ('new','appeal','edit')`)],
+);
+
+export const EDIT_STATUSES = ['checking', 'in_review', 'published', 'rejected', 'replaced'] as const;
+export type EditStatus = (typeof EDIT_STATUSES)[number];
+export const EDIT_REASONS = ['mistake', 'changed', 'fixed', 'asked'] as const;
+export type EditReason = (typeof EDIT_REASONS)[number];
+
+/** What a live review said before an edit: the version the edit was made from. */
+export interface ReviewWords {
+  rating: number;
+  likes: string;
+  dislikes: string;
+}
+
+/**
+ * Every edit to a published review (section 53). The live review changes only when an edit passes; until then this row
+ * holds it. Seen by the writer and moderators only, and erased with the writer's account.
+ */
+export const reviewEdits = reviewsSchema.table(
+  'review_edits',
+  {
+    id: uuid('id').primaryKey(),
+    reviewId: uuid('review_id').notNull(),
+    authorId: uuid('author_id').notNull(),
+    status: text('status').notNull().$type<EditStatus>(),
+    reason: text('reason').notNull().$type<EditReason>(),
+    rating: smallint('rating').notNull(),
+    likesText: text('likes_text').notNull(),
+    dislikesText: text('dislikes_text').notNull(),
+    before: jsonb('before').notNull().$type<ReviewWords>(),
+    riskScore: smallint('risk_score'),
+    reasonCodes: jsonb('reason_codes').notNull().$type<string[]>().default([]),
+    /** Why a person looks first, if one must: 'stars_after_reply'. */
+    personFirst: text('person_first'),
+    decidedBy: uuid('decided_by'),
+    createdAt: ts('created_at').notNull(),
+    decidedAt: ts('decided_at'),
+  },
+  (t) => [
+    index('review_edits_review_idx').on(t.reviewId, t.createdAt),
+    index('review_edits_author_idx').on(t.authorId),
+    check('review_edits_status_ck', sql`${t.status} in ('checking','in_review','published','rejected','replaced')`),
+    check('review_edits_reason_ck', sql`${t.reason} in ('mistake','changed','fixed','asked')`),
+    check('review_edits_rating_ck', sql`${t.rating} between 1 and 5`),
+  ],
 );
 
 /** `remove` takes down a published review after a report; the others decide a review before it goes live. */

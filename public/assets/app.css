@@ -357,6 +357,9 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .checklist { list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .checklist li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 22px; }
 .checklist li svg { color: var(--ok); margin-top: 2px; }
+.versions { list-style: none; display: flex; flex-direction: column; }
+.versions li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.versions li .small { grid-column: 1 / -1; }
 .checklist.cons li svg { color: var(--bad); }
 .checklist.muted-list li svg { color: var(--muted); }
 

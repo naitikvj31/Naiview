@@ -18,6 +18,7 @@ import {
   type ValidReportDecision,
 } from './domain';
 import type { Decider } from './moderation';
+import { closeOpenEdit } from './edits';
 import { dropProofOf, proofFor, readProof } from './proofs';
 import { tidyText } from '../../platform/text';
 import * as repo from './repo';
@@ -202,6 +203,7 @@ export async function decideReport(deps: Deps, who: Decider, publicId: string, f
 
     if (status !== fresh.status) {
       await repo.updateReview(tx, fresh.id, { status, publicNote: note, updatedAt: now });
+      if (status !== 'published') await closeOpenEdit(tx, fresh.id, now);
       await repo.recordStatus(tx, { reviewId: fresh.id, from: fresh.status, to: status, actorId: who.id, actorKind: 'staff', reasonCode: d.reason ?? `report_${d.outcome}` }, now);
       await emit(tx, 'review.status_changed', { reviewId: fresh.id, listingId: fresh.listingId }, now);
     }
