@@ -10,7 +10,8 @@ import { createApp, runHousekeeping } from './app';
 import { loadConfig } from './platform/config';
 import { Keyring } from './platform/crypto';
 import { openDatabase } from './platform/db/node';
-import { ConsoleMailer, type Deps, type FileStore, jsonLogger, type Mailer, noEdgeCache, UnconfiguredMailer } from './platform/deps';
+import { ConsoleMailer, type Deps, type FileStore, jsonLogger, type Mailer, noEdgeCache } from './platform/deps';
+import { mailerFor } from './platform/mail';
 import type { AppEnv } from './platform/http/context';
 import { humanCheckFor } from './platform/human';
 
@@ -53,7 +54,7 @@ const deps: Deps = {
   config,
   keys: await Keyring.create(config.hmacKey, config.encKey),
   // Codes are printed to the terminal in development; production must configure a real provider.
-  mailer: config.env === 'production' ? new UnconfiguredMailer() : devMailer(),
+  mailer: config.env === 'production' ? mailerFor(config) : devMailer(),
   files: folderFiles(`${process.env.PGLITE_DIR ?? '.data/pg'}-proofs`),
   edge: noEdgeCache,
   human: humanCheckFor(config),

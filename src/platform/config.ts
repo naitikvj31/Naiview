@@ -24,6 +24,8 @@ export interface AppConfig {
   mailPostalAddress: string;
   /** Cloudflare Turnstile, asked for only when sign-ins look like an attack (src/platform/human.ts). Required in production. */
   turnstile: { siteKey: string; secret: string } | null;
+  /** Amazon SES for real email (src/platform/mail.ts). Required in production. */
+  ses: { region: string; accessKeyId: string; secretAccessKey: string; configurationSet: string | null } | null;
 }
 
 const key32 = z
@@ -58,6 +60,10 @@ const EnvSchema = z.object({
   MAIL_POSTAL_ADDRESS: z.string().trim().min(10).max(200).optional(),
   TURNSTILE_SITE_KEY: z.string().trim().regex(/^[\w-]{10,100}$/).optional(),
   TURNSTILE_SECRET_KEY: z.string().trim().regex(/^[\w-]{10,100}$/).optional(),
+  SES_REGION: z.string().trim().regex(/^[a-z]{2}(-[a-z]+)+-\d$/).optional(),
+  SES_ACCESS_KEY_ID: z.string().trim().regex(/^[A-Z0-9]{16,128}$/).optional(),
+  SES_SECRET_ACCESS_KEY: z.string().trim().regex(/^[A-Za-z0-9/+=]{30,100}$/).optional(),
+  SES_CONFIGURATION_SET: z.string().trim().regex(/^[\w-]{1,64}$/).optional(),
 });
 
 /** Development keys are derived from fixed labels. They are refused in production. */
@@ -95,6 +101,8 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
   if (e.ENC_KEY) encKey = key32.parse(e.ENC_KEY);
 
   if (!e.TURNSTILE_SITE_KEY !== !e.TURNSTILE_SECRET_KEY) throw new Error('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY go together');
+  const sesParts = [e.SES_REGION, e.SES_ACCESS_KEY_ID, e.SES_SECRET_ACCESS_KEY].filter(Boolean).length;
+  if (sesParts !== 0 && sesParts !== 3) throw new Error('SES_REGION, SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY go together');
   if (prod) {
     if (!e.HMAC_KEY || !e.ENC_KEY) throw new Error('HMAC_KEY and ENC_KEY are required in production');
     if (sameBytes(hmacKey, DEV_HMAC_KEY) || sameBytes(encKey, DEV_ENC_KEY)) {
@@ -108,6 +116,7 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
     if (!e.ACCESS_TEAM_DOMAIN || !e.ACCESS_AUD) throw new Error('ACCESS_TEAM_DOMAIN and ACCESS_AUD are required in production: the staff desk sits behind Cloudflare Access');
     if (!e.TURNSTILE_SITE_KEY) throw new Error('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are required in production: sign-in asks for them under attack');
     if (/^[123]x0{20}/.test(e.TURNSTILE_SECRET_KEY ?? '')) throw new Error('Cloudflare’s Turnstile test keys always pass: production needs real ones');
+    if (!sesParts) throw new Error('SES_REGION, SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY are required in production: without them no email goes out');
   }
 
   return {
@@ -123,5 +132,9 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
     access: e.ACCESS_TEAM_DOMAIN && e.ACCESS_AUD ? { teamDomain: e.ACCESS_TEAM_DOMAIN, aud: e.ACCESS_AUD } : null,
     mailPostalAddress: e.MAIL_POSTAL_ADDRESS ?? 'Postal address to be added before launch',
     turnstile: e.TURNSTILE_SITE_KEY && e.TURNSTILE_SECRET_KEY ? { siteKey: e.TURNSTILE_SITE_KEY, secret: e.TURNSTILE_SECRET_KEY } : null,
+    ses:
+      e.SES_REGION && e.SES_ACCESS_KEY_ID && e.SES_SECRET_ACCESS_KEY
+        ? { region: e.SES_REGION, accessKeyId: e.SES_ACCESS_KEY_ID, secretAccessKey: e.SES_SECRET_ACCESS_KEY, configurationSet: e.SES_CONFIGURATION_SET ?? null }
+        : null,
   };
 }

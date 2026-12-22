@@ -46,6 +46,10 @@ function startSite(): ChildProcess {
       // Production won't start without person-check keys. These pages never show the check, so made-up ones do.
       TURNSTILE_SITE_KEY: 'lighthouse-site-key',
       TURNSTILE_SECRET_KEY: 'lighthouse-secret-key',
+      // Nor without email. These pages send none.
+      SES_REGION: 'ap-south-1',
+      SES_ACCESS_KEY_ID: 'AKIALIGHTHOUSE00000',
+      SES_SECRET_ACCESS_KEY: 'lighthouse0secret0key0that0is0never0used',
       PGLITE_DIR: `${DATA}/pg`,
       PORT: String(PORT),
       LOG_LEVEL: 'warn',

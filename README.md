@@ -85,7 +85,7 @@ Modules talk across boundaries with events: a service writes its change and an o
 
 ## Deploying
 
-Not deployed yet. `wrangler.jsonc` describes the Worker; before the first deploy it needs a real Hyperdrive id, a private R2 bucket `naiview-proofs` that deletes files after 31 days, the `HMAC_KEY`, `ENC_KEY` and `TURNSTILE_SECRET_KEY` secrets (`wrangler secret put`) with the Turnstile site key beside them, an email provider, migrations applied with `npm run db:migrate`, and the backups set up as `docs/BACKUPS.md` says. Production refuses to start with development keys.
+Not deployed yet. `wrangler.jsonc` describes the Worker; before the first deploy it needs a real Hyperdrive id, a private R2 bucket `naiview-proofs` that deletes files after 31 days, the `HMAC_KEY`, `ENC_KEY`, `TURNSTILE_SECRET_KEY`, `SES_ACCESS_KEY_ID` and `SES_SECRET_ACCESS_KEY` secrets (`wrangler secret put`) with the Turnstile site key and `SES_REGION` beside them, Amazon SES set up as `docs/EMAIL.md` says, migrations applied with `npm run db:migrate`, and the backups set up as `docs/BACKUPS.md` says. Production refuses to start with development keys.
 
 Deploy with `npm run deploy`, not a bare `wrangler deploy`: it stamps the asset links with a hash of the files, so browsers fetch a changed stylesheet or script at once instead of keeping last year's copy.
 

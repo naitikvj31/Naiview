@@ -231,6 +231,11 @@ Sources of truth:
   - Stopping from an email link sends E06. Its button opens /account/invites, where only someone signed in with that address can turn invites off or back on.
   - A data copy's account part now holds review-invites.json. Deleting an account closes its open invites and deletes their names and emails at once; a stop stays, as a hash.
   - Checks: 529 tests (39 new), 500 browser tests (254 desktop, 246 phone). Lighthouse still 100 on all 16 runs; the style sheet grew 147 bytes gzipped; Worker 611 KiB gzip (593 before).
+- [x] Real email through Amazon SES (section 12), 2026-12-22
+  - `src/platform/mail.ts` signs each request itself (Signature Version 4, checked against AWS's own test case) and sends raw MIME, so the one-click stop headers are ours. No AWS SDK: the Worker grew 2 KiB.
+  - Names and subjects in any language are encoded; anything that could add a header is refused. A refusal throws with only the status and SES's error name, never the address, and the outbox tries again.
+  - Production won't start without SES_REGION, SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY. Bounces and complaints use SES's account-level suppression list. Setup steps for the founder: `docs/EMAIL.md`.
+  - Checks: 537 tests (8 new), 500 browser tests. Lighthouse 100 on all 16 runs, sizes unchanged; Worker 613 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -257,7 +262,6 @@ Sources of truth:
 
 ## Loop backlog (after the first slice)
 
-- email provider adapter (Amazon SES)
 - feature thumbs
 - helpful votes
 - Hindi pages
