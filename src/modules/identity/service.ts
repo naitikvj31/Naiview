@@ -263,7 +263,7 @@ export async function noteNewDevice(deps: Deps, userId: string, meta: { userAgen
 const SECURE_DAYS = 7;
 
 /** The "Secure my account" link in A02. Signed, and good for 7 days; it can only sign this account out everywhere. */
-async function securePath(deps: Pick<Deps, 'keys'>, userId: string, at: Date): Promise<string> {
+export async function securePath(deps: Pick<Deps, 'keys'>, userId: string, at: Date): Promise<string> {
   const ms = String(at.getTime());
   return `/account/secure/${userId}.${ms}.${await deps.keys.sign('secure-account', `${userId}:${ms}`)}`;
 }
@@ -289,7 +289,7 @@ export async function secureAccount(deps: Deps, userId: string): Promise<number>
 }
 
 const REGION = new Intl.DisplayNames('en', { type: 'region' });
-const placeOf = (country: unknown) => (typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? (REGION.of(country) ?? country) : 'Not known');
+export const placeOf = (country: unknown) => (typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? (REGION.of(country) ?? country) : 'Not known');
 
 /** Who an email goes to: the decrypted address and the first name to greet. Null if the account is gone. */
 export async function recipientOf(deps: Pick<Deps, 'db' | 'keys'>, userId: string): Promise<{ email: string; firstName: string; replyEmails: boolean } | null> {
@@ -381,27 +381,28 @@ export const identityEmailHandlers: Record<string, (deps: Deps, p: Record<string
 };
 
 /** Readable device summary, e.g. "Chrome on Android". Never the full user-agent string. */
-function summariseAgent(ua: string): string {
+export function summariseAgent(ua: string): string {
   const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
   const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad|iOS/.test(ua) ? 'iPhone or iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'an unknown device';
   return `${browser} on ${os}`;
 }
 
 /** Deletes finished sign-in records (hourly housekeeping). Returns how many of each went. */
-export async function sweepIdentity(deps: Deps): Promise<{ codes: number; pauses: number; sessions: number; confirmations: number }> {
+export async function sweepIdentity(deps: Deps): Promise<{ codes: number; pauses: number; sessions: number; confirmations: number; passwordLinks: number; passwordFails: number }> {
   const now = deps.now().getTime();
   const grace = new Date(now - RETENTION.spentCodeGraceMin * MIN);
   const codes = await repo.deleteSpentCodes(deps.db, grace);
   const pauses = await repo.deleteEndedPauses(deps.db, new Date(now));
   const sessions = await repo.deleteEndedSessions(deps.db, new Date(now - RETENTION.endedSessionDays * DAY));
   const confirmations = await repo.deleteSpentConfirmations(deps.db, grace);
-  return { codes, pauses, sessions, confirmations };
+  const pw = await repo.deleteEndedPasswordRows(deps.db, new Date(now - DAY), new Date(now));
+  return { codes, pauses, sessions, confirmations, passwordLinks: pw.links, passwordFails: pw.fails };
 }
 
 // ---- Confirm it's you (section 58) ----
 
 /** How the code email and the confirm page name each change. */
-const CONFIRM_WHAT: Record<ConfirmAction, string> = { 'data.download': 'download your data', 'account.delete': 'delete your account' };
+const CONFIRM_WHAT: Record<ConfirmAction, string> = { 'data.download': 'download your data', 'account.delete': 'delete your account', 'password.add': 'add a password' };
 
 type Signed = Pick<Viewer, 'id' | 'sessionId'>;
 
@@ -538,6 +539,11 @@ const HISTORY: Record<string, string> = {
   'account.signed_out_by_staff': 'NaiView support signed them out everywhere',
   'account.locked': 'The NaiView Trust team locked the account',
   'account.unlocked': 'The NaiView Trust team unlocked the account',
+  'password.added': 'Added a password',
+  'password.changed': 'Changed the password',
+  'password.reset': 'Chose a new password from an email link',
+  'password.removed': 'Removed the password',
+  'password.paused': 'Password sign-in paused after 5 wrong tries',
 };
 
 /** The account part of a data download: profile, choices, sign-ins and history. */
@@ -557,6 +563,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       emailChoices: { businessReplies: user.replyEmails, productNews: user.newsletter },
       deleteOn: user.deleteAt?.toISOString() ?? null,
       publicProfile: user.profileHandle ? `/reviewers/${user.profileHandle}` : null,
+      passwordSet: user.passwordSetAt?.toISOString() ?? null,
     },
     signIns: sessions.map((s) => ({
       device: s.userAgent ?? 'A browser',

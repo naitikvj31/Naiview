@@ -1,7 +1,7 @@
 /** Identity's database access. Only this module touches the identity schema. */
 import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { confirmations, loginCodes, loginPauses, sessions, users } from './tables';
+import { confirmations, loginCodes, loginPauses, passwordFails, passwordResets, sessions, users } from './tables';
 
 export type UserRow = typeof users.$inferSelect;
 export type LoginCodeRow = typeof loginCodes.$inferSelect;
@@ -246,6 +246,7 @@ export async function markReminded(db: Db, id: string, now: Date): Promise<boole
 export async function eraseUser(db: Db, user: Pick<UserRow, 'id' | 'emailHash'>): Promise<void> {
   await db.delete(loginCodes).where(eq(loginCodes.emailHash, user.emailHash));
   await db.delete(loginPauses).where(eq(loginPauses.emailHash, user.emailHash));
+  await db.delete(passwordFails).where(eq(passwordFails.emailHash, user.emailHash));
   await db.delete(users).where(eq(users.id, user.id));
 }
 
@@ -289,4 +290,73 @@ export async function findUserByProfileHandle(db: Db, handle: string): Promise<U
 
 export async function usersWithProfile(db: Db, ids: string[]): Promise<UserRow[]> {
   return db.select().from(users).where(and(inArray(users.id, ids), isNotNull(users.profileHandle)));
+}
+
+// ---- Passwords (section 43) ----
+
+export async function passwordFailsFor(db: Db, emailHash: string) {
+  const [row] = await db.select().from(passwordFails).where(eq(passwordFails.emailHash, emailHash)).limit(1);
+  return row;
+}
+
+/** Counts one wrong password in one statement, so tries sent together all count. Starts again after the window. */
+export async function addPasswordFail(db: Db, emailHash: string, now: Date, windowStart: Date): Promise<number> {
+  const [row] = await db
+    .insert(passwordFails)
+    .values({ emailHash, count: 1, firstAt: now })
+    .onConflictDoUpdate({
+      target: passwordFails.emailHash,
+      set: {
+        count: sql`case when ${passwordFails.firstAt} < ${windowStart} then 1 else ${passwordFails.count} + 1 end`,
+        firstAt: sql`case when ${passwordFails.firstAt} < ${windowStart} then ${now} else ${passwordFails.firstAt} end`,
+      },
+    })
+    .returning({ count: passwordFails.count });
+  return row?.count ?? 1;
+}
+
+export async function pausePassword(db: Db, emailHash: string, until: Date, now: Date): Promise<void> {
+  await db.update(passwordFails).set({ count: 0, firstAt: now, pausedUntil: until }).where(eq(passwordFails.emailHash, emailHash));
+}
+
+export async function clearPasswordFails(db: Db, emailHash: string): Promise<void> {
+  await db.delete(passwordFails).where(eq(passwordFails.emailHash, emailHash));
+}
+
+/** A new reset link ends every older one, so only the newest works. */
+export async function openPasswordReset(db: Db, row: typeof passwordResets.$inferInsert, now: Date): Promise<void> {
+  await db.update(passwordResets).set({ endedAt: now }).where(and(eq(passwordResets.userId, row.userId), isNull(passwordResets.endedAt)));
+  await db.insert(passwordResets).values(row);
+}
+
+export async function livePasswordReset(db: Db, tokenHash: string, now: Date) {
+  const [row] = await db
+    .select()
+    .from(passwordResets)
+    .where(and(eq(passwordResets.tokenHash, tokenHash), isNull(passwordResets.endedAt), gt(passwordResets.expiresAt, now)))
+    .limit(1);
+  return row;
+}
+
+/** Ends a reset link if it still works. Two saves sent together can't both use it. */
+export async function spendPasswordReset(db: Db, id: string, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(passwordResets)
+    .set({ endedAt: now })
+    .where(and(eq(passwordResets.id, id), isNull(passwordResets.endedAt), gt(passwordResets.expiresAt, now)))
+    .returning({ one: sql<number>`1` });
+  return rows.length > 0;
+}
+
+/** Ended or run-out reset links, and wrong-password counts that can no longer pause anyone. */
+export async function deleteEndedPasswordRows(db: Db, before: Date, now: Date): Promise<{ links: number; fails: number }> {
+  const links = await db
+    .delete(passwordResets)
+    .where(or(lt(passwordResets.endedAt, before), lt(passwordResets.expiresAt, before)))
+    .returning({ one: sql<number>`1` });
+  const fails = await db
+    .delete(passwordFails)
+    .where(and(lt(passwordFails.firstAt, before), or(isNull(passwordFails.pausedUntil), lt(passwordFails.pausedUntil, now))))
+    .returning({ one: sql<number>`1` });
+  return { links: links.length, fails: fails.length };
 }

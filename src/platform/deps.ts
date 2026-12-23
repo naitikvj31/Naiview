@@ -3,6 +3,7 @@ import type { AppConfig } from './config';
 import type { Keyring } from './crypto';
 import type { Db } from './db/client';
 import type { HumanCheck } from './human';
+import type { LeakCheck } from './password';
 
 export interface MailMessage {
   to: string;
@@ -67,6 +68,8 @@ export interface Deps {
   accessKeys?: JWTVerifyGetKey;
   /** The "are you a person" check for sign-in under attack. Absent: never asked. */
   human?: HumanCheck;
+  /** Known-leak check for new passwords: the real list in production, a stand-in elsewhere (src/platform/password.ts). */
+  leaks: LeakCheck;
 }
 
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;

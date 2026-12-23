@@ -9,7 +9,7 @@ import {
 import { StatusPage } from '../../views/errors';
 import type { Audience } from './domain';
 
-function AuthShell(props: { children: Child }) {
+export function AuthShell(props: { children: Child }) {
   return (
     <div class="auth">
       <div class="auth-intro">
@@ -33,7 +33,7 @@ function AuthShell(props: { children: Child }) {
   );
 }
 
-function AudienceTabs(props: { current: Audience | 'team'; next: string | null }) {
+export function AudienceTabs(props: { current: Audience | 'team'; next: string | null }) {
   const q = props.next ? `&next=${encodeURIComponent(props.next)}` : '';
   const tabs: [Audience | 'team', string, string][] = [
     ['member', 'Buyer or reviewer', `/signin?as=member${q}`],
@@ -98,6 +98,9 @@ export function SignInPage(props: {
           Send code
         </Button>
       </form>
+      <p class="small">
+        <a href={`/signin/password?as=${props.audience}${props.next ? `&next=${encodeURIComponent(props.next)}` : ''}`}>Sign in with a password instead</a>
+      </p>
       <p class="small">You can ask for 5 codes an hour. Nobody from NaiView will ever call to ask you for one.</p>
     </AuthShell>
   );
@@ -207,6 +210,7 @@ export function AccountPage(props: {
   emails: { replies: boolean };
   /** The name the public profile shows. */
   profileName: string;
+  passwordSetAt: Date | null;
   flash?: string;
   csrf: string;
 }) {
@@ -312,6 +316,19 @@ export function AccountPage(props: {
                 </Button>
               </form>
             ) : null}
+          </Card>
+          <Card>
+            <h2 class="h2" id="password">
+              Password
+            </h2>
+            <p class="p">
+              {props.passwordSetAt
+                ? `Set on ${formatDate(props.passwordSetAt)}. You can sign in with it or with an email code.`
+                : 'None. You sign in with a code we email you. Add a password if you’d rather type one.'}
+            </p>
+            <p class="p">
+              <a href="/account/password">{props.passwordSetAt ? 'Change or remove your password' : 'Add a password'}</a>
+            </p>
           </Card>
           <Card>
             <h2 class="h2" id="emails">
@@ -431,12 +448,13 @@ export function ConfirmPage(props: {
   error?: string;
   info?: string;
   csrf: string;
+  why?: string;
 }) {
   return (
     <div class="wrap wrap-confirm">
       <div class="stack-sm stack">
         <h1 class="h1">Confirm it’s you</h1>
-        <p class="sub">We ask again before anything that takes your data out or deletes it.</p>
+        <p class="sub">{props.why ?? 'We ask again before anything that takes your data out or deletes it.'}</p>
       </div>
       <Card>
         <div class="confirm-what">

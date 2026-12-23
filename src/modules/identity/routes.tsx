@@ -11,6 +11,7 @@ import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { type Audience, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
 import * as svc from './service';
+import * as pw from './passwords';
 import type { HumanAsk } from '../../views/ui';
 import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockedPage, SecurePage, SignInPage, ThisWasMePage } from './views';
 
@@ -30,6 +31,9 @@ const FLASHES: Record<string, string> = {
   emails_saved: MSG.emailsSaved,
   profile_on: MSG.profileOn,
   profile_off: MSG.profileOff,
+  password_added: 'Password added. You can sign in with it or with an email code. We emailed you to confirm.',
+  password_changed: 'Password changed. Your other devices are signed out, and we emailed you.',
+  password_removed: 'Password removed. You’ll sign in with an email code. We emailed you to confirm.',
 };
 
 /** Loads the signed-in viewer when a session cookie is present. Public cached pages never use this. */
@@ -91,7 +95,7 @@ export function takeFlash(c: Ctx): string | undefined {
   return FLASHES[key];
 }
 
-function setFlash(c: Ctx, key: string) {
+export function setFlash(c: Ctx, key: string) {
   putCookie(c, FLASH, key, { maxAgeSec: 120 });
 }
 
@@ -113,6 +117,42 @@ export async function signInWithCode(c: Ctx, email: string, nextPath: string): P
   if (result.kind === 'error') return result.message;
   putCookie(c, CHAL, result.challenge, { maxAgeSec: 15 * 60 });
   return c.redirect('/signin/code', 303);
+}
+
+/**
+ * The end of every sign-in, by code or password: a fresh session, the new-browser email (A02), then the page the
+ * person was going to, or the new-account details first.
+ */
+export async function finishSignIn(c: Ctx, result: { userId: string; needsDetails: boolean; nextPath: string | null; audience: Audience }): Promise<Response> {
+  const deps = c.var.deps;
+  const old = readCookie(c, SID);
+  if (old) await svc.endSession(deps, old);
+  const token = await svc.startSession(deps, result.userId, { ipPrefix: ipPrefix(clientIp(c)), userAgent: c.req.header('user-agent') ?? '' });
+  putCookie(c, SID, token, { maxAgeSec: SESSION_DAYS * 86400 });
+  const tag = await svc.deviceTag(deps, result.userId);
+  const known = (readCookie(c, KNOWN) ?? '').split('.').filter((t) => /^[0-9a-f]{12}$/.test(t));
+  if (!known.includes(tag)) {
+    // A first sign-in makes the account, so there is no one to warn yet.
+    if (!result.needsDetails) await svc.noteNewDevice(deps, result.userId, { userAgent: c.req.header('user-agent') ?? '', country: clientNetwork(c).country });
+    putCookie(c, KNOWN, [tag, ...known].slice(0, 5).join('.'), { maxAgeSec: 365 * 86400 });
+  }
+  setHint(c);
+  dropCookie(c, CHAL);
+  dropCookie(c, FLASH);
+
+  const fallback = result.audience === 'business' ? '/business' : '/account';
+  const next = safeNextPath(result.nextPath, fallback);
+  if (result.needsDetails) {
+    return c.redirect(`/account/details?next=${encodeURIComponent(next)}${result.audience === 'business' ? '&as=business' : ''}`, 303);
+  }
+  setFlash(c, 'welcome_back');
+  return c.redirect(next, 303);
+}
+
+/** Ends this browser's session cookie after every session was ended elsewhere. */
+export function forgetSession(c: Ctx): void {
+  dropCookie(c, SID);
+  dropHint(c);
 }
 
 export function identityRoutes() {
@@ -200,28 +240,7 @@ export function identityRoutes() {
       return render(c, { title: 'Sign in | NaiView', robots: 'noindex, nofollow', area: 'bare' }, <SignInPage audience={view.audience} next={null} info={result.message} csrf={csrf} />, 410);
     }
 
-    const old = readCookie(c, SID);
-    if (old) await svc.endSession(deps, old);
-    const token = await svc.startSession(deps, result.userId, { ipPrefix: ipPrefix(clientIp(c)), userAgent: c.req.header('user-agent') ?? '' });
-    putCookie(c, SID, token, { maxAgeSec: SESSION_DAYS * 86400 });
-    const tag = await svc.deviceTag(deps, result.userId);
-    const known = (readCookie(c, KNOWN) ?? '').split('.').filter((t) => /^[0-9a-f]{12}$/.test(t));
-    if (!known.includes(tag)) {
-      // A first sign-in makes the account, so there is no one to warn yet.
-      if (!result.needsDetails) await svc.noteNewDevice(deps, result.userId, { userAgent: c.req.header('user-agent') ?? '', country: clientNetwork(c).country });
-      putCookie(c, KNOWN, [tag, ...known].slice(0, 5).join('.'), { maxAgeSec: 365 * 86400 });
-    }
-    setHint(c);
-    dropCookie(c, CHAL);
-    dropCookie(c, FLASH);
-
-    const fallback = result.audience === 'business' ? '/business' : '/account';
-    const next = safeNextPath(result.nextPath, fallback);
-    if (result.needsDetails) {
-      return c.redirect(`/account/details?next=${encodeURIComponent(next)}${result.audience === 'business' ? '&as=business' : ''}`, 303);
-    }
-    setFlash(c, 'welcome_back');
-    return c.redirect(next, 303);
+    return finishSignIn(c, result);
   });
 
   r.post('/signin/resend', async (c) => {
@@ -289,8 +308,12 @@ export function identityRoutes() {
 
   r.get('/account', requireViewer(), async (c) => {
     const v = c.var.viewer!;
-    const [sessions, emails] = await Promise.all([svc.listMySessions(c.var.deps, v.id), svc.emailChoices(c.var.deps, v.id)]);
-    return render(c, { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} flash={takeFlash(c)} csrf={csrfToken(c)} />);
+    const [sessions, emails, passwordSetAt] = await Promise.all([svc.listMySessions(c.var.deps, v.id), svc.emailChoices(c.var.deps, v.id), pw.passwordSetAt(c.var.deps, v.id)]);
+    return render(
+      c,
+      { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account' },
+      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} flash={takeFlash(c)} csrf={csrfToken(c)} />,
+    );
   });
 
   r.post('/account/profile', requireViewer(), async (c) => {

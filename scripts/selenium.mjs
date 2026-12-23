@@ -1,6 +1,6 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, voter, shortlist, reporter, scam check, grievance, help, privacy, invites and their message, business owner (insights, visits, print kit,
+ * buyer, reviewer, password, voter, shortlist, reporter, scam check, grievance, help, privacy, invites and their message, business owner (insights, visits, print kit,
  * rating badge, reviews widget, review links),
  * claim, business team, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
@@ -223,6 +223,19 @@ async function journeys(name) {
     check('and A03 follows', (await mailTo(email, n, /We signed out every device/)).kind === 'A03');
     await d.get(O + '/account'); await at(/\/signin/, 'the account asks for a new code');
     await d.get(O + '/account/this-was-me'); await sound('this-was-me page');
+
+    part = 'password';
+    const secret = `green kites over the sea ${name}`;
+    await signIn(email); await d.get(O + '/account'); await link('Add a password'); await at(/\/account\/password$/, 'password page'); await sound('password page');
+    n = mails().length;
+    await type('#f-password', secret); await button('Add password'); await at(/\/account\/password\/confirm\//, 'a first password asks for a code');
+    await type('#f-code', await code(email, n)); await button('Add password'); await see('Password added.', 'the password is added');
+    await signOut();
+    await d.get(O + '/signin'); await link('Sign in with a password instead'); await sound('password sign-in page');
+    await type('#f-email', email); await type('#f-password', 'not the right password here'); await button('Sign in');
+    await see('That email and password don’t match.', 'a wrong password is refused');
+    await type('#f-password', secret); await button('Sign in'); await at(/\/account$/, 'the password signs in');
+    await signOut();
 
     part = 'business';
     const owner = 'riya@patangcrm.example', customer = `kiran.${tag}@kirantraders.example`;

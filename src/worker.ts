@@ -15,6 +15,7 @@ import { createPostgresDb } from './platform/db/client';
 import { type Deps, type EdgeCache, type FileStore, jsonLogger } from './platform/deps';
 import { mailerFor } from './platform/mail';
 import { humanCheckFor } from './platform/human';
+import { leakCheckFor } from './platform/password';
 
 interface Bucket {
   put(key: string, value: Uint8Array): Promise<unknown>;
@@ -74,7 +75,7 @@ const bucketFiles = (bucket: Bucket): FileStore => ({
 async function open(env: Env, edge: EdgeCache): Promise<{ deps: Deps; close: () => Promise<void> }> {
   const { config, keys } = await base(env);
   const handle = createPostgresDb(env.HYPERDRIVE.connectionString, { max: 1 });
-  const deps: Deps = { db: handle.db, config, keys, mailer: mailerFor(config), files: bucketFiles(env.PROOFS), edge, human: humanCheckFor(config), now: () => new Date(), log: jsonLogger('info') };
+  const deps: Deps = { db: handle.db, config, keys, mailer: mailerFor(config), files: bucketFiles(env.PROOFS), edge, human: humanCheckFor(config), leaks: leakCheckFor(config), now: () => new Date(), log: jsonLogger('info') };
   return { deps, close: handle.close };
 }
 

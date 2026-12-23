@@ -425,6 +425,16 @@ Sources of truth:
   - Ended invites are deleted after 30 days, and an erased account's invites at once.
   - Not built: handing over ownership (F11, F12), emails when someone asks to join and to the person let in, access to some products only, and the billing half of S11.
   - Checks: 789 tests, 542 browser tests (275 desktop, 267 phone), Selenium 378 checks in Firefox and 437 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 712.1 KiB gzip.
+- [x] Passwords (P01, P04 and the password part of P05), 2026-12-23: Sign in › Sign in with a password instead (`/signin/password`), `/signin/forgot`, `/signin/reset/{code}`, and Your account › Password (`/account/password`).
+  - Any account may add a password next to email codes. 15 to 128 characters, spaces and any characters, no mixing rules. Refused: the person's name, email, company or “NaiView” inside it, and passwords in a known leak (Have I Been Pwned range query; if it can't answer, the password waits).
+  - Stored only as Argon2id (19 MiB, 2 passes). A first password works only after an email code (A23), so a stolen session can't add a way in. Changing or removing it needs the current one, and a change signs out the other devices.
+  - Sign-in answers “That email and password don’t match.” whether or not the email has an account or a password, with the same work either way. After 3 wrong tries the person check (when Turnstile is on); after 5, password sign-in pauses 15 minutes and the owner is emailed (A07). Codes keep working. One network may try 30 passwords in 15 minutes, counted before any hashing.
+  - Reset links work once, for 30 minutes, and only the newest one. 3 an hour per address and 20 per network, with the same answer for every email. Saving the new password signs out every device.
+  - Emails now sent: A04, A05, A06, A07, A22. Their “Secure your account” link is now the signed one from A02; it used to point at a page that doesn't exist.
+  - Fixed on the way: two invite-message saves in the same millisecond could leave the older one in use (a flaky test found it). Each version is now at least a millisecond after the last.
+  - Needs Cloudflare Workers Paid: one check takes about 70 ms of CPU and the free plan allows 10 ms (decision 0008).
+  - Not built: the second step for business owners, re-checking saved passwords against new leaks (A08), passkeys, Google, LinkedIn and Microsoft sign-in, changing the sign-in email, the Z04 rules screen, and a “Show password” button.
+  - Checks: 808 tests, 544 browser tests (276 desktop, 268 phone), Selenium 392 checks in Firefox and 451 in Chrome. Lighthouse 100 on all 16 runs; /signin 0.1 KB larger; Worker 730.0 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

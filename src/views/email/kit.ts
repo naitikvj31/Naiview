@@ -98,8 +98,9 @@ export const codeBlocks = (code: string, h: string, lead: string): Block[] => [
 ];
 
 /** The ending of a security email about a change: what to do if the reader didn't make it. */
-export const notYou = (ctx: EmailContext, what = 'make this change'): Block[] => [
-  { kind: 'p', text: md`Didn’t ${what}? ${link('Secure your account', at(ctx.siteUrl, '/account/secure'))}. We’ll sign out every device, and you can sign back in with a code.` },
+/** The signed “Secure my account” link when the email has one; otherwise the devices list, which needs a sign-in. */
+export const notYou = (ctx: EmailContext, what = 'make this change', securePath = '/account#devices'): Block[] => [
+  { kind: 'p', text: md`Didn’t ${what}? ${link('Secure your account', at(ctx.siteUrl, securePath))}. We’ll sign out every device, and you can sign back in with a code.` },
 ];
 
 /** Blocks that show only in some cases. */

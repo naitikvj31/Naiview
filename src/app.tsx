@@ -12,7 +12,7 @@ import { listingById, sweepDeclinedDrafts } from './modules/catalog';
 import { commerceRoutes } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
-import { identityEmailHandlers, identityRoutes, sweepIdentity, withViewer } from './modules/identity';
+import { identityEmailHandlers, identityRoutes, passwordRoutes, sweepIdentity, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites } from './modules/invites';
 import { helpRoutes, sweepHelp } from './modules/help';
@@ -208,6 +208,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
 
   app.route('/', discoveryRoutes());
   app.route('/', identityRoutes());
+  app.route('/', passwordRoutes());
   app.route('/', privacyRoutes());
   app.route('/', reviewRoutes());
   app.route('/', vendorRoutes());

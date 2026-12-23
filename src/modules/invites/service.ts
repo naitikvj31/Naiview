@@ -100,11 +100,16 @@ export async function currentMessage(db: Db, listingId: string): Promise<Message
   return row ?? null;
 }
 
-/** Saves a new version. Links already sent keep the one they had. */
+/**
+ * Saves a new version. Links already sent keep the one they had. Each version is at least a millisecond after the
+ * last, so two saves in the same millisecond still have a newest one.
+ */
 export async function saveMessage(deps: Deps, o: Owner, m: Message): Promise<void> {
   const now = deps.now();
   await deps.db.transaction(async (tx) => {
-    await tx.insert(inviteMessages).values({ id: uuidv7(now.getTime()), listingId: o.listing.id, createdBy: o.by, createdAt: now, ...m });
+    const last = await currentMessage(tx, o.listing.id);
+    const at = last && last.createdAt >= now ? new Date(last.createdAt.getTime() + 1) : now;
+    await tx.insert(inviteMessages).values({ id: uuidv7(at.getTime()), listingId: o.listing.id, createdBy: o.by, createdAt: at, ...m });
     await audit(tx, { actorId: o.by, actorKind: 'user', action: 'invites.message_saved', target: `listing:${o.listing.id}`, detail: { remindDays: m.remindDays } }, now);
   });
 }

@@ -38,6 +38,9 @@ export const users = identity.table(
     lockedAt: ts('locked_at'),
     /** The public profile's address (/reviewers/…), only while the person has it on. A new one each time it is turned on. */
     profileHandle: text('profile_handle').unique(),
+    /** Argon2id hash (src/platform/password.ts), or null: signing in with a code needs no password. */
+    passwordHash: text('password_hash'),
+    passwordSetAt: ts('password_set_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
@@ -131,7 +134,35 @@ export const confirmations = identity.table(
     expiresAt: ts('expires_at').notNull(),
     usedAt: ts('used_at'),
   },
-  (t) => [index('confirmations_user_idx').on(t.userId), check('confirmations_action_ck', sql`${t.action} in ('data.download','account.delete')`)],
+  (t) => [index('confirmations_user_idx').on(t.userId), check('confirmations_action_ck', sql`${t.action} in ('data.download','account.delete','password.add')`)],
 );
 
-export type ConfirmAction = 'data.download' | 'account.delete';
+export type ConfirmAction = 'data.download' | 'account.delete' | 'password.add';
+
+/** Reset links (P04): 30 minutes, once, and only the newest works. The link's token is stored only as a keyed hash. */
+export const passwordResets = identity.table(
+  'password_resets',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    createdAt: ts('created_at').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    /** Used, or replaced by a newer link. */
+    endedAt: ts('ended_at'),
+  },
+  (t) => [index('password_resets_user_idx').on(t.userId)],
+);
+
+/**
+ * Wrong passwords for an email, kept by its keyed hash whether or not an account has it, so the answers are the same
+ * either way. After 3 a person check; after 5 password sign-in pauses for 15 minutes. Codes keep working.
+ */
+export const passwordFails = identity.table('password_fails', {
+  emailHash: text('email_hash').primaryKey(),
+  count: smallint('count').notNull(),
+  firstAt: ts('first_at').notNull(),
+  pausedUntil: ts('paused_until'),
+});

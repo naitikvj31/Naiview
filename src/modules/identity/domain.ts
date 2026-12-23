@@ -141,3 +141,52 @@ export function validateDetails(input: DetailsInput, audience: Audience): { ok: 
   if (errors.length) return { ok: false, errors };
   return { ok: true, value: { name, displayStyle: style!, companyName, companyWebsite, newsletter: input.newsletter } };
 }
+
+/** Password rules (section 43, after NIST SP 800-63B-4). No mixing rules and no forced changes. */
+export const PASSWORD = {
+  min: 15,
+  max: 128,
+  failsBeforeHuman: 3,
+  failsBeforePause: 5,
+  /** Wrong tries count inside this window, and the pause lasts as long. */
+  pauseMin: 15,
+  resetMin: 30,
+  resetsPerHourPerEmail: 3,
+  resetsPerHourPerNetwork: 20,
+  /** Tries from one network in 15 minutes before it waits: each try costs real work, so this stops a flood first. */
+  triesPerNetwork: 30,
+} as const;
+
+export const PW_MSG = {
+  empty: 'Enter a password.',
+  short: `Use at least ${PASSWORD.min} characters. A few words with spaces work well.`,
+  long: `Use ${PASSWORD.max} characters or fewer.`,
+  personal: 'Leave out your name, email, company and “NaiView”. They’re the first things a guesser tries.',
+  leaked: 'This password is in a known data leak, so others may try it. Choose another one.',
+  leakUnknown: 'We couldn’t check this password against known leaks just now. Try again in a minute.',
+  same: 'Choose a password different from your current one.',
+  wrong: 'That email and password don’t match.',
+  currentWrong: 'That isn’t your current password.',
+  paused: 'There were 5 wrong passwords for this email, so password sign-in is paused for 15 minutes. You can still sign in with a code.',
+  networkLimit: (minutes: number) => `Too many passwords were tried from this connection. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, or sign in with a code.`,
+  resetLimit: 'We’ve sent enough reset links for now. Try again in an hour, or sign in with a code.',
+};
+
+/** Parts of a person a guesser tries first. Short parts are skipped: “Al” inside a phrase means nothing. */
+function personalParts(p: { email: string; name: string | null; company: string | null }): string[] {
+  const local = p.email.split('@')[0] ?? '';
+  const words = [local, ...local.split(/[._+-]/), ...(p.name ?? '').split(/\s+/), ...(p.company ?? '').split(/\s+/), (p.company ?? '').replace(/\s+/g, ''), 'naiview'];
+  return [...new Set(words.map((w) => w.normalize('NFKC').toLowerCase()).filter((w) => [...w].length >= 4))];
+}
+
+/** Checks a new password's own rules. The leak check and "not the current one" need the server. */
+export function checkNewPassword(pw: string, person: { email: string; name: string | null; company: string | null }): string | null {
+  if (!pw) return PW_MSG.empty;
+  const n = [...pw.normalize('NFKC')].length;
+  if (n < PASSWORD.min) return PW_MSG.short;
+  if (n > PASSWORD.max) return PW_MSG.long;
+  const flat = pw.normalize('NFKC').toLowerCase();
+  const squeezed = flat.replace(/\s+/g, '');
+  if (personalParts(person).some((w) => flat.includes(w) || squeezed.includes(w))) return PW_MSG.personal;
+  return null;
+}

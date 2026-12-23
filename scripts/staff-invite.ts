@@ -12,6 +12,7 @@ import { Keyring } from '../src/platform/crypto';
 import { openDatabase } from '../src/platform/db/node';
 import { type Deps, jsonLogger, MemoryFiles, noEdgeCache, UnconfiguredMailer } from '../src/platform/deps';
 import { inviteMember, ROLES, type StaffRole } from '../src/modules/staff';
+import { leakCheckFor } from '../src/platform/password';
 
 const { values } = parseArgs({ options: { email: { type: 'string', multiple: true }, name: { type: 'string', multiple: true }, roles: { type: 'string', multiple: true } } });
 const emails = values.email ?? [];
@@ -32,6 +33,7 @@ const deps: Deps = {
   mailer: new UnconfiguredMailer(),
   files: new MemoryFiles(),
   edge: noEdgeCache,
+  leaks: leakCheckFor(config),
   now: () => new Date(),
   log: jsonLogger('warn'),
 };

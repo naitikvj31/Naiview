@@ -1,9 +1,15 @@
 /** Public interface of the identity module. Other modules import only from here. */
+import { passwordEmailHandlers } from './passwords';
+import { identityEmailHandlers as accountHandlers } from './service';
+
 export { parseCode } from './domain';
+export { passwordRoutes } from './password-routes';
 export { identityRoutes, requireViewer, signInWithCode, takeFlash, withViewer } from './routes';
 export {
-  accountExport, accountFacts, clearDeletion, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, identityEmailHandlers, lockAccount,
+  accountExport, accountFacts, clearDeletion, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, lockAccount,
   markDeletion, markReminded, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
   sweepIdentity, teammates, unlockAccount, useConfirmation,
 } from './service';
 export { ConfirmPage, DeleteWaiting } from './views';
+
+export const identityEmailHandlers = { ...accountHandlers, ...passwordEmailHandlers };

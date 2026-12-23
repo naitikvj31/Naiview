@@ -6,6 +6,7 @@ import { openDatabase } from '../src/platform/db/node';
 import { ConsoleMailer, type Deps, jsonLogger, MemoryFiles, noEdgeCache } from '../src/platform/deps';
 import { maskEmail } from '../src/platform/text';
 import { seedSampleData } from './sample-data';
+import { leakCheckFor } from '../src/platform/password';
 
 if ((process.env.APP_ENV ?? 'development') === 'production') {
   console.error('Refusing to seed a production database.');
@@ -26,6 +27,7 @@ const deps: Deps = {
   mailer: new ConsoleMailer(),
   files: new MemoryFiles(),
   edge: noEdgeCache,
+  leaks: leakCheckFor(config),
   now: () => new Date(),
   log: jsonLogger('warn'),
 };

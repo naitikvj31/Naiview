@@ -211,6 +211,13 @@
       "when": 1798006040048,
       "tag": "0029_team_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798007591864,
+      "tag": "0030_passwords",
+      "breakpoints": true
     }
   ]
 }

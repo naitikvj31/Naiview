@@ -52,6 +52,7 @@ const A02 = define({
 
 /** Where a change came from, as most security emails show it. */
 const SEEN = { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Chrome on Windows', place: 'India' };
+const SECURE = { ...SEEN, securePath: '/account/secure/0190b2c4-7d1e-7a3f-9c2b-5e8d1f4a6b3c.1766290920000.5f2a9c1e7b3d4f6a8c0e2b4d6f8a0c2e' };
 const seen = (v: typeof SEEN): Block => ({ kind: 'facts', rows: [['When', v.when], ['Device', v.device], ['Place', v.place]] });
 
 const A03 = define({
@@ -73,8 +74,8 @@ const A03 = define({
 });
 
 const A04 = define({
-  ...row('A04', 'Password added', 'Later', 'Account holder', 'A password is set for the first time'),
-  sample: SEEN,
+  ...row('A04', 'Password added', 'Now', 'Account holder', 'A password is set for the first time'),
+  sample: SECURE,
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'You added a password to NaiView',
@@ -83,14 +84,14 @@ const A04 = define({
       { kind: 'h', text: 'Password added' },
       { kind: 'p', text: md`Hi ${v.firstName}, your account now has a password. You can sign in with it or with an email code, whichever suits you.` },
       seen(v),
-      ...notYou(ctx, 'add a password'),
+      ...notYou(ctx, 'add a password', v.securePath),
     ],
   }),
 });
 
 const A05 = define({
-  ...row('A05', 'Password changed', 'Later', 'Account holder', 'The password changes; every other device is signed out'),
-  sample: SEEN,
+  ...row('A05', 'Password changed', 'Now', 'Account holder', 'The password changes; every other device is signed out'),
+  sample: SECURE,
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'Your NaiView password was changed',
@@ -99,14 +100,14 @@ const A05 = define({
       { kind: 'h', text: 'Password changed' },
       { kind: 'p', text: md`Hi ${v.firstName}, your password was changed, and we signed out every other device. Use the new password to sign in there again.` },
       seen(v),
-      ...notYou(ctx, 'change it'),
+      ...notYou(ctx, 'change it', v.securePath),
     ],
   }),
 });
 
 const A06 = define({
-  ...row('A06', 'Reset your password', 'Later', 'Account holder', 'A reset is asked for an existing account; the link lasts 30 minutes and works once'),
-  sample: { resetPath: '/account/password/reset?t=3f9c1e0b7a2d4c6e' },
+  ...row('A06', 'Reset your password', 'Now', 'Account holder', 'A reset is asked for an existing account; the link lasts 30 minutes and works once'),
+  sample: { resetPath: '/signin/reset/Xq3vL9tR2mK7wP4nB8cF1hJ6yD0sG5aZ-eU_iO2kT7w' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'Reset your NaiView password',
@@ -121,19 +122,19 @@ const A06 = define({
 });
 
 const A07 = define({
-  ...row('A07', 'Password sign-in paused', 'Later', 'Account holder', '5 wrong passwords; codes and passkeys still work'),
+  ...row('A07', 'Password sign-in paused', 'Now', 'Account holder', '5 wrong passwords in 15 minutes; codes still work'),
   sample: SEEN,
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'Password sign-in to NaiView is paused',
-    preheader: 'After 5 wrong passwords. Codes and passkeys still work.',
+    preheader: 'For 15 minutes, after 5 wrong passwords. Codes still work.',
     blocks: [
       { kind: 'h', text: 'Password sign-in is paused' },
-      { kind: 'p', text: md`Hi ${v.firstName}, someone typed the wrong password for your account 5 times, so we paused password sign-in. You can still sign in with an email code or a passkey.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, someone typed the wrong password for your account 5 times, so we paused password sign-in for 15 minutes. You can still sign in with an email code.` },
       { kind: 'facts', rows: [['Last try', v.when], ['Device', v.device], ['Place', v.place]] },
-      { kind: 'p', text: 'Resetting your password turns password sign-in back on.' },
-      { kind: 'button', label: 'Reset your password', href: at(ctx.siteUrl, '/account/password/reset') },
-      { kind: 'small', text: 'Wasn’t you? Password sign-in stays off until you reset it, so a guessed password can’t get in.' },
+      { kind: 'p', text: 'Wasn’t you? Someone may be guessing. Choose a new password so a guessed one never works.' },
+      { kind: 'button', label: 'Reset your password', href: at(ctx.siteUrl, '/signin/forgot') },
+      { kind: 'small', text: 'Nobody got in: every one of those passwords was wrong.' },
     ],
   }),
 });
@@ -366,8 +367,8 @@ const A21 = define({
 });
 
 const A22 = define({
-  ...row('A22', 'Sign-in method removed', 'Later', 'Account holder', 'A provider or the password is removed'),
-  sample: { ...SEEN, method: 'Google sign-in', remaining: 'an email code or your passkey' },
+  ...row('A22', 'Sign-in method removed', 'Now', 'Account holder', 'The password is removed (later: a provider too)'),
+  sample: { ...SECURE, method: 'Your password', remaining: 'an email code' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: `${v.method} was removed from your NaiView account`,
@@ -376,13 +377,13 @@ const A22 = define({
       { kind: 'h', text: 'A sign-in method was removed' },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.method} was removed from your account. You can still sign in with ${v.remaining}.` },
       seen(v),
-      ...notYou(ctx, 'remove it'),
+      ...notYou(ctx, 'remove it', v.securePath),
     ],
   }),
 });
 
 const A23 = define({
-  ...row('A23', 'Confirm it’s you', 'Now', 'Account holder', 'Before a data download or an account delete (section 58); works once, for 10 minutes'),
+  ...row('A23', 'Confirm it’s you', 'Now', 'Account holder', 'Before a data download, an account delete or a first password (section 58); works once, for 10 minutes'),
   sample: { code: '615204', what: 'delete your account' },
   build: (v, ctx) => ({
     stream: 'security',

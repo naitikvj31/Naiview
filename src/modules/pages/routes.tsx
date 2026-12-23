@@ -42,7 +42,7 @@ export function pageRoutes() {
       'Every review on NaiView is checked before it is published. See the checks we run, what proof of use means, and why payments never change rankings.',
       <Article crumbs="How we check reviews" title="How we check every review" lead="Nobody sees a review until we have checked it. Here is what we look at.">
         <h2 class="h2">1. Who is writing</h2>
-        <p class="p">Every reviewer signs in with a one-time code sent to their email, and the review says “Email confirmed”. They can also add an invoice or a screenshot. Only the moderator opens the file, and we delete it as soon as they decide. If it shows real use, the review says “Proof of use”.</p>
+        <p class="p">Every reviewer confirms their email with a one-time code, and the review says “Email confirmed”. They can also add an invoice or a screenshot. Only the moderator opens the file, and we delete it as soon as they decide. If it shows real use, the review says “Proof of use”.</p>
         <h2 class="h2">2. What they wrote</h2>
         <p class="p">It should describe real use in enough detail to help someone choose. We don’t accept contact details, links or copied text. If it reads like a sales pitch, or mentions a reward, we look closer.</p>
         <h2 class="h2">3. Signals of fake reviews</h2>
@@ -98,8 +98,8 @@ export function pageRoutes() {
       'How NaiView protects accounts and data, and how to report a security problem. We answer every report and take no legal action over good-faith research.',
       <Article crumbs="Security" title="Security" lead="How we protect your account and data, and how to tell us about a problem.">
         <ul class="list">
-          <li>Sign-in uses one-time codes; NaiView staff use passkeys only.</li>
-          <li>Downloading your data or deleting your account needs a fresh code from your inbox, even when you’re signed in.</li>
+          <li>Sign-in uses one-time codes, or a password of at least 15 characters that we store only as an Argon2id hash and check against known leaks. NaiView staff use passkeys only.</li>
+          <li>Downloading your data, deleting your account or adding a first password needs a fresh code from your inbox, even when you’re signed in.</li>
           <li>When someone signs in to your account from a new browser, we email you, with a link that signs out every device.</li>
           <li>Emails and proof files are stored encrypted; session tokens are stored only as secure hashes.</li>
           <li>All traffic uses HTTPS. Pages block inline scripts with a strict content policy.</li>
@@ -121,6 +121,7 @@ export function pageRoutes() {
         <h2 class="h2">What we collect</h2>
         <ul class="list">
           <li>Your email, to sign you in. Stored encrypted.</li>
+          <li>If you add a password: only a scrambled version of it (Argon2id), which nobody at NaiView can read. To check a new password isn’t in a known data leak, we send Have I Been Pwned the first 5 characters of another scrambled version; the password itself never leaves NaiView.</li>
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
           <li>Earlier versions of a review you edit. Only you and our moderators see them.</li>
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
@@ -142,7 +143,7 @@ export function pageRoutes() {
         <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data.</p>
         <h2 class="h2">How long we keep it</h2>
         <ul class="list">
-          <li>Sign-in codes: about an hour after they are used or expire.</li>
+          <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
           <li>Records of signed-in devices: 30 days after the session ends.</li>
           <li>A business team’s networks: 30 days after the team last used them.</li>

@@ -14,6 +14,7 @@ import { ConsoleMailer, type Deps, type FileStore, jsonLogger, type Mailer, noEd
 import { mailerFor } from './platform/mail';
 import type { AppEnv } from './platform/http/context';
 import { humanCheckFor } from './platform/human';
+import { leakCheckFor } from './platform/password';
 
 // The asset version follows the file contents, so a changed stylesheet is never served from a stale cache.
 const assetHash = createHash('sha256')
@@ -61,6 +62,7 @@ const deps: Deps = {
   files: folderFiles(`${process.env.PGLITE_DIR ?? '.data/pg'}-proofs`),
   edge: noEdgeCache,
   human: humanCheckFor(config),
+  leaks: leakCheckFor(config),
   now: () => new Date(),
   log,
 };
