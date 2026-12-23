@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_PROMISES } from '../../src/modules/catalog/tables';
 import { VISITS } from '../../src/modules/commerce/domain';
 import { ARTICLES, type Article, checkFeedback, HELP, readingMinutes, searchArticles } from '../../src/modules/help/domain';
+import { EMAIL_CHANGE } from '../../src/modules/identity/email-change';
 import { INVITE } from '../../src/modules/invites/domain';
 import { DELETION, EXPORT } from '../../src/modules/privacy/domain';
 import { DESK, EDIT_WINDOW_DAYS, EDITS_ALLOWED, REPLY_MAX, REPLY_MIN, REPLY_RATE, REQUEST } from '../../src/modules/reviews/domain';
@@ -31,6 +32,7 @@ describe('articles match the rules', () => {
     expect(EXPORT.perWindow).toBe(2);
     expect(said('download-or-delete-your-data')).toContain(`works for ${EXPORT.linkDays} days`);
     expect(said('download-or-delete-your-data')).toContain(`${DELETION.graceDays} days to change your mind`);
+    expect(said('change-your-email')).toContain(`waits ${EMAIL_CHANGE.waitHours} hours, or ${EMAIL_CHANGE.newDeviceWaitHours} from a browser new`);
     expect(said('invite-customers')).toContain(`up to ${num(INVITE.rowsMax)} rows`);
     expect(said('invite-customers')).toContain(`${INVITE.perMonth} invites a month`);
     expect(said('invite-customers')).toContain(`at most ${INVITE.perPersonIn30Days} invite emails in 30 days`);

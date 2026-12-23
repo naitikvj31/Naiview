@@ -288,6 +288,13 @@
       "when": 1798029994775,
       "tag": "0040_feature_thumbs",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798040200049,
+      "tag": "0041_email_changes",
+      "breakpoints": true
     }
   ]
 }

@@ -157,8 +157,8 @@ const A08 = define({
 });
 
 const A09 = define({
-  ...row('A09', 'Email change requested', 'Later', 'Old address', 'A change is asked for; it finishes in 72 hours (96 from a new device); cancel link'),
-  sample: { ...SEEN, newEmail: 'meera.joshi@brightdesk.example', due: '24 Dec 2026, 9:42 am IST', cancelPath: '/account/email/cancel?t=8b1d07c2' },
+  ...row('A09', 'Email change requested', 'Now', 'Old address', 'A change is asked for; it finishes in 72 hours (96 from a new device); cancel link'),
+  sample: { ...SEEN, newEmail: 'meera.joshi@brightdesk.example', due: '24 Dec 2026, 9:42 am IST', cancelPath: '/account/email/cancel/0190b2c4-7d1e-7a3f-9c2b-5e8d1f4a6b3c.5f2a9c1e7b3d4f6a8c0e2b4d6f8a0c2e' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'Your NaiView email is about to change',
@@ -169,13 +169,13 @@ const A09 = define({
       { kind: 'facts', rows: [['New address', mask(v.newEmail)], ['Asked from', `${v.device}, ${v.place}`], ['Changes on', v.due]] },
       { kind: 'p', text: 'If it was you, there’s nothing to do. If not, cancel it now, then secure your account.' },
       { kind: 'button', label: 'Cancel this change', href: at(ctx.siteUrl, v.cancelPath) },
-      { kind: 'small', text: 'We wait 72 hours, or 96 when the change comes from a new device, so a stolen sign-in can’t take your account straight away.' },
+      { kind: 'small', text: 'We wait 72 hours, or 96 when a browser new to your account asked, so a stolen sign-in can’t take your account straight away. Cancelling also signs out every device.' },
     ],
   }),
 });
 
 const A10 = define({
-  ...row('A10', 'Confirm your new email', 'Later', 'New address', 'A code to prove the new address'),
+  ...row('A10', 'Confirm your new email', 'Now', 'New address', 'A code to prove the new address'),
   sample: { code: '615204' },
   build: (v) => ({
     stream: 'security',
@@ -191,22 +191,22 @@ const A10 = define({
 });
 
 const A11 = define({
-  ...row('A11', 'Email changed', 'Later', 'Old and new addresses', 'The wait ends'),
+  ...row('A11', 'Email changed', 'Now', 'Old and new addresses', 'The wait ends'),
   sample: { firstName: 'Meera', oldEmail: 'meera.j@mailbox.example', newEmail: 'meera.joshi@brightdesk.example' },
-  build: (v, ctx) => ({
+  build: (v) => ({
     stream: 'security',
     subject: 'Your NaiView email address has changed',
     preheader: `Codes now go to ${mask(v.newEmail)}.`,
     blocks: [
       { kind: 'h', text: 'Your email has changed' },
-      { kind: 'p', text: md`Hi ${v.firstName}, your account now uses ${mask(v.newEmail)}. Sign-in codes and emails go there from now on, and ${mask(v.oldEmail)} can no longer sign in.` },
-      { kind: 'p', text: md`Didn’t make this change? ${link('Recover your account', at(ctx.siteUrl, '/account/recover'))} from your old address.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, your account now uses ${mask(v.newEmail)}. Sign-in codes and emails go there from now on, and ${mask(v.oldEmail)} no longer signs in to it.` },
+      { kind: 'p', text: md`Didn’t make this change? Email security@naiview.com from ${mask(v.oldEmail)}. The Trust team can lock the account while they check.` },
     ],
   }),
 });
 
 const A12 = define({
-  ...row('A12', 'Email change cancelled', 'Later', 'Old and new addresses', 'The person or the old address cancels'),
+  ...row('A12', 'Email change cancelled', 'Now', 'Old and new addresses', 'The person or the old address cancels'),
   sample: { firstName: 'Meera', oldEmail: 'meera.j@mailbox.example', newEmail: 'meera.joshi@brightdesk.example' },
   build: (v, ctx) => ({
     stream: 'security',

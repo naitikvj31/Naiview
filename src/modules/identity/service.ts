@@ -158,7 +158,7 @@ export async function verifyCode(deps: Deps, challenge: string, code: string): P
 }
 
 /** Creates a session and returns the raw token for the cookie. Only its hash is stored. */
-export async function startSession(deps: Deps, userId: string, meta: { ipPrefix: string; userAgent: string }): Promise<string> {
+export async function startSession(deps: Deps, userId: string, meta: { ipPrefix: string; userAgent: string; newDevice?: boolean }): Promise<string> {
   const now = deps.now();
   const token = randomToken(32);
   await deps.db.transaction(async (tx) => {
@@ -171,6 +171,7 @@ export async function startSession(deps: Deps, userId: string, meta: { ipPrefix:
       expiresAt: new Date(now.getTime() + SESSION_DAYS * DAY),
       ipPrefixHash: await deps.keys.hash('ip-prefix', meta.ipPrefix),
       userAgent: summariseAgent(meta.userAgent),
+      newDevice: meta.newDevice ?? false,
     });
     await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.started', target: `user:${userId}` }, now);
   });
@@ -290,10 +291,23 @@ export async function secureAccount(deps: Deps, userId: string): Promise<{ count
     const password = !!(await repo.findUserById(tx, userId))?.passwordHash;
     if (password) await repo.updateUser(tx, userId, { passwordHash: null, passwordSetAt: null, updatedAt: now });
     const passkeys = await repo.deletePasskeysOf(tx, userId);
+    await dropOpenEmailChange(tx, userId, now, 'secured', { id: userId, kind: 'user' });
     await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.secured', target: `user:${userId}`, detail: { count, password, passkeys } }, now);
     await emit(tx, 'account.secured', { userId, count, password, passkeys, at: now.toISOString() }, now);
     return { count, password, passkeys };
   });
+}
+
+/**
+ * Cancels a waiting change of email inside a bigger change: securing the account or locking it. Someone who got in for a
+ * moment could have asked for one, and it must not finish after the owner took the account back.
+ */
+export async function dropOpenEmailChange(tx: Deps['db'], userId: string, now: Date, why: 'secured' | 'locked' | 'link' | 'account', actor: { id: string | null; kind: 'user' | 'staff' | 'system' }): Promise<boolean> {
+  const open = await repo.findOpenEmailChange(tx, userId);
+  if (!open || !(await repo.endEmailChange(tx, open.id, 'cancelled', now))) return false;
+  await audit(tx, { actorId: actor.id, actorKind: actor.kind, action: 'email.change_cancelled', target: `user:${userId}`, detail: { why } }, now);
+  await emit(tx, 'email_change.cancelled', { changeId: open.id }, now);
+  return true;
 }
 
 /** “your password and 2 passkeys”, or '' when nothing was removed. */
@@ -420,7 +434,19 @@ export async function sweepIdentity(
 // ---- Confirm it's you (section 58) ----
 
 /** How the code email and the confirm page name each change. */
-const CONFIRM_WHAT: Record<ConfirmAction, string> = { 'data.download': 'download your data', 'account.delete': 'delete your account', 'password.add': 'add a password', 'passkey.add': 'add a passkey' };
+const CONFIRM_WHAT: Record<ConfirmAction, string> = {
+  'data.download': 'download your data',
+  'account.delete': 'delete your account',
+  'password.add': 'add a password',
+  'passkey.add': 'add a passkey',
+  'email.change': 'change your email',
+};
+
+/** A new email is proved at the new address (A10); every other change at the account's own inbox (A23). */
+async function sendConfirmCode(deps: Deps, user: repo.UserRow, action: ConfirmAction, detail: Record<string, unknown>, code: string): Promise<void> {
+  if (action === 'email.change') return sendEmail(deps, await deps.keys.decrypt(String(detail.newEnc)), 'A10', { code });
+  await sendEmail(deps, await deps.keys.decrypt(user.emailEnc), 'A23', { code, what: CONFIRM_WHAT[action] });
+}
 
 type Signed = Pick<Viewer, 'id' | 'sessionId'>;
 
@@ -436,7 +462,7 @@ export async function startConfirmation(deps: Deps, viewer: Signed, action: Conf
   const row = { id, userId: viewer.id, sessionId: viewer.sessionId, action, detail, codeHash: await deps.keys.hash('confirm', `${id}:${code}`), createdAt: now, expiresAt: new Date(now.getTime() + CONFIRM.ttlMin * MIN) };
   await deps.db.transaction((tx) => repo.openConfirmation(tx, row, now));
   try {
-    await sendEmail(deps, await deps.keys.decrypt(user.emailEnc), 'A23', { code, what: CONFIRM_WHAT[action] });
+    await sendConfirmCode(deps, user, action, detail, code);
   } catch (err) {
     deps.log('error', 'confirm code email failed', { error: String(err) });
     await repo.spendConfirmation(deps.db, id, now);
@@ -457,7 +483,8 @@ export interface ConfirmView {
 export async function confirmationView(deps: Deps, viewer: Signed & Pick<Viewer, 'emailMasked'>, id: string): Promise<ConfirmView | null> {
   const row = await repo.findConfirmation(deps.db, id, viewer.id, viewer.sessionId);
   if (!row) return null;
-  return { id: row.id, action: row.action, detail: row.detail, masked: viewer.emailMasked, resendAt: new Date(row.createdAt.getTime() + CONFIRM.resendAfterSec * 1000) };
+  const masked = row.action === 'email.change' ? String(row.detail.newMasked) : viewer.emailMasked;
+  return { id: row.id, action: row.action, detail: row.detail, masked, resendAt: new Date(row.createdAt.getTime() + CONFIRM.resendAfterSec * 1000) };
 }
 
 export async function resendConfirmation(deps: Deps, viewer: Signed, id: string): Promise<{ kind: 'sent' } | { kind: 'error'; message: string } | { kind: 'gone' }> {
@@ -471,7 +498,7 @@ export async function resendConfirmation(deps: Deps, viewer: Signed, id: string)
   if (!hit.ok) return { kind: 'error', message: MSG.confirmSendLimit(Math.ceil(hit.retryAfterSec / 60)) };
   const code = randomDigits(CONFIRM.digits);
   await repo.renewConfirmation(deps.db, id, await deps.keys.hash('confirm', `${id}:${code}`), now, new Date(now.getTime() + CONFIRM.ttlMin * MIN));
-  await sendEmail(deps, await deps.keys.decrypt(user.emailEnc), 'A23', { code, what: CONFIRM_WHAT[row.action] });
+  await sendConfirmCode(deps, user, row.action, row.detail, code);
   return { kind: 'sent' };
 }
 
@@ -567,6 +594,9 @@ const HISTORY: Record<string, string> = {
   'passkey.added': 'Added a passkey',
   'passkey.removed': 'Removed a passkey',
   'session.secured': 'Secured the account: signed out everywhere, password and passkeys removed',
+  'email.change_asked': 'Asked to move the account to a new email',
+  'email.change_cancelled': 'The move to a new email was cancelled',
+  'email.changed': 'The account moved to a new email',
 };
 
 /** The account part of a data download: profile, choices, sign-ins and history. */
@@ -622,6 +652,8 @@ export interface PersonView extends PersonLine {
   lockedAt: Date | null;
   liveSessions: number;
   lastSeenAt: Date | null;
+  /** A move to a new email that waits: only the new domain, as for the current address. */
+  emailMove: { toDomain: string; dueAt: Date } | null;
 }
 
 const lineOf = async (deps: Pick<Deps, 'keys'>, u: repo.UserRow): Promise<PersonLine> => ({
@@ -664,6 +696,7 @@ export async function personFor(deps: Deps, id: string): Promise<PersonView | nu
   const u = await repo.findUserById(deps.db, id);
   if (!u) return null;
   const s = await repo.sessionStats(deps.db, id, deps.now());
+  const move = await repo.findOpenEmailChange(deps.db, id);
   return {
     ...(await lineOf(deps, u)),
     emailDomain: u.emailDomain,
@@ -673,6 +706,7 @@ export async function personFor(deps: Deps, id: string): Promise<PersonView | nu
     lockedAt: u.lockedAt,
     liveSessions: s.live,
     lastSeenAt: s.lastSeenAt,
+    emailMove: move ? { toDomain: move.newEmailDomain, dueAt: move.dueAt } : null,
   };
 }
 
@@ -704,6 +738,7 @@ export async function lockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
   await deps.db.transaction(async (tx) => {
     await repo.updateUser(tx, a.userId, { state: 'suspended', lockReason: a.reason, lockedAt: now, lockedBy: a.by, updatedAt: now });
     const n = await repo.revokeAllSessions(tx, a.userId, now);
+    await dropOpenEmailChange(tx, a.userId, now, 'locked', { id: a.by, kind: 'staff' });
     await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.locked', target: `user:${a.userId}`, detail: { reason: a.reason, sessions: n } }, now);
     await emit(tx, 'account.locked', { userId: a.userId }, now);
   });

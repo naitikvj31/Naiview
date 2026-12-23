@@ -1,6 +1,6 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, password, voter, shortlist, reporter, scam check, grievance, help, privacy, invites and their message, business owner (dashboard, insights, visits, print kit,
+ * buyer, reviewer, password, voter, shortlist, reporter, scam check, grievance, help, privacy, email change, invites and their message, business owner (dashboard, insights, visits, print kit,
  * rating badge, reviews widget, review links),
  * claim, business team, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review, fraud-signal clusters and trust rules, and a locked member appealing.
@@ -260,6 +260,15 @@ async function journeys(name) {
     await see('We’re getting your copy ready', 'says the copy is coming');
     await d.get(O + '/account/invites'); await button('Stop review invites'); await see('Turn invites back on', 'invites turn off');
     await button('Turn invites back on'); await see('Stop review invites', 'invites turn back on');
+
+    part = 'email change';
+    await d.get(O + '/account/email'); await sound('email page');
+    const moved = `moved.${tag}@newjob.example`; n = mails().length;
+    await type('#f-email', moved); await button('Send code'); await at(/\/account\/email\/confirm\//, 'a new email asks for its own code');
+    await type('#f-code', await code(moved, n)); await button('Confirm new email'); await at(/\/account#email/, 'the move opens');
+    await see('Moving to', 'the account page shows the move');
+    check('the old address gets A09 with a cancel link', (await mailTo(email, n, /\/account\/email\/cancel\//)).kind === 'A09');
+    await button('Cancel the move'); await see('Move cancelled.', 'the account page cancels it');
     await signOut(); await d.get(O + '/account'); await at(/\/signin/, 'signed out');
 
     part = 'new browser';

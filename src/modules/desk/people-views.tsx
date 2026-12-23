@@ -129,6 +129,7 @@ export function PersonPage(props: { person: PersonView; live: number; canLock: b
               rows={[
                 ['Joined', formatDate(p.createdAt)],
                 ['Email domain', p.emailDomain],
+                ...(p.emailMove ? ([['Email move', `To ${p.emailMove.toDomain} on ${formatMoment(p.emailMove.dueAt)}. Locking the account cancels it.`]] as [string, string][]) : []),
                 ...(p.companyName ? ([['Company', p.companyName]] as [string, string][]) : []),
                 ['Live reviews', String(props.live)],
                 ['Signed in on', plural(p.liveSessions, 'device')],

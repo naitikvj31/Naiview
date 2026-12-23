@@ -108,6 +108,8 @@ export const sessions = identity.table(
     revokedAt: ts('revoked_at'),
     ipPrefixHash: text('ip_prefix_hash'),
     userAgent: text('user_agent'),
+    /** The first sign-in to this account from this browser. A change of email asked from it waits longer. */
+    newDevice: boolean('new_device').notNull().default(false),
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
 );
@@ -136,10 +138,44 @@ export const confirmations = identity.table(
     expiresAt: ts('expires_at').notNull(),
     usedAt: ts('used_at'),
   },
-  (t) => [index('confirmations_user_idx').on(t.userId), check('confirmations_action_ck', sql`${t.action} in ('data.download','account.delete','password.add','passkey.add')`)],
+  (t) => [
+    index('confirmations_user_idx').on(t.userId),
+    check('confirmations_action_ck', sql`${t.action} in ('data.download','account.delete','password.add','passkey.add','email.change')`),
+  ],
 );
 
-export type ConfirmAction = 'data.download' | 'account.delete' | 'password.add' | 'passkey.add';
+export type ConfirmAction = 'data.download' | 'account.delete' | 'password.add' | 'passkey.add' | 'email.change';
+
+/**
+ * A move to a new email (A09 to A12). The new address is proved with a code, then the change waits 72 hours, or 96 when
+ * a browser new to the account asked, and the old address gets a link to cancel it. One open change per account. Ended
+ * rows go after 30 days.
+ */
+export const emailChanges = identity.table(
+  'email_changes',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    oldEmailEnc: text('old_email_enc').notNull(),
+    newEmailHash: text('new_email_hash').notNull(),
+    newEmailEnc: text('new_email_enc').notNull(),
+    newEmailDomain: text('new_email_domain').notNull(),
+    /** "Chrome on Mac" and the country, for the email to the old address. */
+    device: text('device').notNull(),
+    country: text('country'),
+    createdAt: ts('created_at').notNull(),
+    dueAt: ts('due_at').notNull(),
+    endedAt: ts('ended_at'),
+    outcome: text('outcome'),
+  },
+  (t) => [
+    uniqueIndex('email_changes_open_uq').on(t.userId).where(sql`${t.endedAt} is null`),
+    index('email_changes_due_idx').on(t.dueAt).where(sql`${t.endedAt} is null`),
+    check('email_changes_outcome_ck', sql`${t.outcome} in ('changed','cancelled','taken')`),
+  ],
+);
 
 /** Reset links (P04): 30 minutes, once, and only the newest works. The link's token is stored only as a keyed hash. */
 export const passwordResets = identity.table(

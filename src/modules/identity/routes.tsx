@@ -11,6 +11,7 @@ import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { fileLockAppeal, type LockState, lockStateOf } from './appeals';
 import { type Audience, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
+import { pendingEmailChange } from './email-change';
 import * as svc from './service';
 import { passkeyList } from './passkeys';
 import * as pw from './passwords';
@@ -40,6 +41,9 @@ const FLASHES: Record<string, string> = {
   passkey_not_added: 'That passkey wasn’t added: it’s already saved, or you have the most passkeys allowed.',
   passkey_removed: 'Passkey removed. We emailed you to confirm.',
   passkey_gone: 'That passkey was already removed.',
+  email_move_asked: 'New address confirmed. The move waits, and we emailed your current address a link to cancel it.',
+  email_move_cancelled: 'Move cancelled. Your account stays on its current email, and we emailed both addresses.',
+  email_move_none: 'No move was waiting.',
 };
 
 /** Loads the signed-in viewer when a session cookie is present. Public cached pages never use this. */
@@ -138,11 +142,12 @@ export async function finishSignIn(c: Ctx, result: { userId: string; needsDetail
   const deps = c.var.deps;
   const old = readCookie(c, SID);
   if (old) await svc.endSession(deps, old);
-  const token = await svc.startSession(deps, result.userId, { ipPrefix: ipPrefix(clientIp(c)), userAgent: c.req.header('user-agent') ?? '' });
-  putCookie(c, SID, token, { maxAgeSec: SESSION_DAYS * 86400 });
   const tag = await svc.deviceTag(deps, result.userId);
   const known = (readCookie(c, KNOWN) ?? '').split('.').filter((t) => /^[0-9a-f]{12}$/.test(t));
-  if (!known.includes(tag)) {
+  const newDevice = !known.includes(tag);
+  const token = await svc.startSession(deps, result.userId, { ipPrefix: ipPrefix(clientIp(c)), userAgent: c.req.header('user-agent') ?? '', newDevice });
+  putCookie(c, SID, token, { maxAgeSec: SESSION_DAYS * 86400 });
+  if (newDevice) {
     // A first sign-in makes the account, so there is no one to warn yet.
     if (!result.needsDetails) await svc.noteNewDevice(deps, result.userId, { userAgent: c.req.header('user-agent') ?? '', country: clientNetwork(c).country });
     putCookie(c, KNOWN, [tag, ...known].slice(0, 5).join('.'), { maxAgeSec: 365 * 86400 });
@@ -340,16 +345,17 @@ export function identityRoutes() {
 
   r.get('/account', requireViewer(), async (c) => {
     const v = c.var.viewer!;
-    const [sessions, emails, passwordSetAt, passkeys] = await Promise.all([
+    const [sessions, emails, passwordSetAt, passkeys, emailChange] = await Promise.all([
       svc.listMySessions(c.var.deps, v.id),
       svc.emailChoices(c.var.deps, v.id),
       pw.passwordSetAt(c.var.deps, v.id),
       passkeyList(c.var.deps, v.id),
+      pendingEmailChange(c.var.deps, v.id),
     ]);
     return render(
       c,
       { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account', passkeys: true },
-      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} passkeys={passkeys} flash={takeFlash(c)} csrf={csrfToken(c)} />,
+      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} passkeys={passkeys} emailChange={emailChange} flash={takeFlash(c)} csrf={csrfToken(c)} />,
     );
   });
 

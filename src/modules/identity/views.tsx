@@ -2,7 +2,7 @@
 import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
-import { formatDate, num } from '../../platform/text';
+import { formatDate, formatMoment, num } from '../../platform/text';
 import {
   Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, PasskeyButton, Segmented, TextArea, TextField,
 } from '../../views/ui';
@@ -218,6 +218,8 @@ export function AccountPage(props: {
   profileName: string;
   passwordSetAt: Date | null;
   passkeys: PasskeyView[];
+  /** A move to a new email that is waiting (A09). */
+  emailChange: { newMasked: string; dueAt: Date } | null;
   flash?: string;
   csrf: string;
 }) {
@@ -323,6 +325,30 @@ export function AccountPage(props: {
                 </Button>
               </form>
             ) : null}
+          </Card>
+          <Card>
+            <h2 class="h2" id="email">
+              Email
+            </h2>
+            {props.emailChange ? (
+              <>
+                <p class="p">
+                  Moving to {props.emailChange.newMasked} on {formatMoment(props.emailChange.dueAt)}. Until then, codes and emails still go to {v.emailMasked}, and
+                  we sent it a link to cancel.
+                </p>
+                <form method="post" action="/account/email/cancel">
+                  <CsrfField token={props.csrf} />
+                  <Button kind="secondary">Cancel the move</Button>
+                </form>
+              </>
+            ) : (
+              <>
+                <p class="p">{v.emailMasked}. Sign-in codes and NaiView emails go here.</p>
+                <p class="p">
+                  <a href="/account/email">Change your email</a>
+                </p>
+              </>
+            )}
           </Card>
           <Card>
             <h2 class="h2" id="password">
@@ -542,6 +568,8 @@ export function ConfirmPage(props: {
   info?: string;
   csrf: string;
   why?: string;
+  /** Replaces the closing line, when the code doesn't come from the account's own inbox. */
+  note?: string;
 }) {
   return (
     <div class="wrap wrap-confirm">
@@ -578,7 +606,9 @@ export function ConfirmPage(props: {
           <a href={props.cancelHref}>Cancel</a>
         </form>
       </Card>
-      <p class="small">Someone using your signed-in browser can’t do this without the code from your inbox. Didn’t ask for it? Cancel, then sign out everywhere else from your account.</p>
+      <p class="small">
+        {props.note ?? 'Someone using your signed-in browser can’t do this without the code from your inbox. Didn’t ask for it? Cancel, then sign out everywhere else from your account.'}
+      </p>
     </div>
   );
 }

@@ -1,12 +1,13 @@
 /** Identity's database access. Only this module touches the identity schema. */
 import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { confirmations, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, sessions, users } from './tables';
+import { confirmations, emailChanges, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, sessions, users } from './tables';
 
 export type UserRow = typeof users.$inferSelect;
 export type LoginCodeRow = typeof loginCodes.$inferSelect;
 export type ConfirmationRow = typeof confirmations.$inferSelect;
 export type PasskeyRow = typeof passkeys.$inferSelect;
+export type EmailChangeRow = typeof emailChanges.$inferSelect;
 
 export async function findUserByEmailHash(db: Db, emailHash: string): Promise<UserRow | undefined> {
   const rows = await db.select().from(users).where(eq(users.emailHash, emailHash)).limit(1);
@@ -339,6 +340,11 @@ export async function livePasswordReset(db: Db, tokenHash: string, now: Date) {
   return row;
 }
 
+/** Ends every reset link of an account, as when its email moves to a new address. */
+export async function endPasswordResetsOf(db: Db, userId: string, now: Date): Promise<void> {
+  await db.update(passwordResets).set({ endedAt: now }).where(and(eq(passwordResets.userId, userId), isNull(passwordResets.endedAt)));
+}
+
 /** Ends a reset link if it still works. Two saves sent together can't both use it. */
 export async function spendPasswordReset(db: Db, id: string, now: Date): Promise<boolean> {
   const rows = await db
@@ -416,3 +422,42 @@ export async function deleteOldPasskeyChallenges(db: Db, before: Date): Promise<
   return (await db.delete(passkeyChallenges).where(lt(passkeyChallenges.expiresAt, before)).returning({ id: passkeyChallenges.id })).length;
 }
 
+export async function sessionIsNewDevice(db: Db, id: string): Promise<boolean> {
+  const rows = await db.select({ v: sessions.newDevice }).from(sessions).where(eq(sessions.id, id)).limit(1);
+  return rows[0]?.v ?? false;
+}
+
+export async function openEmailChange(db: Db, row: typeof emailChanges.$inferInsert): Promise<void> {
+  await db.insert(emailChanges).values(row);
+}
+
+export async function findOpenEmailChange(db: Db, userId: string): Promise<EmailChangeRow | undefined> {
+  return (await db.select().from(emailChanges).where(and(eq(emailChanges.userId, userId), isNull(emailChanges.endedAt))).limit(1))[0];
+}
+
+export async function findEmailChange(db: Db, id: string): Promise<EmailChangeRow | undefined> {
+  return (await db.select().from(emailChanges).where(eq(emailChanges.id, id)).limit(1))[0];
+}
+
+/** Ends an open change. False when it had already ended, so two requests can't both act on it. */
+export async function endEmailChange(db: Db, id: string, outcome: 'changed' | 'cancelled' | 'taken', now: Date): Promise<boolean> {
+  const rows = await db
+    .update(emailChanges)
+    .set({ endedAt: now, outcome })
+    .where(and(eq(emailChanges.id, id), isNull(emailChanges.endedAt)))
+    .returning({ id: emailChanges.id });
+  return rows.length > 0;
+}
+
+export async function dueEmailChanges(db: Db, now: Date, limit: number): Promise<EmailChangeRow[]> {
+  return db
+    .select()
+    .from(emailChanges)
+    .where(and(isNull(emailChanges.endedAt), lte(emailChanges.dueAt, now)))
+    .orderBy(emailChanges.dueAt)
+    .limit(limit);
+}
+
+export async function deleteEndedEmailChanges(db: Db, before: Date): Promise<number> {
+  return (await db.delete(emailChanges).where(and(isNotNull(emailChanges.endedAt), lt(emailChanges.endedAt, before))).returning({ id: emailChanges.id })).length;
+}

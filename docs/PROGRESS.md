@@ -566,6 +566,13 @@ Sources of truth:
   - No extra query: the count the list already runs now adds up the stars too.
   - Not built: parts, the recommend share and thumbs for the filtered set.
   - Checks: 990 tests, 578 browser tests (293 desktop, 285 phone), Selenium 507 checks in Firefox and 632 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB. Worker 822.0 KiB gzip.
+- [x] Change the email you sign in with (P05, U02; emails A09 to A12), 2026-12-23. Before, a member who changed jobs lost the account made with the old work address.
+  - Your account › Email: the new address gets a code (A10). Then the move waits 72 hours, or 96 when the browser asking signed in to the account for the first time, and the old address gets a signed link to cancel (A09). That link needs no sign-in and also signs out every device.
+  - When the wait ends (hourly): codes go to the new address, every device is signed out, unused reset links stop, both addresses get A11. Someone signing up with the new address meanwhile cancels it (A12).
+  - “Secure my account” and a desk lock cancel a waiting change; one at a time; not while a delete waits. The desk's person page shows a waiting move with its new domain only. Help article “Change the email you sign in with”.
+  - A11 pointed to an account recovery page that isn't built (J09). It now says to write to security@naiview.com.
+  - Decision: `docs/decisions/0018-email-change.md`. Migration 0041 adds `identity.email_changes` and `sessions.new_device`.
+  - Checks: 1,001 tests (11 new), 580 browser tests (294 desktop, 286 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB. Worker 826.3 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
