@@ -6,8 +6,8 @@ import { passwordEmailHandlers } from './passwords';
 import { identityEmailHandlers as accountHandlers } from './service';
 
 export { decideLockAppeal, type LockAppealLine, lockAppealByRef, lockAppealList, openLockAppealCount } from './appeals';
-export { LOCK_APPEAL, parseCode } from './domain';
-export { finishEmailChanges } from './email-change';
+export { CONFIRM, LOCK_APPEAL, OTP, PASSWORD, parseCode, SESSION_DAYS } from './domain';
+export { EMAIL_CHANGE, finishEmailChanges } from './email-change';
 export { emailChangeRoutes } from './email-change-routes';
 export { passkeyRoutes } from './passkey-routes';
 export { passwordRoutes } from './password-routes';

@@ -144,7 +144,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   const control: DeskShell['nav'][number]['items'] = [];
   if (STATUS_POSTERS.includes(role)) control.push({ label: 'Status page', href: '/incidents', icon: 'alert' });
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
-  if (AUDIT.includes(role)) control.push({ label: 'Audit log', href: '/audit', icon: 'lock' });
+  if (AUDIT.includes(role)) control.push({ label: 'Audit log', href: '/audit', icon: 'lock' }, { label: 'Sign-in rules', href: '/sign-in-rules', icon: 'key' });
   if (control.length) nav.push({ title: 'Control', items: control });
   return { ...base, nav };
 }

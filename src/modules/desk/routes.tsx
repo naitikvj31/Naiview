@@ -26,6 +26,7 @@ import { scamRoutes } from './scam-routes';
 import { mapQuestionRoutes } from './map-routes';
 import { clusterRoutes } from './cluster-routes';
 import { trustRuleRoutes } from './rule-routes';
+import { signInRuleRoutes } from './signin-rules';
 import { statusDeskRoutes } from './status-routes';
 import { DECIDERS, decider, shell } from './shell';
 import { EMPTY_REPORT_FORM, ReportCasePage, type ReportFormValues, ReportsPage } from './report-views';
@@ -296,6 +297,7 @@ export function deskRoutes() {
   r.route('/', mapQuestionRoutes());
   r.route('/', clusterRoutes());
   r.route('/', trustRuleRoutes());
+  r.route('/', signInRuleRoutes());
   r.route('/', statusDeskRoutes());
   r.route('/', linkBurstRoutes());
   r.route('/', grievanceRoutes());

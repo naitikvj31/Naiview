@@ -578,6 +578,10 @@ Sources of truth:
   - The product page's sources card links to it as “How we count” (no extra bytes).
   - Incentivized reviews can come only from NaiView reward campaigns (section 38, not built). The sources card, the Source filter and the compare table now mention them only when a product has some, so a live product never says NaiView gives rewards.
   - Checks: 1,003 tests, 582 browser tests (295 desktop, 287 phone; the appeals test hit its 1-minute limit once at the start of the run and passed on its own), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB, how we check 141.9 KB. Worker 826.6 KiB gzip.
+- [x] Sign-in and password rules (Z04), read-only, 2026-12-23.
+  - Desk › Control › Sign-in rules, for admins and trust leads. It reads every number from the code that enforces it: email codes, passwords, sessions, the second step, and the address lists. Changing a rule stays a code change with a review and a release, so the page has no forms.
+  - The business owners' second step and the Google, LinkedIn, Microsoft and Apple sign-in buttons are marked “Not built”. The design's edit controls and the approval by a second super admin wait for Z05.
+  - Checks: 1,005 tests, 582 browser tests (295 desktop, 287 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB. Worker 828.1 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

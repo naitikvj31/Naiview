@@ -86,6 +86,9 @@ const DISPOSABLE_EMAIL = new Set([
   'emailondeck.com', 'mohmal.com', 'tempinbox.com', 'burnermail.io', 'spamgourmet.com', 'mailcatch.com',
 ]);
 
+/** Both lists, sorted, for the desk's sign-in rules page (Z04). */
+export const EMAIL_DOMAIN_LISTS = { free: [...FREE_EMAIL].sort(), throwaway: [...DISPOSABLE_EMAIL].sort() } as const;
+
 export function isFreeEmailDomain(domain: string): boolean {
   return FREE_EMAIL.has(domain.toLowerCase());
 }
