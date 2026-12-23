@@ -3,9 +3,11 @@ import { and, asc, count, eq, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { hitLimit } from '../../platform/store';
-import { listingsByIds, type ListingRow } from '../catalog';
+import { categoryById, listingsByIds, type ListingRow } from '../catalog';
+import { draftProofListingIds, reviewedListingIds } from '../reviews';
+import { hostBelongsTo } from '../../platform/text';
 import { SHORTLIST } from './domain';
-import { shortlistItems } from './tables';
+import { shortlistItems, suggestionHides } from './tables';
 
 export interface Saved {
   listing: ListingRow;
@@ -60,6 +62,61 @@ export async function writeNote(deps: Deps, userId: string, listingId: string, n
   return rows.length > 0;
 }
 
+// ---- Suggestions for you (K06) ----------------------------------------------------------------------------
+
+export interface Suggestion {
+  listing: ListingRow;
+  category: string | null;
+  why: 'proof' | 'shortlist';
+}
+
+const SUGGESTIONS_MAX = 12;
+const writable = (l: ListingRow) => l.state === 'claimed' || l.state === 'unclaimed';
+
+/**
+ * Products this member may use and hasn't reviewed: ones they added proof for, then ones on their shortlist. Only
+ * their own NaiView activity; never their own company's products, and never one they said they don't use.
+ */
+export async function suggestionsFor(db: Db, viewer: { id: string; emailDomain: string }): Promise<Suggestion[]> {
+  const [proof, saved, reviewed, hidden] = await Promise.all([
+    draftProofListingIds(db, viewer.id),
+    db.select({ id: shortlistItems.listingId }).from(shortlistItems).where(eq(shortlistItems.userId, viewer.id)).orderBy(asc(shortlistItems.createdAt)),
+    reviewedListingIds(db, viewer.id),
+    db.select({ id: suggestionHides.listingId }).from(suggestionHides).where(eq(suggestionHides.userId, viewer.id)),
+  ]);
+  const skip = new Set([...reviewed, ...hidden.map((h) => h.id)]);
+  const order: [string, Suggestion['why']][] = [...proof.map((id) => [id, 'proof'] as [string, 'proof']), ...saved.map((r) => [r.id, 'shortlist'] as [string, 'shortlist'])];
+  const seen = new Set<string>();
+  const want = order.filter(([id]) => !skip.has(id) && !seen.has(id) && seen.add(id));
+  const byId = new Map((await listingsByIds(db, want.map(([id]) => id))).map((l) => [l.id, l]));
+  const picked = want.flatMap(([id, why]) => {
+    const l = byId.get(id);
+    return l && writable(l) && !hostBelongsTo(viewer.emailDomain, l.websiteDomain) ? [{ listing: l, why }] : [];
+  }).slice(0, SUGGESTIONS_MAX);
+  const cats = new Map<string, string | null>();
+  for (const p of picked) if (p.listing.primaryCategoryId && !cats.has(p.listing.primaryCategoryId)) cats.set(p.listing.primaryCategoryId, (await categoryById(db, p.listing.primaryCategoryId))?.name ?? null);
+  return picked.map((p) => ({ ...p, category: p.listing.primaryCategoryId ? (cats.get(p.listing.primaryCategoryId) ?? null) : null }));
+}
+
+export async function hideSuggestion(deps: Deps, userId: string, listingId: string): Promise<boolean | 'busy'> {
+  if (await busy(deps, userId)) return 'busy';
+  const rows = await deps.db.insert(suggestionHides).values({ userId, listingId, createdAt: deps.now() }).onConflictDoNothing().returning({ id: suggestionHides.listingId });
+  return rows.length > 0;
+}
+
+export async function showSuggestion(deps: Deps, userId: string, listingId: string): Promise<boolean | 'busy'> {
+  if (await busy(deps, userId)) return 'busy';
+  const rows = await deps.db.delete(suggestionHides).where(and(eq(suggestionHides.userId, userId), eq(suggestionHides.listingId, listingId))).returning({ id: suggestionHides.listingId });
+  return rows.length > 0;
+}
+
+/** For the member's data download: the products they said they don't use. */
+export async function hiddenSuggestionsExport(db: Db, userId: string) {
+  const rows = await db.select().from(suggestionHides).where(eq(suggestionHides.userId, userId)).orderBy(asc(suggestionHides.createdAt));
+  const byId = new Map((await listingsByIds(db, rows.map((r) => r.listingId))).map((l) => [l.id, l]));
+  return rows.map((r) => ({ product: byId.get(r.listingId)?.name ?? 'A product no longer listed', hiddenAt: r.createdAt }));
+}
+
 /** For the member's data download. */
 export async function shortlistExport(db: Db, userId: string) {
   return (await savedBy(db, userId)).map((s) => ({ product: s.listing.name, page: `/products/${s.listing.slug}/reviews`, note: s.note, savedAt: s.savedAt }));
@@ -68,4 +125,5 @@ export async function shortlistExport(db: Db, userId: string) {
 /** Part of erasing an account. */
 export async function forgetShortlist(tx: Db, userId: string): Promise<void> {
   await tx.delete(shortlistItems).where(eq(shortlistItems.userId, userId));
+  await tx.delete(suggestionHides).where(eq(suggestionHides.userId, userId));
 }

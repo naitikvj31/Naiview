@@ -162,6 +162,10 @@ async function journeys(name) {
     await d.get(O + '/products/patang-crm/reviews'); await link('Save to shortlist'); await button('Save to shortlist'); await see('2 products saved', 'second product is saved');
     await type('input[name=note]', 'Ask about the Hindi app on Android.'); await click('form.note-form button'); await see('Note saved.', 'note is saved');
     await button('Compare these'); await at(/\/compare\/[a-z0-9-]+-vs-[a-z0-9-]+$/, 'compare opens from the shortlist');
+    await d.get(O + '/account/suggestions'); await see('Products you may use', 'suggestions page opens'); await sound('suggestions page');
+    const hides = await d.findElements(By.css('form[action$="/hide"] button'));
+    check('a saved product is suggested', hides.length > 0);
+    if (hides.length) { await tap(hides[0]); await see('again.', 'a suggestion can be hidden'); await button('Undo'); await see('It’s back in your suggestions.', 'and brought back'); }
     await d.get(O + '/account/shortlist'); await click('form[action="/account/shortlist/clear"] button'); await see('Your shortlist is deleted.', 'list is deleted');
     await sound('shortlist page');
 

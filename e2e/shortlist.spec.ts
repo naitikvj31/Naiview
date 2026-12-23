@@ -1,4 +1,4 @@
-/** Shortlist (B15): save from a product page, keep a note, compare, remove and undo. */
+/** Shortlist (B15): save from a product page, keep a note, compare, remove and undo; then Suggestions for you (K06). */
 import { expect, test } from '@playwright/test';
 import { asNewVisitor, checkPage, signIn, watch } from './helpers';
 
@@ -37,5 +37,19 @@ test('save products to a shortlist, note one, compare them, remove and undo', as
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('heading', { name: '2 products saved' })).toBeVisible();
   await checkPage(page);
+
+  // Suggestions for you (K06): what's saved and not reviewed, with a way to say "I don't use it".
+  await page.goto('/account');
+  await page.getByRole('link', { name: 'Suggestions for you' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Suggestions for you');
+  await expect(page.getByRole('link', { name: 'Write a review of Patang CRM' })).toHaveAttribute('href', '/products/patang-crm/write');
+  await checkPage(page);
+  await page.getByRole('button', { name: /^I don’t use it\s?: Saral Sales$/ }).click();
+  await expect(page.getByText('We won’t suggest Saral Sales again.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Write a review of Saral Sales' })).toHaveCount(0);
+  await checkPage(page);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('It’s back in your suggestions.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Write a review of Saral Sales' })).toBeVisible();
   w.expectClean();
 });

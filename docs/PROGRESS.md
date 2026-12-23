@@ -403,6 +403,11 @@ Sources of truth:
   - The person who opens it sees the open, paused, ended, full or conflict-of-interest page (L04). Nothing about who opened a link is stored; the network is a keyed hash in a rate-limit counter, kept a day at most.
   - Not built: asking for an order number, and incentive campaigns (section 38). The print kit's QR code still points to `/w/{listing}` and its reviews stay organic.
   - Checks: 755 tests, 538 browser tests (273 desktop, 265 phone), Selenium 340 checks in Firefox and 399 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 697.1 KiB gzip.
+- [x] Suggestions for you (K06, in part): Your account › Suggestions for you, `/account/suggestions`.
+  - Products to review next, from the member's own NaiView activity only: proof they added to a review they didn't send comes first, then products on their shortlist. Never a product they reviewed, one from their own company's website domain, or one not taking reviews.
+  - “I don’t use it” hides a product for good, with Undo. Hidden products are in the data download (`suggestions-hidden.json`) and go when the account is erased.
+  - Not built: suggesting a fix to a listing (the business gets 7 days, then a check of the source), and suggestion emails.
+  - Checks: 759 tests, 538 browser tests (273 desktop, 265 phone), Selenium 348 checks in Firefox and 407 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 698.7 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -419,7 +424,7 @@ Sources of truth:
 - commerce imports catalog, vendors and identity: `/go/`, website links (C01) and clicks.
 - invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.
 - insights imports catalog, identity, vendors, reviews and invites: the business's review insights page (K10) and its CSV.
-- shortlists imports catalog, identity and discovery: the member's shortlist (B15).
+- shortlists imports catalog, identity, discovery and reviews: the member's shortlist (B15) and Suggestions for you (K06), which skips products already reviewed.
 - catalog keeps new listings as drafts with `listing_requests`; vendors asks for one, and desk publishes or turns it down.
 - reviews owns the public reviewer profile (B07) and asks identity whose profile a code is. app.tsx clears product pages on `profile.changed`.
 - safety imports staff: “Is this really NaiView?” (Y06) and the Grievance Officer (Y07). desk imports safety for its Scam reports and Grievances pages.

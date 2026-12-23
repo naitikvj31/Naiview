@@ -16,3 +16,14 @@ export const shortlistItems = shortlists.table(
   },
   (t) => [primaryKey({ columns: [t.userId, t.listingId] }), check('shortlist_items_note_ck', sql`char_length(${t.note}) <= 200`)],
 );
+
+/** Products a member said they don't use, so Suggestions for you stops showing them. */
+export const suggestionHides = shortlists.table(
+  'suggestion_hides',
+  {
+    userId: uuid('user_id').notNull(),
+    listingId: uuid('listing_id').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.listingId] })],
+);

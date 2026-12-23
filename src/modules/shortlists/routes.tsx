@@ -9,6 +9,7 @@ import { priceFrom, statsFor, toRanked } from '../discovery';
 import { requireViewer } from '../identity';
 import { checkNote, MSG } from './domain';
 import * as svc from './service';
+import { SuggestionsPage } from './suggestion-views';
 import { type Row, ShortlistPage } from './views';
 
 const META = { title: 'Your shortlist | NaiView', robots: 'noindex, nofollow' as const, tab: 'account' as const };
@@ -40,6 +41,22 @@ async function page(c: Ctx, o: { flash?: string; error?: string; noteError?: { s
     c,
     META,
     <ShortlistPage rows={rows} csrf={csrfToken(c)} add={add} removed={removed} flash={o.flash ?? DONE[c.req.query('done') ?? '']} error={o.error} noteError={o.noteError} />,
+    status,
+  );
+}
+
+const SUGGEST = '/account/suggestions';
+
+async function suggestions(c: Ctx, o: { error?: string } = {}, status: Status = 200) {
+  const deps = c.var.deps;
+  const items = await svc.suggestionsFor(deps.db, c.var.viewer!);
+  const want = c.req.query('hidden');
+  const gone = want && SLUG.test(want) ? await listingBySlug(deps.db, want) : undefined;
+  const flash = c.req.query('done') === 'back' ? 'It’s back in your suggestions.' : undefined;
+  return render(
+    c,
+    { ...META, title: 'Suggestions for you | NaiView' },
+    <SuggestionsPage items={items} hidden={gone ? { slug: gone.slug, name: gone.name } : undefined} flash={flash} error={o.error} csrf={csrfToken(c)} />,
     status,
   );
 }
@@ -89,6 +106,20 @@ export function shortlistRoutes() {
   r.post(`${BASE}/clear`, requireViewer(), async (c) => {
     await svc.dropAll(c.var.deps, c.var.viewer!.id);
     return c.redirect(`${BASE}?done=cleared`, 303);
+  });
+
+  // ---- Suggestions for you (K06) ------------------------------------------------------------------------
+
+  r.get(SUGGEST, requireViewer(), (c) => suggestions(c));
+
+  r.post(`${SUGGEST}/:slug/:act{hide|show}`, requireViewer(), async (c) => {
+    const slug = c.req.param('slug');
+    const l = SLUG.test(slug) ? await listingBySlug(c.var.deps.db, slug) : undefined;
+    if (!l) return c.redirect(SUGGEST, 303);
+    const hide = c.req.param('act') === 'hide';
+    const result = await (hide ? svc.hideSuggestion : svc.showSuggestion)(c.var.deps, c.var.viewer!.id, l.id);
+    if (result === 'busy') return suggestions(c, { error: MSG.busy }, 429);
+    return c.redirect(hide ? `${SUGGEST}?hidden=${l.slug}` : `${SUGGEST}?done=back`, 303);
   });
 
   return r;

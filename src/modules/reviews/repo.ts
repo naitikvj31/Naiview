@@ -53,6 +53,11 @@ export async function findOpenByAuthor(db: Db, listingId: string, authorId: stri
   )[0];
 }
 
+/** Products this member has a review of, in any state but withdrawn: one review per product. */
+export async function reviewedListingIds(db: Db, authorId: string): Promise<string[]> {
+  return (await db.selectDistinct({ id: reviews.listingId }).from(reviews).where(and(eq(reviews.authorId, authorId), ne(reviews.status, 'withdrawn')))).map((r) => r.id);
+}
+
 /** Undefined for anything that is not a public id, without asking the database. */
 export async function findByPublicId(db: Db, publicId: string | undefined): Promise<ReviewRow | undefined> {
   if (!isPublicId(publicId)) return undefined;

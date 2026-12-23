@@ -3,7 +3,7 @@
  * Each file is encrypted with its own key. The key lives in the proof's row and the file in the file store, so once the
  * row is gone the file can't be read by anyone; the file itself follows through the outbox, retried until it works.
  */
-import { and, eq, isNull, lt, or } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, or } from 'drizzle-orm';
 import { randomToken, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -18,6 +18,11 @@ const draftOf = (authorId: string, listingId: string) => and(eq(reviewProofs.aut
 
 export async function draftProof(db: Db, authorId: string, listingId: string): Promise<ProofRow | undefined> {
   return (await db.select().from(reviewProofs).where(draftOf(authorId, listingId)).limit(1))[0];
+}
+
+/** Products this member added proof for in a review they haven't sent yet, newest first. */
+export async function draftProofListingIds(db: Db, authorId: string): Promise<string[]> {
+  return (await db.select({ id: reviewProofs.listingId }).from(reviewProofs).where(and(eq(reviewProofs.authorId, authorId), isNull(reviewProofs.reviewId))).orderBy(desc(reviewProofs.createdAt)).limit(50)).map((r) => r.id);
 }
 
 export async function proofFor(db: Db, reviewId: string): Promise<ProofRow | undefined> {

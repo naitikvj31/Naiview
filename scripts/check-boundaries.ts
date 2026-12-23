@@ -26,7 +26,7 @@ const ALLOWED: Record<string, string[]> = {
   privacy: ['identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists'],
   invites: ['catalog', 'identity', 'vendors', 'reviews'],
   insights: ['catalog', 'identity', 'vendors', 'reviews', 'invites'],
-  shortlists: ['catalog', 'identity', 'discovery'],
+  shortlists: ['catalog', 'identity', 'discovery', 'reviews'],
   safety: ['staff'],
   help: [],
 };
