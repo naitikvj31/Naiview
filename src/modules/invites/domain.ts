@@ -24,6 +24,8 @@ export const INVITE = {
   testsPerDay: 5,
   /** Reminders go out in daytime in the sender's zone, from 10 am to 7 pm. */
   remindHours: [10, 19] as const,
+  /** Open invites listed on the person's reviews page. More than this is rare: each business sends one per person. */
+  waitingShown: 10,
 } as const;
 
 /** 15 random bytes, base64url: 20 characters. */

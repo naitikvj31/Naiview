@@ -14,7 +14,7 @@ import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats, sweepTrustMaps } from './modules/discovery';
 import { emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, sweepIdentity, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
-import { invitesHandlers, invitesRoutes, sweepInvites } from './modules/invites';
+import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
 import { helpRoutes, sweepHelp } from './modules/help';
 import { safetyHandlers, safetyRoutes, sweepSafety } from './modules/safety';
 import { statusRoutes, sweepStatus } from './modules/status';
@@ -222,7 +222,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', emailChangeRoutes());
   app.route('/', supportRoutes());
   app.route('/', privacyRoutes());
-  app.route('/', reviewRoutes({ teams: insiderOf }));
+  app.route('/', reviewRoutes({ teams: insiderOf, invites: waitingFor }));
   app.route('/', vendorRoutes({ buyers: buyerActivity }));
   app.route('/', commerceRoutes());
   app.route('/', invitesRoutes());

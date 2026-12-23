@@ -619,6 +619,12 @@ Sources of truth:
   - J14's button pointed at a page that doesn't exist; it now opens the person's own cases.
   - Not built: reply times by plan. They wait for billing.
   - Checks: 1,048 tests, 592 browser tests (300 desktop, 292 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: only desk pages changed. Worker 850.7 KiB gzip.
+- [x] Invites waiting on My reviews (R01), 2026-12-23.
+  - My reviews lists review invites still open for the person's own email: product, business, when it came and when it ends. Start opens the review form with the invite. Not a customer cancels it, and the business sees it as cancelled, as with the link in the email.
+  - Only the person the invite was sent to can cancel it here. Test sends and products taken off the site don't show.
+  - reviews gets the list through its feeds (as with teams), so it still imports nothing from invites.
+  - Not built: points (none exist) and drafts saved on a phone.
+  - Checks: 1,052 tests, 594 browser tests (301 desktop, 293 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB, unchanged. Worker 851.6 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

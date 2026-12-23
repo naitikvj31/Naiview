@@ -156,6 +156,8 @@ export function LinkButton(props: {
 export function Button(props: {
   kind?: BtnKind; size?: BtnSize; block?: boolean; icon?: IconName; iconRight?: IconName; type?: 'submit' | 'button';
   name?: string; value?: string; class?: string; children: Child; formaction?: string; disabled?: boolean; id?: string;
+  /** The accessible name, when the visible words repeat on the page. It must contain them. */
+  label?: string;
 }) {
   return (
     <button
@@ -166,6 +168,7 @@ export function Button(props: {
       formaction={props.formaction}
       disabled={props.disabled}
       id={props.id}
+      aria-label={props.label}
     >
       {props.icon ? <Icon name={props.icon} size={17} /> : null}
       {props.children}

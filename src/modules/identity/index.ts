@@ -11,7 +11,7 @@ export { EMAIL_CHANGE, finishEmailChanges } from './email-change';
 export { emailChangeRoutes } from './email-change-routes';
 export { passkeyRoutes } from './passkey-routes';
 export { passwordRoutes } from './password-routes';
-export { identityRoutes, requireViewer, signInWithCode, takeFlash, withViewer } from './routes';
+export { identityRoutes, requireViewer, setFlash, signInWithCode, takeFlash, withViewer } from './routes';
 export {
   accountExport, accountFacts, clearDeletion, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, lockAccount,
   markDeletion, markReminded, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,

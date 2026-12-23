@@ -649,12 +649,69 @@ export function AnsweredPage(props: { listingName: string; dueAt: Date | null; b
   );
 }
 
+/** A review invite still open for this person (R01). */
+export interface WaitingInvite {
+  id: string;
+  product: string;
+  company: string;
+  invitedAt: Date;
+  expiresAt: Date;
+}
+
+const DAY_MS = 86_400_000;
+const ago = (days: number) => (days <= 0 ? 'today' : `${plural(days, 'day')} ago`);
+
+function InvitesWaiting(props: { invites: WaitingInvite[]; csrf: string; now: Date }) {
+  return (
+    <section class="stack stack-md" aria-labelledby="invites">
+      <h2 class="h2" id="invites">
+        Invites waiting for you
+      </h2>
+      <ul class="stack stack-sm">
+        {props.invites.map((i) => {
+          const left = Math.max(1, Math.ceil((i.expiresAt.getTime() - props.now.getTime()) / DAY_MS));
+          return (
+            <li>
+              <Card>
+                <div class="row row-between">
+                  <div class="stack stack-xs">
+                    <h3 class="h3">
+                      {i.product}, from {i.company}
+                    </h3>
+                    <p class="small muted">
+                      Invited {ago(Math.floor((props.now.getTime() - i.invitedAt.getTime()) / DAY_MS))} · ends in {plural(left, 'day')}
+                    </p>
+                  </div>
+                  <div class="row">
+                    <LinkButton href={`/r/continue/${i.id}`} size="sm" label={`Start your ${i.product} review`}>
+                      Start
+                    </LinkButton>
+                    <form method="post" action={`/account/invites/${i.id}/not-mine`}>
+                      <CsrfField token={props.csrf} />
+                      <Button kind="secondary" size="sm" label={`Not a customer of ${i.company}`}>
+                        Not a customer
+                      </Button>
+                    </form>
+                  </div>
+                </div>
+              </Card>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function MyReviewsPage(props: {
   items: { review: ReviewRow; listingName: string; listingSlug: string }[];
   home: ReviewerHome;
   firstName: string | null;
   profileHandle: string | null;
   flash?: string;
+  invites: WaitingInvite[];
+  csrf: string;
+  now: Date;
 }) {
   const { facts, badges, progress, helpfulLately } = props.home;
   const trusted = badges.find((b) => b.badge === 'trusted');
@@ -666,7 +723,7 @@ export function MyReviewsPage(props: {
       <div class="row row-between">
         <div class="stack stack-xs">
           <h1 class="h1">{props.firstName ? `Hi ${props.firstName}` : 'My reviews'}</h1>
-          <p class="sub">Your reviews and badges in one place.</p>
+          <p class="sub">Your reviews, invites and badges in one place.</p>
         </div>
         <LinkButton href="/write-a-review" icon="star">
           Write a review
@@ -677,6 +734,7 @@ export function MyReviewsPage(props: {
         <Stat label="Helpful votes" value={facts.helpful} note={`${num(helpfulLately)} in the last 30 days`} />
         <Stat label="Badges" value={badges.length} note={nextNote} />
       </div>
+      {props.invites.length ? <InvitesWaiting invites={props.invites} csrf={props.csrf} now={props.now} /> : null}
       <section class="stack stack-md" aria-labelledby="mine">
         <h2 class="h2" id="mine">My reviews</h2>
         {props.items.length === 0 ? (

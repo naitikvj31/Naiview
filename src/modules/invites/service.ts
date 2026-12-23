@@ -7,7 +7,7 @@ import { audit, emit } from '../../platform/store';
 import { maskEmail } from '../../platform/text';
 import { isZone } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { listingById, type ListingRow } from '../catalog';
+import { isListed, listingById, type ListingRow, listingsByIds } from '../catalog';
 import { emailKey, emailKeyOf, recipientOf } from '../identity';
 import { countLive, markInvited } from '../reviews';
 import { checkMessage, type Customer, daytimeIn, fillMessage, INVITE, type Message, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
@@ -495,6 +495,32 @@ export async function isFor(deps: Deps, link: LinkRow, userId: string): Promise<
 
 export async function markOpened(deps: Deps, id: string): Promise<void> {
   await deps.db.update(reviewLinks).set({ openedAt: deps.now() }).where(and(eq(reviewLinks.id, id), isNull(reviewLinks.openedAt), eq(reviewLinks.status, 'open')));
+}
+
+/** An invite still open for this person, for their reviews page (R01). */
+export interface Waiting {
+  id: string;
+  product: string;
+  company: string;
+  invitedAt: Date;
+  expiresAt: Date;
+}
+
+/** Open invites sent to the person's own email, newest first. Test sends and paused products are left out. */
+export async function waitingFor(deps: Deps, userId: string): Promise<Waiting[]> {
+  const mine = await emailKeyOf(deps, userId);
+  if (!mine) return [];
+  const rows = await deps.db
+    .select()
+    .from(reviewLinks)
+    .where(and(eq(reviewLinks.emailHash, mine), eq(reviewLinks.status, 'open'), eq(reviewLinks.test, false), gt(reviewLinks.expiresAt, deps.now())))
+    .orderBy(desc(reviewLinks.createdAt))
+    .limit(INVITE.waitingShown);
+  const byId = new Map((await listingsByIds(deps.db, [...new Set(rows.map((r) => r.listingId))])).map((l) => [l.id, l]));
+  return rows.flatMap((r) => {
+    const l = byId.get(r.listingId);
+    return l && isListed(l) ? [{ id: r.id, product: l.name, company: l.companyName, invitedAt: r.createdAt, expiresAt: r.expiresAt }] : [];
+  });
 }
 
 /** "This isn't my link": nobody can use it now, and the business sees it as cancelled. */

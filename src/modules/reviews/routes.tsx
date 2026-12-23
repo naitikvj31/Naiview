@@ -22,7 +22,7 @@ import * as svc from './service';
 import { reviewerHome } from './badges';
 import { BadgesPage } from './badge-views';
 import { reviewerProfile } from './profile';
-import { AnsweredPage, AppealPage, EditReviewPage, type FixRequest, type ListingSummary, MyReviewsPage, NoVotePage, ReportPage, ReportSentPage, RespondPage, ReviewerPage, SentPage, VotePage, WritePage } from './views';
+import { AnsweredPage, AppealPage, EditReviewPage, type FixRequest, type ListingSummary, MyReviewsPage, NoVotePage, ReportPage, ReportSentPage, RespondPage, ReviewerPage, SentPage, VotePage, type WaitingInvite, WritePage } from './views';
 import { castVote, voteOf } from './votes';
 
 const DEVICE = 'nv_did';
@@ -131,6 +131,8 @@ function writable(l: ListingRow | undefined): l is ListingRow {
 export interface ReviewFeeds {
   /** Businesses a person is on the team of, or asking to join. Their products are theirs: no reviews, votes or member reports. */
   teams: (deps: Deps, userId: string) => Promise<string[]>;
+  /** Review invites still open for this person, from businesses they bought from. */
+  invites: (deps: Deps, userId: string) => Promise<WaitingInvite[]>;
 }
 
 export function reviewRoutes(feeds: ReviewFeeds) {
@@ -731,11 +733,11 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     const byId = new Map(listings.map((l) => [l.id, l]));
     const items = mine.map((review) => ({ review, listingName: byId.get(review.listingId)?.name ?? 'Product', listingSlug: byId.get(review.listingId)?.slug ?? '' }));
     const v = c.var.viewer!;
-    const home = await reviewerHome(c.var.deps, v.id);
+    const [home, invites] = await Promise.all([reviewerHome(c.var.deps, v.id), feeds.invites(c.var.deps, v.id)]);
     return render(
       c,
       { title: 'My reviews | NaiView', robots: 'noindex, nofollow', tab: 'account' },
-      <MyReviewsPage items={items} home={home} firstName={v.displayName?.split(/\s+/)[0] || null} profileHandle={v.profileHandle} flash={takeFlash(c)} />,
+      <MyReviewsPage items={items} home={home} firstName={v.displayName?.split(/\s+/)[0] || null} profileHandle={v.profileHandle} flash={takeFlash(c)} invites={invites} csrf={csrfToken(c)} now={c.var.deps.now()} />,
     );
   });
 

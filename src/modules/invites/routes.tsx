@@ -9,7 +9,7 @@ import { notFound } from '../../views/errors';
 import { render } from '../../views/render';
 import { Button, CsrfField, LinkButton } from '../../views/ui';
 import { isPublicListing, type ListingRow, listingBySlug } from '../catalog';
-import { requireViewer, signInWithCode } from '../identity';
+import { requireViewer, setFlash, signInWithCode } from '../identity';
 import { canEditListing, provedDomain, roleFor } from '../vendors';
 import { qrSvg } from '../../platform/qr';
 import { currentZone } from '../../platform/zone';
@@ -443,6 +443,17 @@ export function invitesRoutes() {
 
 
   // ---- Review invites in your account ---------------------------------------------------------------------
+
+  // "Not a customer" from My reviews (R01): only the person the invite was sent to can cancel it here.
+  r.post('/account/invites/:id/not-mine', requireViewer(), async (c) => {
+    const deps = c.var.deps;
+    const id = c.req.param('id');
+    const o = LINK_ID.test(id) ? await svc.byId(deps, id) : null;
+    if (!o || o.link.test || !(await svc.isFor(deps, o.link, c.var.viewer!.id))) return notFound(c);
+    if (o.state === 'open') await svc.disown(deps, o.link.id);
+    setFlash(c, 'invite_declined');
+    return c.redirect('/account/reviews', 303);
+  });
 
   r.get('/account/invites', requireViewer(), async (c) => {
     const stopped = await svc.stoppedOn(c.var.deps, c.var.viewer!.id);
