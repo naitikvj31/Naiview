@@ -39,7 +39,7 @@ const ZONE_OF: Record<string, string> = {
 };
 
 /** Where NaiView's team works. Desk deadlines count its working days; nothing a user sees depends on it. */
-export const TEAM_ZONE = 'Asia/Kolkata';
+const TEAM_ZONE = 'Asia/Kolkata';
 
 /** Any real IANA zone name, such as a browser reports. */
 export function isZone(z: string | undefined | null): z is string {
@@ -81,6 +81,19 @@ export const localHour = (at: Date, zone: string): number => Number(partsOf(zone
 export function localDay(at: Date, zone: string): string {
   const p = partsOf(zone, at.getTime());
   return `${p.year}-${p.month}-${p.day}`;
+}
+
+/** `days` working days after `from`: Monday to Friday where the team works. */
+export function addWorkingDays(from: Date, days: number): Date {
+  const day = DAY_MS;
+  let t = from.getTime();
+  let left = days;
+  while (left > 0) {
+    t += day;
+    const weekday = new Date(Date.parse(`${localDay(new Date(t), TEAM_ZONE)}T00:00:00Z`)).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) left--;
+  }
+  return new Date(t);
 }
 
 /** When a calendar day (YYYY-MM-DD) begins in the zone. */

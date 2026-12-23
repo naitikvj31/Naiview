@@ -91,6 +91,53 @@ export async function queueCounts(db: Db, who: Decider, now: Date): Promise<Queu
   return r ?? { waiting: 0, late: 0, withProof: 0, oldest: null };
 }
 
+/** One appeal against a review decision, as the desk’s Appeals page lists it (O03). */
+export interface ReviewAppealLine {
+  ref: string;
+  reviewId: string;
+  listingId: string;
+  writer: string;
+  createdAt: Date;
+  dueAt: Date;
+  /** What the first decision was, and who made it: they never decide the appeal. */
+  firstAction: DecisionAction;
+  firstBy: string;
+  claimedBy: string | null;
+  claimedUntil: Date | null;
+  outcome: 'accepted' | 'upheld' | null;
+}
+
+/** Open appeals, soonest deadline first; or the latest 100 decided, newest first. */
+export async function reviewAppealList(db: Db, show: 'open' | 'decided', limit = 100): Promise<ReviewAppealLine[]> {
+  const rows = await db
+    .select({
+      publicId: reviewAppeals.publicId,
+      reviewId: reviews.publicId,
+      listingId: reviews.listingId,
+      writer: reviews.displayName,
+      createdAt: reviewAppeals.createdAt,
+      dueAt: reviewAppeals.dueAt,
+      firstAction: reviewDecisions.action,
+      firstBy: reviewDecisions.decidedBy,
+      claimedBy: reviewQueue.claimedBy,
+      claimedUntil: reviewQueue.claimedUntil,
+      outcome: reviewAppeals.outcome,
+    })
+    .from(reviewAppeals)
+    .innerJoin(reviews, eq(reviews.id, reviewAppeals.reviewId))
+    .innerJoin(reviewDecisions, eq(reviewDecisions.id, reviewAppeals.decisionId))
+    .leftJoin(reviewQueue, and(eq(reviewQueue.reviewId, reviewAppeals.reviewId), eq(reviewQueue.kind, 'appeal')))
+    .where(show === 'open' ? isNull(reviewAppeals.outcome) : sql`${reviewAppeals.outcome} is not null`)
+    .orderBy(show === 'open' ? asc(reviewAppeals.dueAt) : desc(reviewAppeals.createdAt))
+    .limit(limit);
+  return rows.map(({ publicId, ...r }) => ({ ...r, ref: appealRef(publicId) }));
+}
+
+export async function openReviewAppealCount(db: Db): Promise<number> {
+  const [r] = await db.select({ n: count() }).from(reviewAppeals).where(isNull(reviewAppeals.outcome));
+  return r?.n ?? 0;
+}
+
 /** What this person decided since midnight, in their own zone. */
 export async function decidedToday(db: Db, staffId: string, now: Date): Promise<Record<DecisionAction, number>> {
   const zone = currentZone();

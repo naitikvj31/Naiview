@@ -108,7 +108,7 @@ describe('acting on an account', () => {
     const res = await lead.post(`/people/${riyaId}/unlock`, { reason: 'Checked the invoices; the reviews are genuine' });
     expect(res.status).toBe(303);
     expect((await riya.get('/account')).status).toBe(200);
-    expect((await lastAudit('account.unlocked'))?.detail).toEqual({ reason: 'Checked the invoices; the reviews are genuine' });
+    expect((await lastAudit('account.unlocked'))?.detail).toEqual({ reason: 'Checked the invoices; the reviews are genuine', appealClosed: false });
     expect((await lead.post(`/people/${riyaId}/unlock`, { reason: 'Checked the invoices again' })).status).toBe(422);
   });
 

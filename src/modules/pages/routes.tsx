@@ -140,7 +140,7 @@ export function pageRoutes() {
         <h2 class="h2">What businesses see</h2>
         <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
         <h2 class="h2">What NaiView staff see</h2>
-        <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data.</p>
+        <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data. You can appeal a lock once within 30 days, and a trust lead who didn’t lock it decides.</p>
         <h2 class="h2">How long we keep it</h2>
         <ul class="list">
           <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day.</li>
@@ -152,6 +152,7 @@ export function pageRoutes() {
           <li>Your shortlist and notes: until you remove them or delete your account.</li>
           <li>Scam reports: one year.</li>
           <li>Grievances: your name, email and complaint, until one year after our decision.</li>
+          <li>An appeal against a locked account: until one year after our decision, or until you delete your account.</li>
           <li>Earlier versions of your reviews: as long as the review, and erased with your account even if you keep the review up.</li>
           <li>A copy of your data you download: 7 days.</li>
           <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>

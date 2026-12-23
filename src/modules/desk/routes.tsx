@@ -15,6 +15,7 @@ import { scoreReasons } from '../trust';
 import { catalogRoutes } from './catalog-routes';
 import { auditRoutes } from './audit-routes';
 import { peopleRoutes } from './people-routes';
+import { appealRoutes } from './appeal-routes';
 import { teamRoutes } from './team-routes';
 import { helpDeskRoutes } from './help-routes';
 import { grievanceRoutes } from './grievance-routes';
@@ -298,5 +299,6 @@ export function deskRoutes() {
   r.route('/', auditRoutes());
   r.route('/', teamRoutes());
   r.route('/', peopleRoutes());
+  r.route('/', appealRoutes());
   return r;
 }

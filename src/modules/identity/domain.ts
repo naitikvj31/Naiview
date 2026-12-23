@@ -1,6 +1,6 @@
 /** Sign-in rules and every message a person can see (section 28). Pure: no database, no HTTP. */
 import type { FieldError } from '../../platform/forms';
-import { isFreeEmailDomain, looksLikePhoneAttempt, normalizeDomain, normalizeEmail } from '../../platform/text';
+import { charCount, isFreeEmailDomain, looksLikePhoneAttempt, normalizeDomain, normalizeEmail, num } from '../../platform/text';
 
 export const OTP = {
   digits: 6,
@@ -189,4 +189,24 @@ export function checkNewPassword(pw: string, person: { email: string; name: stri
   const squeezed = flat.replace(/\s+/g, '');
   if (personalParts(person).some((w) => flat.includes(w) || squeezed.includes(w))) return PW_MSG.personal;
   return null;
+}
+
+/** Appeals against a locked account (O03, J10): one per lock, within 30 days, decided in 5 working days. */
+export const LOCK_APPEAL = { days: 30, decideWorkingDays: 5, min: 20, max: 1000, answerMin: 20, answerMax: 1200, perDay: 3 } as const;
+
+export const lockAppealRef = (publicId: string): string => `AP-${publicId.toUpperCase()}`;
+
+export function checkLockAppeal(body: string): FieldError[] {
+  const n = charCount(body);
+  if (n < LOCK_APPEAL.min) return [{ field: 'body', message: `Tell us what we got wrong, in at least ${LOCK_APPEAL.min} characters.` }];
+  if (n > LOCK_APPEAL.max) return [{ field: 'body', message: `Keep it under ${num(LOCK_APPEAL.max)} characters.` }];
+  return [];
+}
+
+export function checkLockAnswer(outcome: string, answer: string): FieldError[] {
+  const errors: FieldError[] = [];
+  if (outcome !== 'unlocked' && outcome !== 'kept') errors.push({ field: 'outcome', message: 'Choose Unlock or Keep locked.' });
+  const n = charCount(answer);
+  if (n < LOCK_APPEAL.answerMin || n > LOCK_APPEAL.answerMax) errors.push({ field: 'answer', message: `Write ${LOCK_APPEAL.answerMin} to ${num(LOCK_APPEAL.answerMax)} characters.` });
+  return errors;
 }

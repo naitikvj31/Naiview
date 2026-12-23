@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const identity = pgSchema('identity');
 
@@ -36,6 +36,8 @@ export const users = identity.table(
     /** Why the Trust desk locked the account, shown to the person when they sign in. Null unless locked. */
     lockReason: text('lock_reason'),
     lockedAt: ts('locked_at'),
+    /** The staff member who locked it, so someone else decides the appeal. */
+    lockedBy: uuid('locked_by'),
     /** The public profile's address (/reviewers/…), only while the person has it on. A new one each time it is turned on. */
     profileHandle: text('profile_handle').unique(),
     /** Argon2id hash (src/platform/password.ts), or null: signing in with a code needs no password. */
@@ -154,6 +156,38 @@ export const passwordResets = identity.table(
     endedAt: ts('ended_at'),
   },
   (t) => [index('password_resets_user_idx').on(t.userId)],
+);
+
+/**
+ * One appeal per lock (O03, J10). A trust lead who did not lock the account decides it within 5 working days. Deleted a
+ * year after the decision, or with the account.
+ */
+export const accountAppeals = identity.table(
+  'account_appeals',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** The lock it is about: a new lock allows a new appeal. */
+    lockedAt: ts('locked_at').notNull(),
+    lockedBy: uuid('locked_by'),
+    lockReason: text('lock_reason').notNull(),
+    body: text('body').notNull(),
+    createdAt: ts('created_at').notNull(),
+    dueAt: ts('due_at').notNull(),
+    outcome: text('outcome').$type<'unlocked' | 'kept'>(),
+    /** Sent to the person word for word. */
+    answer: text('answer'),
+    decidedBy: uuid('decided_by'),
+    decidedAt: ts('decided_at'),
+  },
+  (t) => [
+    uniqueIndex('account_appeals_lock_uq').on(t.userId, t.lockedAt),
+    index('account_appeals_open_idx').on(t.dueAt).where(sql`${t.outcome} is null`),
+    check('account_appeals_outcome_ck', sql`${t.outcome} in ('unlocked','kept')`),
+  ],
 );
 
 /**

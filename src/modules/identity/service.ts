@@ -7,6 +7,7 @@ import { displayNameFor, emailDomain, maskEmail, normalizeEmail } from '../../pl
 import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
+import { closeLockAppeal, lockAppealsOf, sweepLockAppeals } from './appeals';
 import * as repo from './repo';
 import type { ConfirmAction } from './tables';
 
@@ -388,7 +389,7 @@ export function summariseAgent(ua: string): string {
 }
 
 /** Deletes finished sign-in records (hourly housekeeping). Returns how many of each went. */
-export async function sweepIdentity(deps: Deps): Promise<{ codes: number; pauses: number; sessions: number; confirmations: number; passwordLinks: number; passwordFails: number }> {
+export async function sweepIdentity(deps: Deps): Promise<{ codes: number; pauses: number; sessions: number; confirmations: number; passwordLinks: number; passwordFails: number; lockAppeals: number }> {
   const now = deps.now().getTime();
   const grace = new Date(now - RETENTION.spentCodeGraceMin * MIN);
   const codes = await repo.deleteSpentCodes(deps.db, grace);
@@ -396,7 +397,8 @@ export async function sweepIdentity(deps: Deps): Promise<{ codes: number; pauses
   const sessions = await repo.deleteEndedSessions(deps.db, new Date(now - RETENTION.endedSessionDays * DAY));
   const confirmations = await repo.deleteSpentConfirmations(deps.db, grace);
   const pw = await repo.deleteEndedPasswordRows(deps.db, new Date(now - DAY), new Date(now));
-  return { codes, pauses, sessions, confirmations, passwordLinks: pw.links, passwordFails: pw.fails };
+  const lockAppeals = await sweepLockAppeals(deps.db, new Date(now));
+  return { codes, pauses, sessions, confirmations, passwordLinks: pw.links, passwordFails: pw.fails, lockAppeals };
 }
 
 // ---- Confirm it's you (section 58) ----
@@ -539,6 +541,8 @@ const HISTORY: Record<string, string> = {
   'account.signed_out_by_staff': 'NaiView support signed them out everywhere',
   'account.locked': 'The NaiView Trust team locked the account',
   'account.unlocked': 'The NaiView Trust team unlocked the account',
+  'account.appealed': 'Appealed the lock',
+  'account.appeal_decided': 'The NaiView Trust team decided the appeal',
   'password.added': 'Added a password',
   'password.changed': 'Changed the password',
   'password.reset': 'Chose a new password from an email link',
@@ -550,7 +554,7 @@ const HISTORY: Record<string, string> = {
 export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, userId: string) {
   const user = await repo.findUserById(deps.db, userId);
   if (!user) return null;
-  const [sessions, trail] = await Promise.all([repo.allSessions(deps.db, userId), auditTrail(deps.db, `user:${userId}`, Object.keys(HISTORY), 1000)]);
+  const [sessions, trail, appeals] = await Promise.all([repo.allSessions(deps.db, userId), auditTrail(deps.db, `user:${userId}`, Object.keys(HISTORY), 1000), lockAppealsOf(deps.db, userId)]);
   return {
     account: {
       name: user.displayName,
@@ -572,6 +576,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       ended: (s.revokedAt ?? (s.expiresAt <= deps.now() ? s.expiresAt : null))?.toISOString() ?? null,
     })),
     history: trail.map((r) => ({ what: HISTORY[r.action] ?? r.action, at: r.at.toISOString() })),
+    appeals,
   };
 }
 
@@ -672,9 +677,10 @@ export async function lockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
   const u = await repo.findUserById(deps.db, a.userId);
   if (!u || u.state === 'suspended' || u.state === 'banned') return false;
   await deps.db.transaction(async (tx) => {
-    await repo.updateUser(tx, a.userId, { state: 'suspended', lockReason: a.reason, lockedAt: now, updatedAt: now });
+    await repo.updateUser(tx, a.userId, { state: 'suspended', lockReason: a.reason, lockedAt: now, lockedBy: a.by, updatedAt: now });
     const n = await repo.revokeAllSessions(tx, a.userId, now);
     await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.locked', target: `user:${a.userId}`, detail: { reason: a.reason, sessions: n } }, now);
+    await emit(tx, 'account.locked', { userId: a.userId }, now);
   });
   return true;
 }
@@ -684,16 +690,12 @@ export async function unlockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
   const u = await repo.findUserById(deps.db, a.userId);
   if (!u || u.state !== 'suspended') return false;
   await deps.db.transaction(async (tx) => {
-    await repo.updateUser(tx, a.userId, { state: u.displayName ? 'active' : 'pending_details', lockReason: null, lockedAt: null, updatedAt: now });
-    await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.unlocked', target: `user:${a.userId}`, detail: { reason: a.reason } }, now);
+    await repo.updateUser(tx, a.userId, { state: u.displayName ? 'active' : 'pending_details', lockReason: null, lockedAt: null, lockedBy: null, updatedAt: now });
+    const appeal = u.lockedAt ? await closeLockAppeal(tx, a.userId, u.lockedAt, a.by, now) : false;
+    await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.unlocked', target: `user:${a.userId}`, detail: { reason: a.reason, appealClosed: appeal } }, now);
+    await emit(tx, 'account.unlocked', { userId: a.userId }, now);
   });
   return true;
-}
-
-/** Why an account is locked, for the page the person sees. */
-export async function lockOf(deps: Pick<Deps, 'db'>, userId: string): Promise<{ reason: string; at: Date } | null> {
-  const u = await repo.findUserById(deps.db, userId);
-  return u?.lockReason && u.lockedAt ? { reason: u.lockReason, at: u.lockedAt } : null;
 }
 
 /** The name a public profile shows: the account's own name style, the one chosen in the account details. */

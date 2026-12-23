@@ -435,6 +435,14 @@ Sources of truth:
   - Needs Cloudflare Workers Paid: one check takes about 70 ms of CPU and the free plan allows 10 ms (decision 0008).
   - Not built: the second step for business owners, re-checking saved passwords against new leaks (A08), passkeys, Google, LinkedIn and Microsoft sign-in, changing the sign-in email, the Z04 rules screen, and a “Show password” button.
   - Checks: 808 tests, 544 browser tests (276 desktop, 268 phone), Selenium 392 checks in Firefox and 451 in Chrome. Lighthouse 100 on all 16 runs; /signin 0.1 KB larger; Worker 730.0 KiB gzip.
+- [x] Appeals against a locked account, and the desk's Appeals page (O03, the lock part of J10), 2026-12-23: the locked page › Appeal (`/account/appeal`), and desk › Appeals (`/appeals`, `/appeals/{id}`).
+  - Locking now emails the reason and the way to appeal (B13). The locked page no longer sends people to support@naiview.com, an inbox nobody reads yet.
+  - One appeal per lock, within 30 days. A trust lead decides within 5 working days, and the answer goes word for word: B15 when unlocked, B20 when it stays locked. B19 confirms the appeal.
+  - The trust lead who locked it may unlock it but can't keep it locked (decision 0009). Unlocking from the person's page answers an open appeal too.
+  - Appeals lists review appeals for senior moderators and trust leads, with Take, and appeals against a lock for trust leads, soonest deadline first. Whoever made the first decision sees it isn't theirs.
+  - Kept a year after the decision, or until the account is deleted; in the data download. `addWorkingDays` moved to `platform/zone` so identity can use it.
+  - Not done: hiding a locked person's reviews while the lock is checked (J10 shows it; the desk removes them one by one for now), and appeals by a business against a refused removal request.
+  - Checks: 824 tests, 550 browser tests (279 desktop, 271 phone), Selenium 392 checks in Firefox and 470 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged; Worker 736.6 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -457,6 +465,7 @@ Sources of truth:
 - safety imports staff: “Is this really NaiView?” (Y06) and the Grievance Officer (Y07). desk imports safety for its Scam reports and Grievances pages.
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
 - desk imports invites for Review link bursts. invites never imports desk.
+- desk imports identity and reviews for Appeals (O03): appeals against a lock live in identity, review appeals in reviews.
 - privacy also imports shortlists, to put it in the download and erase it.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.

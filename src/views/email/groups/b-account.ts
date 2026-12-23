@@ -1,4 +1,4 @@
-import { appeal, at, define, guidelines, hi, inventory, link, lit, md, only, plural, sign } from '../kit';
+import { at, define, guidelines, hi, inventory, link, lit, md, only, plural, sign } from '../kit';
 import type { Block, EmailContext } from '../layout';
 
 const row = inventory('B');
@@ -223,19 +223,20 @@ const B12 = define({
 });
 
 const B13 = define({
-  ...row('B13', 'Account suspended', 'Desk', 'Account holder', 'A Trust desk decision; one appeal within 30 days'),
-  sample: { firstName: 'Rohan', until: '20 Jan 2027', reasonText: 'you posted reviews copied from other people’s.', appealPath: '/appeals/new?d=D-7Q4M', decisionId: 'D-7Q4M' },
+  ...row('B13', 'Account locked', 'Now', 'Account holder', 'A trust lead locks the account; one appeal within 30 days'),
+  sample: { firstName: 'Rohan', reasonText: 'several reviews came from one network and named products you sell.', appealBy: '22 Jan 2027', appealPath: '/account/appeal' },
   build: (v, ctx) => ({
     stream: 'trust',
-    subject: `Your NaiView account is suspended until ${v.until}`,
-    preheader: 'You can appeal once within 30 days.',
+    subject: 'Your NaiView account is locked',
+    preheader: `You can appeal once, until ${v.appealBy}.`,
     blocks: [
-      { kind: 'h', text: 'Your account is suspended' },
+      { kind: 'h', text: 'Your account is locked' },
       hi(v.firstName),
-      { kind: 'p', text: md`We’ve suspended your account until ${v.until} because ${v.reasonText}` },
-      { kind: 'p', text: 'You can still sign in and read, but you can’t post reviews, replies or reports.' },
-      appeal(ctx, v.appealPath),
-      sign(`Decision ${v.decisionId}`),
+      { kind: 'p', text: 'Our Trust team locked your account. The reason, as they wrote it:' },
+      { kind: 'quote', body: v.reasonText },
+      { kind: 'p', text: 'You can’t write or change reviews while it’s locked. You can still read NaiView, and download or delete your data.' },
+      { kind: 'p', text: md`Think we got this wrong? You can ${link('appeal once', at(ctx.siteUrl, v.appealPath))}, until ${v.appealBy}. A trust lead who didn’t lock it decides within 5 working days.` },
+      sign(),
     ],
   }),
 });
@@ -258,20 +259,18 @@ const B14 = define({
 });
 
 const B15 = define({
-  ...row('B15', 'Account restored', 'Desk', 'Account holder', 'A suspension ends or an appeal succeeds'),
-  sample: { firstName: 'Rohan', why: 'appeal' as 'appeal' | 'ended' },
+  ...row('B15', 'Account unlocked', 'Now', 'Account holder', 'A trust lead unlocks the account, or an appeal succeeds'),
+  sample: { firstName: 'Rohan', why: 'appeal' as 'appeal' | 'unlocked', answer: 'Your invoices show your company pays for both products, so the reviews are genuine.' },
   build: (v, ctx) => ({
     stream: 'trust',
-    subject: 'Your NaiView account is active again',
-    preheader: 'You can post reviews again.',
+    subject: 'Your NaiView account is unlocked',
+    preheader: 'You can write reviews again.',
     blocks: [
-      { kind: 'h', text: 'Your account is back' },
+      { kind: 'h', text: 'Your account is unlocked' },
       hi(v.firstName),
-      {
-        kind: 'p',
-        text: v.why === 'appeal' ? 'We’ve looked at your appeal and agree with you. Your account is fully restored.' : 'Your suspension has ended, and your account is fully restored.',
-      },
-      { kind: 'p', text: md`You can post again. Our ${guidelines(ctx)} haven’t changed.` },
+      { kind: 'p', text: v.why === 'appeal' ? 'We read your appeal and agree with you. Your account is unlocked.' : 'Our Trust team unlocked your account.' },
+      ...(v.answer ? [{ kind: 'quote', body: v.answer } as Block] : []),
+      { kind: 'p', text: md`You can write and change reviews again. Our ${guidelines(ctx)} haven’t changed.` },
       { kind: 'button', label: 'Sign in', href: at(ctx.siteUrl, '/signin') },
       sign(),
     ],
@@ -334,4 +333,39 @@ const B18 = define({
   }),
 });
 
-export const emailsB = { B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18 };
+const B19 = define({
+  ...row('B19', 'Account appeal received', 'Now', 'Account holder', 'The person appeals a lock'),
+  sample: { firstName: 'Rohan', appealId: 'AP-7Q4MX2KD', due: '30 Dec 2026' },
+  build: (v) => ({
+    stream: 'trust',
+    subject: `We’ve got your appeal (${v.appealId})`,
+    preheader: `You’ll hear from us by ${v.due}.`,
+    blocks: [
+      { kind: 'h', text: 'Your appeal is in' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we’ve received your appeal about your locked account.` },
+      { kind: 'facts', rows: [['Appeal', v.appealId], ['Who decides', 'A trust lead who didn’t lock it'], ['Answer by', v.due]] },
+      { kind: 'small', text: 'You don’t need to send anything else. Your account stays locked until then.' },
+      sign(`Appeal ${v.appealId}`),
+    ],
+  }),
+});
+
+const B20 = define({
+  ...row('B20', 'Account appeal decided: still locked', 'Now', 'Account holder', 'The appeal is turned down'),
+  sample: { firstName: 'Rohan', appealId: 'AP-7Q4MX2KD', answer: 'The 6 reviews were written from one device for products of a single business, and you didn’t say how you used them.' },
+  build: (v, ctx) => ({
+    stream: 'trust',
+    subject: 'Your NaiView account stays locked',
+    preheader: 'This decision is final.',
+    blocks: [
+      { kind: 'h', text: 'The decision stands' },
+      hi(v.firstName),
+      { kind: 'notice', tone: 'warn', text: 'A trust lead who didn’t lock your account read your appeal.' },
+      { kind: 'quote', body: v.answer },
+      { kind: 'p', text: md`This was your one appeal, so the decision is final. You can still ${link('download or delete your data', at(ctx.siteUrl, '/account/privacy'))}.` },
+      sign(`Appeal ${v.appealId}`),
+    ],
+  }),
+});
+
+export const emailsB = { B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19, B20 };

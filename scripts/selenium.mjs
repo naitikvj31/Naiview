@@ -3,7 +3,7 @@
  * buyer, reviewer, password, voter, shortlist, reporter, scam check, grievance, help, privacy, invites and their message, business owner (insights, visits, print kit,
  * rating badge, reviews widget, review links),
  * claim, business team, invited customer,
- * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
+ * and (in Chrome, which has virtual passkeys) the staff desk publishing the review, and a locked member appealing.
  *
  *   npm run test:selenium              Firefox and Chrome
  *   npm run test:selenium -- firefox   one browser (safari needs "Allow remote automation")
@@ -389,8 +389,29 @@ async function journeys(name) {
       await type('#f-q', email); await button('Search'); await see('******@', 'the address is partly hidden');
       check('the results never show the full address', !(await d.findElements(By.xpath(`//td[contains(., ${xq(email)})]`))).length);
       await tap(await d.findElement(By.xpath('//a[starts-with(normalize-space(),"Open")]'))); await at(/\/people\/[0-9a-f-]{36}$/, 'their account opens');
-      await type('#f-lock-reason', 'Testing the lock from the desk journey'); await button('Lock account'); await see('Account locked. Every session ended.', 'the account locks');
+      await type('#f-lock-reason', 'Testing the lock from the desk journey');
+      const lockedFrom = mails().length; await button('Lock account'); await see('Account locked. Every session ended.', 'the account locks');
+      check('the lock reaches them by email, with the way to appeal', (await mailTo(email, lockedFrom, /\/account\/appeal/)).kind === 'B13');
+      // The desk and the site are different hosts, so the trust lead stays signed in while the member appeals.
+      const personPage = await d.getCurrentUrl();
+      part = 'appeal';
+      await d.get(O + '/signin'); await signIn(email);
+      await d.get(O + '/account'); await see('Your account is locked', 'the member sees why'); await sound('locked page');
+      await link('Appeal'); await at(/\/account\/appeal$/, 'the appeal form opens'); await sound('appeal form');
+      await type('#f-body', 'Testing the appeal: we pay for this product and I can send the invoice.');
+      const appealedFrom = mails().length; await button('Send appeal'); await see('Appeal sent.', 'the appeal is sent');
+      const apRef = /AP-[0-9A-Z]{8}/.exec(await (await d.findElement(By.css('main'))).getText())[0];
+      check('a copy reaches them by email', (await mailTo(email, appealedFrom, new RegExp(apRef))).kind === 'B19');
+      await d.get(new URL(personPage).origin + '/appeals'); await see(apRef, 'the desk lists the appeal');
+      await see('Your lock: you can only unlock', 'the trust lead who locked it can’t keep the lock');
+      await link(`Open ${apRef}`); await see('Only another trust lead can keep it locked', 'and their page says so');
+      await d.get(personPage);
+      const unlockedFrom = mails().length;
       await type('#f-unlock-reason', 'Done testing the lock, unlocking again'); await button('Unlock account'); await see('Account unlocked.', 'and unlocks');
+      check('the unlock reaches them by email', (await mailTo(email, unlockedFrom, /unlocked your account/)).kind === 'B15');
+      await d.get(new URL(personPage).origin + '/appeals'); check('the unlock answers the appeal', !(await src()).includes(apRef));
+      // The member signs out of the site; the desk keeps its own session, and the next part reads its address.
+      await signOut(); await d.get(personPage);
       part = 'new listings';
       await d.get(new URL(await d.getCurrentUrl()).origin + '/signin/role?next=/listings');
       await click('label:has(input[name=role][value=admin])'); await button('Continue'); await at(/:\d+\/listings$/, 'an admin opens Listings');

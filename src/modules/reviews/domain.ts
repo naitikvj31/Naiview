@@ -1,7 +1,7 @@
 /** Writing a review, step by step (section 48): options, rules and every message. Pure functions only. */
 import type { FieldError } from '../../platform/forms';
 import { charCount, containsContactDetails, hostBelongsTo, mostlyCapitals, num, tidyText } from '../../platform/text';
-import { localDay, TEAM_ZONE } from '../../platform/zone';
+import { addWorkingDays } from '../../platform/zone';
 import type { DecisionAction, EditReason, PartRatings, ProofAnswer, ProofType, ReportReason, ReviewWords } from './tables';
 
 export type Opt = [value: string, label: string];
@@ -407,19 +407,6 @@ export const VENDOR_REASONS = ['not_customer', 'conflict', 'duplicate', 'wrong_p
 /** Personal data, threats and extortion are decided within 24 hours (section 26). */
 export function reportPriority(reason: ReportReason): 'urgent' | 'standard' {
   return reason === 'personal_data' || reason === 'abuse' || reason === 'extortion' ? 'urgent' : 'standard';
-}
-
-/** `days` working days after `from`: Monday to Friday where the team works. */
-export function addWorkingDays(from: Date, days: number): Date {
-  const day = 86_400_000;
-  let t = from.getTime();
-  let left = days;
-  while (left > 0) {
-    t += day;
-    const weekday = new Date(Date.parse(`${localDay(new Date(t), TEAM_ZONE)}T00:00:00Z`)).getUTCDay();
-    if (weekday !== 0 && weekday !== 6) left--;
-  }
-  return new Date(t);
 }
 
 /** When the Trust desk must decide: 24 hours for urgent reports, else 5 working days. */

@@ -2,12 +2,13 @@
 import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
-import { formatDate } from '../../platform/text';
+import { formatDate, num } from '../../platform/text';
 import {
-  Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, Segmented, TextField,
+  Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, Segmented, TextArea, TextField,
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
-import type { Audience } from './domain';
+import type { LockState } from './appeals';
+import { type Audience, LOCK_APPEAL } from './domain';
 
 export function AuthShell(props: { children: Child }) {
   return (
@@ -490,8 +491,10 @@ export function ConfirmPage(props: {
   );
 }
 
-/** What a locked member sees after signing in (Z03): the reason, and the way to their data, which stays theirs. */
-export function LockedPage(props: { at: Date | null; reason: string | null; csrf: string }) {
+/** What a locked member sees after signing in (Z03, J10): the reason, their appeal, and the way to their data. */
+export function LockedPage(props: { state: LockState | null; csrf: string; sent?: boolean }) {
+  const st = props.state;
+  const a = st?.appeal ?? null;
   return (
     <div class="wrap wrap-narrow">
       <StatusPage
@@ -500,6 +503,7 @@ export function LockedPage(props: { at: Date | null; reason: string | null; csrf
         title="Your account is locked"
         actions={
           <>
+            {st?.canAppeal ? <LinkButton href="/account/appeal">Appeal</LinkButton> : null}
             <LinkButton href="/account/privacy" kind="secondary">
               Your data
             </LinkButton>
@@ -510,15 +514,66 @@ export function LockedPage(props: { at: Date | null; reason: string | null; csrf
           </>
         }
       >
+        {props.sent ? (
+          <Alert tone="ok" role="status">
+            Appeal sent. We’ve emailed you a copy.
+          </Alert>
+        ) : null}
         <p class="p">
-          {props.at ? `Our Trust team locked it on ${formatDate(props.at)}` : 'Our Trust team locked it'}
-          {props.reason ? `: ${props.reason}` : '.'}
+          {st ? `Our Trust team locked it on ${formatDate(st.at)}: ${st.reason}` : 'Our Trust team locked it.'}
         </p>
-        <p class="p">You can’t write or change reviews while it is locked. You can still download or delete your data.</p>
-        <p class="p">
-          If you think this is a mistake, write to <a href="mailto:support@naiview.com">support@naiview.com</a> from the address you sign in with.
-        </p>
+        <p class="p">You can’t write or change reviews while it is locked. You can still read NaiView, and download or delete your data.</p>
+        {!st ? null : st.canAppeal ? (
+          <p class="p">Think we got this wrong? You can appeal once, until {formatDate(st.appealBy)}. A trust lead who didn’t lock it decides within 5 working days.</p>
+        ) : a && !a.outcome ? (
+          <p class="p">
+            Your appeal {a.ref} is with a trust lead who didn’t lock your account. You’ll have an answer by {formatDate(a.dueAt)}.
+          </p>
+        ) : a?.outcome === 'kept' ? (
+          <>
+            <p class="p">Your appeal {a.ref} was decided on {a.decidedAt ? formatDate(a.decidedAt) : ''}. The decision stands:</p>
+            <p class="p pre">{a.answer}</p>
+            <p class="small">This was your one appeal, so the decision is final.</p>
+          </>
+        ) : (
+          <p class="p">The 30 days to appeal ended on {formatDate(st.appealBy)}.</p>
+        )}
       </StatusPage>
+    </div>
+  );
+}
+
+/** One appeal per lock (J10): the reason as the trust lead wrote it, and the person’s answer. */
+export function LockAppealPage(props: { state: LockState; body: string; errors: FieldError[]; csrf: string }) {
+  return (
+    <div class="wrap wrap-narrow stack stack-lg">
+      <div>
+        <h1 class="h1">Appeal the lock</h1>
+        <p class="sub">You can appeal once, until {formatDate(props.state.appealBy)}. A trust lead who didn’t lock your account decides within 5 working days.</p>
+      </div>
+      <ErrorSummary errors={props.errors} />
+      <Card>
+        <KeyValue rows={[['Locked', formatDate(props.state.at)], ['Reason', props.state.reason]]} />
+      </Card>
+      <form method="post" action="/account/appeal" class="stack">
+        <CsrfField token={props.csrf} />
+        <TextArea
+          id="body"
+          label="What did we get wrong?"
+          hint={`Say what happened and add what would help us check, such as how your company uses the products. ${LOCK_APPEAL.min} to ${num(LOCK_APPEAL.max)} characters.`}
+          value={props.body}
+          error={errFor(props.errors, 'body')}
+          rows={6}
+          maxlength={LOCK_APPEAL.max}
+          minChars={LOCK_APPEAL.min}
+        />
+        <div class="row">
+          <Button>Send appeal</Button>
+          <LinkButton href="/account" kind="ghost">
+            Cancel
+          </LinkButton>
+        </div>
+      </form>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 /** The desk's side menu, and who may do what on it (section 6). */
 import type { Ctx } from '../../platform/http/context';
 import type { DeskShell } from '../../views/desk';
-import { queueCounts, reportCounts, type Decider } from '../reviews';
+import { openReviewAppealCount, queueCounts, reportCounts, type Decider } from '../reviews';
 import { unreadNoCount } from '../help';
 import { grievanceCounts, scamReportCounts } from '../safety';
 import { burstCount } from '../invites';
+import { openLockAppealCount } from '../identity';
 import { ROLE_NAME, type StaffRole } from '../staff';
 
 /** Support and admins sign in to the same desk but don't decide reviews. */
@@ -25,6 +26,9 @@ export const PEOPLE: readonly StaffRole[] = ['support', 'trust_lead'];
 /** Who locks and unlocks a member account (Z03). */
 export const LOCK: readonly StaffRole[] = ['trust_lead'];
 
+/** Who sees the Appeals page (O03): seniors decide review appeals, trust leads also the appeals against a lock. */
+export const APPEALS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
+
 /** Who decides complaints to the Grievance Officer (Y07). At launch the founder, as a trust lead. */
 export const GRIEVANCES: readonly StaffRole[] = ['trust_lead'];
 
@@ -39,7 +43,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Suspend a listing, edit a category’s needs', CATALOG],
   ['Read scam reports and help feedback', SAFETY],
   ['Find a member and sign them out everywhere', PEOPLE],
-  ['Lock or unlock a member account', LOCK],
+  ['Lock or unlock a member account, and decide appeals against another person’s lock', LOCK],
   ['Decide grievances', GRIEVANCES],
   ['Read the audit log', AUDIT],
   ['Add staff and change roles', TEAM],
@@ -62,11 +66,19 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (DECIDERS.includes(role)) {
     const who = decider(c);
     const now = c.var.deps.now();
-    const [q, rep, bursts] = await Promise.all([queueCounts(c.var.deps.db, who, now), reportCounts(c.var.deps.db, who, now), burstCount(c.var.deps)]);
+    const appeals = APPEALS.includes(role);
+    const [q, rep, bursts, nReviewAppeals, nLockAppeals] = await Promise.all([
+      queueCounts(c.var.deps.db, who, now),
+      reportCounts(c.var.deps.db, who, now),
+      burstCount(c.var.deps),
+      appeals ? openReviewAppealCount(c.var.deps.db) : 0,
+      LOCK.includes(role) ? openLockAppealCount(c.var.deps.db) : 0,
+    ]);
     nav.push({
       title: 'Reviews and trust',
       items: [
         { label: 'Review queue', href: '/reviews', icon: 'list', count: q.waiting },
+        ...(appeals ? [{ label: 'Appeals', href: '/appeals', icon: 'compare' as const, count: nReviewAppeals + nLockAppeals }] : []),
         { label: 'Reports', href: '/reports', icon: 'flag', count: rep.open },
         { label: 'Review link bursts', href: '/review-links', icon: 'link', count: bursts },
       ],

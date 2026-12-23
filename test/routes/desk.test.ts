@@ -402,10 +402,21 @@ describe('one appeal', () => {
     expect(await page(b, `/reviews/sent/${id}`)).toContain('Your appeal is in');
     expect((await b.get(at)).headers.get('location')).toBe(`/reviews/sent/${id}`);
 
+    // The Appeals page lists it for seniors (O03); the first decider sees it is not theirs to decide.
+    const appealRef = /P-[0-9A-Z]{8}/.exec(env.mailer.lastTo(email, 'C20')!.subject)![0];
+    const listed = await page(senior, '/appeals');
+    expect(listed).toContain(appealRef);
+    expect(listed).toContain('Review not published · Taara CRM');
+    expect(listed).toContain('Your decision: someone else decides');
+    expect((await mod.get('/appeals')).status).toBe(403);
+
     // Neither a moderator nor the first decider can have it.
     expect((await take(mod, id)).headers.get('location')).toContain('done=gone');
     expect((await take(senior, id)).headers.get('location')).toContain('done=gone');
     const lead = await deskBrowser(env, 'dev', 'Dev Menon', 'trust_lead');
+    const forLead = await page(lead, '/appeals');
+    expect(forLead).toContain(appealRef);
+    expect(forLead).toContain(`action="/reviews/${id}/take"`);
     await take(lead, id);
     const desk = await page(lead, `/reviews/${id}`);
     expect(desk).toContain('We have paid for Taara CRM since March');
@@ -416,6 +427,8 @@ describe('one appeal', () => {
     expect(await proofOf(id)).toBeUndefined();
     expect(env.mailer.lastTo(email, 'C21')?.subject).toBe('Your Taara CRM appeal was accepted');
     expect(env.mailer.lastTo(email, 'C02')).toBeUndefined();
+    expect(await page(lead, '/appeals')).not.toContain(appealRef);
+    expect(await page(lead, '/appeals?show=decided')).toContain(appealRef);
     expect(await page(b, '/products/taara-crm/reviews')).toContain(`r-${id}`);
   });
 

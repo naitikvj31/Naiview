@@ -1,7 +1,7 @@
 /** Identity HTTP interface: sign in, code, new-account details, account, sign out. */
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import { bool, str } from '../../platform/forms';
+import { bool, type FieldError, str } from '../../platform/forms';
 import { type AppEnv, type Ctx, clientIp, clientNetwork, dropCookie, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
 import { HUMAN, humanNeeded } from '../../platform/human';
 import { csrfToken } from '../../platform/http/middleware';
@@ -9,11 +9,12 @@ import { hitLimit } from '../../platform/store';
 import { safeNextPath } from '../../platform/text';
 import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
-import { type Audience, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
+import { fileLockAppeal, type LockState, lockStateOf } from './appeals';
+import { type Audience, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
 import * as svc from './service';
 import * as pw from './passwords';
 import type { HumanAsk } from '../../views/ui';
-import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockedPage, SecurePage, SignInPage, ThisWasMePage } from './views';
+import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockAppealPage, LockedPage, SecurePage, SignInPage, ThisWasMePage } from './views';
 
 const SIGNIN_DESCRIPTION = 'Sign in to NaiView with a one-time code sent to your email. Write reviews, follow their checks and manage your business listing.';
 
@@ -66,8 +67,13 @@ export function requireViewer(as: Audience = 'member', opts: { evenLocked?: bool
     if (!v) return c.redirect(signInUrl(c, as), 303);
     if (v.state === 'banned') return forbidden(c);
     if (v.state === 'suspended' && !opts.evenLocked) {
-      const lock = await svc.lockOf(c.var.deps, v.id);
-      return render(c, { title: 'Your account is locked | NaiView', robots: 'noindex, nofollow' }, <LockedPage at={lock?.at ?? null} reason={lock?.reason ?? null} csrf={csrfToken(c)} />, 403);
+      const state = await lockStateOf(c.var.deps, v.id);
+      return render(
+        c,
+        { title: 'Your account is locked | NaiView', robots: 'noindex, nofollow' },
+        <LockedPage state={state} sent={c.req.query('appeal') === 'sent'} csrf={csrfToken(c)} />,
+        403,
+      );
     }
     if (v.state === 'pending_details') {
       const url = new URL(c.req.url);
@@ -304,6 +310,27 @@ export function identityRoutes() {
     await svc.completeDetails(c.var.deps, v.id, checked.value);
     setFlash(c, `welcome_new:${encodeURIComponent(checked.value.name.split(' ')[0] ?? '')}`);
     return c.redirect(next, 303);
+  });
+
+  // ---- Appealing a lock (J10) ----
+  const lockAppealPage = (c: Ctx, state: LockState, body = '', errors: FieldError[] = []) =>
+    render(c, { title: 'Appeal the lock | NaiView', robots: 'noindex, nofollow' }, <LockAppealPage state={state} body={body} errors={errors} csrf={csrfToken(c)} />, errors.length ? 422 : 200);
+
+  r.get('/account/appeal', requireViewer('member', { evenLocked: true }), async (c) => {
+    const state = await lockStateOf(c.var.deps, c.var.viewer!.id);
+    return state?.canAppeal ? lockAppealPage(c, state) : c.redirect('/account', 303);
+  });
+
+  r.post('/account/appeal', requireViewer('member', { evenLocked: true }), async (c) => {
+    const deps = c.var.deps;
+    const body = str(await c.req.parseBody(), 'body', LOCK_APPEAL.max * 4);
+    const result = await fileLockAppeal(deps, c.var.viewer!.id, body);
+    if (result.kind === 'too_many') return tooMany(c, result.retryAfterSec, 'appeals');
+    if (result.kind === 'invalid') {
+      const state = await lockStateOf(deps, c.var.viewer!.id);
+      return state ? lockAppealPage(c, state, body, result.errors) : c.redirect('/account', 303);
+    }
+    return c.redirect(result.kind === 'ok' ? '/account?appeal=sent' : '/account', 303);
   });
 
   r.get('/account', requireViewer(), async (c) => {
