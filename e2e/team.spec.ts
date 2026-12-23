@@ -8,7 +8,7 @@ test('an admin adds a person, changes their roles and removes their access', asy
   if (phone) await page.getByLabel('Desk menu').click();
   await page.getByRole('link', { name: 'Team' }).filter({ visible: true }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Team');
-  await expect(page.getByRole('cell', { name: 'Add staff and change roles' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Add staff, change roles and confirm each person’s access every quarter' })).toBeVisible();
   await checkPage(page);
 
   await page.getByRole('button', { name: 'Make a sign-in link' }).click();

@@ -74,7 +74,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['See review sources and the watch list', SOURCE_VIEW],
   ['Correct a review’s source, with a reason', SOURCE_FIXERS],
   ['Read the audit log', AUDIT],
-  ['Add staff and change roles', TEAM],
+  ['Add staff, change roles and confirm each person’s access every quarter', TEAM],
 ];
 
 export const decider = (c: Ctx): Decider => ({ id: c.var.staff!.memberId, senior: c.var.staff!.role !== 'moderator' });

@@ -55,3 +55,9 @@ export function checkInvite(f: InviteForm, domain: string): { ok: true; name: st
   if (!roles.length || roles.length !== asked.length) errors.push({ field: 'roles', message: 'Pick at least one role.' });
   return errors.length ? { ok: false, errors } : { ok: true, name, email, roles };
 }
+
+/** The calendar quarter in UTC, like 2026-Q4. Access is confirmed once a quarter (O05). */
+export const quarterOf = (d: Date): string => `${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
+
+/** Noon UTC on the quarter's last day, when its access review is due: the same date in every time zone people use. */
+export const quarterDue = (d: Date): Date => new Date(Date.UTC(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) * 3 + 3, 0, 12));

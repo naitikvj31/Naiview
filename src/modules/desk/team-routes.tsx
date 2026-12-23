@@ -4,7 +4,7 @@ import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { hitLimit } from '../../platform/store';
 import { renderDesk } from '../../views/desk';
-import { activeWith, ALREADY_STAFF, changeRoles, checkInvite, freshLink, type InviteErrors, type InviteForm, inviteMember, removeAccess, requireStaff, ROLES, type StaffRole, teamOf } from '../staff';
+import { activeWith, ALREADY_STAFF, changeRoles, checkInvite, confirmAccess, freshLink, type InviteErrors, type InviteForm, inviteMember, removeAccess, requireStaff, ROLES, type StaffRole, teamOf } from '../staff';
 import { casesHeldBy, moveCases } from '../support';
 import { shell, SUPPORT_DESK, TEAM } from './shell';
 import { MemberPage, type NewLink, TeamPage } from './team-views';
@@ -15,6 +15,7 @@ const CHANGES_PER_HOUR = 30;
 
 const DONE: Record<string, string> = {
   roles: 'Roles saved.',
+  confirmed: 'Confirmed for this quarter. It’s in the audit log.',
   removed: 'Access removed. Their sessions ended and their passkeys are gone.',
 };
 
@@ -42,6 +43,7 @@ async function listPage(c: Ctx, extra: { form?: InviteForm; errors?: InviteError
       csrf={csrfToken(c)}
       link={extra.link}
       done={extra.done}
+      now={deps.now()}
     />,
     { shell: await shell(c, '/team'), status },
   );
@@ -55,7 +57,7 @@ async function memberPage(c: Ctx, id: string, extra: { picked?: string[]; error?
   return renderDesk(
     c,
     line.name,
-    <MemberPage line={line} you={line.id === c.var.staff!.memberId} picked={extra.picked ?? line.roles} error={extra.error} csrf={csrfToken(c)} link={extra.url ? { name: line.name, email: line.email, url: extra.url } : undefined} done={extra.done} held={held} />,
+    <MemberPage line={line} you={line.id === c.var.staff!.memberId} picked={extra.picked ?? line.roles} error={extra.error} csrf={csrfToken(c)} link={extra.url ? { name: line.name, email: line.email, url: extra.url } : undefined} done={extra.done} held={held} now={c.var.deps.now()} />,
     { shell: await shell(c, '/team'), status },
   );
 }
@@ -101,6 +103,14 @@ export function teamRoutes() {
     if (await overLimit(c)) return memberPage(c, id, { picked, error: SLOW_DOWN }, 429);
     const res = await changeRoles(c.var.deps, c.var.staff!.memberId, id, roles);
     return res.ok ? c.redirect(`/team/${id}?done=roles`, 303) : memberPage(c, id, { picked, error: res.error }, 422);
+  });
+
+  r.post('/team/:id/confirm', only, async (c) => {
+    const id = c.req.param('id');
+    if (!UUID.test(id)) return c.notFound();
+    if (await overLimit(c)) return memberPage(c, id, { error: SLOW_DOWN }, 429);
+    const res = await confirmAccess(c.var.deps, c.var.staff!.memberId, id);
+    return res.ok ? c.redirect(`/team/${id}?done=confirmed`, 303) : memberPage(c, id, { error: res.error }, 422);
   });
 
   r.post('/team/:id/link', only, async (c) => {

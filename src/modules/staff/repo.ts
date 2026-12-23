@@ -1,7 +1,7 @@
 /** The staff schema's database access. Only this module touches it. */
 import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { staffChallenges as challenges, staffInvites as invites, staffMembers as members, staffPasskeys as passkeys, staffSessions as sessions } from './tables';
+import { staffAccessReviews as accessReviews, staffChallenges as challenges, staffInvites as invites, staffMembers as members, staffPasskeys as passkeys, staffSessions as sessions } from './tables';
 
 export type MemberRow = typeof members.$inferSelect;
 export type PasskeyRow = typeof passkeys.$inferSelect;
@@ -155,4 +155,18 @@ export async function deletePasskeys(db: Db, memberId: string): Promise<void> {
 /** Closes every onboarding link still open for a member, so only the newest one works. */
 export async function closeInvites(db: Db, memberId: string, now: Date): Promise<void> {
   await db.update(invites).set({ usedAt: now }).where(and(eq(invites.memberId, memberId), isNull(invites.usedAt)));
+}
+
+export type AccessReviewRow = typeof accessReviews.$inferSelect;
+
+export async function accessReviewsIn(db: Db, quarter: string): Promise<AccessReviewRow[]> {
+  return db.select().from(accessReviews).where(eq(accessReviews.quarter, quarter));
+}
+
+/** A second confirmation in the same quarter, after a change of roles, replaces the first. */
+export async function saveAccessReview(db: Db, row: typeof accessReviews.$inferInsert): Promise<void> {
+  await db
+    .insert(accessReviews)
+    .values(row)
+    .onConflictDoUpdate({ target: [accessReviews.memberId, accessReviews.quarter], set: { roles: row.roles, reviewedBy: row.reviewedBy, reviewedAt: row.reviewedAt } });
 }

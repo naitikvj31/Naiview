@@ -15,7 +15,7 @@ import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import type { StaffViewer } from '../../platform/http/context';
 import { audit, hitLimit } from '../../platform/store';
-import { isStaffEmail, STAFF, type StaffRole } from './domain';
+import { isStaffEmail, quarterOf, STAFF, type StaffRole } from './domain';
 import * as repo from './repo';
 import type { MemberRow } from './repo';
 
@@ -102,13 +102,20 @@ export interface TeamLine {
   passkeys: number;
   lastSignin: Date | null;
   inviteUntil: Date | null;
+  /** This quarter's confirmation of the roles they have now, if an admin has given it. */
+  confirmed: { at: Date; by: string } | null;
 }
+
+const sameRoles = (a: StaffRole[], b: StaffRole[]) => [...a].sort().join(',') === [...b].sort().join(',');
 
 /** Everyone who has been on the team, for the admin's Team page (A05, O05). */
 export async function teamOf(deps: Deps): Promise<TeamLine[]> {
-  const [rows, keys, open] = await Promise.all([repo.allMembers(deps.db), repo.passkeyStats(deps.db), repo.openInvites(deps.db, deps.now())]);
+  const now = deps.now();
+  const [rows, keys, open, reviews] = await Promise.all([repo.allMembers(deps.db), repo.passkeyStats(deps.db), repo.openInvites(deps.db, now), repo.accessReviewsIn(deps.db, quarterOf(now))]);
   const keyOf = new Map(keys.map((k) => [k.memberId, k]));
   const openOf = new Map(open.map((o) => [o.memberId, o.expiresAt]));
+  const reviewOf = new Map(reviews.map((r) => [r.memberId, r]));
+  const nameOf = new Map(rows.map((m) => [m.id, m.name]));
   return Promise.all(
     rows.map(async (m) => ({
       id: m.id,
@@ -119,6 +126,10 @@ export async function teamOf(deps: Deps): Promise<TeamLine[]> {
       passkeys: keyOf.get(m.id)?.count ?? 0,
       lastSignin: keyOf.get(m.id)?.lastUsedAt ?? null,
       inviteUntil: m.state === 'invited' ? (openOf.get(m.id) ?? null) : null,
+      confirmed: (() => {
+        const r = reviewOf.get(m.id);
+        return r && m.state === 'active' && sameRoles(r.roles, m.roles) ? { at: r.reviewedAt, by: nameOf.get(r.reviewedBy) ?? 'A former admin' } : null;
+      })(),
     })),
   );
 }
@@ -127,6 +138,21 @@ export type TeamChange = { ok: true; url?: string } | { ok: false; error: string
 
 const NOT_YOURSELF = 'You can’t change your own access. Ask another admin.';
 const GONE = 'This person is no longer on the team.';
+
+/** An admin confirms that someone still needs the roles they have, for this quarter (O05). Nobody confirms their own. */
+export async function confirmAccess(deps: Deps, by: string, memberId: string): Promise<TeamChange> {
+  if (by === memberId) return { ok: false, error: 'You can’t confirm your own access. Ask another admin.' };
+  const m = await repo.findMember(deps.db, memberId);
+  if (!m || m.state === 'left') return { ok: false, error: GONE };
+  if (m.state !== 'active') return { ok: false, error: 'They haven’t joined the desk yet, so there is no access to confirm.' };
+  const now = deps.now();
+  const quarter = quarterOf(now);
+  await deps.db.transaction(async (tx) => {
+    await repo.saveAccessReview(tx, { id: uuidv7(now.getTime()), memberId, quarter, roles: m.roles, reviewedBy: by, reviewedAt: now });
+    await audit(tx, { actorId: by, actorKind: 'staff', action: 'staff.access_confirmed', target: `staff:${memberId}`, detail: { quarter, roles: m.roles } }, now);
+  });
+  return { ok: true };
+}
 
 /** Sets someone's roles. Nobody changes their own, so an admin can't hand themselves a review role. */
 export async function changeRoles(deps: Deps, by: string, memberId: string, roles: StaffRole[]): Promise<TeamChange> {

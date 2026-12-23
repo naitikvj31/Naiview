@@ -641,6 +641,13 @@ Sources of truth:
   - Prices in US dollars. 5 suggestions a day per person, one open per part of a page. Every step is in the audit log. The data download has listing-fixes.json; after an account is deleted its suggestions stay, not linked to anyone. The privacy notice says both.
   - Not built: telling the buyer the outcome (no email designed for it).
   - Checks: 1,069 tests, 602 browser tests (305 desktop, 297 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.4 KB (was 209.3). Worker 860.4 KiB gzip.
+- [x] Quarterly access review (O05), 2026-12-24.
+  - Desk › Team shows how many people's access is confirmed this quarter and when it's due (the quarter's last day). Each person's line says Done with the date, or Due.
+  - On a person's page an admin presses They still need these roles, or changes or removes them. It's in the audit log with the quarter and the roles.
+  - Nobody confirms their own access, as nobody changes their own roles. Changing someone's roles asks for a new confirmation. A new quarter starts over.
+  - The Passkeys column says “1: add another” for anyone with fewer than two, the number everyone joins with.
+  - Not built: break-glass access (it needs a second approver, Z05) and the automatic steps when someone leaves (they need an HR system).
+  - Checks: 1,072 tests, 604 browser tests (306 desktop, 298 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: only desk pages changed. Worker 861.6 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

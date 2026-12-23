@@ -40,7 +40,7 @@ describe('who can open it', () => {
   it('shows who can do what from the rules the desk enforces', async () => {
     const { text } = await html(admin, '/team');
     expect(text).toContain('Who can do what');
-    expect(text).toContain('Add staff and change roles');
+    expect(text).toContain('Add staff, change roles and confirm each person’s access every quarter');
     expect(text).toContain('Admins manage access but can’t decide reviews.');
     const row = text.slice(text.indexOf("Decide new reviews and reports"), text.indexOf("</tr>", text.indexOf("Decide new reviews and reports")));
     expect(row.match(/>Yes</g)).toHaveLength(3);

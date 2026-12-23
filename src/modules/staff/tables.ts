@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, index, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { StaffRole } from './domain';
 
 /** NaiView's own team. Kept apart from member accounts: staff can never write reviews or own a listing (section 6). */
@@ -87,4 +87,22 @@ export const staffSessions = staff.table(
     userAgent: text('user_agent'),
   },
   (t) => [index('staff_sessions_member_idx').on(t.memberId)],
+);
+
+/** Each quarter an admin confirms that each person still needs their roles (O05). One row per person and quarter. */
+export const staffAccessReviews = staff.table(
+  'access_reviews',
+  {
+    id: uuid('id').primaryKey(),
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => staffMembers.id, { onDelete: 'cascade' }),
+    /** Like 2026-Q4, in UTC. */
+    quarter: text('quarter').notNull(),
+    /** The roles confirmed. Changing them afterwards needs a new confirmation. */
+    roles: jsonb('roles').notNull().$type<StaffRole[]>(),
+    reviewedBy: uuid('reviewed_by').notNull(),
+    reviewedAt: ts('reviewed_at').notNull(),
+  },
+  (t) => [uniqueIndex('staff_access_reviews_member_quarter_uq').on(t.memberId, t.quarter)],
 );

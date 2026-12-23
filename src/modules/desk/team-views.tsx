@@ -1,8 +1,8 @@
 /** The admin's Team page (A05, O05): who works on the desk, what each role can do, and the changes only an admin makes. */
-import { formatDate, formatMoment, plural } from '../../platform/text';
+import { formatDate, formatDayMonth, formatMoment, listText, plural } from '../../platform/text';
 import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Icon, SelectField, TextField } from '../../views/ui';
 import { DESK } from '../reviews';
-import { type InviteErrors, type InviteForm, ROLE_NAME, ROLES, STAFF, type StaffRole, type TeamLine } from '../staff';
+import { type InviteErrors, type InviteForm, quarterDue, quarterOf, ROLE_NAME, ROLES, STAFF, type StaffRole, type TeamLine } from '../staff';
 import { WHO_CAN } from './shell';
 
 const ROLE_HINT: Record<StaffRole, string> = {
@@ -76,10 +76,13 @@ export function TeamPage(props: {
   csrf: string;
   link?: NewLink;
   done?: string;
+  now: Date;
 }) {
   const { lines, form, errors } = props;
   const current = lines.filter((l) => l.state !== 'left');
   const left = lines.filter((l) => l.state === 'left');
+  const joined = current.filter((l) => l.state === 'active');
+  const due = formatDate(quarterDue(props.now));
   return (
     <>
       <div class="desk-head">
@@ -95,6 +98,13 @@ export function TeamPage(props: {
       ) : null}
       {props.link ? <LinkMade link={props.link} /> : null}
       <ErrorSummary errors={errors} />
+      <Card class="stack stack-sm" label="Quarterly access review">
+        <h2 class="h3">Quarterly access review</h2>
+        <p class="p">
+          People confirmed: <span class="strong">{joined.filter((l) => l.confirmed).length} of {joined.length}</span> · due {due}
+        </p>
+        <p class="small">Open each person and confirm they still need their roles, or change or remove the ones they don’t. Nobody confirms their own access.</p>
+      </Card>
       <h2 class="h3">People ({current.length})</h2>
       <div class="tbl-wrap">
         <table class="tbl tbl-cards">
@@ -104,6 +114,7 @@ export function TeamPage(props: {
               <th scope="col">Roles</th>
               <th scope="col">Passkeys</th>
               <th scope="col">Last sign-in</th>
+              <th scope="col">Access review</th>
               <th scope="col">State</th>
               <th scope="col">
                 <span class="visually-hidden">Action</span>
@@ -119,8 +130,9 @@ export function TeamPage(props: {
                   <span class="small">{l.email}</span>
                 </td>
                 <td data-label="Roles">{roleList(l.roles)}</td>
-                <td data-label="Passkeys">{l.state === 'invited' ? `${l.passkeys} of ${STAFF.passkeysNeeded}` : l.passkeys}</td>
+                <td data-label="Passkeys">{l.state === 'invited' ? `${l.passkeys} of ${STAFF.passkeysNeeded}` : l.passkeys < STAFF.passkeysNeeded ? `${l.passkeys}: add another` : l.passkeys}</td>
                 <td data-label="Last sign-in">{l.lastSignin ? formatMoment(l.lastSignin) : 'Not yet'}</td>
+                <td data-label="Access review">{l.state !== 'active' ? '—' : l.confirmed ? `Done, ${formatDayMonth(l.confirmed.at)}` : `Due ${due}`}</td>
                 <td data-label="State">
                   <span>
                     <Chip tone={STATE[l.state].tone}>{STATE[l.state].label}</Chip>
@@ -226,7 +238,7 @@ export function TeamPage(props: {
 /** Support cases someone holds, and who could take them when they leave. */
 export type HeldCases = { count: number; people: { id: string; name: string }[] };
 
-export function MemberPage(props: { line: TeamLine; you: boolean; picked: string[]; error?: string; csrf: string; link?: NewLink; done?: string; held: HeldCases }) {
+export function MemberPage(props: { line: TeamLine; you: boolean; picked: string[]; error?: string; csrf: string; link?: NewLink; done?: string; held: HeldCases; now: Date }) {
   const { line: l } = props;
   const gone = l.state === 'left';
   return (
@@ -271,6 +283,26 @@ export function MemberPage(props: { line: TeamLine; you: boolean; picked: string
             </form>
           </Card>
           <div class="stack stack-md">
+            <Card class="stack stack-sm" label="Access review">
+              <h2 class="h3">Access review</h2>
+              {l.state !== 'active' ? (
+                <p class="p">Reviewed once they join the desk.</p>
+              ) : l.confirmed ? (
+                <p class="p">
+                  Confirmed for {quarterOf(props.now).replace('-', ' ')} by {l.confirmed.by} on {formatDate(l.confirmed.at)}.
+                </p>
+              ) : (
+                <>
+                  <p class="p">
+                    Due {formatDate(quarterDue(props.now))}. Do they still need {listText(l.roles.map((r) => ROLE_NAME[r]))}? If not, change their roles or remove access.
+                  </p>
+                  <form method="post" action={`/team/${l.id}/confirm`}>
+                    <CsrfField token={props.csrf} />
+                    <Button kind="secondary">They still need these roles</Button>
+                  </form>
+                </>
+              )}
+            </Card>
             <Card class="stack stack-sm" label="Sign-in">
               <h2 class="h3">Sign-in</h2>
               <p class="p">
