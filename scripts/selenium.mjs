@@ -125,9 +125,14 @@ async function journeys(name) {
     part = 'pages';
     for (const [w, h] of [[1440, 900], [500, 844]]) {
       await d.manage().window().setRect({ width: w, height: h });
-      for (const p of ['/', '/categories', '/categories/crm', '/products/patang-crm/reviews', '/products/patang-crm/alternatives', '/products/patang-crm/pricing', '/compare', '/compare/patang-crm-vs-saral-sales', '/search?q=crm', '/categories/crm?need=tally', '/categories/crm/best-for/whatsapp-follow-ups', '/categories/crm/trust-map', '/categories/crm/trust-map?view=table', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/reviewer-badges', '/privacy', '/privacy/choices', '/terms', '/signin', '/write-a-review', '/business/claim']) { await d.get(O + p); await sound(`${p} @${w}`); }
+      for (const p of ['/', '/categories', '/categories/crm', '/products/patang-crm/reviews', '/products/patang-crm/alternatives', '/products/patang-crm/pricing', '/compare', '/compare/patang-crm-vs-saral-sales', '/search?q=crm', '/categories/crm?need=tally', '/categories/crm/best-for/whatsapp-follow-ups', '/categories/crm/trust-map', '/categories/crm/trust-map?view=table', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/reviewer-badges', '/privacy', '/privacy/choices', '/terms', '/signin', '/join', '/write-a-review', '/business/claim']) { await d.get(O + p); await sound(`${p} @${w}`); }
     }
     await d.manage().window().setRect({ width: 1280, height: 900 });
+
+    part = 'join';
+    await d.get(O + '/signin'); await link('See how each role joins'); await at(/\/join$/, 'sign-in links to how each role joins');
+    await see('Sign-in at a glance', 'the join page shows the sign-in table');
+    await link('Claim your business'); await at(/\/business\/claim$/, 'the business card opens the claim page');
 
     part = 'trust map';
     await d.get(O + '/categories/crm'); await link('CRM software Trust Map, ' + /Q[1-4] \d{4}/.exec(await src())[0]); await at(/\/categories\/crm\/trust-map$/, 'category links to its map');

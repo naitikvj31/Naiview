@@ -29,6 +29,9 @@ export function AuthShell(props: { children: Child }) {
             <Icon name="check" /> The same steps create a new account
           </li>
         </ul>
+        <p class="small">
+          <a href="/join">See how each role joins</a>
+        </p>
       </div>
       <Card class="auth-card">{props.children}</Card>
     </div>

@@ -1,10 +1,10 @@
-/** Content pages: how reviews are checked, guidelines, privacy, terms, privacy choices, security. */
+/** Content pages: how reviews are checked, guidelines, privacy, terms, privacy choices, security, how each role joins. */
 import { Hono } from 'hono';
 import type { Child } from 'hono/jsx';
 import { type AppEnv, type Ctx, cachePublic, dropCookie, putCookie, readCookie } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { absUrl, render } from '../../views/render';
-import { Alert, Button, Card, Crumbs, CsrfField } from '../../views/ui';
+import { Alert, Button, Card, Crumbs, CsrfField, LinkButton } from '../../views/ui';
 
 const NO_TRACK = 'nv_notrack';
 
@@ -227,6 +227,101 @@ export function pageRoutes() {
           </form>
         </Card>
       </Article>,
+    );
+  });
+
+  r.get('/join', (c) => {
+    const host = new URL(absUrl(c, '/')).host;
+    const roles: { name: string; does: string; rows: [string, Child][]; action: Child }[] = [
+      {
+        name: 'Buyer or reviewer',
+        does: 'Compare products, save shortlists and write reviews.',
+        rows: [
+          ['Sign up with', 'A 6-digit email code, a password or a passkey'],
+          ['We check', 'Your email for every review. Add an invoice or a screenshot to earn “Proof of use”.'],
+          ['You land on', 'Your account'],
+        ],
+        action: <LinkButton href="/signin?as=member">Join as a reviewer</LinkButton>,
+      },
+      {
+        name: 'Business owner or marketer',
+        does: 'Claim your page, invite customers to review and reply in public.',
+        rows: [
+          ['Sign up with', 'An email at your company’s domain, with a code, a password or a passkey'],
+          ['We check', 'The email domain matches your website. A person checks each new listing.'],
+          ['You land on', 'Business dashboard'],
+        ],
+        action: <LinkButton href="/business/claim">Claim your business</LinkButton>,
+      },
+      {
+        name: 'NaiView team',
+        does: 'Check reviews and help businesses.',
+        rows: [
+          ['Sign up with', 'An invite from a NaiView admin, then 2 passkeys. No passwords.'],
+          ['We check', 'The admin picks each person’s roles. Staff never sign in on this site.'],
+          ['You land on', 'The NaiView desk'],
+        ],
+        action: <p class="small">Invite only. Nobody from NaiView will ever ask you for a sign-in code.</p>,
+      },
+    ];
+    const glance = [
+      ['Buyer or reviewer', host, 'Email code, password or passkey', 'After 30 days'],
+      ['Business', `${host}/business`, 'Work email code, password or passkey', 'After 30 days'],
+      ['NaiView team', 'A separate desk site', '2 passkeys only', 'After 12 hours, or 30 idle minutes'],
+    ];
+    return page(
+      c,
+      '/join',
+      'Join NaiView: pick your role | NaiView',
+      'Join NaiView as a reviewer or claim your business. See how each role signs in, what we check and where you land.',
+      <div class="wrap stack stack-lg">
+        <Crumbs items={[{ name: 'Home', href: '/' }, { name: 'Join NaiView' }]} />
+        <div class="stack-sm">
+          <h1 class="h1">Join NaiView</h1>
+          <p class="sub">Pick who you are. Each role has its own checks and its own home. One sign-in can hold more than one role.</p>
+        </div>
+        <div class="cards">
+          {roles.map((r) => (
+            <Card>
+              <h2 class="h3">{r.name}</h2>
+              <p class="p">{r.does}</p>
+              <dl class="stack">
+                {r.rows.map(([k, v]) => (
+                  <div>
+                    <dt class="small">{k}</dt>
+                    <dd class="p strong">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              {r.action}
+            </Card>
+          ))}
+        </div>
+        <h2 class="h2">Sign-in at a glance</h2>
+        <div class="tbl-wrap">
+          <table class="tbl tbl-cards">
+            <thead>
+              <tr>
+                <th scope="col">Role</th>
+                <th scope="col">Where</th>
+                <th scope="col">Sign in with</th>
+                <th scope="col">Session ends</th>
+              </tr>
+            </thead>
+            <tbody>
+              {glance.map(([role, where, how, ends]) => (
+                <tr>
+                  <td>{role}</td>
+                  <td data-label="Where">{where}</td>
+                  <td data-label="Sign in with">{how}</td>
+                  <td data-label="Session ends">{ends}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="p">A reviewer can also be on a business’s team with the same sign-in. The roles stay apart: nobody can review, vote on or report a product of a business whose team they’re on.</p>
+      </div>,
     );
   });
 

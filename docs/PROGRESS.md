@@ -535,6 +535,12 @@ Sources of truth:
   - Not changed: reviews written before someone joined a team stay up; suggestions may still list a team's own product, and opening it says why it can't be reviewed.
   - Checks: 974 tests, 570 browser tests (289 desktop, 281 phone), Selenium 492 checks in Firefox and 617 in Chrome. Lighthouse 100 on all 20 runs, pages unchanged (product page 209.7 KB, script 16.2 KB). Worker 819.0 KiB gzip.
 
+- [x] Join NaiView (J01), 2026-12-23: public page at `/join`, linked from sign-in (“See how each role joins”) and the sitemap.
+  - Three cards, only the roles that exist: buyer or reviewer, business owner or marketer, NaiView team. Each says how you sign up, what we check and where you land, with its way in (Join as a reviewer, Claim your business; the team is invite only).
+  - “Sign-in at a glance” gives each role's site, sign-in methods and session length (30 days; staff 12 hours or 30 idle minutes). A test reads the same constants the code uses, so the page can't drift from them. On phones the table becomes one card per role.
+  - Not built, so not shown: sales rep, partner and developer roles, and Google, LinkedIn or Microsoft sign-in.
+  - Checks: 977 tests, 574 browser tests (291 desktop, 283 phone), Selenium 503 checks in Firefox and 628 in Chrome. Lighthouse 100 on all 22 runs, /join included at 141.4 KB; other pages unchanged (product page 209.7 KB, script 16.2 KB). Worker 820.1 KiB gzip.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.
@@ -566,7 +572,6 @@ Sources of truth:
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.
 - Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepTeam`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
-
 ## Next
 
 0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J: J01 to J08, J12 and J13 are sent; J09 and J10 stay Later (an unconfirmed address), J11 and J14 wait for assigning and handover.
