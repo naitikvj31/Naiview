@@ -6,7 +6,7 @@ import { csrfToken } from '../../platform/http/middleware';
 import { audit, hitLimit } from '../../platform/store';
 import { charCount } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
-import { findPeople, lockAccount, personFor, signOutEverywhere, unlockAccount } from '../identity';
+import { findPeople, lockAccount, PASSWORD, personFor, sendResetByStaff, signOutEverywhere, unlockAccount } from '../identity';
 import { liveReviewCount } from '../reviews';
 import { requireStaff } from '../staff';
 import { PeoplePage, type PersonForms, PersonPage, REASON } from './people-views';
@@ -20,6 +20,7 @@ const DONE: Record<string, string> = {
   signout: 'Signed out everywhere.',
   locked: 'Account locked. Every session ended.',
   unlocked: 'Account unlocked.',
+  reset: `Reset link sent to their address. It works for ${PASSWORD.resetMin} minutes.`,
 };
 
 function reasonOf(raw: string): { ok: true; reason: string } | { ok: false; error: string } {
@@ -93,6 +94,7 @@ export function peopleRoutes() {
   };
 
   r.post('/people/:id/signout', seen, act('signout', signOutEverywhere, 'signout', 'This account no longer exists.'));
+  r.post('/people/:id/reset', seen, act('reset', sendResetByStaff, 'reset', `No link sent: they have no password, the account is locked, or ${PASSWORD.resetsPerHourPerEmail} links already went out this hour.`));
   r.post('/people/:id/lock', lockers, act('lock', lockAccount, 'locked', 'This account is already locked.'));
   r.post('/people/:id/unlock', lockers, act('unlock', unlockAccount, 'unlocked', 'This account isn’t locked.'));
 

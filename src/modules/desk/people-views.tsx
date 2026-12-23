@@ -88,7 +88,7 @@ function ReasonForm(props: { action: string; id: string; label: string; hint: st
 }
 
 export interface PersonForms {
-  form: 'signout' | 'lock' | 'unlock' | '';
+  form: 'signout' | 'lock' | 'unlock' | 'reset' | '';
   reason: string;
   error?: string;
 }
@@ -137,6 +137,27 @@ export function PersonPage(props: { person: PersonView; live: number; canLock: b
                 ...(p.deleteAt ? ([['Deletion', `They asked; it runs on ${formatDate(p.deleteAt)}`]] as [string, string][]) : []),
               ]}
             />
+          </Card>
+          <Card class="stack stack-sm" label="Password">
+            <h2 class="h3">Password</h2>
+            {p.hasPassword ? (
+              <>
+                <p class="small">There is no “see password” or “set password” here. Send the reset link they could ask for themselves; it goes to their own address.</p>
+                <ReasonForm
+                  action={`/people/${p.id}/reset`}
+                  id="reset-reason"
+                  label="Reason (for the audit log)"
+                  hint={`${REASON.min} to ${REASON.max} characters. Name the support case if there is one.`}
+                  button="Send reset link"
+                  kind="secondary"
+                  value={val('reset')}
+                  error={err('reset')}
+                  csrf={props.csrf}
+                />
+              </>
+            ) : (
+              <p class="small">They sign in with an email code, so there is no password to reset.</p>
+            )}
           </Card>
           <Card class="stack stack-sm" label="Sign out everywhere">
             <h2 class="h3">Sign out everywhere</h2>

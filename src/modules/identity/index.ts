@@ -11,6 +11,7 @@ export { EMAIL_CHANGE, finishEmailChanges } from './email-change';
 export { emailChangeRoutes } from './email-change-routes';
 export { passkeyRoutes } from './passkey-routes';
 export { passwordRoutes } from './password-routes';
+export { sendResetByStaff } from './passwords';
 export { identityRoutes, requireViewer, setFlash, signInWithCode, takeFlash, withViewer } from './routes';
 export {
   accountExport, accountFacts, clearDeletion, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, lockAccount,

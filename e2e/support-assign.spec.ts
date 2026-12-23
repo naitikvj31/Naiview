@@ -8,7 +8,7 @@ test('assign a case, take it, and hand your cases over', async ({ page, browser 
   await page.goto('/support/new');
   await signIn(page, email, { name: 'Rohan Gupta' });
   if (!page.url().endsWith('/support/new')) await page.goto('/support/new');
-  await page.getByLabel('My review').check();
+  await page.getByLabel('My review', { exact: true }).check();
   await page.getByLabel('Subject').fill('Can’t change my display name');
   await page.getByLabel('What happened?').fill('I want my reviews to show my first name only, but the account page keeps the full name.');
   await page.getByRole('button', { name: 'Send to support' }).click();

@@ -625,6 +625,10 @@ Sources of truth:
   - reviews gets the list through its feeds (as with teams), so it still imports nothing from invites.
   - Not built: points (none exist) and drafts saved on a phone.
   - Checks: 1,052 tests, 594 browser tests (301 desktop, 293 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB, unchanged. Worker 851.6 KiB gzip.
+- [x] “That solved it” and a reset link from the desk (H02, Z02), 2026-12-23.
+  - Contact support: each suggested article has That solved it. No case is opened, and the article counts as a Yes in the help center's scores, so the articles that work rise.
+  - People › a person: Password card. For an account with a password, support sends the same reset link the person could ask for themselves (A06), to their own address, with a reason for the audit log. Staff never see or set a password. Locked accounts, accounts without a password and more than 3 links an hour are refused.
+  - Checks: 1,058 tests, 598 browser tests (303 desktop, 295 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: no measured page changed. Worker 852.4 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

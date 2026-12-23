@@ -655,6 +655,7 @@ export interface PersonView extends PersonLine {
   lastSeenAt: Date | null;
   /** A move to a new email that waits: only the new domain, as for the current address. */
   emailMove: { toDomain: string; dueAt: Date } | null;
+  hasPassword: boolean;
 }
 
 const lineOf = async (deps: Pick<Deps, 'keys'>, u: repo.UserRow): Promise<PersonLine> => ({
@@ -708,10 +709,11 @@ export async function personFor(deps: Deps, id: string): Promise<PersonView | nu
     liveSessions: s.live,
     lastSeenAt: s.lastSeenAt,
     emailMove: move ? { toDomain: move.newEmailDomain, dueAt: move.dueAt } : null,
+    hasPassword: !!u.passwordHash,
   };
 }
 
-interface StaffAct {
+export interface StaffAct {
   userId: string;
   by: string;
   reason: string;

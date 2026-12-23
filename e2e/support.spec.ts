@@ -14,7 +14,7 @@ test('ask support, get answers from the desk, reopen and rate', async ({ page, b
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Contact support');
   await checkPage(page);
 
-  await page.getByLabel('My review').check();
+  await page.getByLabel('My review', { exact: true }).check();
   await page.getByLabel('Subject').fill('My review is still waiting');
   await page.getByLabel('What happened?').fill('My card is 4111 1111 1111 1111. The review I wrote two days ago still says it is being checked.');
   await page.getByRole('button', { name: 'Send to support' }).click();

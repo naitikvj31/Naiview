@@ -12,7 +12,7 @@ import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { checkNewPassword, PASSWORD, PW_MSG } from './domain';
 import * as repo from './repo';
-import { placeOf, recipientOf, securePath, startConfirmation, summariseAgent } from './service';
+import { placeOf, recipientOf, securePath, type StaffAct, startConfirmation, summariseAgent } from './service';
 
 const MIN = 60_000;
 const HOUR = 3600;
@@ -178,6 +178,24 @@ export async function requestPasswordReset(deps: Deps, input: { email: string; n
     await emit(tx, 'account.password_reset_asked', { userId: user.id, token: await deps.keys.encrypt(token) }, now);
   });
   return { kind: 'sent' };
+}
+
+/**
+ * Support sends the same reset link the person could ask for themselves (Z02), to their own address. Staff never see
+ * or set a password. False when there is no password to reset, the account is locked, or too many links went out.
+ */
+export async function sendResetByStaff(deps: Deps, a: StaffAct): Promise<boolean> {
+  const now = deps.now();
+  const user = await repo.findUserById(deps.db, a.userId);
+  if (!user?.passwordHash || user.state === 'suspended') return false;
+  if (!(await hitLimit(deps.db, `pw-reset:${user.emailHash}`, PASSWORD.resetsPerHourPerEmail, HOUR, now)).ok) return false;
+  const token = randomToken(32);
+  await deps.db.transaction(async (tx) => {
+    await repo.openPasswordReset(tx, { id: uuidv7(now.getTime()), userId: user.id, tokenHash: await deps.keys.hash('pw-reset', token), createdAt: now, expiresAt: new Date(now.getTime() + PASSWORD.resetMin * MIN) }, now);
+    await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'password.reset_sent_by_staff', target: `user:${user.id}`, detail: { reason: a.reason } }, now);
+    await emit(tx, 'account.password_reset_asked', { userId: user.id, token: await deps.keys.encrypt(token) }, now);
+  });
+  return true;
 }
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;

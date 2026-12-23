@@ -76,6 +76,7 @@ export function NewCasePage(props: {
   errors: FieldError[];
   maskedEmail: string;
   limited?: boolean;
+  solved?: boolean;
   csrf: string;
 }) {
   const biz = props.businesses.find((b) => b.vendorId === props.vendorId) ?? null;
@@ -91,6 +92,11 @@ export function NewCasePage(props: {
         <h1 class="h1">Contact support</h1>
         <p class="sub">Tell us what went wrong. Most answers are in the help center; if not, a person replies.</p>
       </div>
+      {props.solved ? (
+        <Alert tone="ok" role="status" title="Glad that helped">
+          We noted which article helped, so others find it faster. <a href="/help">Back to the help center</a>
+        </Alert>
+      ) : null}
       <div class="two-col">
         <div class="main">
           <Card label="Your case" id="case">
@@ -160,11 +166,22 @@ export function NewCasePage(props: {
           {answers.length ? (
             <Card label="These might answer it">
               <h2 class="h2">These might answer it</h2>
-              <nav class="link-list" aria-label="Help articles">
+              <p class="small muted">If one does, press That solved it. No ticket needed.</p>
+              <ul class="stack stack-sm">
                 {answers.map((a) => (
-                  <a href={`/help/${a.slug}`}>{a.title}</a>
+                  <li class="stack stack-xs">
+                    <a href={`/help/${a.slug}`}>{a.title}</a>
+                    <form method="post" action="/support/new/solved">
+                      <CsrfField token={props.csrf} />
+                      <input type="hidden" name="article" value={a.slug} />
+                      <input type="hidden" name="as" value={props.as} />
+                      <Button kind="secondary" size="sm" icon="check" label={`That solved it: ${a.title}`}>
+                        That solved it
+                      </Button>
+                    </form>
+                  </li>
                 ))}
-              </nav>
+              </ul>
             </Card>
           ) : null}
           <WhenWeReply />

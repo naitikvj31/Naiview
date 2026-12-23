@@ -1,11 +1,12 @@
 /** Contact support (H02) and My tickets (H03): only for someone signed in, so every case belongs to a checked email. */
 import { Hono } from 'hono';
 import { type FieldError, str } from '../../platform/forms';
-import type { AppEnv, Ctx } from '../../platform/http/context';
+import { type AppEnv, clientIp, type Ctx, ipPrefix } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { charCount, tidyText } from '../../platform/text';
 import { render } from '../../views/render';
 import { notFound } from '../../views/errors';
+import { ARTICLES, saveFeedback } from '../help';
 import { requireViewer } from '../identity';
 import * as acc from './access';
 import { AccessChooser, SupportAccessPage } from './access-views';
@@ -26,7 +27,7 @@ export function supportRoutes() {
   const r = new Hono<AppEnv>();
   const signedIn = requireViewer();
 
-  const newPage = async (c: Ctx, o: { as: As; vendorId: string | null; form: NewForm; errors?: FieldError[]; limited?: boolean }, status: 200 | 422 | 429 = 200) => {
+  const newPage = async (c: Ctx, o: { as: As; vendorId: string | null; form: NewForm; errors?: FieldError[]; limited?: boolean; solved?: boolean }, status: 200 | 422 | 429 = 200) => {
     const v = c.var.viewer!;
     const businesses = await svc.businessesFor(c.var.deps, v.id);
     // Writing for a business needs to be on its team; anyone else writes as a reviewer.
@@ -35,12 +36,34 @@ export function supportRoutes() {
     return render(
       c,
       { title: 'Contact support | NaiView', ...META },
-      <NewCasePage as={as} businesses={businesses} vendorId={vendorId} form={o.form} errors={o.errors ?? []} maskedEmail={v.emailMasked} limited={o.limited} csrf={csrfToken(c)} />,
+      <NewCasePage
+        as={as}
+        businesses={businesses}
+        vendorId={vendorId}
+        form={o.form}
+        errors={o.errors ?? []}
+        maskedEmail={v.emailMasked}
+        limited={o.limited}
+        solved={o.solved}
+        csrf={csrfToken(c)}
+      />,
       status,
     );
   };
 
-  r.get('/support/new', signedIn, (c) => newPage(c, { as: c.req.query('as') === 'reviewer' ? 'reviewer' : 'business', vendorId: c.req.query('b') ?? null, form: EMPTY }));
+  r.get('/support/new', signedIn, (c) =>
+    newPage(c, { as: c.req.query('as') === 'reviewer' ? 'reviewer' : 'business', vendorId: c.req.query('b') ?? null, form: EMPTY, solved: c.req.query('solved') === '1' }),
+  );
+
+  // "That solved it": no case, and the article counts as helpful, so the help center learns what works.
+  r.post('/support/new/solved', signedIn, async (c) => {
+    const b = await c.req.parseBody();
+    const article = ARTICLES.find((a) => a.slug === str(b, 'article', 80));
+    if (!article) return notFound(c);
+    await saveFeedback(c.var.deps, ipPrefix(clientIp(c)), article.slug, { helpful: true });
+    const as = str(b, 'as', 20) === 'reviewer' ? 'reviewer' : 'business';
+    return c.redirect(`/support/new?as=${as}&solved=1`, 303);
+  });
 
   r.post('/support/new', signedIn, async (c) => {
     const b = await c.req.parseBody();
