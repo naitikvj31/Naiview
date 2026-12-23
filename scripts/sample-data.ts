@@ -10,7 +10,7 @@ import { outboundLinks } from '../src/modules/commerce/tables';
 import { users } from '../src/modules/identity/tables';
 import { reviews, reviewStatusHistory, type PartRatings } from '../src/modules/reviews/tables';
 import { vendorMembers, vendors } from '../src/modules/vendors/tables';
-import { refreshListingStats } from '../src/modules/discovery';
+import { buildTrustMap, refreshListingStats } from '../src/modules/discovery';
 
 export interface SampleSummary {
   categories: number;
@@ -421,6 +421,8 @@ export async function seedSampleData(deps: Deps): Promise<SampleSummary> {
   await link('lnk_TAARA1', 'taara-crm', 'visit_website', 'https://taaracrm.example/', 'stopped');      // stopped
 
   for (const l of LIST) await refreshListingStats(deps, await listingId(l.slug));
+  // The quarter's first Trust Maps, as the hourly job would build them.
+  for (const c of await db.select({ id: categories.id }).from(categories)) await buildTrustMap(deps, c.id);
   return {
     categories: CATS.length,
     listings: LIST.length,

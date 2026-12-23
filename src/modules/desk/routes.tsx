@@ -23,6 +23,7 @@ import { grievanceRoutes } from './grievance-routes';
 import { supportDeskRoutes } from './support-routes';
 import { linkBurstRoutes } from './link-routes';
 import { scamRoutes } from './scam-routes';
+import { mapQuestionRoutes } from './map-routes';
 import { DECIDERS, decider, shell } from './shell';
 import { EMPTY_REPORT_FORM, ReportCasePage, type ReportFormValues, ReportsPage } from './report-views';
 import { DecidePage, EditDecidePage, EMPTY_DECISION, QueuePage } from './views';
@@ -289,6 +290,7 @@ export function deskRoutes() {
   r.route('/', homeRoutes());
   r.route('/', catalogRoutes());
   r.route('/', scamRoutes());
+  r.route('/', mapQuestionRoutes());
   r.route('/', linkBurstRoutes());
   r.route('/', grievanceRoutes());
   r.route('/', supportDeskRoutes());

@@ -489,6 +489,14 @@ Sources of truth:
   - Why and how: [decision 0014](decisions/0014-support-access.md).
   - Not built: allowing support to change settings, break-glass access (O05, F17), and leads, invites and visits numbers in the view.
   - Checks: 907 tests, 562 browser tests (285 desktop, 277 phone), Selenium 450 checks in Firefox and 563 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged (product page 209.7 KB, script 16.2 KB); Worker 786.3 KiB gzip.
+- [x] Trust Map (G02), 2026-12-23: `/categories/{category}/trust-map`, linked from the category page, with “Think a position is wrong?” at `…/trust-map/question`. On the desk: Catalog › Trust Map questions (`/map-questions`), for trust leads and admins.
+  - One map per category per quarter, built by housekeeping and kept as built. Views for all company sizes, small businesses and mid-market, as a map or a table.
+  - On the map: 10 published reviews in 12 months, half proof-verified. Satisfaction and market presence from 0 to 100, scaled within the category; four zones. Each product has a card with its numbers, the part reviewers rate highest, and links to its reviews and a comparison. Every other product is listed with the rule it misses.
+  - Questions need a work email, get a TM- number, and are kept a year. The desk closes one with no change, or rebuilds the map with a public note.
+  - In the sitemap once 3 products are on it. The chart is SVG with links: no new script or stylesheet.
+  - Why and how: [decision 0015](decisions/0015-trust-map.md).
+  - Not built: sanctions, seasonal awards and badges (W02), a designed reply email, and Hindi.
+  - Checks: 927 tests, 564 browser tests (286 desktop, 278 phone), Selenium 472 checks in Firefox and 585 in Chrome. Lighthouse 100 on all 18 runs, the map page added (144.7 KB, no new script or stylesheet); other public pages unchanged (product page 209.7 KB, script 16.2 KB); Worker 796.3 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -513,6 +521,7 @@ Sources of truth:
 - desk imports invites for Review link bursts. invites never imports desk.
 - desk imports identity and reviews for Appeals (O03): appeals against a lock live in identity, review appeals in reviews.
 - support imports identity, staff, vendors and help (vendors for team roles and owners in Support access): who is writing, agent names, the businesses a person is on, and the help articles to suggest. desk imports support for the Support desk, and catalog, reviews, promises and vendors for the view support gets with permission; privacy imports support for the download and the delete.
+- desk imports discovery for Trust Map questions (G02); discovery imports commerce for buyer interest on the map.
 - desk's home and My work (O01, Z09) read counts and lists from reviews, identity, invites, safety, help, catalog and staff; none of them imports desk.
 - privacy also imports shortlists, to put it in the download and erase it, and commerce for requests to a business.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.

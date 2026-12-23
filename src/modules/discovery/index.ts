@@ -3,3 +3,4 @@ export { discoveryRoutes } from './routes';
 export { needCounts, places, refreshListingStats, statsFor, toRanked } from './service';
 export { COMPARE_MAX, enoughAnswers, NEEDS, type NeedAnswers, promiseState, rankByNeeds } from './domain';
 export { priceFrom, PromiseChip } from './views';
+export { buildTrustMap, closeMapQuestion, checkFix, MAP, mapQuestionCounts, mapQuestionList, type MapQuestionView, questionNumber, sweepTrustMaps } from './trust-map';

@@ -179,7 +179,8 @@ export async function checkPage(page: Page) {
         .filter((el) => {
           // Spaces are left out: "NaiView" and "Trust desk" sit side by side with none between them.
           const bare = (t: string) => t.replace(/\s+/g, '').toLowerCase();
-          const seen = bare((el as HTMLElement).innerText);
+          // SVG links have no innerText.
+          const seen = bare((el as HTMLElement).innerText ?? el.textContent ?? '');
           return seen && !bare(el.getAttribute('aria-label')!).includes(seen);
         })
         .map((el) => el.outerHTML.slice(0, 80)),

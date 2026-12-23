@@ -13,7 +13,7 @@
 import { spawn, execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Builder, By } from 'selenium-webdriver';
+import { Builder, By, Key } from 'selenium-webdriver';
 import chrome from 'selenium-webdriver/chrome.js';
 import firefox from 'selenium-webdriver/firefox.js';
 import { VirtualAuthenticatorOptions } from 'selenium-webdriver/lib/virtual_authenticator.js';
@@ -125,10 +125,19 @@ async function journeys(name) {
     part = 'pages';
     for (const [w, h] of [[1440, 900], [500, 844]]) {
       await d.manage().window().setRect({ width: w, height: h });
-      for (const p of ['/', '/categories', '/categories/crm', '/products/patang-crm/reviews', '/products/patang-crm/alternatives', '/products/patang-crm/pricing', '/compare', '/compare/patang-crm-vs-saral-sales', '/search?q=crm', '/categories/crm?need=tally', '/categories/crm/best-for/whatsapp-follow-ups', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/reviewer-badges', '/privacy', '/privacy/choices', '/terms', '/signin', '/write-a-review', '/business/claim']) { await d.get(O + p); await sound(`${p} @${w}`); }
+      for (const p of ['/', '/categories', '/categories/crm', '/products/patang-crm/reviews', '/products/patang-crm/alternatives', '/products/patang-crm/pricing', '/compare', '/compare/patang-crm-vs-saral-sales', '/search?q=crm', '/categories/crm?need=tally', '/categories/crm/best-for/whatsapp-follow-ups', '/categories/crm/trust-map', '/categories/crm/trust-map?view=table', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/reviewer-badges', '/privacy', '/privacy/choices', '/terms', '/signin', '/write-a-review', '/business/claim']) { await d.get(O + p); await sound(`${p} @${w}`); }
     }
     await d.manage().window().setRect({ width: 1280, height: 900 });
 
+    part = 'trust map';
+    await d.get(O + '/categories/crm'); await link('CRM software Trust Map, ' + /Q[1-4] \d{4}/.exec(await src())[0]); await at(/\/categories\/crm\/trust-map$/, 'category links to its map');
+    // By keyboard: geckodriver can't scroll to a link inside an SVG, and Enter is how keyboard users open it anyway.
+    await d.executeScript('document.querySelector(\'a[href="#p-patang-crm"]\').focus()'); await d.actions().sendKeys(Key.ENTER).perform(); await at(/#p-patang-crm$/, 'a dot opens its numbers');
+    check('the card shows the count', (await (await $('#p-patang-crm')).getText()).includes('from all company sizes'));
+    await link('Small business'); await see('No product is on this map yet', 'size filter shows who misses the rule');
+    await d.get(O + '/categories/crm/trust-map'); await link('Tell the research team'); await at(/\/trust-map\/question$/, 'question page opens');
+    await choose('#f-product', 'patang-crm'); await type('#f-text', 'The counted reviews look lower than what the product page shows this year.'); await type('#f-email', `research.${tag}@firm.example`);
+    await button('Send to the research team'); await see('Sent as TM-', 'question gets a number');
     part = 'buyer';
     await d.get(O + '/categories/crm'); await choose('#f-sort', 'reviews'); await at(/sort=reviews/, 'sort submits by itself');
     await d.get(O + '/categories/crm');

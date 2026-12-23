@@ -138,6 +138,7 @@ export function pageRoutes() {
           <li>If you ask a business for a demo or a pricing call: your name, your email, and the company, phone and message you add. Stored encrypted, and shared only with that business’s owners and admins, after you tick the box.</li>
           <li>Only if you turn on a public profile: a page with your name as you show it, when you joined, and the reviews you wrote under that name. Search engines are asked not to list it, and turning it off takes it down at once.</li>
           <li>If you report a scam: what you wrote, and your email if you give it. Stored encrypted; only NaiView staff read it.</li>
+          <li>If you ask about a Trust Map: the product, what you wrote and your work email. The email is stored encrypted; only NaiView staff read it, to reply to you.</li>
           <li>If you contact support: what you write on the case, the business and product it’s about, and your rating of our reply. Only NaiView staff read it.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
@@ -158,6 +159,7 @@ export function pageRoutes() {
           <li>Your shortlist and notes: until you remove them or delete your account.</li>
           <li>A request to a business: your details until you withdraw it, delete your account, or a year passes. The business keeps that a request came, and what it did with it. What it copied into its own tools is up to the business.</li>
           <li>Scam reports: one year.</li>
+          <li>Trust Map questions: one year.</li>
           <li>Grievances: your name, email and complaint, until one year after our decision.</li>
           <li>An appeal against a locked account: until one year after our decision, or until you delete your account.</li>
           <li>Earlier versions of your reviews: as long as the review, and erased with your account even if you keep the review up.</li>

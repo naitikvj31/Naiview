@@ -16,6 +16,7 @@ const PAGES = [
   '/',
   '/categories/crm',
   '/categories/crm/best-for/whatsapp-follow-ups',
+  '/categories/crm/trust-map',
   '/products/patang-crm/reviews',
   '/compare/patang-crm-vs-saral-sales',
   '/search?q=crm',
@@ -23,7 +24,8 @@ const PAGES = [
   '/signin',
 ];
 /** Kept out of search on purpose: for these, being blocked from indexing is the rule, and every other SEO check must pass. */
-const UNINDEXED = new Set(['/search?q=crm', '/signin']);
+// The sample Trust Map has one product on it, too thin for search engines until it has three.
+const UNINDEXED = new Set(['/search?q=crm', '/signin', '/categories/crm/trust-map']);
 /** Bytes over the wire for one page, all files together, and for its scripts alone (198 KB and 15.5 KB at most on 22 Dec 2026). */
 const BUDGET_KB = { total: 210, script: 18 };
 const FORMS = ['phone', 'desktop'] as const;

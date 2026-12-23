@@ -146,6 +146,34 @@ export async function publishedFacts(db: Db, listingId: string): Promise<ReviewF
     .where(and(eq(reviews.listingId, listingId), inArray(reviews.status, LIVE)));
 }
 
+export interface MapFact {
+  listingId: string;
+  rating: number;
+  parts: PartRatings;
+  verificationLevel: number;
+  trustWeight: number;
+  companySizeBand: string | null;
+  publishedAt: Date;
+}
+
+/** Live reviews of these listings published from `since`, for the Trust Map. */
+export async function mapFacts(db: Db, listingIds: string[], since: Date): Promise<MapFact[]> {
+  if (listingIds.length === 0) return [];
+  const rows = await db
+    .select({
+      listingId: reviews.listingId,
+      rating: reviews.rating,
+      parts: reviews.parts,
+      verificationLevel: reviews.verificationLevel,
+      trustWeight: reviews.trustWeight,
+      companySizeBand: reviews.companySizeBand,
+      publishedAt: reviews.publishedAt,
+    })
+    .from(reviews)
+    .where(and(inArray(reviews.listingId, listingIds), inArray(reviews.status, LIVE), gte(reviews.publishedAt, since)));
+  return rows.map((r) => ({ ...r, publishedAt: r.publishedAt! }));
+}
+
 export interface InsightFact {
   rating: number;
   /** A plain object type, so callers can read it by any key. */

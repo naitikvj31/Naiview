@@ -11,7 +11,7 @@ import { sweepTrust } from './modules/trust';
 import { listingById, sweepDeclinedDrafts } from './modules/catalog';
 import { commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
-import { discoveryRoutes, refreshListingStats } from './modules/discovery';
+import { discoveryRoutes, refreshListingStats, sweepTrustMaps } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, sweepIdentity, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites } from './modules/invites';
@@ -87,6 +87,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepHelp(deps)),
     ...(await sweepSupport(deps)),
     ...(await sweepTeam(deps)),
+    ...(await sweepTrustMaps(deps)),
     leadDetails: await sweepLeads(deps),
     declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)),
     rateLimits: await sweepRateLimits(deps.db, now),

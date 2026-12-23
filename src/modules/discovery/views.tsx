@@ -376,6 +376,8 @@ export function CategoryPage(props: {
   links: LinkMap;
   filters: CategoryFilters;
   updated: Date;
+  /** The quarter of its Trust Map, when there is one. */
+  trustMap?: string;
 }) {
   const c = props.category;
   const f = props.filters;
@@ -397,6 +399,14 @@ export function CategoryPage(props: {
         <p class="sub">
           Ranked by what reviewers say. Payments never change this order. Updated {formatDate(props.updated)}.
         </p>
+        {props.trustMap ? (
+          <p class="small">
+            <a href={`/categories/${c.slug}/trust-map`}>
+              {c.name} Trust Map, {props.trustMap}
+            </a>
+            : where each product stands on satisfaction and market presence.
+          </p>
+        ) : null}
       </div>
       {c.description ? <p class="p">{c.description}</p> : null}
       {props.needs.length ? <NeedPicker category={c} needs={props.needs} filters={f} /> : null}

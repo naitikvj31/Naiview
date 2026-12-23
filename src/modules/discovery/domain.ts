@@ -28,6 +28,8 @@ export const INDEX_RULES = {
   pricing: (hasPlans: boolean, checkedDaysAgo: number) => hasPlans && checkedDaysAgo <= 90,
   /** Best for one need: 4+ products with enough answers. */
   need: (ranked: number) => ranked >= 4,
+  /** Trust Map: 3+ products on it. */
+  trustMap: (onMap: number) => onMap >= 3,
 };
 
 /**

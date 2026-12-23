@@ -6,6 +6,7 @@ import { unreadNoCount } from '../help';
 import { grievanceCounts, scamReportCounts } from '../safety';
 import { burstCount } from '../invites';
 import { deskCounts } from '../support';
+import { mapQuestionCounts } from '../discovery';
 import { openLockAppealCount } from '../identity';
 import { ROLE_NAME, type StaffRole } from '../staff';
 
@@ -14,6 +15,9 @@ export const DECIDERS: readonly StaffRole[] = ['moderator', 'senior_moderator', 
 
 /** Who changes the catalog: a listing's standing and a category's needs. */
 export const CATALOG: readonly StaffRole[] = ['trust_lead', 'admin'];
+
+/** Who answers Trust Map questions and fixes a map (G02). */
+export const RESEARCH: readonly StaffRole[] = ['trust_lead', 'admin'];
 
 /** Who reads the audit log (A08). */
 export const AUDIT: readonly StaffRole[] = ['trust_lead', 'admin'];
@@ -45,6 +49,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Decide high-risk reviews, appeals and questions from moderators', DECIDERS.filter((r) => r !== 'moderator')],
   ['See proof files while deciding', DECIDERS],
   ['Suspend a listing, edit a category’s needs', CATALOG],
+  ['Answer Trust Map questions and fix a map', RESEARCH],
   ['Read scam reports and help feedback', SAFETY],
   ['Answer support cases', SUPPORT_DESK],
   ['Find a member and sign them out everywhere', PEOPLE],
@@ -98,11 +103,13 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     });
   }
   if (CATALOG.includes(role)) {
+    const maps = RESEARCH.includes(role) ? await mapQuestionCounts(c.var.deps.db) : null;
     nav.push({
       title: 'Catalog',
       items: [
         { label: 'Listings', href: '/listings', icon: 'shop' },
         { label: 'Needs', href: '/needs', icon: 'grid' },
+        ...(maps ? [{ label: 'Trust Map questions', href: '/map-questions', icon: 'chart' as const, count: maps.open }] : []),
       ],
     });
   }

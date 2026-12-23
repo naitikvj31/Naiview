@@ -1,7 +1,9 @@
 /** Buyer pages and crawler files. Every public page sets its title, description, canonical and robots here. */
 import { Hono } from 'hono';
 import type { Db } from '../../platform/db/client';
-import { type AppEnv, type Ctx, cachePublic, EDGE_TAG, tagEdge } from '../../platform/http/context';
+import { str } from '../../platform/forms';
+import { type AppEnv, type Ctx, cachePublic, clientIp, EDGE_TAG, tagEdge } from '../../platform/http/context';
+import { csrfToken } from '../../platform/http/middleware';
 import { formatMonth, plural } from '../../platform/text';
 import { notFound } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
@@ -16,6 +18,8 @@ import { listPublished, profileLinksFor, removedNotes, repliesFor, replyRateFor,
 import { COMPARE_MAX, comparePath, enoughAnswers, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, SITEMAP, titleYear } from './domain';
 import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, type SitemapUrl, urlset, website } from './seo';
 import { answersByNeed, categoryOf, loadRanked, needCounts, type Place, places, statsFor, topRated, toRanked, totals } from './service';
+import { askAboutMap, checkQuestion, latestMap, latestPeriod, mapSummaries, type MapSize, periodLabel, type QuestionForm, SIZES } from './trust-map';
+import { mapPath, MapQuestionPage, type OffMap, type OnMap, TrustMapPage } from './trust-map-views';
 import { widgetRoutes } from './widget';
 import { AlternativesPage, CategoriesPage, type CategoryFilters, CategoryPage, ComparePage, ComparePicker, HomePage, NeedPage, priceFrom, PricingPage, ProductPage, type ReviewFilters, SearchPage } from './views';
 
@@ -83,6 +87,21 @@ async function needPages(db: Db, byCat: Map<string, Place[]>): Promise<{ need: N
     .filter((p) => INDEX_RULES.need(p.ranked.length));
 }
 
+const NO_QUESTION: QuestionForm = { product: '', text: '', email: '' };
+
+async function questionPage(c: Ctx, cat: CategoryRow, o: { form?: QuestionForm; errors?: { field: string; message: string }[]; refused?: string } = {}, status: 200 | 422 | 429 = 200) {
+  const deps = c.var.deps;
+  const products = (await places(deps.db, cat.id)).map((p): [string, string] => [p.slug, p.name]).sort((a, b) => a[1].localeCompare(b[1]));
+  const sentQ = Number(c.req.query('sent'));
+  const sent = Number.isSafeInteger(sentQ) && (await deps.keys.verify('map-sent', String(sentQ), c.req.query('sig') ?? '')) ? sentQ : undefined;
+  return render(
+    c,
+    { title: `A question about the ${cat.name} Trust Map | NaiView`, description: `Tell NaiView's research team what looks wrong on the ${cat.name} Trust Map.`, robots: 'noindex, nofollow', tab: 'categories' },
+    <MapQuestionPage category={cat} products={products} csrf={csrfToken(c)} form={o.form ?? NO_QUESTION} errors={o.errors ?? []} sent={sent} refused={o.refused} />,
+    status,
+  );
+}
+
 export function discoveryRoutes() {
   const r = new Hono<AppEnv>();
 
@@ -135,7 +154,7 @@ export function discoveryRoutes() {
     const cat = await categoryBySlug(deps.db, c.req.param('slug'));
     if (!cat) return notFound(c);
     const q = c.req.query();
-    const [needs, all] = await Promise.all([needsOf(deps.db, cat.id), places(deps.db, cat.id)]);
+    const [needs, all, period] = await Promise.all([needsOf(deps.db, cat.id), places(deps.db, cat.id), latestPeriod(deps.db, cat.id)]);
     const asked = new Set(c.req.queries('need'));
     const picked = needs.filter((n) => asked.has(n.slug)).slice(0, NEEDS.pickMax);
     const filters: CategoryFilters = {
@@ -192,8 +211,79 @@ export function discoveryRoutes() {
           ...(indexable ? [itemList(site, items, `Best ${cat.listName} in India`, from)] : []),
         ],
       },
-      <CategoryPage category={cat} needs={needs} unranked={unranked} items={items} from={from} page={page} pages={pages} total={all.length} reviews={reviews} links={links} filters={filters} updated={lastReview(all) ?? cat.createdAt} />,
+      <CategoryPage category={cat} needs={needs} unranked={unranked} items={items} from={from} page={page} pages={pages} total={all.length} reviews={reviews} links={links} filters={filters} updated={lastReview(all) ?? cat.createdAt} trustMap={period ? periodLabel(period) : undefined} />,
     );
+  });
+
+  // Trust Map (G02): where each product stands on satisfaction and market presence, as built this quarter.
+  r.get('/categories/:slug/trust-map', async (c) => {
+    const deps = c.var.deps;
+    const cat = await categoryBySlug(deps.db, c.req.param('slug'));
+    if (!cat) return notFound(c);
+    const map = await latestMap(deps.db, cat.id);
+    if (!map) return notFound(c);
+    const q = c.req.query();
+    const size = pick(q.size, SIZES.map((s) => s.key), 'all' as MapSize);
+    const view = q.view === 'table' ? 'table' : 'map';
+    const v = map.views[size] ?? { points: [], out: [] };
+    // Names and links come from today's catalog; a product suspended since the build drops off.
+    const all = await places(deps.db, cat.id);
+    const byId = new Map(all.map((p) => [p.id, p]));
+    const points = v.points.filter((p) => byId.has(p.listingId));
+    const onMap: OnMap[] = points.map((p, i) => {
+      const me = byId.get(p.listingId)!;
+      const next = points[i + 1] ?? points[i - 1];
+      const other = next ? byId.get(next.listingId) : all.find((x) => x.id !== me.id && x.count > 0);
+      return { slug: me.slug, name: me.name, point: p, compare: other ? comparePath(me.slug, other.slug) : null };
+    });
+    const placed = new Set([...v.points, ...v.out].map((p) => p.listingId));
+    const offMap: OffMap[] = [
+      ...v.out.flatMap((o) => (byId.has(o.listingId) ? [{ slug: byId.get(o.listingId)!.slug, name: byId.get(o.listingId)!.name, left: o }] : [])),
+      ...all.filter((p) => !placed.has(p.id)).map((p) => ({ slug: p.slug, name: p.name, left: null })),
+    ];
+    const indexable = size === 'all' && view === 'map' && Object.keys(q).length === 0 && INDEX_RULES.trustMap(onMap.length);
+    const quarter = periodLabel(map.period);
+    const site = deps.config.siteUrl;
+    const path = mapPath(cat.slug);
+    cachePublic(c, 300, [EDGE_TAG.category(cat.id)]);
+    return render(
+      c,
+      {
+        title: pickTitle([`${cat.name} Trust Map, ${quarter}: satisfaction and market presence`, `${cat.name} Trust Map, ${quarter}`, `${cat.name} Trust Map`]),
+        description: pickDescription([
+          `Where each ${cat.name} product stands on verified satisfaction and market presence, ${quarter}.`,
+          'Built from published reviews on rules shown on the page.',
+          'Payments never change a position.',
+        ]),
+        canonical: absUrl(c, path),
+        robots: indexable ? 'index, follow' : 'noindex, follow',
+        tab: 'categories',
+        jsonLd: [breadcrumbs(site, [{ name: 'Home', path: '/' }, { name: 'Categories', path: '/categories' }, { name: cat.name, path: `/categories/${cat.slug}` }, { name: 'Trust Map', path }])],
+      },
+      <TrustMapPage category={cat} map={map} size={size} view={view} onMap={onMap} offMap={offMap} />,
+    );
+  });
+
+  r.get('/categories/:slug/trust-map/question', async (c) => {
+    const cat = await categoryBySlug(c.var.deps.db, c.req.param('slug'));
+    if (!cat || !(await latestPeriod(c.var.deps.db, cat.id))) return notFound(c);
+    return questionPage(c, cat);
+  });
+
+  r.post('/categories/:slug/trust-map/question', async (c) => {
+    const deps = c.var.deps;
+    const cat = await categoryBySlug(deps.db, c.req.param('slug'));
+    if (!cat || !(await latestPeriod(deps.db, cat.id))) return notFound(c);
+    const body = await c.req.parseBody();
+    const form: QuestionForm = { product: str(body, 'product', 200), text: str(body, 'text', 4000), email: str(body, 'email', 320) };
+    const products = await places(deps.db, cat.id);
+    const checked = checkQuestion(form, new Set(products.map((p) => p.slug)));
+    if (!checked.ok) return questionPage(c, cat, { form, errors: checked.errors }, 422);
+    const listing = products.find((p) => p.slug === checked.product)!;
+    const number = await askAboutMap(deps, clientIp(c), cat.id, listing.id, checked.text, checked.email);
+    if (number === null) return questionPage(c, cat, { form, refused: 'Too many questions from this connection. Try again in an hour.' }, 429);
+    const sig = await deps.keys.sign('map-sent', String(number));
+    return c.redirect(`${mapPath(cat.slug)}/question?sent=${number}&sig=${sig}`, 303);
   });
 
   // Best for one need: "Best CRM software for WhatsApp follow-ups in India".
@@ -631,9 +721,12 @@ export function discoveryRoutes() {
     const byCat = byCategory(all);
     const urls: SitemapUrl[] = [];
     if (name === 'categories') {
+      const maps = await mapSummaries(db);
       for (const cat of await allCategories(db)) {
         const items = byCat.get(cat.id) ?? [];
         if (INDEX_RULES.category(withReviews(items))) urls.push({ loc: `${site}/categories/${cat.slug}`, lastmod: lastReview(items) });
+        const m = maps.get(cat.id);
+        if (m && INDEX_RULES.trustMap(m.onMap)) urls.push({ loc: site + mapPath(cat.slug), lastmod: m.builtAt });
       }
     } else if (name === 'best-for') {
       for (const { need, category, ranked } of await needPages(db, byCat)) urls.push({ loc: `${site}/categories/${category.slug}/best-for/${need.slug}`, lastmod: lastReview(ranked) });

@@ -260,6 +260,13 @@
       "when": 1798019180634,
       "tag": "0036_support_access",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798020604695,
+      "tag": "0037_trust_maps",
+      "breakpoints": true
     }
   ]
 }

@@ -9,7 +9,7 @@ import { type ListingRow, listingById } from '../catalog';
 import { provedDomain } from '../vendors';
 import { classifyClick, countryName, deviceClass, deviceLabel, FROM_LABEL, type FromPage, fromPage, LINK_ALPHABET, taggedUrl, type ValidLink, type Visits, VISITS } from './domain';
 import { lastDays } from '../../platform/zone';
-import { blockedDomains, clicks, type LinkPurpose, outboundLinks } from './tables';
+import { blockedDomains, clicks, leads, type LinkPurpose, outboundLinks } from './tables';
 
 export type LinkRow = typeof outboundLinks.$inferSelect;
 
@@ -150,6 +150,18 @@ export async function clickCounts(deps: Deps, listingId: string): Promise<Map<st
     if (r.counted) e.counted += r.n;
     out.set(r.linkId, e);
   }
+  return out;
+}
+
+/** Buyer interest for the Trust Map: counted visits from NaiView plus demo and pricing requests, per listing, since a date. */
+export async function interestSince(db: Db, listingIds: string[], since: Date): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (listingIds.length === 0) return out;
+  const [visits, asks] = await Promise.all([
+    db.select({ id: clicks.listingId, n: count() }).from(clicks).where(and(inArray(clicks.listingId, listingIds), eq(clicks.counted, true), gte(clicks.createdAt, since))).groupBy(clicks.listingId),
+    db.select({ id: leads.listingId, n: count() }).from(leads).where(and(inArray(leads.listingId, listingIds), gte(leads.createdAt, since))).groupBy(leads.listingId),
+  ]);
+  for (const r of [...visits, ...asks]) out.set(r.id, (out.get(r.id) ?? 0) + Number(r.n));
   return out;
 }
 
