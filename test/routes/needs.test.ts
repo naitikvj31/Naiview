@@ -234,3 +234,45 @@ describe('the badge', () => {
     await env.deps.db.update(listings).set({ name: 'Neev CRM' }).where(eq(listings.id, id));
   });
 });
+
+describe('the rating badge (S07)', () => {
+  const statsOf = async (slug: string) => (await env.deps.db.select().from(listingStats).where(eq(listingStats.listingId, (await listing(slug)).id)))[0]!;
+
+  it('shows the average and count from all live reviews, the same as the product page', async () => {
+    const s = await statsOf('patang-crm');
+    expect(s.reviewCount).toBeGreaterThanOrEqual(3);
+    const avg = (Math.round((s.ratingSum / s.reviewCount) * 10) / 10).toFixed(1);
+    const badge = await html('/badge/patang-crm.svg');
+    expect(badge).toContain(`<title>Patang CRM on NaiView: ${avg} out of 5 · ${s.reviewCount} reviews</title>`);
+    expect(await html('/products/patang-crm/reviews')).toContain(`has ${avg} out of 5 from ${s.reviewCount} reviews`);
+  });
+
+  it('shows only the count before the third review, and nothing for a product that isn’t listed', async () => {
+    const id = (await listing('taara-crm')).id;
+    const before = await statsOf('taara-crm');
+    await env.deps.db.update(listingStats).set({ reviewCount: 2, ratingSum: 10 }).where(eq(listingStats.listingId, id));
+    const few = await html('/badge/taara-crm.svg');
+    expect(few).toContain('Read 2 reviews on NaiView');
+    expect(few).not.toContain('out of 5');
+    await env.deps.db.update(listingStats).set({ reviewCount: before.reviewCount, ratingSum: before.ratingSum }).where(eq(listingStats.listingId, id));
+    await html('/badge/nothing.svg', 404);
+    await html('/badge/Patang-CRM.svg', 404);
+  });
+
+  it('may load on any website, is cached at the edge with the listing, and sets no cookie', async () => {
+    const res = await owner.get('/badge/patang-crm.svg');
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    expect(res.headers.get('content-type')).toBe('image/svg+xml; charset=utf-8');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=3600');
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('gives the business its code, and only for its own listings', async () => {
+    const page = await html('/business/listings/patang-crm/badge', 200, owner);
+    expect(page).toContain('Show your rating on your website');
+    expect(page).toContain(`&lt;a href=&quot;${ORIGIN}/products/patang-crm/reviews&quot; rel=&quot;nofollow&quot;&gt;&lt;img src=&quot;${ORIGIN}/badge/patang-crm.svg&quot;`);
+    expect(await html('/business/listings/patang-crm', 200, owner)).toContain('href="/business/listings/patang-crm/badge"');
+    await html('/business/listings/neev-crm/badge', 404, owner);
+    expect((await b.get('/business/listings/patang-crm/badge')).status).toBe(303);
+  });
+});

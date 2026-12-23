@@ -58,6 +58,7 @@ describe('needs: does it do the job?', () => {
     expect(code).not.toContain('<script>');
     expect(code).toContain('rel="nofollow"');
     expect(code).toContain('src="https://naiview.com/badge/odd/tally.svg"');
+    expect(badgeCode('https://naiview.com', { slug: 'odd', name: 'Odd' })).toContain('src="https://naiview.com/badge/odd.svg"');
   });
 });
 

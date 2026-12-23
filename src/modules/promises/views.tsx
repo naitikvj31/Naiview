@@ -150,3 +150,79 @@ export function Badge(props: { product: string; reviews: number; kept: { need: s
     </svg>
   );
 }
+
+/** Where a business gets its rating badge (S07, the rating badge layout). */
+export function RatingBadgePage(props: { listing: ListingRow; site: string }) {
+  const l = props.listing;
+  return (
+    <div class="wrap wrap-narrow">
+      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Rating badge' }]} />
+      <div class="stack stack-sm">
+        <h1 class="h1">Show your rating on your website</h1>
+        <p class="sub">A small image with your NaiView rating that links to your reviews. It’s free, needs no script and sets no cookies, so it won’t slow your site.</p>
+      </div>
+      <Card>
+        <img src={badgePath(l.slug)} width={BADGE.width} height={BADGE.height} alt={`${l.name} rating badge`} loading="lazy" />
+        <label class="label" for="code-rating">
+          Badge code for your website
+        </label>
+        <textarea class="input code" id="code-rating" rows={4} readonly>
+          {badgeCode(props.site, l)}
+        </textarea>
+        <button type="button" class="btn btn-secondary btn-sm self-start" data-copy="code-rating" hidden>
+          Copy badge code
+        </button>
+        <p class="small">Paste it into your website’s HTML where the badge should appear. It updates itself within an hour of a new review.</p>
+      </Card>
+      <Card>
+        <h2 class="h2">What it shows</h2>
+        <p class="p">Your average from all live reviews and how many there are, the same as your NaiView page. Before your third review it shows only the count, as your page does.</p>
+      </Card>
+    </div>
+  );
+}
+
+const STAR = 'M7 0.6l1.9 4 4.4.5-3.3 3 .9 4.3L7 10.2l-3.9 2.2.9-4.3-3.3-3 4.4-.5z';
+
+/** The rating badge: the average and count from all live reviews, never a filtered or rounded-up number. */
+export function RatingBadge(props: { product: string; average: number | null; reviews: number }) {
+  const a = props.average;
+  const name = props.product;
+  const line = a !== null ? `${a.toFixed(1)} out of 5 · ${plural(props.reviews, 'review')}` : props.reviews ? `Read ${plural(props.reviews, 'review')}` : 'Write the first review';
+  const full = a === null ? 0 : Math.round(a);
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={BADGE.width} height={BADGE.height} viewBox={`0 0 ${BADGE.width} ${BADGE.height}`} role="img">
+      <title>{`${name} on NaiView: ${line}`}</title>
+      <rect x="0.5" y="0.5" width={BADGE.width - 1} height={BADGE.height - 1} rx="12" fill="#ffffff" stroke="#d0d5dd" />
+      <g transform="translate(16 22) scale(1.25)">
+        <rect width="32" height="32" rx="9" fill="#0f5f5c" />
+        <path d="M4.5 16C8 10.2 11.8 7.6 16 7.6S24 10.2 27.5 16C24 21.8 20.2 24.4 16 24.4S8 21.8 4.5 16Z" fill="none" stroke="#ffffff" stroke-width="2.3" stroke-linejoin="round" />
+        <path d="M16 10.2Q16.7 15.3 21.8 16Q16.7 16.7 16 21.8Q15.3 16.7 10.2 16Q15.3 15.3 16 10.2Z" fill="#f6c453" />
+      </g>
+      <g font-family={FONT}>
+        <text x="68" y="28" font-size={name.length > 24 ? 12 : 14} font-weight="700" fill="#101828">
+          {name.length > 34 ? `${name.slice(0, 33).trimEnd()}…` : name}
+        </text>
+        {a !== null ? (
+          <>
+            <g transform="translate(68 37)">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <path d={STAR} transform={`translate(${i * 16} 0)`} fill={i < full ? '#f6c453' : '#e4e7ec'} />
+              ))}
+            </g>
+            <text x="152" y="48" font-size="13" font-weight="700" fill="#101828">
+              {a.toFixed(1)}
+            </text>
+            <text x="68" y="68" font-size="12" fill="#475467">
+              {plural(props.reviews, 'review')} on NaiView
+            </text>
+          </>
+        ) : (
+          <text x="68" y="50" font-size="12" fill="#475467">
+            {line} on NaiView
+          </text>
+        )}
+      </g>
+    </svg>
+  );
+}

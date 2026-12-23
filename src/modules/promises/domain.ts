@@ -6,13 +6,14 @@ const attr = (s: string) => s.replace(/[&"<>]/g, (ch) => ATTR[ch]!);
 
 export const BADGE = { width: 300, height: 84 } as const;
 
-export const badgePath = (listing: string, need: string): string => `/badge/${listing}/${need}.svg`;
+/** A need's badge, or with no need the rating badge (S07). */
+export const badgePath = (listing: string, need?: string): string => (need ? `/badge/${listing}/${need}.svg` : `/badge/${listing}.svg`);
 
 /**
  * The code a business pastes on its website. The badge itself decides what to show, so the alt text makes no claim. The
  * link is nofollow: search engines ask that of links handed out inside a widget.
  */
-export function badgeCode(site: string, l: { slug: string; name: string }, need: string): string {
+export function badgeCode(site: string, l: { slug: string; name: string }, need?: string): string {
   return `<a href="${site}/products/${l.slug}/reviews" rel="nofollow"><img src="${site}${badgePath(l.slug, need)}" width="${BADGE.width}" height="${BADGE.height}" alt="${attr(l.name)} on NaiView" loading="lazy"></a>`;
 }
 

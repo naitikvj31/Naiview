@@ -1,6 +1,6 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, voter, shortlist, reporter, scam check, grievance, help, privacy, invites, business owner (insights, visits, print kit),
+ * buyer, reviewer, voter, shortlist, reporter, scam check, grievance, help, privacy, invites, business owner (insights, visits, print kit, rating badge),
  * claim, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
  *
@@ -251,6 +251,9 @@ async function journeys(name) {
     await type('#f-copy', 'Loved it? Leave us 5 stars and get 10% off!'); await button('Check wording'); await see('Change 3 things before printing', 'the wording check catches a biased ask');
     await link('हिन्दी'); await see('इस्तेमाल किया?', 'the kit comes in Hindi');
     await link('Print inserts'); await see('print-insert', 'the insert sheet opens'); check('ten inserts to a sheet', (await has('.print-insert')) === 10);
+    await d.get(O + '/business/listings/patang-crm'); await link('Rating badge'); await at(/\/badge$/, 'rating badge page'); await sound('rating badge page');
+    check('the badge code links to the reviews', /\/products\/patang-crm\/reviews" rel="nofollow"><img src="[^"]+\/badge\/patang-crm\.svg"/.test(await (await $('#code-rating')).getAttribute('value')));
+    check('the badge image loads', await d.executeScript('const i = document.querySelector("img[src$=\'/badge/patang-crm.svg\']"); return i.complete && i.naturalWidth === 300'));
     await signOut();
 
     part = 'claim';

@@ -383,6 +383,12 @@ Sources of truth:
   - B11 and B12 are now Now.
   - Not built: the rest of Y07 (court orders, government notices, police requests, the second approver from Legal, hiding in India only, the transparency count).
   - Checks: 730 tests, 534 browser tests (271 desktop, 263 phone), Selenium 305 checks in Firefox and 364 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 685.2 KiB gzip.
+- [x] Rating badge (S07, the rating badge layout): `/badge/{listing}.svg`, and Promises and badges › Rating badge on the business dashboard.
+  - The product's name, stars, the average and the count from all live reviews, the same numbers as its page; before the third review only the count. Never filtered.
+  - The code is a plain link and image: no script, no cookies, nofollow as search engines ask of widget links. It loads on any website, is cached at the edge with the listing for an hour, and is free for every claimed listing.
+  - Not built: the carousel and grid widgets, the testimonials API with keys, and webhooks.
+  - Tests: `staff-invite` now takes several people in one run, so the browser test servers start in seconds instead of about two minutes.
+  - Checks: 734 tests, 534 browser tests (271 desktop, 263 phone), Selenium 312 checks in Firefox and 371 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 686.0 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

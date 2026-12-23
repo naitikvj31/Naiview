@@ -1,4 +1,4 @@
-/** Promises HTTP interface: the business's promises page and the public badge. */
+/** Promises HTTP interface: the business's promises page, its rating badge page, and the public badges. */
 import { Hono } from 'hono';
 import { str } from '../../platform/forms';
 import { type AppEnv, type Ctx, cachePublic, EDGE_TAG } from '../../platform/http/context';
@@ -7,12 +7,12 @@ import { formatMonth } from '../../platform/text';
 import { notFound } from '../../views/errors';
 import { render } from '../../views/render';
 import { categoryById, isListed, listingBySlug, MAX_PROMISES, needsOf, slugRedirect } from '../catalog';
-import { promiseState, statsFor } from '../discovery';
+import { promiseState, statsFor, toRanked } from '../discovery';
 import { requireViewer } from '../identity';
 import { canEditListing, roleFor } from '../vendors';
 import { badgePath } from './domain';
 import * as svc from './service';
-import { Badge, PromisesPage } from './views';
+import { Badge, PromisesPage, RatingBadge, RatingBadgePage } from './views';
 
 const FLASH = {
   made: { tone: 'ok', text: 'Promise made. It shows on your page within a few minutes.' },
@@ -62,6 +62,30 @@ export function promiseRoutes() {
     const result = await svc.changePromise(c.var.deps, found.listing, c.var.viewer!.id, str(body, 'need', 80), action === 'make');
     if (result === 'unknown') return notFound(c);
     return c.redirect(`/business/listings/${found.listing.slug}/promises?done=${result}`, 303);
+  });
+
+  r.get('/business/listings/:slug/badge', requireViewer('business'), async (c) => {
+    const found = await mine(c);
+    if (!found) return notFound(c);
+    const l = found.listing;
+    return render(c, { title: `${l.name} rating badge | NaiView`, robots: 'noindex, nofollow', area: 'business' }, <RatingBadgePage listing={l} site={c.var.deps.config.siteUrl} />);
+  });
+
+  // The rating badge (S07). Like the promise badges it loads on other people's websites: no cookie, no visitor.
+  r.get('/badge/:file{[a-z0-9-]+\\.svg}', async (c) => {
+    const { db } = c.var.deps;
+    const slug = c.req.param('file').replace(/\.svg$/, '');
+    const l = await listingBySlug(db, slug);
+    if (!l) {
+      const moved = await slugRedirect(db, slug);
+      return moved ? c.redirect(badgePath(moved), 301) : notFound(c);
+    }
+    if (!isListed(l)) return notFound(c);
+    const ranked = toRanked(l, (await statsFor(db, [l.id])).get(l.id));
+    cachePublic(c, 3600, [EDGE_TAG.listing(l.id)]);
+    c.header('Cache-Control', 'public, max-age=3600');
+    c.header('Content-Type', 'image/svg+xml; charset=utf-8');
+    return c.body((<RatingBadge product={l.name} average={ranked.avg} reviews={ranked.count} />).toString());
   });
 
   // Loads on other people's websites, so it reads no cookie and names no visitor.

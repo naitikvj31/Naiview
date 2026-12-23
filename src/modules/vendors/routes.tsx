@@ -319,11 +319,16 @@ export function vendorRoutes() {
             </div>
           </Card>
           <Card>
-            <h2 class="h2">Promises</h2>
-            <p class="p">Say what {l.name} does best. When reviewers agree, your page says so and you get a badge for your website.</p>
-            <LinkButton href={`/business/listings/${l.slug}/promises`} icon="check">
-              {l.promises.length ? 'See your promises' : 'Make a promise'}
-            </LinkButton>
+            <h2 class="h2">Promises and badges</h2>
+            <p class="p">Say what {l.name} does best. When reviewers agree, your page says so. Show your rating on your website with a badge.</p>
+            <div class="row">
+              <LinkButton href={`/business/listings/${l.slug}/promises`} icon="check">
+                {l.promises.length ? 'See your promises' : 'Make a promise'}
+              </LinkButton>
+              <LinkButton href={`/business/listings/${l.slug}/badge`} kind="secondary" icon="award">
+                Rating badge
+              </LinkButton>
+            </div>
           </Card>
           {canEditListing(role) ? (
             <Card>
