@@ -192,7 +192,7 @@ export function ClusterPage(props: { c: Cluster; names: Names; siteUrl: string; 
           <form method="post" action={`${clusterHref(c)}/normal`} class="stack" novalidate>
             <CsrfField token={props.csrf} />
             <SelectField id="reason" label="What is it?" placeholder="Choose" options={NORMAL_REASONS.map(([k, v]) => [k, v])} value={props.form?.reason} error={err('reason')} />
-            <TextArea id="note" label="What you checked" rows={3} maxlength={CLUSTERS.noteMax} minChars={CLUSTERS.noteMin} value={props.form?.note} error={err('note')} hint="Kept 60 days, with your name, in the audit log." />
+            <TextArea id="note" label="What you checked" rows={3} maxlength={CLUSTERS.noteMax} minChars={CLUSTERS.noteMin} value={props.form?.note} error={err('note')} hint="The note is kept 60 days. The audit log keeps your name and the reason." />
             <div>
               <Button kind="secondary">Mark normal</Button>
             </div>

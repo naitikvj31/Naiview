@@ -512,6 +512,12 @@ Sources of truth:
   - Fixed on the way: the review link bursts page printed a status's colour after its name.
   - Not built: payout, gift-card and phone links, ring cases with a second approver (O04).
   - Checks: 946 tests, 568 browser tests (288 desktop, 280 phone), Selenium 484 checks in Firefox and 601 in Chrome. Lighthouse 100 on all 18 runs, public pages unchanged (product page 209.7 KB, script 16.2 KB). Worker 804.3 KiB gzip.
+- [x] Trust rules (O02), 2026-12-23: on the desk at `/trust-rules`, under Reviews and trust, for moderators and up. Read-only.
+  - Every rule in the order it runs: its code, what the reviewer is told, the condition, the points (or “rejects at once”), how many reviews it hit in 7 days, and how many of those were not published once decided.
+  - How the score decides at the current stage, and the thresholds (20 and 85), now named constants the scoring uses.
+  - The rule list sits next to the scoring code; a test checks each rule's points, step by step, against the scoring.
+  - Not built: editing a rule, simulating a change on last week, a second approver. Rules change in the code, with a review and a deploy.
+  - Checks: 951 tests, 568 browser tests (288 desktop, 280 phone), Selenium 484 checks in Firefox and 603 in Chrome. Lighthouse 100 on all 18 runs, public pages unchanged (product page 209.7 KB, script 16.2 KB). Worker 806.4 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -537,7 +543,7 @@ Sources of truth:
 - desk imports identity and reviews for Appeals (O03): appeals against a lock live in identity, review appeals in reviews.
 - support imports identity, staff, vendors and help (vendors for team roles and owners in Support access): who is writing, agent names, the businesses a person is on, and the help articles to suggest. desk imports support for the Support desk, and catalog, reviews, promises and vendors for the view support gets with permission; privacy imports support for the download and the delete.
 - desk imports discovery for Trust Map questions (G02); discovery imports commerce for buyer interest on the map.
-- desk imports reviews and trust for fraud-signal clusters (F02): reviews gives the reviews from shared networks and devices, trust groups them and keeps the notes.
+- desk imports reviews and trust for fraud-signal clusters (F02): reviews gives the reviews from shared networks and devices, trust groups them and keeps the notes. Trust rules (O02) use trust's `rulePulse` and reviews' `statusesByIds`.
 - desk's home and My work (O01, Z09) read counts and lists from reviews, identity, invites, safety, help, catalog and staff; none of them imports desk.
 - privacy also imports shortlists, to put it in the download and erase it, and commerce for requests to a business.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.

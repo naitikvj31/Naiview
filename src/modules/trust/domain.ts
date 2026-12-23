@@ -61,6 +61,42 @@ export const REASON_TEXT: Record<string, string> = {
   R410_RATING_TEXT_MISMATCH: 'The stars and the 0 to 10 answer disagree.',
 };
 
+/**
+ * After the launch stage: a score up to `publish`, with a confirmed email, goes live; over `reject` is turned down;
+ * anything between waits for a person.
+ */
+export const THRESHOLDS = { publish: 20, reject: 85 } as const;
+
+/** Each rule in words, for the desk's Trust rules page (O02). A test checks the points against scoreSignals. */
+export interface RuleInfo {
+  code: string;
+  when: string;
+  /** Points added, lowest first; a second number applies when `more` holds. */
+  points: readonly number[];
+  more?: string;
+  /** Rejects before any score. */
+  hard?: boolean;
+}
+
+export const RULES: readonly RuleInfo[] = [
+  { code: 'R140_VENDOR_DOMAIN_MATCH', when: 'The reviewer’s email is at the company that makes the product', points: [100], hard: true },
+  { code: 'R150_BLOCKED', when: 'The account or its device is on the blocklist', points: [100], hard: true },
+  { code: 'R120_NEW_ACCOUNT', when: 'The account is under an hour old', points: [6] },
+  { code: 'R130_DISPOSABLE_EMAIL', when: 'The email is from a throwaway email service', points: [2] },
+  { code: 'R312_NEW_DEVICE', when: 'The device was first seen today', points: [4] },
+  { code: 'R310_DEVICE_CLUSTER', when: 'Another account on the same device reviewed this product in the last 7 days', points: [14, 22], more: 'two or more did' },
+  { code: 'R320_LISTING_BURST', when: 'Two other reviews of this product came from the same network in the last 7 days', points: [8, 16], more: 'four or more did' },
+  { code: 'R322_NETWORK_BURST', when: '5 other accounts reviewed anything from this network in the last 24 hours', points: [22, 30], more: '10 or more did' },
+  { code: 'R332_TOR', when: 'It came through Tor', points: [22] },
+  { code: 'R330_HOSTING_NETWORK', when: 'It came from a data centre or hosting network', points: [22] },
+  { code: 'R342_OWN_TEAM_NETWORK', when: 'The business’s own team used this network in the last 30 days', points: [30] },
+  { code: 'R344_RIVAL_TEAM_NETWORK', when: '3 stars or fewer, from a network a rival’s team used in the last 30 days', points: [25] },
+  { code: 'R250_FAST_FORM', when: 'Over 12 characters a second, across the whole form', points: [8] },
+  { code: 'R204_NEAR_DUPLICATE', when: 'The text is 60% like another review', points: [25, 40], more: 'it is 85% alike' },
+  { code: 'R230_INCENTIVE_LANGUAGE', when: 'The text mentions a reward for writing it', points: [15] },
+  { code: 'R410_RATING_TEXT_MISMATCH', when: '4 or 5 stars but 4 or less out of 10, or 1 or 2 stars but 8 or more', points: [5] },
+];
+
 const INCENTIVE = /\b(gift ?cards?|voucher|paid me|got paid|cashback|free (month|months|plan|subscription) for (this|a|my) review|discount for (this|a|my) review|in exchange for (this|a|my) review|amazon (pay|card))\b/i;
 
 export function hasIncentiveLanguage(text: string): boolean {
@@ -112,8 +148,8 @@ export function scoreSignals(s: Signals, stage: TrustStage): Score {
   let decision: Decision;
   if (hard) decision = 'rejected';
   else if (stage === 'launch') decision = 'in_review'; // first 2,000 reviews: a person checks every one
-  else if (score <= 20 && s.verificationLevel >= 1) decision = 'published';
-  else if (score <= 85) decision = 'in_review';
+  else if (score <= THRESHOLDS.publish && s.verificationLevel >= 1) decision = 'published';
+  else if (score <= THRESHOLDS.reject) decision = 'in_review';
   else decision = 'rejected';
 
   return { score, reasons, decision };

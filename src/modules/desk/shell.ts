@@ -106,6 +106,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
         { label: 'Reports', href: '/reports', icon: 'flag', count: rep.open },
         { label: 'Review link bursts', href: '/review-links', icon: 'link', count: bursts },
         { label: 'Fraud signals', href: '/clusters', icon: 'shield', count: clusters.filter((x) => x.state === 'look').length },
+        { label: 'Trust rules', href: '/trust-rules', icon: 'list' },
       ],
     });
   }

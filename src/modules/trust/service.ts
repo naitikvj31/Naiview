@@ -1,5 +1,5 @@
 /** Trust use cases: device links, blocklist checks and storing each scoring run. */
-import { and, desc, eq, gt, inArray, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -92,4 +92,25 @@ export async function sweepTrust(deps: Pick<Deps, 'db' | 'now'>): Promise<{ team
   const since = new Date(deps.now().getTime() - TEAM_NETWORK_DAYS * DAY);
   const gone = await deps.db.delete(teamNetworks).where(lt(teamNetworks.lastSeen, since)).returning({ v: teamNetworks.vendorId });
   return { teamNetworks: gone.length, clusterNotes: await sweepClusterNotes(deps.db, deps.now()) };
+}
+
+/** What the rules did since a time (O02): reviews scored, each decision, and which reviews each rule hit. */
+export interface RulePulse {
+  scored: number;
+  decisions: Record<string, number>;
+  /** Review ids per rule code; a review scored twice (an edit) counts once. */
+  hits: Map<string, Set<string>>;
+}
+
+export async function rulePulse(db: Db, since: Date): Promise<RulePulse> {
+  const rows = await db.select({ reviewId: riskScores.reviewId, reasons: riskScores.reasonCodes, decision: riskScores.decision, at: riskScores.at }).from(riskScores).where(gte(riskScores.at, since)).orderBy(riskScores.at);
+  const last = new Map<string, string>();
+  const hits = new Map<string, Set<string>>();
+  for (const r of rows) {
+    last.set(r.reviewId, r.decision);
+    for (const { code } of r.reasons) hits.set(code, (hits.get(code) ?? new Set()).add(r.reviewId));
+  }
+  const decisions: Record<string, number> = {};
+  for (const d of last.values()) decisions[d] = (decisions[d] ?? 0) + 1;
+  return { scored: last.size, decisions, hits };
 }

@@ -3,7 +3,7 @@
  * buyer, reviewer, password, voter, shortlist, reporter, scam check, grievance, help, privacy, invites and their message, business owner (dashboard, insights, visits, print kit,
  * rating badge, reviews widget, review links),
  * claim, business team, invited customer,
- * and (in Chrome, which has virtual passkeys) the staff desk publishing the review, fraud-signal clusters, and a locked member appealing.
+ * and (in Chrome, which has virtual passkeys) the staff desk publishing the review, fraud-signal clusters and trust rules, and a locked member appealing.
  *
  *   npm run test:selenium              Firefox and Chrome
  *   npm run test:selenium -- firefox   one browser (safari needs "Allow remote automation")
@@ -453,6 +453,8 @@ async function journeys(name) {
       const clusterLinks = await d.findElements(By.css('section[aria-label="Clusters"] tbody a'));
       if (clusterLinks.length) { await tap(clusterLinks[0]); await see('Reviews in this cluster', 'a cluster lists its reviews'); await see('Mark as normal', 'a trust lead may mark it normal'); }
       else { await see('No open clusters.', 'no cluster yet'); check('a trust lead may mark one normal (none to mark)', true); }
+      await d.get(new URL(await d.getCurrentUrl()).origin + '/trust-rules'); await see('<h1 class="h1">Trust rules</h1>', 'the trust rules page opens');
+      check('it lists all 16 rules', (await d.findElements(By.css('section[aria-label="Rules, in the order they run"] tbody tr'))).length === 16);
       part = 'team';
       await d.get(new URL(await d.getCurrentUrl()).origin + '/signin/role?next=/team');
       await click('label:has(input[name=role][value=admin])'); await button('Continue');

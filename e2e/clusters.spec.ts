@@ -1,4 +1,4 @@
-/** Fraud signals: clusters (F02). Three accounts write from one network; a senior moderator reads it and marks it normal. */
+/** Fraud signals: clusters (F02). Three accounts write from one network; a senior moderator marks it normal, then reads the Trust rules (O02). */
 import { expect, test } from '@playwright/test';
 import { checkPage, DESK, joinDesk, signIn, watch, writeReview } from './helpers';
 
@@ -51,6 +51,14 @@ test('three accounts on one network form a cluster a senior can mark normal', as
   await expect(page.getByRole('status')).toContainText('Marked normal.');
   await page.getByRole('link', { name: /^Marked normal/ }).click();
   await expect(page.locator('tr', { hasText: ref })).toContainText('Normal: an office or co-working space');
+  await checkPage(page);
+
+  // Trust rules (O02): every rule, and the reviews above counted against the ones they hit.
+  if (await menu.isVisible()) await menu.click();
+  await page.locator('a[href="/trust-rules"]:visible').first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Trust rules');
+  await expect(page.getByRole('region', { name: 'Rules, in the order they run' }).locator('tbody tr')).toHaveCount(16);
+  await expect(page.getByRole('region', { name: 'How the score decides' })).toContainText('a person reads every review');
   await checkPage(page);
   w.expectClean();
 });

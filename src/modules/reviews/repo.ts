@@ -432,3 +432,10 @@ export async function sharedPlaceReviews(db: Db, since: Date, min: { network: nu
     .from(reviews)
     .where(and(counted, or(inArray(reviews.ipPrefixHash, nets), inArray(reviews.deviceHash, devices))));
 }
+
+/** Each review's status, by id (O02: what became of the reviews a rule hit). */
+export async function statusesByIds(db: Db, ids: string[]): Promise<Map<string, ReviewStatus>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db.select({ id: reviews.id, status: reviews.status }).from(reviews).where(inArray(reviews.id, ids));
+  return new Map(rows.map((r) => [r.id, r.status]));
+}
