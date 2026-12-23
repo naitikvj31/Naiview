@@ -38,6 +38,8 @@ export const reviews = reviewsSchema.table(
     parts: jsonb('parts').notNull().$type<PartRatings>(),
     /** Does it do the job? By need id: true when it works, false when it doesn't. Needs the reviewer never had are left out. */
     needAnswers: jsonb('need_answers').notNull().$type<Record<string, boolean>>().default({}),
+    /** Thumbs on the product's features, by the feature's words when rated: true is up. Up to 5 (section 48). */
+    featureThumbs: jsonb('feature_thumbs').notNull().$type<Record<string, boolean>>().default({}),
     recommendScore: smallint('recommend_score').notNull(),
     title: text('title').notNull(),
     likesText: text('likes_text').notNull(),

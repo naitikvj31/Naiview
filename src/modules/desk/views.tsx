@@ -185,6 +185,7 @@ export function DecidePage(props: {
   const minutes = Math.max(1, Math.round((q.claimedUntil!.getTime() - props.now.getTime()) / 60_000));
   const accountAge = props.author ? howLong(props.now.getTime() - props.author.createdAt.getTime()) : '';
   const said = (works: boolean) => props.needs.filter((n) => r.needAnswers[n.id] === works).map((n) => n.name).join(', ');
+  const thumbs = (up: boolean) => Object.entries(r.featureThumbs).filter(([, v]) => v === up).map(([name]) => name).join(', ');
   const words: [string, string][] = [
     ['Does well', r.likesText],
     ['Lets them down', r.dislikesText],
@@ -192,6 +193,8 @@ export function DecidePage(props: {
     ['Works', said(true)],
     ['Doesn’t work', said(false)],
     ['Parts', PARTS.map(([k, label]) => `${label} ${r.parts[k] || 'not used'}`).join(', ')],
+    ['Liked', thumbs(true)],
+    ['Didn’t like', thumbs(false)],
   ];
   const askAppealFirst = appeal ? held.decisions.find((d) => d.id === appeal.decisionId) : undefined;
   return (

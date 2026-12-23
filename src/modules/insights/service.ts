@@ -38,7 +38,7 @@ export async function insightsOf(deps: Deps, listing: ListingRow, period: Period
   ]);
   const promised = new Set(listing.promises);
   const asked = needs.map((n) => ({ id: n.id, name: n.name, promised: promised.has(n.id) }));
-  const sum = (xs: Fact[]) => summarize(xs, PARTS, SOURCES, COMPANY_SIZE, asked);
+  const sum = (xs: Fact[]) => summarize(xs, PARTS, SOURCES, COMPANY_SIZE, asked, listing.attributes.features ?? []);
   const current = facts.filter((f) => f.publishedAt >= w.from);
   return {
     period,

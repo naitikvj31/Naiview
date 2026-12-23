@@ -56,6 +56,9 @@ test('write a review from the product page', async ({ page }, info) => {
   for (const part of ['ease_of_use', 'support', 'value', 'features']) await page.locator(`#f-part_${part} label:has(input[value="4"])`).click();
   const others = await page.locator('[id^="f-part_"]').evaluateAll((els) => els.map((e) => e.id));
   for (const id of others.filter((x) => !/ease_of_use|support|value|features/.test(x))) await page.locator(`#${id} label:has(input[value="na"])`).click();
+  // Feature thumbs are optional: one up, one down, the rest left alone.
+  await page.locator('#f-features label:has(input[name="feat_0"][value="up"])').click();
+  await page.locator('#f-features label:has(input[name="feat_1"][value="down"])').click();
   await cont(page, 3).click();
 
   await page.locator('#f-title').fill('Good pipeline view for a small sales team');
@@ -78,6 +81,8 @@ test('write a review from the product page', async ({ page }, info) => {
   await step(page, 3).getByRole('button', { name: 'Back' }).click();
   await expect(page.locator('[name="need_whatsapp-follow-ups"][value="yes"]')).toBeChecked();
   await expect(page.locator('[name="need_tally"][value="no"]')).toBeChecked();
+  await expect(page.locator('[name="feat_0"][value="up"]')).toBeChecked();
+  await expect(page.locator('[name="feat_1"][value="down"]')).toBeChecked();
   for (const n of [2, 3, 4]) await cont(page, n).click();
   await expect(page.locator('#f-honest')).toBeChecked();
 

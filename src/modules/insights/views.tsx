@@ -2,7 +2,7 @@
 import { formatDate, num } from '../../platform/text';
 import { Alert, Bar, Card, Chip, Crumbs, Icon, LinkButton } from '../../views/ui';
 import type { ListingRow } from '../catalog';
-import { biggestDrop, change, type Group, MIN_GROUP, type NeedGroup, pct, PERIODS, type PeriodKey, STEPS } from './domain';
+import { biggestDrop, change, type Group, MIN_GROUP, type NeedGroup, pct, PERIODS, type PeriodKey, STEPS, type ThumbGroup } from './domain';
 import type { Insights } from './service';
 
 const HIDDEN = `Under ${MIN_GROUP}`;
@@ -98,6 +98,26 @@ function Needs(props: { needs: NeedGroup[] }) {
   );
 }
 
+function Features(props: { features: ThumbGroup[] }) {
+  if (!props.features.length) return null;
+  return (
+    <Card label="Features">
+      <div class="stack stack-xs">
+        <h2 class="h2">Features</h2>
+        <p class="small">Thumbs up or down from reviewers, on the features your listing names.</p>
+      </div>
+      <div>
+        {props.features.map((g) => (
+          <div class="part-row">
+            <span class="label">{g.label}</span>
+            {g.liked === null ? <span class="small">{HIDDEN} thumbs</span> : <strong class={`works ${g.liked >= 0.8 ? 'works-ok' : g.liked < 0.5 ? 'works-bad' : ''}`}>{pct(g.liked)} liked it · {num(g.count!)} thumbs</strong>}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function Sources(props: { i: Insights }) {
   const { sources } = props.i.now;
   const inc = props.i.incentive;
@@ -149,7 +169,7 @@ function Uses(props: { csv: string }) {
     'Only published reviews. Nothing about a review shows here before it is published',
     'Never who gave which stars: you see totals, and groups of 5 or more',
     'Opened comes from the link itself, not from tracking the customer anywhere else',
-    'The CSV has stars, parts, dates and labels. No names, emails or phone numbers',
+    'The CSV has stars, parts, thumbs, dates and labels. No names, emails or phone numbers',
   ];
   return (
     <Card label="What these numbers use">
@@ -217,6 +237,7 @@ export function InsightsPage(props: { listing: ListingRow; i: Insights; csv: str
           <Funnel i={i} base={base} />
           <Parts parts={n.parts} />
           <Needs needs={n.needs} />
+          <Features features={n.features} />
         </div>
         <div class="side">
           <Sources i={i} />

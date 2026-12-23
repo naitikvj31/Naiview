@@ -61,10 +61,10 @@ function priceNote(l: ListingRow): string | null {
 
 async function summary(c: Ctx, l: ListingRow): Promise<ListingSummary> {
   const cat = await categoryById(c.var.deps.db, l.primaryCategoryId);
-  return { slug: l.slug, name: l.name, companyName: l.companyName, categoryName: cat?.name ?? '', logoColor: l.logoColor, priceNote: priceNote(l) };
+  return { slug: l.slug, name: l.name, companyName: l.companyName, categoryName: cat?.name ?? '', logoColor: l.logoColor, priceNote: priceNote(l), features: l.attributes.features ?? [] };
 }
 
-function readForm(body: Record<string, unknown>, needs: NeedRow[]): ReviewForm {
+function readForm(body: Record<string, unknown>, needs: NeedRow[], features: string[]): ReviewForm {
   return {
     relationship: str(body, 'relationship', 30),
     role: str(body, 'role', 30),
@@ -75,6 +75,7 @@ function readForm(body: Record<string, unknown>, needs: NeedRow[]): ReviewForm {
     needs: Object.fromEntries(needs.map((n) => [n.id, str(body, `need_${n.slug}`, 3)])),
     rating: str(body, 'rating', 2),
     parts: Object.fromEntries(PARTS.map(([k]) => [k, str(body, `part_${k}`, 3)])),
+    features: Object.fromEntries(features.map((name, i) => [name, str(body, `feat_${i}`, 4)])),
     recommend: str(body, 'recommend', 3),
     title: str(body, 'title', 400),
     likes: str(body, 'likes', 6000),
@@ -87,8 +88,9 @@ function readForm(body: Record<string, unknown>, needs: NeedRow[]): ReviewForm {
 }
 
 /** A sent review back in the form, to change it. The honesty tick is asked again. */
-function formOf(review: ReviewRow, needs: NeedRow[], fullName: string | null): ReviewForm {
+function formOf(review: ReviewRow, needs: NeedRow[], fullName: string | null, features: string[]): ReviewForm {
   const answer = (id: string) => (review.needAnswers[id] === undefined ? '' : review.needAnswers[id] ? 'yes' : 'no');
+  const thumb = (name: string) => (review.featureThumbs[name] === undefined ? '' : review.featureThumbs[name] ? 'up' : 'down');
   return {
     relationship: review.relationship,
     role: review.reviewerRole,
@@ -99,6 +101,7 @@ function formOf(review: ReviewRow, needs: NeedRow[], fullName: string | null): R
     needs: Object.fromEntries(needs.map((n) => [n.id, answer(n.id)])),
     rating: String(review.rating),
     parts: Object.fromEntries(PARTS.map(([k]) => [k, review.parts[k] === 0 ? 'na' : String(review.parts[k])])),
+    features: Object.fromEntries(features.map((name) => [name, thumb(name)])),
     recommend: String(review.recommendScore),
     title: review.title,
     likes: review.likesText,
@@ -260,7 +263,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     const viewer = c.var.viewer!;
     const body = await c.req.parseBody();
     const [sum, needs] = await Promise.all([summary(c, l), needsOf(deps.db, l.primaryCategoryId)]);
-    const form = readForm(body, needs);
+    const form = readForm(body, needs, sum.features);
     const intent = str(body, 'intent', 12);
     const token = str(body, 't', 80);
     const invite = fix ? null : inviteIn(str(body, 'invite', 40));
@@ -290,7 +293,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     // The file is kept first: whatever else is wrong with the form, nobody has to choose it twice.
     const file = fileIn(body);
     const fileError = file ? await saveDraftProof(deps, { authorId: viewer.id, listingId: l.id }, file) : null;
-    const checked = validateReview(form, { product: l.name, company: l.companyName }, needs.map((n) => n.id));
+    const checked = validateReview(form, { product: l.name, company: l.companyName }, needs.map((n) => n.id), sum.features);
     const errors = checked.ok ? [] : checked.errors;
     if (fileError) errors.push({ step: 5, field: 'proof', message: fileError });
     else if (fix?.request.wantsProof && intent !== 'preview' && !(await draftProof(deps.db, viewer.id, l.id))) {
@@ -357,7 +360,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
       <WritePage
         listing={sum}
         needs={needs}
-        form={formOf(fix.review, needs, viewer.displayName)}
+        form={formOf(fix.review, needs, viewer.displayName, sum.features)}
         errors={[]}
         csrf={csrfToken(c)}
         startToken={await startToken(c)}

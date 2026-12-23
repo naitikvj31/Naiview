@@ -123,6 +123,7 @@ export interface ReviewFact {
   rating: number;
   parts: PartRatings;
   needAnswers: Record<string, boolean>;
+  featureThumbs: Record<string, boolean>;
   recommendScore: number;
   source: string;
   verificationLevel: number;
@@ -136,6 +137,7 @@ export async function publishedFacts(db: Db, listingId: string): Promise<ReviewF
       rating: reviews.rating,
       parts: reviews.parts,
       needAnswers: reviews.needAnswers,
+      featureThumbs: reviews.featureThumbs,
       recommendScore: reviews.recommendScore,
       source: reviews.source,
       verificationLevel: reviews.verificationLevel,
@@ -179,6 +181,7 @@ export interface InsightFact {
   /** A plain object type, so callers can read it by any key. */
   parts: { [K in keyof PartRatings]: number };
   needAnswers: Record<string, boolean>;
+  featureThumbs: Record<string, boolean>;
   recommendScore: number;
   source: string;
   companySizeBand: string | null;
@@ -192,6 +195,7 @@ export async function liveSince(db: Db, listingId: string, since: Date): Promise
       rating: reviews.rating,
       parts: reviews.parts,
       needAnswers: reviews.needAnswers,
+      featureThumbs: reviews.featureThumbs,
       recommendScore: reviews.recommendScore,
       source: reviews.source,
       companySizeBand: reviews.companySizeBand,

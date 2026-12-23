@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { biggestDrop, change, type Fact, incentiveCheck, insightsCsv, summarize } from '../../src/modules/insights/domain';
 
 const at = new Date('2026-12-10T00:00:00Z');
-const fact = (o: Partial<Fact> = {}): Fact => ({ rating: 4, parts: { support: 4, setup: 0 }, needAnswers: {}, recommendScore: 9, source: 'organic', companySizeBand: '11_50', publishedAt: at, ...o });
+const fact = (o: Partial<Fact> = {}): Fact => ({ rating: 4, parts: { support: 4, setup: 0 }, needAnswers: {}, featureThumbs: {}, recommendScore: 9, source: 'organic', companySizeBand: '11_50', publishedAt: at, ...o });
 const PARTS: [string, string][] = [['support', 'Support'], ['setup', 'Getting started']];
 const SOURCES: [string, string][] = [['organic', 'Organic'], ['incentivized', 'Incentivized']];
 const SIZES: [string, string][] = [['11_50', '11–50 people'], ['1_10', '1–10 people']];
@@ -75,5 +75,23 @@ describe('insightsCsv', () => {
     expect(csv).toContain("Part,'=1+1,Under 5,");
     expect(csv).toContain("Part,'-Setup,Under 5,");
     expect(csv).toContain('Overall,Average stars,Under 5,');
+  });
+});
+
+describe('feature thumbs', () => {
+  it('show a share only from 5 thumbs, count only the features asked about, and reach the CSV safely', () => {
+    const up = (n: number, name: string, v = true) => Array.from({ length: n }, () => fact({ featureThumbs: { [name]: v } }));
+    const facts = [...up(4, 'Mobile app'), ...up(1, 'Mobile app', false), ...up(4, 'Reports'), ...up(3, 'Gone feature')];
+    const s = summarize(facts, PARTS, SOURCES, SIZES, [], ['Mobile app', 'Reports', '=HYPERLINK("x")']);
+    expect(s.features).toEqual([
+      { label: 'Mobile app', count: 5, liked: 0.8 },
+      { label: 'Reports', count: null, liked: null },
+      { label: '=HYPERLINK("x")', count: null, liked: null },
+    ]);
+    const csv = insightsCsv({ name: 'Patang CRM', period: '30d', from: at, to: at, summary: s, months: [], funnel: { sent: 0, opened: 0, used: 0, published: 0 } });
+    expect(csv).toContain('Feature,Mobile app,5,80% liked it');
+    expect(csv).toContain('Feature,Reports,Under 5,');
+    expect(csv).toContain(`Feature,"'=HYPERLINK(""x"")",Under 5,`);
+    expect(csv).not.toContain('Gone feature');
   });
 });

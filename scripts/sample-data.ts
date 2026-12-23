@@ -338,6 +338,15 @@ export async function seedSampleData(deps: Deps): Promise<SampleSummary> {
     },
   } as const;
 
+  /** Thumbs on 3 features, from the review's place and stars. Not drawn from rnd(), so every other sample value stays the same. */
+  function thumbsFor(features: string[], k: number, rating: number): Record<string, boolean> {
+    const out: Record<string, boolean> = {};
+    for (let j = 0; j < Math.min(3, features.length); j++) {
+      out[features[(k + j * 2) % features.length]!] = rating >= 4 ? (k + j) % 5 !== 0 : rating === 3 ? (k + j) % 2 === 0 : (k + j) % 4 === 0;
+    }
+    return out;
+  }
+
   function ratingFor(bias: number): number {
     const r = Math.round(bias + (rnd() - 0.5) * 2.2);
     return Math.max(1, Math.min(5, r));
@@ -372,7 +381,7 @@ export async function seedSampleData(deps: Deps): Promise<SampleSummary> {
       await db.insert(reviews).values({
         id: rid, publicId: randomId(8), listingId: id, authorId: author, status: 'published',
         source: k % 9 === 4 ? 'invited' : k % 13 === 7 ? 'incentivized' : 'organic',
-        rating, parts, needAnswers: answersFor(l.cat, place), recommendScore: Math.min(10, rating * 2 + (rnd() < 0.5 ? 0 : -1)),
+        rating, parts, needAnswers: answersFor(l.cat, place), featureThumbs: thumbsFor(l.features, k, rating), recommendScore: Math.min(10, rating * 2 + (rnd() < 0.5 ? 0 : -1)),
         title: rating >= 4 ? pickOne(titles.good) : rating === 3 ? pickOne(titles.mid) : pickOne(titles.low),
         likesText: pickOne(text.likes)(l.name, feature), dislikesText: pickOne(text.dislikes)(l.name), problemText: pickOne(text.problems),
         relationship: rnd() < 0.85 ? 'use_now' : 'used_before', usageDuration: pickOne(['6_12m', '1_2y', '2y_plus', '1_6m'] as const),

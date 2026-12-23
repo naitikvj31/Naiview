@@ -142,6 +142,14 @@ export const NEED_ANSWERS: Opt[] = [
   ['na', 'Didn’t need it'],
 ];
 
+/** Thumbs on the product's own features: optional, and up to this many in one review (section 48). */
+export const FEATURE_THUMBS_MAX = 5;
+export const THUMB_ANSWERS: Opt[] = [
+  ['up', 'Liked it'],
+  ['down', 'Didn’t like it'],
+  ['na', 'Didn’t use it'],
+];
+
 export interface ReviewForm {
   relationship: string;
   role: string;
@@ -153,6 +161,8 @@ export interface ReviewForm {
   needs: Record<string, string>;
   rating: string;
   parts: Record<string, string>;
+  /** By the feature's words. */
+  features: Record<string, string>;
   recommend: string;
   title: string;
   likes: string;
@@ -165,7 +175,7 @@ export interface ReviewForm {
 
 export const EMPTY_FORM: ReviewForm = {
   relationship: '', role: '', frequency: '', duration: '', companySize: '', industry: '', needs: {}, rating: '',
-  parts: {}, recommend: '', title: '', likes: '', dislikes: '', problem: '', outsideReward: '',
+  parts: {}, features: {}, recommend: '', title: '', likes: '', dislikes: '', problem: '', outsideReward: '',
   display: '', honest: false,
 };
 
@@ -179,6 +189,7 @@ export interface ValidReview {
   needAnswers: Record<string, boolean>;
   rating: number;
   parts: PartRatings;
+  featureThumbs: Record<string, boolean>;
   recommend: number;
   title: string;
   likes: string;
@@ -206,7 +217,12 @@ function textRule(errors: StepError[], field: 'title' | 'likes' | 'dislikes' | '
  * Every rule in section 48, enforced on the server with the same messages the form shows.
  * Errors come back in step order, so "Send" can jump to the first step with a problem.
  */
-export function validateReview(f: ReviewForm, names: { product: string; company: string }, needIds: string[] = []): { ok: true; value: ValidReview } | { ok: false; errors: StepError[] } {
+export function validateReview(
+  f: ReviewForm,
+  names: { product: string; company: string },
+  needIds: string[] = [],
+  features: readonly string[] = [],
+): { ok: true; value: ValidReview } | { ok: false; errors: StepError[] } {
   const errors: StepError[] = [];
   const P = names.product;
 
@@ -248,6 +264,16 @@ export function validateReview(f: ReviewForm, names: { product: string; company:
     else if (/^[1-5]$/.test(v)) parts[key] = Number(v);
     else errors.push({ step: 3, field: `part_${key}`, message: `Rate ${label.toLowerCase()}, or choose Didn’t use it.` });
   }
+  // Only the product's current features count; a thumb on anything else is ignored.
+  const featureThumbs: Record<string, boolean> = {};
+  for (const name of features) {
+    const v = f.features[name];
+    if (v === 'up' || v === 'down') featureThumbs[name] = v === 'up';
+  }
+  const thumbs = Object.keys(featureThumbs).length;
+  if (thumbs > FEATURE_THUMBS_MAX) {
+    errors.push({ step: 3, field: 'features', message: `Rate up to ${FEATURE_THUMBS_MAX} features. You rated ${thumbs}: choose Didn’t use it for the rest.` });
+  }
 
   // Step 4: in the reviewer's words
   const title = tidyText(f.title).replace(/\n+/g, ' ');
@@ -281,6 +307,7 @@ export function validateReview(f: ReviewForm, names: { product: string; company:
       needAnswers,
       rating,
       parts,
+      featureThumbs,
       recommend,
       title,
       likes,

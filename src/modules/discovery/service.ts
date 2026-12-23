@@ -19,6 +19,7 @@ export async function refreshListingStats(deps: Deps, listingId: string): Promis
   const stars: [number, number, number, number, number] = [0, 0, 0, 0, 0];
   const parts: Record<string, SumCount> = {};
   const needs: Record<string, NeedCount> = {};
+  const features: Record<string, NeedCount> = {};
   const sources: Record<string, SumCount> = {};
   let ratingSum = 0;
   let weightedSum = 0;
@@ -47,6 +48,11 @@ export async function refreshListingStats(deps: Deps, listingId: string): Promis
       n.total += 1;
       if (works) n.yes += 1;
     }
+    for (const [name, up] of Object.entries(f.featureThumbs)) {
+      const t = (features[name] ??= { yes: 0, total: 0 });
+      t.total += 1;
+      if (up) t.yes += 1;
+    }
     const s = (sources[f.source] ??= { sum: 0, count: 0 });
     s.sum += f.rating;
     s.count += 1;
@@ -61,6 +67,7 @@ export async function refreshListingStats(deps: Deps, listingId: string): Promis
     starCounts: stars,
     parts,
     needs,
+    features,
     promoters,
     sources,
     verifiedCount: verified,

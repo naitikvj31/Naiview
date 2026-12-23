@@ -4,7 +4,7 @@ import { formatDate, formatUsd, num, plural } from '../../platform/text';
 import { Alert, Bar, Card, Chip, Crumbs, Icon, iconName, KeyValue, LinkButton, LogoTile, RatingLine, SelectField, Stars, WorksFor } from '../../views/ui';
 import { type CategoryRow, isListed, type ListingRow, type NeedRow, type PricingPlan } from '../catalog';
 import { PARTS, REPLY_RATE, type ReplyRow, ReviewCard, type ReviewRow } from '../reviews';
-import { avg, comparePath, enoughAnswers, type NeedAnswers, NEEDS, pct, promiseState, type PromiseState } from './domain';
+import { avg, comparePath, enoughAnswers, MIN_ANSWERS_SHOWN, type NeedAnswers, NEEDS, pct, promiseState, type PromiseState } from './domain';
 import type { Place, Ranked, StatsRow } from './service';
 
 export type LinkMap = Map<string, string>;
@@ -741,9 +741,9 @@ function RatingsCard(props: { stats: StatsRow | undefined; name: string }) {
             rows={[
               ...PARTS.map(([k, label]): [string, Child] => {
                 const p = s.parts[k];
-                return [label, p && p.count ? (p.sum / p.count).toFixed(1) : '—'];
+                return [label, p && p.count >= MIN_ANSWERS_SHOWN ? (p.sum / p.count).toFixed(1) : '—'];
               }),
-              ['Would recommend (9 or 10)', `${pct(s.promoters, count)}%`],
+              ['Would recommend (9 or 10)', count >= MIN_ANSWERS_SHOWN ? `${pct(s.promoters, count)}%` : '—'],
             ]}
           />
         </div>
@@ -965,11 +965,18 @@ export function ProductPage(props: {
             <Card id="features">
               <h2 class="h2">Features</h2>
               <ul class="checklist feature-grid">
-                {attrs.features.map((x) => (
-                  <li>
-                    <Icon name="check" /> {x}
-                  </li>
-                ))}
+                {attrs.features.map((x) => {
+                  const t = s?.features[x];
+                  return (
+                    <li>
+                      <Icon name="check" />
+                      <span>
+                        {x}
+                        {t && t.total >= MIN_ANSWERS_SHOWN ? <span class="small"> · liked by {pct(t.yes, t.total)}% of {t.total}</span> : null}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </Card>
           ) : null}
@@ -1274,7 +1281,7 @@ export function ComparePage(props: { items: Ranked[]; category: CategoryRow | un
   const enough = (r: Ranked) => (r.stats?.reviewCount ?? 0) >= 3;
   const part = (k: string) => (r: Ranked) => {
     const p = r.stats?.parts[k];
-    return enough(r) && p && p.count ? (p.sum / p.count).toFixed(1) : 'Not enough reviews';
+    return enough(r) && p && p.count >= MIN_ANSWERS_SHOWN ? (p.sum / p.count).toFixed(1) : 'Not enough reviews';
   };
   const share = (k: string) => (r: Ranked) => {
     const n = r.stats?.sources[k]?.count ?? 0;

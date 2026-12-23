@@ -10,7 +10,7 @@ import { emit } from '../../platform/store';
 import { allNeeds, listingsByIds } from '../catalog';
 import { forgetScores } from '../trust';
 import {
-  COMPANY_SIZE, DECISION_REASONS, type DecisionReason, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, RELATIONSHIP, REPORT_REASON_SHORT, ROLES,
+  COMPANY_SIZE, DECISION_REASONS, type DecisionReason, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, RELATIONSHIP, REPORT_REASON_SHORT, ROLES, THUMB_ANSWERS,
 } from './domain';
 import { editsExport, eraseEdits } from './edits';
 import { readProof } from './proofs';
@@ -68,6 +68,7 @@ export async function reviewsExport(db: Db, authorId: string) {
       dislikes: r.dislikesText,
       problemItSolves: r.problemText,
       doesTheJob: Object.fromEntries(Object.entries(r.needAnswers).map(([id, works]) => [needName.get(id) ?? id, labelOf(NEED_ANSWERS, works ? 'yes' : 'no') ?? String(works)])),
+      features: Object.fromEntries(Object.entries(r.featureThumbs).map(([name, up]) => [name, labelOf(THUMB_ANSWERS, up ? 'up' : 'down') ?? String(up)])),
       aboutYou: {
         relationship: labelOf(RELATIONSHIP(company), r.relationship),
         role: labelOf(ROLES, r.reviewerRole),

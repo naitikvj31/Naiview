@@ -548,6 +548,14 @@ Sources of truth:
   - Not built: tapping a star row, feature thumbs, the “How we count” panel and a written summary.
   - Lighter pages to pay for it: icons no longer carry `focusable="false"`, a leftover for Internet Explorer. That is 18 bytes on each of the 151 icons of a product page, so the product page went from 209.7 KB to 207.5 KB, and every other page lost a little too.
   - Checks: 981 tests, 576 browser tests (292 desktop, 284 phone), Selenium 506 checks in Firefox and 631 in Chrome. Lighthouse 100 on all 22 runs; product page 207.5 KB, script 16.2 KB. Worker 820.4 KiB gzip.
+- [x] Feature thumbs (sections 48 and 52; screens K03, K08, K10), 2026-12-23.
+  - The review form's “Rate each part” step asks about each of the product's features: Liked it, Didn’t like it or Didn’t use it. Optional, up to 5; a sixth sends the form back with every tap kept.
+  - Kept by the feature's words, in their own column, so they count on their own. Only the product's current features count; a feature renamed later starts again.
+  - The product page's Features card says “liked by 80% of 5” once a feature has 5 thumbs. Each review shows a line, “Liked: … · Didn’t like: …”.
+  - Section 52 thresholds now hold on the product and compare pages: a part's average and the recommend share show from 5 answers, “—” before that.
+  - Businesses see a Features card in review insights, hidden under 5 thumbs like every other group, and the CSV has a row per feature. Moderators see the thumbs on the desk, and the reviewer's data download includes them.
+  - Sample reviews carry thumbs worked out from their place and stars, so every other sample value stays the same.
+  - Checks: 987 tests, 576 browser tests (292 desktop, 284 phone; the reviewer flow taps thumbs), Selenium 506 checks in Firefox and 631 in Chrome. Lighthouse 100 on all 22 runs; product page 208.9 KB, still under this morning's 209.7 KB. Worker 821.6 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -587,7 +595,6 @@ Sources of truth:
 
 ## Loop backlog (after the first slice)
 
-- feature thumbs
 - Hindi pages
 - React dashboard
 - Ask NaiView

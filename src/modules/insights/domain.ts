@@ -23,6 +23,8 @@ export interface Fact {
   parts: Record<string, number>;
   /** By need id: true when it does the job. Needs the reviewer never had are left out. */
   needAnswers: Record<string, boolean>;
+  /** By feature: true is thumbs up. */
+  featureThumbs: Record<string, boolean>;
   recommendScore: number;
   source: string;
   companySizeBand: string | null;
@@ -56,6 +58,15 @@ export interface Summary {
   sources: Group[];
   sizes: Group[];
   needs: NeedGroup[];
+  /** The product's features: the share of thumbs up. */
+  features: ThumbGroup[];
+}
+
+export interface ThumbGroup {
+  label: string;
+  /** Null when under MIN_GROUP thumbs. */
+  count: number | null;
+  liked: number | null;
 }
 
 export interface Window {
@@ -82,7 +93,7 @@ export interface Need {
   promised: boolean;
 }
 
-export function summarize(facts: Fact[], parts: [string, string][], sources: [string, string][], sizes: [string, string][], needs: Need[] = []): Summary {
+export function summarize(facts: Fact[], parts: [string, string][], sources: [string, string][], sizes: [string, string][], needs: Need[] = [], features: readonly string[] = []): Summary {
   const big = facts.length >= MIN_GROUP;
   return {
     count: facts.length,
@@ -99,6 +110,11 @@ export function summarize(facts: Fact[], parts: [string, string][], sources: [st
       const answers = facts.flatMap((f) => (n.id in f.needAnswers ? [f.needAnswers[n.id]] : []));
       const big = answers.length >= MIN_GROUP;
       return { key: n.id, label: n.name, promised: n.promised, count: big ? answers.length : null, works: big ? answers.filter(Boolean).length / answers.length : null };
+    }),
+    features: features.map((name) => {
+      const thumbs = facts.flatMap((f) => (name in f.featureThumbs ? [f.featureThumbs[name]] : []));
+      const big = thumbs.length >= MIN_GROUP;
+      return { label: name, count: big ? thumbs.length : null, liked: big ? thumbs.filter(Boolean).length / thumbs.length : null };
     }),
   };
 }
@@ -180,7 +196,7 @@ export function byMonth(facts: Fact[]): Group[] {
   return [...months].map(([k, ratings]) => group(k, k, ratings));
 }
 
-/** Totals only: stars, part ratings, sources, sizes, months and link counts. Never a name, email or phone number. */
+/** Totals only: stars, part ratings, needs, feature thumbs, sources, sizes, months and link counts. Never a name, email or phone number. */
 export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to: Date; summary: Summary; months: Group[]; funnel: Funnel }): string {
   const s = o.summary;
   const hidden = 'Under 5';
@@ -197,6 +213,7 @@ export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to
   groups('Company size', s.sizes);
   groups('Month', o.months);
   s.needs.forEach((g) => rows.push(['Does it do the job', g.label, g.count ?? hidden, g.works === null ? '' : `${pct(g.works)} say it works`]));
+  s.features.forEach((g) => rows.push(['Feature', g.label, g.count ?? hidden, g.liked === null ? '' : `${pct(g.liked)} liked it`]));
   for (const [k, label] of STEPS) rows.push(['One-time links', label, o.funnel[k], '']);
   return toCsv(rows);
 }

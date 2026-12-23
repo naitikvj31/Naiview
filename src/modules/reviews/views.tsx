@@ -8,7 +8,7 @@ import {
 } from '../../views/ui';
 import {
   APPEAL_MAX, APPEAL_MIN, COMPANY_SIZE, describeFile, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
-  RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, writingSuggestions,
+  RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, THUMB_ANSWERS, writingSuggestions, FEATURE_THUMBS_MAX,
   proofOf, reportPriority, REQUEST, reviewRef, EDIT_REASON_OPTS, EDIT_WINDOW_DAYS, EDITS_ALLOWED, type EditForm, STARS_AFTER_REPLY_DAYS, BADGE_RULES,
 } from './domain';
 import type { EditRow, EditState } from './edits';
@@ -27,6 +27,8 @@ export interface ListingSummary {
   categoryName: string;
   logoColor: string;
   priceNote: string | null;
+  /** The product's features, for thumbs up or down. */
+  features: string[];
 }
 
 function Stepper(props: { bad: Set<number> }) {
@@ -293,6 +295,35 @@ export function WritePage(props: {
                     ))}
                   </div>
                 </fieldset>
+                {l.features.length ? (
+                  <fieldset class="fs" id="f-features">
+                    <legend>
+                      Features you used<span class="opt"> (optional)</span>
+                    </legend>
+                    <span class="hint">Thumbs up or down on up to {FEATURE_THUMBS_MAX}. Leave the rest.</span>
+                    {errFor(e, 'features') ? (
+                      <span class="err">
+                        <Icon name="alert" size={14} />
+                        {errFor(e, 'features')}
+                      </span>
+                    ) : null}
+                    <div class="need-asks">
+                      {l.features.map((name, i) => (
+                        <div class="need-ask">
+                          <span class="label" id={`l-feat_${i}`}>{name}</span>
+                          <div class="seg seg-3" role="radiogroup" aria-labelledby={`l-feat_${i}`}>
+                            {THUMB_ANSWERS.map(([v, t]) => (
+                              <label>
+                                <input type="radio" name={`feat_${i}`} value={v} checked={f.features[name] === v} />
+                                <span>{t}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </fieldset>
+                ) : null}
               </Step>
 
               <Step n={4} title="In your words">
@@ -998,6 +1029,9 @@ export function ReviewCard(props: {
   const used = labelOf(DURATION, r.usageDuration);
   const proof = proofOf(r);
   const parts = Object.entries(r.parts).filter(([, v]) => v > 0);
+  const thumbs = Object.entries(r.featureThumbs);
+  const liked = thumbs.filter(([, up]) => up).map(([name]) => name);
+  const disliked = thumbs.filter(([, up]) => !up).map(([name]) => name);
   return (
     <article class={props.bare ? 'review' : 'card review'} id={`r-${r.publicId}`}>
       <div class="review-head">
@@ -1075,6 +1109,7 @@ export function ReviewCard(props: {
           {parts.map(([k, v]) => `${PART_LABEL[k] ?? k} ${v}/5`).join(' · ')} · Would recommend: {r.recommendScore}/10
         </p>
       ) : null}
+      {thumbs.length ? <p class="small">{[liked.length ? `Liked: ${liked.join(', ')}` : '', disliked.length ? `Didn’t like: ${disliked.join(', ')}` : ''].filter(Boolean).join(' · ')}</p> : null}
       {reply ? (
         <section class="reply" aria-label={`Reply from ${reply.vendorName}`}>
           <p class="reply-head">

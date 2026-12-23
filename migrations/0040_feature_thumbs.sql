@@ -1,0 +1,2 @@
+ALTER TABLE "discovery"."listing_stats" ADD COLUMN "features" jsonb DEFAULT '{}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "reviews"."reviews" ADD COLUMN "feature_thumbs" jsonb DEFAULT '{}'::jsonb NOT NULL;

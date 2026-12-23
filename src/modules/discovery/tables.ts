@@ -29,6 +29,8 @@ export const listingStats = discovery.table('listing_stats', {
   parts: jsonb('parts').notNull().$type<Record<string, SumCount>>().default({}),
   /** Answers by need id. */
   needs: jsonb('needs').notNull().$type<Record<string, NeedCount>>().default({}),
+  /** Thumbs by feature: yes is thumbs up. */
+  features: jsonb('features').notNull().$type<Record<string, NeedCount>>().default({}),
   promoters: integer('promoters').notNull().default(0),
   sources: jsonb('sources').notNull().$type<Record<string, SumCount>>().default({}),
   verifiedCount: integer('verified_count').notNull().default(0),

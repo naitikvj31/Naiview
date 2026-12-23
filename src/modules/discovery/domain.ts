@@ -14,6 +14,8 @@ export function adjustedScore(weightedSum: number, weightTotal: number, category
 
 /** Section 8: with fewer than 3 published reviews no average is shown. */
 export const MIN_REVIEWS_FOR_AVERAGE = 3;
+/** Section 52: a part's average, the recommend share and a feature's thumbs show from this many answers. */
+export const MIN_ANSWERS_SHOWN = 5;
 
 export const INDEX_RULES = {
   /** Product reviews: 3+ published reviews. */

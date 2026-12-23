@@ -104,7 +104,8 @@ async function journeys(name) {
     await pick('relationship', 'use_now'); await choose('#f-role', 'manager'); await choose('#f-frequency', 'daily'); await pick('duration', '1_2y'); await next(1);
     check('step 2 opens', await (await $('#step-2')).isDisplayed());
     await pick('rating', '4'); await pick('recommend', '8'); await next(2);
-    for (const f of await d.executeScript(`return [...document.querySelectorAll('[id^="f-part_"]')].map(e=>e.id)`)) await click(`#${f} label:has(input[value="4"])`); await next(3);
+    for (const f of await d.executeScript(`return [...document.querySelectorAll('[id^="f-part_"]')].map(e=>e.id)`)) await click(`#${f} label:has(input[value="4"])`);
+    if (await has('#f-features')) await click('#f-features label:has(input[name="feat_0"][value="up"])'); await next(3);
     await type('#f-title', title);
     await type('#f-likes', `${title}. The board is clear and our five sales people learned it in one afternoon without training.`);
     await type('#f-dislikes', 'Reports take a few seconds to load when the pipeline has many deals.');

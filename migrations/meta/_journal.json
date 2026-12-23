@@ -281,6 +281,13 @@
       "when": 1798025715465,
       "tag": "0039_status_page",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798029994775,
+      "tag": "0040_feature_thumbs",
+      "breakpoints": true
     }
   ]
 }
