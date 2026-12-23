@@ -200,6 +200,9 @@ export async function teamsOf(deps: Pick<Deps, 'db'>, userId: string) {
 
 export const leaveAllTeams = repo.leaveAllTeams;
 
+/** Who handles requests from buyers (B04): a business's active owners and admins. */
+export const leadHandlers = (deps: Pick<Deps, 'db'>, vendorId: string) => repo.activeWithRoles(deps.db, vendorId, ['owner', 'admin']);
+
 /** Records the network a team member opened business pages from, for every business they are active in. */
 export async function noteNetwork(deps: Deps, userId: string, prefix: string): Promise<void> {
   const ids = (await repo.membershipsOf(deps.db, userId)).filter((m) => m.status === 'active').map((m) => m.vendorId);

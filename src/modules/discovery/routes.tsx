@@ -10,7 +10,7 @@ import {
   allCategories, allNeeds, type CategoryRow, categoryById, categoryBySlug, firstNeeds, type ListingRow, isListed, isPublicListing, listingById, listingBySlug, listingCounts,
   type NeedRow, needsOf, searchCategories, searchListings, searchNeeds, slugRedirect,
 } from '../catalog';
-import { visitLinks } from '../commerce';
+import { requestsOpen, visitLinks } from '../commerce';
 import { ARTICLES } from '../help';
 import { listPublished, profileLinksFor, removedNotes, repliesFor, replyRateFor, type SortKey } from '../reviews';
 import { COMPARE_MAX, comparePath, enoughAnswers, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, SITEMAP, titleYear } from './domain';
@@ -286,7 +286,7 @@ export function discoveryRoutes() {
     if (page > pages) return notFound(c);
     const shown = [l.id, ...all.filter((x) => x.id !== l.id).slice(0, 4).map((x) => x.id)];
     const filtered = filters.sort !== 'recent' || filters.source !== '' || filters.rating !== 0;
-    const [[own, ...alternatives], links, replies, replyRate, removed, profiles] = await Promise.all([
+    const [[own, ...alternatives], links, replies, replyRate, removed, profiles, demo] = await Promise.all([
       loadRanked(deps.db, shown),
       // Suspended and discontinued listings have no website button.
       visitLinks(deps.db, isListed(l) ? shown : shown.slice(1)),
@@ -295,6 +295,7 @@ export function discoveryRoutes() {
       l.state === 'claimed' ? replyRateFor(deps, l) : Promise.resolve(null),
       page === 1 && !filtered ? removedNotes(deps.db, l.id) : Promise.resolve([]),
       profileLinksFor(deps, list.items),
+      requestsOpen(deps.db, l),
     ]);
     const s = own?.stats;
     const count = s?.reviewCount ?? 0;
@@ -369,6 +370,7 @@ export function discoveryRoutes() {
         perPage={PER_PAGE}
         filters={filters}
         visit={links.get(l.id)}
+        demo={demo}
         alternatives={alternatives}
         altLinks={links}
         removed={removed}

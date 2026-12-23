@@ -134,11 +134,12 @@ export function pageRoutes() {
           <li>A cookie with a short code for each account that signed in on your browser, so we can tell you when a browser we don’t know signs in. It holds no name or email.</li>
           <li>On business pages, a cookie with your browser’s time zone (such as Asia/Kolkata), so dates, times and reports show in your own time.</li>
           <li>The products you save to your shortlist, and your notes on them. No business sees them.</li>
+          <li>If you ask a business for a demo or a pricing call: your name, your email, and the company, phone and message you add. Stored encrypted, and shared only with that business’s owners and admins, after you tick the box.</li>
           <li>Only if you turn on a public profile: a page with your name as you show it, when you joined, and the reviews you wrote under that name. Search engines are asked not to list it, and turning it off takes it down at once.</li>
           <li>If you report a scam: what you wrote, and your email if you give it. Stored encrypted; only NaiView staff read it.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
-        <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
+        <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found, unless you send them a request for a demo or a pricing call. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
         <h2 class="h2">What NaiView staff see</h2>
         <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data. You can appeal a lock once within 30 days, and a trust lead who didn’t lock it decides.</p>
         <h2 class="h2">How long we keep it</h2>
@@ -151,6 +152,7 @@ export function pageRoutes() {
           <li>Reviewer badges: while their rule holds, until you delete your account.</li>
           <li>The known-browser and time zone cookies: one year in your browser.</li>
           <li>Your shortlist and notes: until you remove them or delete your account.</li>
+          <li>A request to a business: your details until you withdraw it, delete your account, or a year passes. The business keeps that a request came, and what it did with it. What it copied into its own tools is up to the business.</li>
           <li>Scam reports: one year.</li>
           <li>Grievances: your name, email and complaint, until one year after our decision.</li>
           <li>An appeal against a locked account: until one year after our decision, or until you delete your account.</li>

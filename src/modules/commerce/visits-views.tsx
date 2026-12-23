@@ -1,6 +1,6 @@
 /** Screen C02: visits NaiView sends to a business's website, checked for bots. */
 import { num } from '../../platform/text';
-import { Bar, Card, Crumbs, Icon, LinkButton, SelectField } from '../../views/ui';
+import { Bar, Card, Crumbs, Icon, LinkButton, SelectField, Stat } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { ZONES, zoneLabel } from '../../platform/zone';
 import { NOT_COUNTED, VISITS, type Visits } from './domain';
@@ -20,16 +20,6 @@ const SHOWS = [
 
 const pct = (n: number, of: number) => (of ? `${((n / of) * 100).toFixed(1)}%` : '0%');
 const dayLabel = (d: string) => new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
-
-function Tile(props: { label: string; value: string; note: string }) {
-  return (
-    <Card tag="div" class="stat">
-      <span class="l">{props.label}</span>
-      <span class="n">{props.value}</span>
-      <span class="l">{props.note}</span>
-    </Card>
-  );
-}
 
 function Chart(props: { v: Visits; by: By; picked: boolean }) {
   const days = props.v.perDay.slice(-VISITS.chartDays);
@@ -182,10 +172,10 @@ export function VisitsPage(props: { listing: ListingRow; v: Visits; by: By; hasL
       ) : (
         <>
           <div class="cards cards-stats">
-            <Tile label="Visits sent to your website" value={num(v.all)} note="Last 30 days" />
-            <Tile label="Counted after checks" value={num(v.counted)} note={removed ? `${num(removed)} not counted: bots, previews, repeats` : 'None removed'} />
-            <Tile label="Top page" value={page ? page[0] : '—'} note={page ? `${pct(page[1], v.counted)} of counted visits` : 'Nothing counted yet'} />
-            <Tile label="On a phone" value={pct(phone, v.counted)} note={`${num(phone)} counted visits`} />
+            <Stat label="Visits sent to your website" value={num(v.all)} note="Last 30 days" />
+            <Stat label="Counted after checks" value={num(v.counted)} note={removed ? `${num(removed)} not counted: bots, previews, repeats` : 'None removed'} />
+            <Stat label="Top page" value={page ? page[0] : '—'} note={page ? `${pct(page[1], v.counted)} of counted visits` : 'Nothing counted yet'} />
+            <Stat label="On a phone" value={pct(phone, v.counted)} note={`${num(phone)} counted visits`} />
           </div>
           <Chart v={v} by={props.by} picked={props.picked} />
           <div class="two-col">

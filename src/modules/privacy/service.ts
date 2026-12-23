@@ -15,6 +15,7 @@ import { emailDate, sendEmail } from '../../views/email/send';
 import {
   accountExport, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
+import { eraseLeadsOf, leadsExport } from '../commerce';
 import { badgesExport, eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, reportsExport, reviewsExport, votesExport } from '../reviews';
 import { forgetInvitee, invitesExport } from '../invites';
 import { forgetShortlist, hiddenSuggestionsExport, shortlistExport } from '../shortlists';
@@ -132,7 +133,7 @@ export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise
 }
 
 const README: Record<ExportPart, string> = {
-  account: 'account.json: your profile, your email choices and the business teams you belong to; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; suggestions-hidden.json: products you told us you don’t use',
+  account: 'account.json: your profile, your email choices and the business teams you belong to; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for; suggestions-hidden.json: products you told us you don’t use',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; badges.json: the reviewer badges you hold',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on',
   signins: 'sign-ins.json: the devices you signed in on, and what you did with your account',
@@ -150,6 +151,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'account.json', data: json({ ...me.account, businessTeams: await teamsOf(deps, row.userId) }) });
       entries.push({ name: 'review-invites.json', data: json(await invitesExport(deps, row.userId)) });
       entries.push({ name: 'shortlist.json', data: json(await shortlistExport(deps.db, row.userId)) });
+      entries.push({ name: 'requests.json', data: json(await leadsExport(deps, row.userId)) });
       entries.push({ name: 'suggestions-hidden.json', data: json(await hiddenSuggestionsExport(deps.db, row.userId)) });
     }
     if (part === 'reviews') {
@@ -282,6 +284,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     const reviews = await eraseAuthor(tx, user.id, keep, now);
     await forgetVoter(tx, user.id);
     await forgetShortlist(tx, user.id);
+    await eraseLeadsOf(tx, user.id, now);
     const teams = await leaveAllTeams(tx, user.id);
     await forgetUser(tx, user.id);
     await forgetInvitee(tx, user.emailHash, now);

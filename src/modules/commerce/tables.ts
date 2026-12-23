@@ -58,3 +58,45 @@ export const blockedDomains = commerce.table('blocked_domains', {
   approvedBy: uuid('approved_by'),
   createdAt: ts('created_at').notNull().defaultNow(),
 });
+
+export const LEAD_KINDS = ['demo', 'pricing'] as const;
+export type LeadKind = (typeof LEAD_KINDS)[number];
+export const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'won', 'lost', 'withdrawn'] as const;
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+
+/**
+ * A buyer asking a business for a demo or a pricing call (B04, section 84). The buyer's details are encrypted and
+ * shared only with the business's owners and admins. Withdrawing, deleting the account, or a year passing wipes them.
+ */
+export const leads = commerce.table(
+  'leads',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    listingId: uuid('listing_id').notNull(),
+    vendorId: uuid('vendor_id').notNull(),
+    buyerId: uuid('buyer_id'),
+    kind: text('kind').notNull().$type<LeadKind>(),
+    /** Name, email, company, phone and message, as JSON; null once wiped. */
+    detailsEnc: text('details_enc'),
+    status: text('status').notNull().$type<LeadStatus>().default('new'),
+    statusBy: uuid('status_by'),
+    createdAt: ts('created_at').notNull(),
+    updatedAt: ts('updated_at').notNull(),
+    wipedAt: ts('wiped_at'),
+  },
+  (t) => [
+    check('leads_kind_ck', sql`${t.kind} in ('demo','pricing')`),
+    check('leads_status_ck', sql`${t.status} in ('new','contacted','qualified','won','lost','withdrawn')`),
+    index('leads_vendor_time_idx').on(t.vendorId, t.createdAt),
+    index('leads_buyer_idx').on(t.buyerId, t.listingId),
+    index('leads_wipe_idx').on(t.createdAt).where(sql`${t.detailsEnc} is not null`),
+  ],
+);
+
+/** Listings whose business turned requests off. */
+export const leadPauses = commerce.table('lead_pauses', {
+  listingId: uuid('listing_id').primaryKey(),
+  pausedBy: uuid('paused_by').notNull(),
+  createdAt: ts('created_at').notNull(),
+});

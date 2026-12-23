@@ -9,7 +9,7 @@ import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders
 import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
 import { listingById, sweepDeclinedDrafts } from './modules/catalog';
-import { commerceRoutes } from './modules/commerce';
+import { commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, passwordRoutes, sweepIdentity, withViewer } from './modules/identity';
@@ -60,7 +60,7 @@ export function createEventBus(): EventBus {
     .on('profile.changed', purgeAuthor)
     .on('category.changed', purgeCategory);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -85,6 +85,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepSafety(deps)),
     ...(await sweepHelp(deps)),
     ...(await sweepTeam(deps)),
+    leadDetails: await sweepLeads(deps),
     declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)),
     rateLimits: await sweepRateLimits(deps.db, now),
     auditChecks: await dailyAuditCheck(deps.db, now),
@@ -112,7 +113,7 @@ export interface AppOptions {
 }
 
 /** Paths that read the session. Public, cacheable pages never do, so they can't leak one person's page to another. */
-const SIGNED_IN_PATHS = ['/signin', '/signin/*', '/signout', '/account', '/account/*', '/business', '/business/*', '/products/:slug/write', '/reviews/*', '/write-a-review', '/appeals/*', '/r/*'];
+const SIGNED_IN_PATHS = ['/signin', '/signin/*', '/signout', '/account', '/account/*', '/business', '/business/*', '/products/:slug/write', '/products/:slug/demo', '/reviews/*', '/write-a-review', '/appeals/*', '/r/*'];
 
 /** Forms are small; anything bigger is refused before it is parsed (section 15). */
 const smallBodies = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.text('Too large', 413) });

@@ -795,6 +795,8 @@ export function ProductPage(props: {
   perPage: number;
   filters: ReviewFilters;
   visit: string | undefined;
+  /** The business takes requests: show Ask for a demo. */
+  demo: boolean;
   alternatives: Ranked[];
   altLinks: LinkMap;
   /** Public notes left where reviews were removed, newest first: shown on the first page when nothing is filtered. */
@@ -869,6 +871,11 @@ export function ProductPage(props: {
               {isListed(l) ? (
                 <LinkButton href={`/account/shortlist?add=${l.slug}`} kind="ghost" size="sm" icon="plus" rel="nofollow">
                   Save to shortlist
+                </LinkButton>
+              ) : null}
+              {props.demo ? (
+                <LinkButton href={`/products/${l.slug}/demo`} kind="ghost" size="sm" rel="nofollow">
+                  Ask for a demo
                 </LinkButton>
               ) : null}
               {l.state === 'unclaimed' ? (

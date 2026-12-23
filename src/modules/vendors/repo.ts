@@ -1,5 +1,5 @@
 /** Vendors' database access. Only this module touches the vendors schema. */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { vendorMembers, vendors } from './tables';
 
@@ -49,6 +49,15 @@ export async function activeOwners(db: Db, vendorId: string): Promise<string[]> 
     .select({ u: vendorMembers.userId })
     .from(vendorMembers)
     .where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.role, 'owner'), eq(vendorMembers.status, 'active')));
+  return rows.map((r) => r.u);
+}
+
+/** Active members of a business holding one of these roles. */
+export async function activeWithRoles(db: Db, vendorId: string, roles: string[]): Promise<string[]> {
+  const rows = await db
+    .select({ u: vendorMembers.userId })
+    .from(vendorMembers)
+    .where(and(eq(vendorMembers.vendorId, vendorId), inArray(vendorMembers.role, roles), eq(vendorMembers.status, 'active')));
   return rows.map((r) => r.u);
 }
 

@@ -450,6 +450,13 @@ Sources of truth:
   - Badges are on the public profile, in the data download (`badges.json`) and erased with the account. One `Stat` in `views/ui` replaces four copies.
   - Not done from R01: invites waiting for the reviewer, and drafts saved on the phone. Review cards don't show badges (product page budget).
   - Checks: 841 tests, 552 browser tests (280 desktop, 272 phone), Selenium 406 checks in Firefox and 489 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged; Worker 741.1 KiB gzip.
+- [x] Requests to a business (B04, H01, H03), 2026-12-23: Ask for a demo on a claimed product page (`/products/{slug}/demo`), My requests (`/account/requests`), and business › Requests (`/business/listings/{slug}/leads`).
+  - A signed-in buyer asks for a product demo or a pricing call; name and email come from the account, company, phone and message are optional, and nothing goes without the consent box (decision 0011).
+  - Details are encrypted and seen only by the business's owners and admins (H01 to each, without the buyer's email); the rest of the team sees counts. H03 confirms to the buyer.
+  - One open request per business in 30 days, 5 a day. The buyer sees Sent, Replied or Closed, and can withdraw: the details go at once, with the account, or after a year.
+  - A business can stop taking requests; the button goes from its page. In the data download (`requests.json`) and the privacy notice.
+  - Not done: time slots from a connected calendar, paying per held demo, refunds, and an inbox across products.
+  - Checks: 856 tests, 554 browser tests (281 desktop, 273 phone), Selenium 421 checks in Firefox and 504 in Chrome. Lighthouse 100 on all 16 runs; the product page is 209.7 KB (0.1 KB for the button, with no icon); Worker 748.4 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -473,14 +480,14 @@ Sources of truth:
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
 - desk imports invites for Review link bursts. invites never imports desk.
 - desk imports identity and reviews for Appeals (O03): appeals against a lock live in identity, review appeals in reviews.
-- privacy also imports shortlists, to put it in the download and erase it.
+- privacy also imports shortlists, to put it in the download and erase it, and commerce for requests to a business.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.
 - Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepTeam`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
 
 ## Next
 
-0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off). Group J (support cases) is a separate team’s work.
+0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J (support cases) is a separate team’s work.
 1. The loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)

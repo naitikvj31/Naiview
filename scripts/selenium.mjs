@@ -118,8 +118,8 @@ async function journeys(name) {
   // One business each: a second person at a domain already on NaiView lists through its team, not alone.
   const NEW = name === 'chrome' ? { name: 'Kosh Ledger Chrome', slug: 'kosh-ledger-chrome', domain: 'koshledger.example' } : { name: 'Bahi Books', slug: 'bahi-books', domain: 'bahibooks.example' };
   const T = name === 'chrome'
-    ? { vote: 'saral-sales', claim: 'chakra-crm', product: 'Chakra CRM', owner: 'farhan@chakracrm.example', company: 'Chakra Systems' }
-    : { vote: 'meghdoot-crm', claim: 'taara-crm', product: 'Taara CRM', owner: 'neha@taaracrm.example', company: 'Taara Technologies' };
+    ? { vote: 'saral-sales', claim: 'chakra-crm', product: 'Chakra CRM', owner: 'farhan@chakracrm.example', company: 'Chakra Systems', lead: { slug: 'saral-books', company: 'Saral Software', owner: 'jatin@saralbooks.example' } }
+    : { vote: 'meghdoot-crm', claim: 'taara-crm', product: 'Taara CRM', owner: 'neha@taaracrm.example', company: 'Taara Technologies', lead: { slug: 'meghdoot-crm', company: 'Meghdoot Cloud', owner: 'arvind@meghdoot.example' } };
   try {
     const caps = await d.getCapabilities();
     part = 'pages';
@@ -170,6 +170,16 @@ async function journeys(name) {
     if (hides.length) { await tap(hides[0]); await see('again.', 'a suggestion can be hidden'); await button('Undo'); await see('It’s back in your suggestions.', 'and brought back'); }
     await d.get(O + '/account/shortlist'); await click('form[action="/account/shortlist/clear"] button'); await see('Your shortlist is deleted.', 'list is deleted');
     await sound('shortlist page');
+
+    part = 'request';
+    const mark = mails().length;
+    await d.get(`${O}/products/${T.lead.slug}/reviews`); await link('Ask for a demo'); await at(/\/demo$/, 'Ask for a demo opens the form'); await sound('request form');
+    await button('Send request'); await see('Tick the box to share your details', 'the consent box is required');
+    await label('Pricing call'); await type('#f-company', 'Ankur Textiles'); await click('#f-consent'); await button('Send request');
+    await at(/\/account\/requests\?sent=[0-9a-z]{6}$/, 'the request is sent'); await see(`Request sent. ${T.lead.company} has it`, 'and confirmed'); await sound('requests page');
+    const lead = await mailTo(T.lead.owner, mark, /asked for a pricing call/);
+    check('the owner gets H01 without the buyer’s email', lead.kind === 'H01' && !lead.text.includes(email));
+    await button(`Withdraw the request to ${T.lead.company}`); await see('Request withdrawn.', 'the request can be withdrawn'); await see('Details deleted', 'and its details go');
 
     part = 'reporter';
     await d.get(O + '/products/patang-crm/reviews?sort=recent');

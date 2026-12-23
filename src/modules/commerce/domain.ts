@@ -1,8 +1,8 @@
-/** Links out of NaiView (sections 84 and 85): link rules, tags, and which clicks count. Pure. */
+/** Links out of NaiView (sections 84 and 85) and requests to a business (B04): rules, tags, and which clicks count. Pure. */
 import type { FieldError } from '../../platform/forms';
-import { containsEmail, containsPhone, hostBelongsTo, isShortener, toCsv } from '../../platform/text';
+import { charCount, containsEmail, containsPhone, hostBelongsTo, isShortener, num, toCsv } from '../../platform/text';
 import { zoneLabel } from '../../platform/zone';
-import { LINK_PURPOSES, type LinkPurpose } from './tables';
+import { LEAD_KINDS, type LeadKind, type LeadStatus, LINK_PURPOSES, type LinkPurpose } from './tables';
 
 export const LINK_ID = /^lnk_[A-Z0-9]{5,10}$/;
 export const LINK_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -181,4 +181,62 @@ export function visitsCsv(name: string, v: Visits): string {
     ...v.byDevice.map(([k, n]) => ['Device', k, n]),
   ];
   return toCsv(rows);
+}
+
+// ---- Requests to a business (B04) ------------------------------------------------------------------------------------
+
+export const LEAD = { perDay: 5, againDays: 30, keepDays: 365, companyMax: 100, messageMax: 1000 } as const;
+
+export const LEAD_KIND_LABEL: Record<LeadKind, string> = { demo: 'Product demo', pricing: 'Pricing call' };
+export const LEAD_KIND_NOTE: Record<LeadKind, string> = {
+  demo: 'A live tour of the parts you ask about.',
+  pricing: 'Plans, discounts and contract terms.',
+};
+
+export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
+  new: 'New',
+  contacted: 'Contacted',
+  qualified: 'Qualified',
+  won: 'Won',
+  lost: 'Lost',
+  withdrawn: 'Withdrawn',
+};
+/** What a business may move a request to. Withdrawn is the buyer's alone. */
+export const LEAD_MOVES = ['new', 'contacted', 'qualified', 'won', 'lost'] as const satisfies readonly LeadStatus[];
+
+export const leadRef = (publicId: string) => `L-${publicId.toUpperCase()}`;
+
+export interface LeadForm {
+  kind: string;
+  company: string;
+  phone: string;
+  message: string;
+  consent: boolean;
+}
+
+export interface LeadDetails {
+  name: string;
+  email: string;
+  company: string;
+  phone: string;
+  message: string;
+}
+
+/** A phone number as people type it: digits with spaces, dashes, brackets and one leading plus; 7 to 15 digits. */
+export function tidyPhone(s: string): string | null {
+  const t = s.trim().replace(/\s+/g, ' ');
+  if (!t) return '';
+  if (!/^\+?[0-9 ()-]+$/.test(t)) return null;
+  const digits = t.replace(/\D/g, '').length;
+  return digits >= 7 && digits <= 15 ? t : null;
+}
+
+export function checkLead(f: LeadForm): FieldError[] {
+  const errors: FieldError[] = [];
+  if (!(LEAD_KINDS as readonly string[]).includes(f.kind)) errors.push({ field: 'kind', message: 'Choose a demo or a pricing call.' });
+  if (charCount(f.company) > LEAD.companyMax) errors.push({ field: 'company', message: `Keep the company name under ${LEAD.companyMax} characters.` });
+  if (tidyPhone(f.phone) === null) errors.push({ field: 'phone', message: 'Enter a phone number with 7 to 15 digits, or leave it empty.' });
+  if (charCount(f.message) > LEAD.messageMax) errors.push({ field: 'message', message: `Keep it under ${num(LEAD.messageMax)} characters.` });
+  if (!f.consent) errors.push({ field: 'consent', message: 'Tick the box to share your details with them, or don’t send the request.' });
+  return errors;
 }

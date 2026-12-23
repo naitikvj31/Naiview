@@ -15,18 +15,18 @@ const DEMO = {
 const demoStream = (forHost: boolean) => (forHost ? 'business' : 'account') as 'business' | 'account';
 
 const H01 = define({
-  ...row('H01', 'New lead', 'Later', 'The assigned rep and the owner', 'A buyer asks for a quote or a call'),
-  sample: { firstName: 'Rahul', product: 'LedgerLeaf', name: 'Kavya Nair', company: 'Northwind Traders', size: '51–200 employees', wants: 'A quote for 25 users', path: '/business/leads/L-6C3H' },
+  ...row('H01', 'New lead', 'Now', 'The owners and admins', 'A buyer asks for a demo or a pricing call'),
+  sample: { firstName: 'Rahul', product: 'LedgerLeaf', name: 'Kavya Nair', company: 'Northwind Traders', wants: 'Product demo', path: '/business/listings/ledgerleaf/leads/6C3H2K' },
   build: (v, ctx) => ({
     stream: 'business',
-    subject: `New lead for ${v.product}: ${v.company}`,
-    preheader: v.wants,
+    subject: `New request for ${v.product}: ${v.wants.toLowerCase()}`,
+    preheader: `${v.name} wants to hear from you.`,
     blocks: [
-      { kind: 'h', text: 'A new lead' },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.name} from ${v.company} wants to hear from you about ${v.product}.` },
-      { kind: 'facts', rows: [['Company', v.company], ['Size', v.size], ['Wants', v.wants]] },
-      { kind: 'button', label: 'Open the lead', href: at(ctx.siteUrl, v.path) },
-      { kind: 'small', text: 'Contact details are in the lead. Duplicate, fake or out-of-scope leads can be refunded within 7 days.' },
+      { kind: 'h', text: 'A new request' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.name} asked for a ${v.wants.toLowerCase()} of ${v.product} on NaiView.` },
+      { kind: 'facts', rows: [['Wants', v.wants], ['Company', v.company]] },
+      { kind: 'button', label: 'Open the request', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'Their email and message are in the request. Use them only for this request; they can withdraw it, and then the details go.' },
     ],
   }),
 });
@@ -48,21 +48,17 @@ const H02 = define({
 });
 
 const H03 = define({
-  ...row('H03', 'Your request was sent', 'Later', 'Buyer', 'A buyer sends a lead; when to expect a reply, also outside working hours'),
-  sample: { firstName: 'Kavya', business: 'Brightdesk Labs', product: 'LedgerLeaf', replyBy: 'Mon 22 Dec 2026, 1:00 pm IST', outsideHours: true },
-  build: (v) => ({
+  ...row('H03', 'Your request was sent', 'Now', 'Buyer', 'A buyer asks a business for a demo or a pricing call'),
+  sample: { firstName: 'Kavya', business: 'Brightdesk Labs', product: 'LedgerLeaf', wants: 'product demo' },
+  build: (v, ctx) => ({
     stream: 'account',
     subject: `${v.business} has your request about ${v.product}`,
-    preheader: `Expect a reply by ${v.replyBy}.`,
+    preheader: 'They reply to you by email.',
     blocks: [
       { kind: 'h', text: 'Your request is sent' },
-      {
-        kind: 'p',
-        text: v.outsideHours
-          ? md`Hi ${v.firstName}, ${v.business} is outside its working hours now, so expect a reply by ${v.replyBy}.`
-          : md`Hi ${v.firstName}, ${v.business} usually replies within a few hours. Expect to hear from them by ${v.replyBy}.`,
-      },
-      { kind: 'small', text: 'We shared your name, work email and message with them, and nothing else.' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we sent ${v.business} your request for a ${v.wants} of ${v.product}. They reply to you by email.` },
+      { kind: 'small', text: 'We shared your name, your email and the details you gave, and nothing else. Withdraw the request any time, and they lose your details.' },
+      { kind: 'button', label: 'See your requests', href: at(ctx.siteUrl, '/account/requests') },
     ],
   }),
 });

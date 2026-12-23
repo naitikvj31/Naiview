@@ -373,6 +373,15 @@ export function vendorRoutes() {
             </div>
           </Card>
           <Card>
+            <h2 class="h2">Requests from buyers</h2>
+            <p class="p">Buyers ask for a demo or a pricing call from your page. Owners and admins see who asked, and get an email each time.</p>
+            <div>
+              <LinkButton href={`/business/listings/${l.slug}/leads`} kind="secondary" icon="mail">
+                See requests
+              </LinkButton>
+            </div>
+          </Card>
+          <Card>
             <h2 class="h2">Review statuses</h2>
             <p class="small">You see counts only. Reviewers’ details and fraud signals are never shared with businesses.</p>
             <div class="chips">

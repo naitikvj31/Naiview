@@ -23,7 +23,7 @@ const ALLOWED: Record<string, string[]> = {
   pages: [],
   staff: [],
   desk: ['staff', 'reviews', 'catalog', 'identity', 'trust', 'safety', 'help', 'invites'],
-  privacy: ['identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists'],
+  privacy: ['identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists', 'commerce'],
   invites: ['catalog', 'identity', 'vendors', 'reviews'],
   insights: ['catalog', 'identity', 'vendors', 'reviews', 'invites'],
   shortlists: ['catalog', 'identity', 'discovery', 'reviews'],
