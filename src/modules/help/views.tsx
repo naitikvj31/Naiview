@@ -1,6 +1,7 @@
 /** Help center pages (screen H01). Work without scripts. */
 import { formatDate, plural } from '../../platform/text';
-import { Alert, Button, Card, Crumbs, CsrfField, ErrorSummary, errFor, type FieldError, Icon, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
+import { type Level, STATUS_PATH, TONE } from '../status';
+import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, type FieldError, Icon, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
 import { type Article, HELP, REASON_LABEL, REASONS, readingMinutes, ROLE_LABEL, ROLES, type Role } from './domain';
 
 export const PATH = '/help';
@@ -50,13 +51,25 @@ function Search(props: { q: string; error?: string }) {
   );
 }
 
-export function HelpHome(props: { role: Role; q: string; results: Article[] | null; tooShort: boolean; items: Article[] }) {
+/** What the status page says now, so nobody files a case about a known problem. */
+function StatusLine(props: { status: { level: Level; title: string | null } }) {
+  const s = props.status;
+  const text = s.level === 'ok' ? 'All systems working' : s.level === 'maintenance' ? 'Planned maintenance under way' : (s.title ?? 'More than one problem right now');
+  return (
+    <p class="small">
+      <Chip tone={TONE[s.level]}>{text}</Chip> <a href={STATUS_PATH}>NaiView status</a>
+    </p>
+  );
+}
+
+export function HelpHome(props: { status: { level: Level; title: string | null }; role: Role; q: string; results: Article[] | null; tooShort: boolean; items: Article[] }) {
   const searching = props.results !== null;
   return (
     <div class="wrap">
       <div class="stack stack-sm">
         <h1 class="h1">How can we help?</h1>
         <p class="sub">Short answers about reviews, your account and your business page.</p>
+        <StatusLine status={props.status} />
       </div>
       <div class="two-col">
         <div class="main">

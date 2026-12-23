@@ -207,6 +207,12 @@ async function journeys(name) {
     await type('#f-text', 'offers@naiveiw.com asked us to pay by UPI to take down a one-star review.'); await button('Send report');
     await see('Your report is SC-', 'the report gets a number'); await sound('scam check page');
 
+    part = 'status';
+    await d.get(O + '/'); await link('NaiView status'); await at(/\/status$/, 'the footer opens the status page'); await sound('status page');
+    await see('Each part of NaiView, last 90 days', 'it lists each part of NaiView');
+    check('each of the 6 parts has 90 days of bars', (await d.findElements(By.css('svg[aria-label*="last 90 days"]'))).length === 6);
+    await d.get(O + '/status?tz=Asia/Kolkata'); await see('<option value="Asia/Kolkata" selected="">India</option>', 'times can be shown in another zone');
+
     part = 'grievance';
     await d.get(O + '/'); await link('Grievance Officer'); await at(/\/trust\/grievance$/, 'the footer opens the Grievance Officer'); await sound('grievance page');
     await button('Send to the Grievance Officer'); await see('Choose what it is about.', 'an empty grievance lists its problems');
@@ -465,6 +471,20 @@ async function journeys(name) {
       await tap(await d.findElement(By.xpath('//tr[contains(.,"Rohan Gupta")]//a[starts-with(normalize-space(),"Manage")]'))); await at(/\/team\/[0-9a-f-]{36}$/, 'their page opens');
       await click('input[name=roles][value=moderator]'); await click('input[name=roles][value=support]'); await button('Save roles'); await see('Roles saved.', 'roles change');
       await click('input[name=confirm]'); await button('Remove access'); await at(/\/team\?done=removed$/, 'access is removed'); await see('1 person left the team: Rohan Gupta.', 'the list says who left');
+      part = 'status posts';
+      const deskOrigin = new URL(await d.getCurrentUrl()).origin;
+      await d.get(deskOrigin + '/incidents'); await see('<h1 class="h1">Status page</h1>', 'an admin opens the status page posts');
+      await d.get(deskOrigin + '/incidents/new'); await button('Post it'); await see('Choose at least one part of NaiView.', 'an empty problem lists its problems');
+      const problem = `Emails are late (${name})`;
+      await type('#f-title', problem); await click('input[name=parts][value=emails]'); await pick('impact', 'slow');
+      await type('#f-body', 'Sign-in codes take up to 5 minutes to arrive. Everything else works.'); await button('Post it');
+      await see('It’s on the public status page now.', 'the problem is posted');
+      const incident = (await d.getCurrentUrl()).split('?')[0];
+      await d.get(O + '/status'); await see(problem, 'the public page shows it at once');
+      await d.get(incident); await pick('state', 'resolved'); await type('#f-body', 'Codes arrive in seconds again. The late ones went out.');
+      await button('Post the update'); await see('Marked fixed.', 'it is marked fixed');
+      await type('#f-review', 'Emails were late for a few minutes while our provider was slow. We now switch to the backup after 5 minutes.');
+      await button('Publish the review'); await see('Review saved.', 'the written review is saved');
       part = 'people';
       await d.get(new URL(await d.getCurrentUrl()).origin + '/signin/role?next=/people');
       await click('label:has(input[name=role][value=trust_lead])'); await button('Continue'); await at(/:\d+\/people$/, 'a trust lead opens People');

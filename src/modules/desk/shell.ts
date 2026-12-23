@@ -44,6 +44,9 @@ export const SUPPORT_DESK: readonly StaffRole[] = ['support', 'trust_lead'];
 /** Who decides complaints to the Grievance Officer (Y07). At launch the founder, as a trust lead. */
 export const GRIEVANCES: readonly StaffRole[] = ['trust_lead'];
 
+/** Who posts problems and planned maintenance on the public status page (Q03). */
+export const STATUS_POSTERS: readonly StaffRole[] = ['admin', 'trust_lead'];
+
 /** Who adds staff and changes roles (A05). Admins manage access but don't decide reviews. */
 export const TEAM: readonly StaffRole[] = ['admin'];
 
@@ -60,6 +63,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Find a member and sign them out everywhere', PEOPLE],
   ['Lock or unlock a member account, and decide appeals against another person’s lock', LOCK],
   ['Decide grievances', GRIEVANCES],
+  ['Post problems and maintenance on the status page', STATUS_POSTERS],
   ['Read the audit log', AUDIT],
   ['Add staff and change roles', TEAM],
 ];
@@ -138,6 +142,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     nav.push({ title: 'Legal and policy', items: [{ label: 'Grievances', href: '/grievances', icon: 'file', count: g.open }] });
   }
   const control: DeskShell['nav'][number]['items'] = [];
+  if (STATUS_POSTERS.includes(role)) control.push({ label: 'Status page', href: '/incidents', icon: 'alert' });
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
   if (AUDIT.includes(role)) control.push({ label: 'Audit log', href: '/audit', icon: 'lock' });
   if (control.length) nav.push({ title: 'Control', items: control });

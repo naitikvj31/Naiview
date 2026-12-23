@@ -6,6 +6,7 @@ import { csrfToken } from '../../platform/http/middleware';
 import { notFound } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { type Article, ARTICLES, articleBySlug, checkFeedback, HELP, ROLES, type Role, searchArticles } from './domain';
+import { statusNow } from '../status';
 import * as svc from './service';
 import { ArticlePage, FeedbackPage, HelpHome, type NoValues, PATH } from './views';
 
@@ -24,7 +25,8 @@ function feedbackPage(c: Ctx, a: Article, o: { done?: 'yes' | 'no'; values?: NoV
 export function helpRoutes() {
   const r = new Hono<AppEnv>();
 
-  r.get(PATH, (c) => {
+  r.get(PATH, async (c) => {
+    const status = await statusNow(c.var.deps);
     const q = (c.req.query('q') ?? '').trim().slice(0, 100);
     const asked = c.req.query('for');
     const role: Role = (ROLES as readonly string[]).includes(asked ?? '') ? (asked as Role) : 'reviewers';
@@ -38,7 +40,7 @@ export function helpRoutes() {
         canonical: absUrl(c, PATH),
         robots: plain ? 'index, follow' : NOINDEX,
       },
-      <HelpHome role={role} q={q} results={searching ? searchArticles(q) : null} tooShort={q.length > 0 && !searching} items={ARTICLES.filter((a) => a.role === role)} />,
+      <HelpHome status={status} role={role} q={q} results={searching ? searchArticles(q) : null} tooShort={q.length > 0 && !searching} items={ARTICLES.filter((a) => a.role === role)} />,
     );
   });
 

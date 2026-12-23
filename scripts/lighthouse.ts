@@ -21,6 +21,7 @@ const PAGES = [
   '/compare/patang-crm-vs-saral-sales',
   '/search?q=crm',
   '/trust/how-we-check',
+  '/status',
   '/signin',
 ];
 /** Kept out of search on purpose: for these, being blocked from indexing is the rule, and every other SEO check must pass. */

@@ -22,13 +22,14 @@ const ALLOWED: Record<string, string[]> = {
   promises: ['catalog', 'identity', 'vendors', 'discovery'],
   pages: [],
   staff: [],
-  desk: ['staff', 'reviews', 'catalog', 'identity', 'trust', 'safety', 'help', 'invites', 'support', 'vendors', 'promises', 'discovery'],
+  desk: ['staff', 'reviews', 'catalog', 'identity', 'trust', 'safety', 'help', 'invites', 'support', 'vendors', 'promises', 'discovery', 'status'],
   privacy: ['identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists', 'commerce', 'support'],
   invites: ['catalog', 'identity', 'vendors', 'reviews'],
   insights: ['catalog', 'identity', 'vendors', 'reviews', 'invites'],
   shortlists: ['catalog', 'identity', 'discovery', 'reviews'],
   safety: ['staff'],
-  help: [],
+  help: ['status'],
+  status: [],
   support: ['identity', 'staff', 'vendors', 'help'],
 };
 

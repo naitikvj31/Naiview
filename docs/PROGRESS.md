@@ -518,6 +518,16 @@ Sources of truth:
   - The rule list sits next to the scoring code; a test checks each rule's points, step by step, against the scoring.
   - Not built: editing a rule, simulating a change on last week, a second approver. Rules change in the code, with a review and a deploy.
   - Checks: 951 tests, 568 browser tests (288 desktop, 280 phone), Selenium 484 checks in Firefox and 603 in Chrome. Lighthouse 100 on all 18 runs, public pages unchanged (product page 209.7 KB, script 16.2 KB). Worker 806.4 KiB gzip.
+- [x] NaiView status (Q03), 2026-12-23: public page at `/status`, its Atom feed at `/status/feed.atom`, and the desk's Status page at `/incidents` for admins and trust leads.
+  - Six parts, the ones that exist: website and search, writing and checking reviews, sign-in, the business dashboard, widgets and emails. Payments and the API join when they are built.
+  - The banner says all is working, what is wrong now and where, or which maintenance is under way. Each part has 90 days of bars (a day with a problem says what it was), its uptime, its last problem and a table view.
+  - Down and partly down count against uptime; slower and planned maintenance don't. Uptime rounds down, so a short outage never reads as 100%.
+  - The team posts a problem (title, parts, how bad, when it started, up to 7 days back), updates it (Looking into it, Found the cause, Watching, Fixed) and writes a review within 5 working days, shown under Past incidents. The desk marks reviews due or late.
+  - Maintenance must be posted at least 24 hours ahead and last 12 hours at most, so it can't hide an outage. It can be cancelled before it starts or finished early.
+  - Times follow the visitor's zone (browser, then country, then UTC), with a picker. The feed is in UTC and cached at the edge; each post clears it.
+  - The help center shows the same status line, and the footer links the page. Every post is audited; incidents go 400 days after they end.
+  - Not built, and not claimed on the page: checks from outside NaiView, a separate host for the page, email and webhook updates.
+  - Checks: 970 tests, 570 browser tests (289 desktop, 281 phone), Selenium 492 checks in Firefox and 617 in Chrome. Lighthouse 100 on all 20 runs, /status included at 151.9 KB; other public pages unchanged (product page 209.7 KB, script 16.2 KB). Worker 818.7 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -538,6 +548,7 @@ Sources of truth:
 - catalog keeps new listings as drafts with `listing_requests`; vendors asks for one, and desk publishes or turns it down.
 - reviews owns the public reviewer profile (B07) and asks identity whose profile a code is. app.tsx clears product pages on `profile.changed`.
 - safety imports staff: “Is this really NaiView?” (Y06) and the Grievance Officer (Y07). desk imports safety for its Scam reports and Grievances pages.
+- status imports nothing: the status page (Q03). help imports status for its status line; desk imports it for the Status page.
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
 - desk imports invites for Review link bursts. invites never imports desk.
 - desk imports identity and reviews for Appeals (O03): appeals against a lock live in identity, review appeals in reviews.

@@ -152,6 +152,8 @@ export const EDGE_TAG = {
   category: (id: string) => `c-${id}`,
   /** Pages that list products from many categories: home, search, compare, sitemaps. */
   lists: 'lists',
+  /** The status feed. */
+  status: 'status',
 } as const;
 
 export function tagEdge(c: Ctx, tags: string[]): void {
