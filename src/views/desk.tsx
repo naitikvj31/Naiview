@@ -40,7 +40,7 @@ function DeskDocument(props: { title: string; v: string; csrf: string; children:
           <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
           <link rel="stylesheet" href={`/assets/app.css?v=${props.v}`} />
           <link rel="stylesheet" href={`/assets/business.css?v=${props.v}`} />
-          <script src={`/assets/desk.js?v=${props.v}`} defer></script>
+          <script src={`/assets/passkey.js?v=${props.v}`} defer></script>
         </head>
         <body class="desk">
           <a href="#main" class="skip">

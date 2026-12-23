@@ -1,4 +1,4 @@
-// Staff desk: passkeys. Sign-in needs this file; every other desk page works without it.
+// Passkeys, for staff on the desk and for members on the site. Only the buttons that make or use one need this file.
 // Rules: no innerHTML with data, no inline handlers, no third-party code.
 (() => {
   'use strict';
@@ -41,8 +41,8 @@
     InvalidStateError: 'This device already has your passkey. Use another device or a security key.',
   };
 
-  async function post(url, body) {
-    const res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify(body) });
+  async function post(url, body, token) {
+    const res = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': token }, body: JSON.stringify(body) });
     let data = {};
     try {
       data = await res.json();
@@ -65,13 +65,14 @@
       btn.disabled = true;
       error.hidden = true;
       try {
-        const { options } = await post(btn.dataset.options, {});
+        const token = btn.dataset.csrf || csrf;
+        const { options } = await post(btn.dataset.options, {}, token);
         const cred =
           btn.dataset.passkey === 'register'
             ? await navigator.credentials.create({ publicKey: creationOptions(options) })
             : await navigator.credentials.get({ publicKey: requestOptions(options) });
         const next = new URLSearchParams(location.search).get('next') ?? undefined;
-        const done = await post(btn.dataset.verify, { response: asJson(cred), next });
+        const done = await post(btn.dataset.verify, { response: asJson(cred), next }, token);
         location.assign(done.next);
       } catch (e) {
         error.textContent = messages[e?.name] ?? e.message;

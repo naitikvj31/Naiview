@@ -20,7 +20,7 @@ import { leakCheckFor } from './platform/password';
 const assetHash = createHash('sha256')
   .update(readFileSync('public/assets/app.css'))
   .update(readFileSync('public/assets/app.js'))
-  .update(readFileSync('public/assets/desk.js'))
+  .update(readFileSync('public/assets/passkey.js'))
   .update(readFileSync('public/assets/votes.js'))
   .update(readFileSync('public/assets/business.css'))
   .update(readFileSync('public/assets/business.js'))

@@ -248,6 +248,28 @@ async function journeys(name) {
     await type('#f-password', secret); await button('Sign in'); await at(/\/account$/, 'the password signs in');
     await signOut();
 
+    if (name === 'chrome') {
+      // Member passkeys: Chrome's virtual authenticator stands in for the phone.
+      part = 'passkey';
+      const o = new VirtualAuthenticatorOptions(); o.setProtocol('ctap2'); o.setTransport('internal'); o.setHasResidentKey(true); o.setHasUserVerification(true); o.setIsUserVerified(true);
+      await d.addVirtualAuthenticator(o);
+      // The password, not another code: one address gets 5 codes an hour, and later parts need theirs.
+      await d.get(O + '/signin/password'); await type('#f-email', email); await type('#f-password', secret); await button('Sign in'); await at(/\/account$/, 'signed in for passkeys');
+      await see('None. A passkey lets you sign in', 'the account offers a passkey');
+      n = mails().length;
+      await button('Add a passkey'); await at(/\/account\/passkeys\/confirm\//, 'a new passkey asks for a code'); await sound('passkey confirm page');
+      await type('#f-code', await code(email, n)); await button('Add passkey'); await see('Passkey added.', 'the passkey is added');
+      check('and A15 follows', (await mailTo(email, n, /sign in with the passkey made on/)).kind === 'A15');
+      await signOut();
+      await d.get(O + '/signin'); await link('Use a passkey'); await at(/\/signin\/passkey/, 'passkey sign-in page'); await sound('passkey sign-in page');
+      await button('Sign in with a passkey'); await at(/\/account$/, 'the passkey signs in');
+      n = mails().length;
+      await button('Remove'); await see('Passkey removed.', 'the passkey is removed');
+      check('and A16 follows', (await mailTo(email, n, /was removed from your account and can no longer sign in/)).kind === 'A16');
+      await signOut();
+      await d.removeVirtualAuthenticator();
+    }
+
     part = 'business';
     const owner = 'riya@patangcrm.example', customer = `kiran.${tag}@kirantraders.example`;
     await signIn(owner, 'business');

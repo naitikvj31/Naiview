@@ -4,11 +4,12 @@ import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
 import { formatDate, num } from '../../platform/text';
 import {
-  Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, Segmented, TextArea, TextField,
+  Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, PasskeyButton, Segmented, TextArea, TextField,
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
 import type { LockState } from './appeals';
 import { type Audience, LOCK_APPEAL } from './domain';
+import type { PasskeyView } from './passkeys';
 
 export function AuthShell(props: { children: Child }) {
   return (
@@ -100,7 +101,8 @@ export function SignInPage(props: {
         </Button>
       </form>
       <p class="small">
-        <a href={`/signin/password?as=${props.audience}${props.next ? `&next=${encodeURIComponent(props.next)}` : ''}`}>Sign in with a password instead</a>
+        <a href={`/signin/password?as=${props.audience}${props.next ? `&next=${encodeURIComponent(props.next)}` : ''}`}>Sign in with a password instead</a> ·{' '}
+        <a href={`/signin/passkey?as=${props.audience}${props.next ? `&next=${encodeURIComponent(props.next)}` : ''}`}>Use a passkey</a>
       </p>
       <p class="small">You can ask for 5 codes an hour. Nobody from NaiView will ever call to ask you for one.</p>
     </AuthShell>
@@ -212,6 +214,7 @@ export function AccountPage(props: {
   /** The name the public profile shows. */
   profileName: string;
   passwordSetAt: Date | null;
+  passkeys: PasskeyView[];
   flash?: string;
   csrf: string;
 }) {
@@ -331,6 +334,7 @@ export function AccountPage(props: {
               <a href="/account/password">{props.passwordSetAt ? 'Change or remove your password' : 'Add a password'}</a>
             </p>
           </Card>
+          <PasskeysCard passkeys={props.passkeys} csrf={props.csrf} />
           <Card>
             <h2 class="h2" id="emails">
               Emails
@@ -382,15 +386,94 @@ export function AccountPage(props: {
   );
 }
 
+function PasskeysCard(props: { passkeys: PasskeyView[]; csrf: string }) {
+  return (
+    <Card>
+      <h2 class="h2" id="passkeys">
+        Passkeys
+      </h2>
+      <p class="p">
+        {props.passkeys.length
+          ? 'Sign in with your fingerprint, face or screen lock. Email codes still work.'
+          : 'None. A passkey lets you sign in with your fingerprint, face or screen lock, with no code to wait for. It stays on your device; we never see your fingerprint or face.'}
+      </p>
+      {props.passkeys.length ? (
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Made on</th>
+                <th>Last used</th>
+                <th>
+                  <span class="visually-hidden">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.passkeys.map((p) => (
+                <tr>
+                  <td>
+                    {p.name}
+                    <span class="small"> · added {formatDate(p.createdAt)}</span>
+                  </td>
+                  <td>{p.lastUsedAt ? formatDate(p.lastUsedAt) : 'Not yet'}</td>
+                  <td class="num">
+                    <form method="post" action={`/account/passkeys/${p.id}/remove`}>
+                      <CsrfField token={props.csrf} />
+                      <Button kind="secondary" size="sm">
+                        Remove
+                      </Button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <div>
+        <PasskeyButton mode="register" options="/account/passkeys/options" verify="/account/passkeys" csrf={props.csrf} kind="secondary">
+          Add a passkey
+        </PasskeyButton>
+      </div>
+      <p class="small">We email a code first, so only you can add one.</p>
+    </Card>
+  );
+}
+
+export function PasskeySignInPage(props: { audience: Audience; next: string | null; csrf: string }) {
+  const q = `?as=${props.audience}${props.next ? `&next=${encodeURIComponent(props.next)}` : ''}`;
+  return (
+    <AuthShell>
+      <AudienceTabs current={props.audience} next={props.next} />
+      <h2 class="h2-lg">Sign in with a passkey</h2>
+      <p class="p">Your device asks for your fingerprint, face or screen lock. Nothing else to type.</p>
+      <PasskeyButton mode="signin" options="/signin/passkey/options" verify={`/signin/passkey${props.audience === 'business' ? '?as=business' : ''}`} csrf={props.csrf}>
+        Sign in with a passkey
+      </PasskeyButton>
+      <p class="small">
+        No passkey yet? <a href={`/signin${q}`}>Email me a code</a> · <a href={`/signin/password${q}`}>Use a password</a>
+      </p>
+      <p class="small">Add a passkey from your account page once you’re signed in.</p>
+    </AuthShell>
+  );
+}
+
 /** Opened from A02. The link alone only asks; the button signs out every device. */
-export function SecurePage(props: { token: string; csrf: string; done: number | null }) {
+export function SecurePage(props: { token: string; csrf: string; done: number | null; removed?: string }) {
   return props.done !== null ? (
     <StatusPage icon="check" tone="teal" title="Every device is signed out" actions={<LinkButton href="/signin">Sign in</LinkButton>}>
-      <p class="sub">{props.done === 0 ? 'No device was signed in.' : `We signed out ${props.done === 1 ? '1 device' : `${props.done} devices`}.`} Sign back in with a new code. We emailed you what to check next.</p>
+      <p class="sub">
+        {props.done === 0 ? 'No device was signed in.' : `We signed out ${props.done === 1 ? '1 device' : `${props.done} devices`}.`}
+        {props.removed ? ` We removed ${props.removed}.` : ''} Sign back in with a new code. We emailed you what to check next.
+      </p>
     </StatusPage>
   ) : (
     <StatusPage icon="lock" tone="warn" title="Sign out every device?">
-      <p class="sub">Anyone signed in to your account, on any device, will be signed out. You can sign back in with a code sent to your email.</p>
+      <p class="sub">
+        Anyone signed in to your account, on any device, will be signed out, and your password and passkeys will be removed in case someone else added them. You
+        can sign back in with a code sent to your email.
+      </p>
       <form method="post" action={`/account/secure/${props.token}`}>
         <CsrfField token={props.csrf} />
         <Button>Sign out every device</Button>

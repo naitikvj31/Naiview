@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, index, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const identity = pgSchema('identity');
 
@@ -136,10 +136,10 @@ export const confirmations = identity.table(
     expiresAt: ts('expires_at').notNull(),
     usedAt: ts('used_at'),
   },
-  (t) => [index('confirmations_user_idx').on(t.userId), check('confirmations_action_ck', sql`${t.action} in ('data.download','account.delete','password.add')`)],
+  (t) => [index('confirmations_user_idx').on(t.userId), check('confirmations_action_ck', sql`${t.action} in ('data.download','account.delete','password.add','passkey.add')`)],
 );
 
-export type ConfirmAction = 'data.download' | 'account.delete' | 'password.add';
+export type ConfirmAction = 'data.download' | 'account.delete' | 'password.add' | 'passkey.add';
 
 /** Reset links (P04): 30 minutes, once, and only the newest works. The link's token is stored only as a keyed hash. */
 export const passwordResets = identity.table(
@@ -200,3 +200,44 @@ export const passwordFails = identity.table('password_fails', {
   firstAt: ts('first_at').notNull(),
   pausedUntil: ts('paused_until'),
 });
+
+/**
+ * Passkeys (P05): sign in with the phone or laptop's screen lock instead of a code. Only the public key is kept; the
+ * fingerprint or face never leaves the device. A new one works only after an email code, like a first password.
+ */
+export const passkeys = identity.table(
+  'passkeys',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** base64url, as the browser reports it. */
+    credentialId: text('credential_id').notNull().unique(),
+    /** base64url COSE public key: safe to store as is. */
+    publicKey: text('public_key').notNull(),
+    counter: bigint('counter', { mode: 'number' }).notNull().default(0),
+    transports: jsonb('transports').notNull().$type<string[]>().default([]),
+    backedUp: boolean('backed_up').notNull().default(false),
+    /** The browser and system it was made on, such as “Chrome on Mac”. */
+    name: text('name').notNull(),
+    createdAt: ts('created_at').notNull(),
+    lastUsedAt: ts('last_used_at'),
+  },
+  (t) => [index('passkeys_user_idx').on(t.userId)],
+);
+
+/** One WebAuthn challenge, used once within minutes. Sign-in challenges have no user: the passkey says whose it is. */
+export const passkeyChallenges = identity.table(
+  'passkey_challenges',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    purpose: text('purpose').notNull().$type<'register' | 'signin'>(),
+    challenge: text('challenge').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+  },
+  (t) => [index('passkey_challenges_expiry_idx').on(t.expiresAt), check('passkey_challenges_purpose_ck', sql`${t.purpose} in ('register','signin')`)],
+);
+

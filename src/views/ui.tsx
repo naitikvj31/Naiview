@@ -293,6 +293,22 @@ export function Alert(props: { tone: 'info' | 'ok' | 'warn' | 'bad' | 'teal'; ti
   );
 }
 
+/** Needs /assets/passkey.js. The token rides on the button because site pages carry no CSRF meta tag. */
+export function PasskeyButton(props: { mode: 'signin' | 'register'; options: string; verify: string; csrf?: string; kind?: 'secondary'; children: Child }) {
+  return (
+    <>
+      <button type="button" class={btnClass(props.kind, undefined, !props.kind)} data-passkey={props.mode} data-options={props.options} data-verify={props.verify} data-csrf={props.csrf}>
+        <Icon name="key" size={17} />
+        {props.children}
+      </button>
+      <p class="err" role="alert" data-passkey-error hidden></p>
+      <noscript>
+        <Alert tone="warn">Passkeys need JavaScript. Turn it on for this site.</Alert>
+      </noscript>
+    </>
+  );
+}
+
 export type { FieldError } from '../platform/forms';
 import type { FieldError } from '../platform/forms';
 import { num } from '../platform/text';

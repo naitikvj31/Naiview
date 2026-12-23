@@ -1,5 +1,5 @@
 import type { Block } from '../layout';
-import { at, codeBlocks, define, inventory, link, mask, md, notYou, plural } from '../kit';
+import { at, codeBlocks, define, inventory, link, mask, md, notYou, only, plural } from '../kit';
 
 const row = inventory('A');
 
@@ -56,8 +56,8 @@ const SECURE = { ...SEEN, securePath: '/account/secure/0190b2c4-7d1e-7a3f-9c2b-5
 const seen = (v: typeof SEEN): Block => ({ kind: 'facts', rows: [['When', v.when], ['Device', v.device], ['Place', v.place]] });
 
 const A03 = define({
-  ...row('A03', 'Account secured', 'Live', 'Account holder', '“Secure my account” in a new sign-in email: every device signed out'),
-  sample: { firstName: 'Meera', when: '21 Dec 2026, 9:58 am IST', count: 4 },
+  ...row('A03', 'Account secured', 'Live', 'Account holder', '“Secure my account” in a security email: every device signed out, the password and passkeys removed'),
+  sample: { firstName: 'Meera', when: '21 Dec 2026, 9:58 am IST', count: 4, removed: 'your password and 1 passkey' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'We signed you out of NaiView everywhere',
@@ -65,6 +65,7 @@ const A03 = define({
     blocks: [
       { kind: 'h', text: 'Your account is secure' },
       { kind: 'p', text: md`Hi ${v.firstName}, you asked us to secure your account on ${v.when}. We signed out every device that was signed in, ${v.count} in all.` },
+      ...only(!!v.removed, { kind: 'p', text: md`We also removed ${v.removed}, in case someone else added them. Add yours again once you’re back in.` }),
       { kind: 'p', text: 'Sign back in with a code, then check:' },
       { kind: 'steps', items: ['Your email password, since that’s where your codes arrive.', 'Your recent reviews and replies.'] },
       { kind: 'button', label: 'Sign in', href: at(ctx.siteUrl, '/signin') },
@@ -253,33 +254,33 @@ const A14 = define({
 });
 
 const A15 = define({
-  ...row('A15', 'Passkey added', 'Later', 'Account holder', 'A passkey is saved'),
-  sample: { ...SEEN, passkey: 'Windows Hello' },
+  ...row('A15', 'Passkey added', 'Now', 'Account holder', 'A passkey is saved, after an email code'),
+  sample: { ...SECURE, passkey: 'Safari on iPhone or iPad' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'A passkey was added to your NaiView account',
-    preheader: `${v.passkey}, on ${v.device}.`,
+    preheader: 'You can sign in with it instead of a code.',
     blocks: [
       { kind: 'h', text: 'Passkey added' },
-      { kind: 'p', text: md`Hi ${v.firstName}, you can now sign in with ${v.passkey}, without waiting for a code.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, you can now sign in with the passkey made on ${v.passkey}, without waiting for a code.` },
       seen(v),
-      ...notYou(ctx, 'add it'),
+      ...notYou(ctx, 'add it', v.securePath),
     ],
   }),
 });
 
 const A16 = define({
-  ...row('A16', 'Passkey removed', 'Later', 'Account holder', 'A passkey is deleted'),
-  sample: { ...SEEN, passkey: 'Windows Hello' },
+  ...row('A16', 'Passkey removed', 'Now', 'Account holder', 'A passkey is deleted'),
+  sample: { ...SECURE, passkey: 'Safari on iPhone or iPad' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'A passkey was removed from your NaiView account',
-    preheader: `${v.passkey} can no longer sign in.`,
+    preheader: 'It can no longer sign in.',
     blocks: [
       { kind: 'h', text: 'Passkey removed' },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.passkey} was removed from your account and can no longer sign in.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, the passkey made on ${v.passkey} was removed from your account and can no longer sign in. Email codes still work.` },
       seen(v),
-      ...notYou(ctx, 'remove it'),
+      ...notYou(ctx, 'remove it', v.securePath),
     ],
   }),
 });

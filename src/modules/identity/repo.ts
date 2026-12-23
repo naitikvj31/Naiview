@@ -1,11 +1,12 @@
 /** Identity's database access. Only this module touches the identity schema. */
 import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { confirmations, loginCodes, loginPauses, passwordFails, passwordResets, sessions, users } from './tables';
+import { confirmations, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, sessions, users } from './tables';
 
 export type UserRow = typeof users.$inferSelect;
 export type LoginCodeRow = typeof loginCodes.$inferSelect;
 export type ConfirmationRow = typeof confirmations.$inferSelect;
+export type PasskeyRow = typeof passkeys.$inferSelect;
 
 export async function findUserByEmailHash(db: Db, emailHash: string): Promise<UserRow | undefined> {
   const rows = await db.select().from(users).where(eq(users.emailHash, emailHash)).limit(1);
@@ -360,3 +361,58 @@ export async function deleteEndedPasswordRows(db: Db, before: Date, now: Date): 
     .returning({ one: sql<number>`1` });
   return { links: links.length, fails: fails.length };
 }
+
+// ---- Passkeys (P05) ----
+
+export async function passkeysOf(db: Db, userId: string): Promise<PasskeyRow[]> {
+  return db.select().from(passkeys).where(eq(passkeys.userId, userId)).orderBy(passkeys.createdAt);
+}
+
+export async function passkeyByCredential(db: Db, credentialId: string): Promise<PasskeyRow | undefined> {
+  return (await db.select().from(passkeys).where(eq(passkeys.credentialId, credentialId)).limit(1))[0];
+}
+
+export async function insertPasskey(db: Db, row: typeof passkeys.$inferInsert): Promise<void> {
+  await db.insert(passkeys).values(row);
+}
+
+export async function usePasskey(db: Db, id: string, counter: number, now: Date): Promise<void> {
+  await db.update(passkeys).set({ counter, lastUsedAt: now }).where(eq(passkeys.id, id));
+}
+
+/** Only the owner's own passkey goes; returns its name, or null if it wasn't theirs. */
+export async function deletePasskey(db: Db, id: string, userId: string): Promise<string | null> {
+  const [row] = await db.delete(passkeys).where(and(eq(passkeys.id, id), eq(passkeys.userId, userId))).returning({ name: passkeys.name });
+  return row?.name ?? null;
+}
+
+export async function deletePasskeysOf(db: Db, userId: string): Promise<number> {
+  return (await db.delete(passkeys).where(eq(passkeys.userId, userId)).returning({ id: passkeys.id })).length;
+}
+
+export async function insertPasskeyChallenge(db: Db, row: typeof passkeyChallenges.$inferInsert): Promise<void> {
+  await db.insert(passkeyChallenges).values(row);
+}
+
+/** Spends a challenge: once, before it expires, for the purpose and person it was made for. */
+export async function takePasskeyChallenge(db: Db, id: string, userId: string | null, purpose: 'register' | 'signin', now: Date) {
+  const [row] = await db
+    .update(passkeyChallenges)
+    .set({ usedAt: now })
+    .where(
+      and(
+        eq(passkeyChallenges.id, id),
+        userId ? eq(passkeyChallenges.userId, userId) : isNull(passkeyChallenges.userId),
+        eq(passkeyChallenges.purpose, purpose),
+        isNull(passkeyChallenges.usedAt),
+        gt(passkeyChallenges.expiresAt, now),
+      ),
+    )
+    .returning();
+  return row;
+}
+
+export async function deleteOldPasskeyChallenges(db: Db, before: Date): Promise<number> {
+  return (await db.delete(passkeyChallenges).where(lt(passkeyChallenges.expiresAt, before)).returning({ id: passkeyChallenges.id })).length;
+}
+

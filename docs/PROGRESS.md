@@ -433,7 +433,7 @@ Sources of truth:
   - Emails now sent: A04, A05, A06, A07, A22. Their “Secure your account” link is now the signed one from A02; it used to point at a page that doesn't exist.
   - Fixed on the way: two invite-message saves in the same millisecond could leave the older one in use (a flaky test found it). Each version is now at least a millisecond after the last.
   - Needs Cloudflare Workers Paid: one check takes about 70 ms of CPU and the free plan allows 10 ms (decision 0008).
-  - Not built: the second step for business owners, re-checking saved passwords against new leaks (A08), passkeys, Google, LinkedIn and Microsoft sign-in, changing the sign-in email, the Z04 rules screen, and a “Show password” button.
+  - Not built: the second step for business owners, re-checking saved passwords against new leaks (A08), passkeys (added later that day), Google, LinkedIn and Microsoft sign-in, changing the sign-in email, the Z04 rules screen, and a “Show password” button.
   - Checks: 808 tests, 544 browser tests (276 desktop, 268 phone), Selenium 392 checks in Firefox and 451 in Chrome. Lighthouse 100 on all 16 runs; /signin 0.1 KB larger; Worker 730.0 KiB gzip.
 - [x] Appeals against a locked account, and the desk's Appeals page (O03, the lock part of J10), 2026-12-23: the locked page › Appeal (`/account/appeal`), and desk › Appeals (`/appeals`, `/appeals/{id}`).
   - Locking now emails the reason and the way to appeal (B13). The locked page no longer sends people to support@naiview.com, an inbox nobody reads yet.
@@ -464,6 +464,14 @@ Sources of truth:
   - The desk menu has a Today group. Business pages and the desk share the day bars (business.css, never loaded on public pages).
   - Not done from the design: approved by rules and held for fraud (no rules approve or hold yet), alerts for review rings and rule accuracy, “Since you last looked” and quiet time, tickets, invoices and error references.
   - Checks: 864 tests, 556 browser tests (282 desktop, 274 phone), Selenium 421 checks in Firefox and 509 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged (product page 209.7 KB); Worker 755.9 KiB gzip.
+- [x] Member passkeys (P05) and a stronger “Secure my account”, 2026-12-23: Sign in › Use a passkey (`/signin/passkey`), and Your account › Passkeys (`/account#passkeys`).
+  - Adding one: the browser makes it, then an email code confirms it (A23), then A15 tells the owner. Up to 10, each named after the browser and device it was made on, with when it was added and last used. Remove sends A16.
+  - Signing in: the device offers the passkeys it holds for NaiView, with no email to type. Codes and passwords keep working.
+  - “Secure my account” now also removes the password and every passkey, in case someone else added them; A03 and the page say what was removed.
+  - The passkey script (shared with the desk, now `passkey.js`) loads only on the two pages with a passkey button. The data download lists passkeys; the privacy notice says what is kept.
+  - Why and how: [decision 0012](decisions/0012-member-passkeys.md).
+  - Not built: naming a passkey yourself, passkey prompts in the email field (conditional UI), and sign-in with Google, LinkedIn or Microsoft.
+  - Checks: 878 tests, 558 browser tests (283 desktop, 275 phone), Selenium 421 checks in Firefox and 526 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged (product page 209.7 KB, script 16.2 KB): the passkey script loads only on its two pages; Worker 761.3 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

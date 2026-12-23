@@ -21,6 +21,8 @@ export interface PageMeta {
   /** Replaces the phone tab bar, e.g. the product page's Visit website bar. */
   phoneBar?: Child;
   ogType?: 'website' | 'article';
+  /** Only the two pages with a passkey button load its script, so no other page pays for it. */
+  passkeys?: boolean;
 }
 
 /** Escape JSON for a <script> data block so text like "</script>" can never close it. */
@@ -180,6 +182,7 @@ export function Document(props: { meta: PageMeta; children: Child }) {
           <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
           <link rel="stylesheet" href={`/assets/app.css?v=${v}`} />
           <script src={`/assets/app.js?v=${v}`} defer></script>
+          {m.passkeys ? <script src={`/assets/passkey.js?v=${v}`} defer></script> : null}
           {m.area === 'business' ? (
             <>
               <link rel="stylesheet" href={`/assets/business.css?v=${v}`} />

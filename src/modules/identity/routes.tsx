@@ -12,6 +12,7 @@ import { render } from '../../views/render';
 import { fileLockAppeal, type LockState, lockStateOf } from './appeals';
 import { type Audience, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
 import * as svc from './service';
+import { passkeyList } from './passkeys';
 import * as pw from './passwords';
 import type { HumanAsk } from '../../views/ui';
 import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockAppealPage, LockedPage, SecurePage, SignInPage, ThisWasMePage } from './views';
@@ -35,6 +36,10 @@ const FLASHES: Record<string, string> = {
   password_added: 'Password added. You can sign in with it or with an email code. We emailed you to confirm.',
   password_changed: 'Password changed. Your other devices are signed out, and we emailed you.',
   password_removed: 'Password removed. You’ll sign in with an email code. We emailed you to confirm.',
+  passkey_added: 'Passkey added. Sign in with it or with an email code. We emailed you to confirm.',
+  passkey_not_added: 'That passkey wasn’t added: it’s already saved, or you have the most passkeys allowed.',
+  passkey_removed: 'Passkey removed. We emailed you to confirm.',
+  passkey_gone: 'That passkey was already removed.',
 };
 
 /** Loads the signed-in viewer when a session cookie is present. Public cached pages never use this. */
@@ -335,11 +340,16 @@ export function identityRoutes() {
 
   r.get('/account', requireViewer(), async (c) => {
     const v = c.var.viewer!;
-    const [sessions, emails, passwordSetAt] = await Promise.all([svc.listMySessions(c.var.deps, v.id), svc.emailChoices(c.var.deps, v.id), pw.passwordSetAt(c.var.deps, v.id)]);
+    const [sessions, emails, passwordSetAt, passkeys] = await Promise.all([
+      svc.listMySessions(c.var.deps, v.id),
+      svc.emailChoices(c.var.deps, v.id),
+      pw.passwordSetAt(c.var.deps, v.id),
+      passkeyList(c.var.deps, v.id),
+    ]);
     return render(
       c,
-      { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account' },
-      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} flash={takeFlash(c)} csrf={csrfToken(c)} />,
+      { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account', passkeys: true },
+      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} passkeys={passkeys} flash={takeFlash(c)} csrf={csrfToken(c)} />,
     );
   });
 
@@ -389,10 +399,10 @@ export function identityRoutes() {
   r.post('/account/secure/:token', async (c) => {
     const found = await svc.readSecureToken(c.var.deps, c.req.param('token'));
     if (!found) return notFound(c);
-    const count = await svc.secureAccount(c.var.deps, found.userId);
+    const done = await svc.secureAccount(c.var.deps, found.userId);
     dropCookie(c, SID);
     dropHint(c);
-    return render(c, SECURE_META, <SecurePage token="" csrf="" done={count} />);
+    return render(c, SECURE_META, <SecurePage token="" csrf="" done={done.count} removed={svc.removedWords(done.password, done.passkeys)} />);
   });
 
   r.get('/account/this-was-me', (c) => render(c, { title: 'Thanks for checking | NaiView', robots: 'noindex, nofollow' }, <ThisWasMePage />));

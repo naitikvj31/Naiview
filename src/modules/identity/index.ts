@@ -1,10 +1,12 @@
 /** Public interface of the identity module. Other modules import only from here. */
 import { lockEmailHandlers } from './appeals';
+import { passkeyEmailHandlers } from './passkeys';
 import { passwordEmailHandlers } from './passwords';
 import { identityEmailHandlers as accountHandlers } from './service';
 
 export { decideLockAppeal, type LockAppealLine, lockAppealByRef, lockAppealList, openLockAppealCount } from './appeals';
 export { LOCK_APPEAL, parseCode } from './domain';
+export { passkeyRoutes } from './passkey-routes';
 export { passwordRoutes } from './password-routes';
 export { identityRoutes, requireViewer, signInWithCode, takeFlash, withViewer } from './routes';
 export {
@@ -14,4 +16,4 @@ export {
 } from './service';
 export { ConfirmPage, DeleteWaiting } from './views';
 
-export const identityEmailHandlers = { ...accountHandlers, ...passwordEmailHandlers, ...lockEmailHandlers };
+export const identityEmailHandlers = { ...accountHandlers, ...passwordEmailHandlers, ...passkeyEmailHandlers, ...lockEmailHandlers };

@@ -279,14 +279,27 @@ export async function readSecureToken(deps: Pick<Deps, 'keys' | 'now'>, token: s
 }
 
 /** "Secure my account": every session ends, and the person is told how many (A03). */
-export async function secureAccount(deps: Deps, userId: string): Promise<number> {
+/**
+ * Signs out every device and removes the password and every passkey: someone who got into the inbox for a moment could
+ * have added either, and both outlast the inbox. Email codes still work, so the owner signs back in with one.
+ */
+export async function secureAccount(deps: Deps, userId: string): Promise<{ count: number; password: boolean; passkeys: number }> {
   const now = deps.now();
   return deps.db.transaction(async (tx) => {
     const count = await repo.revokeAllSessions(tx, userId, now);
-    await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.secured', target: `user:${userId}`, detail: { count } }, now);
-    await emit(tx, 'account.secured', { userId, count, at: now.toISOString() }, now);
-    return count;
+    const password = !!(await repo.findUserById(tx, userId))?.passwordHash;
+    if (password) await repo.updateUser(tx, userId, { passwordHash: null, passwordSetAt: null, updatedAt: now });
+    const passkeys = await repo.deletePasskeysOf(tx, userId);
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.secured', target: `user:${userId}`, detail: { count, password, passkeys } }, now);
+    await emit(tx, 'account.secured', { userId, count, password, passkeys, at: now.toISOString() }, now);
+    return { count, password, passkeys };
   });
+}
+
+/** “your password and 2 passkeys”, or '' when nothing was removed. */
+export function removedWords(password: boolean, passkeys: number): string {
+  const keys = passkeys ? `${passkeys} ${passkeys === 1 ? 'passkey' : 'passkeys'}` : '';
+  return [password ? 'your password' : '', keys].filter(Boolean).join(' and ');
 }
 
 const REGION = new Intl.DisplayNames('en', { type: 'region' });
@@ -365,7 +378,7 @@ export const identityEmailHandlers: Record<string, (deps: Deps, p: Record<string
   },
   'account.secured': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));
-    if (to) await sendEmail(deps, to.email, 'A03', { firstName: to.firstName, when: emailDate(new Date(String(p.at))), count: Number(p.count) });
+    if (to) await sendEmail(deps, to.email, 'A03', { firstName: to.firstName, when: emailDate(new Date(String(p.at))), count: Number(p.count), removed: removedWords(p.password === true, Number(p.passkeys ?? 0)) });
   },
   'account.signed_out_elsewhere': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));
@@ -389,7 +402,9 @@ export function summariseAgent(ua: string): string {
 }
 
 /** Deletes finished sign-in records (hourly housekeeping). Returns how many of each went. */
-export async function sweepIdentity(deps: Deps): Promise<{ codes: number; pauses: number; sessions: number; confirmations: number; passwordLinks: number; passwordFails: number; lockAppeals: number }> {
+export async function sweepIdentity(
+  deps: Deps,
+): Promise<{ codes: number; pauses: number; sessions: number; confirmations: number; passwordLinks: number; passwordFails: number; lockAppeals: number; passkeyChallenges: number }> {
   const now = deps.now().getTime();
   const grace = new Date(now - RETENTION.spentCodeGraceMin * MIN);
   const codes = await repo.deleteSpentCodes(deps.db, grace);
@@ -398,13 +413,14 @@ export async function sweepIdentity(deps: Deps): Promise<{ codes: number; pauses
   const confirmations = await repo.deleteSpentConfirmations(deps.db, grace);
   const pw = await repo.deleteEndedPasswordRows(deps.db, new Date(now - DAY), new Date(now));
   const lockAppeals = await sweepLockAppeals(deps.db, new Date(now));
-  return { codes, pauses, sessions, confirmations, passwordLinks: pw.links, passwordFails: pw.fails, lockAppeals };
+  const passkeyChallenges = await repo.deleteOldPasskeyChallenges(deps.db, grace);
+  return { codes, pauses, sessions, confirmations, passwordLinks: pw.links, passwordFails: pw.fails, lockAppeals, passkeyChallenges };
 }
 
 // ---- Confirm it's you (section 58) ----
 
 /** How the code email and the confirm page name each change. */
-const CONFIRM_WHAT: Record<ConfirmAction, string> = { 'data.download': 'download your data', 'account.delete': 'delete your account', 'password.add': 'add a password' };
+const CONFIRM_WHAT: Record<ConfirmAction, string> = { 'data.download': 'download your data', 'account.delete': 'delete your account', 'password.add': 'add a password', 'passkey.add': 'add a passkey' };
 
 type Signed = Pick<Viewer, 'id' | 'sessionId'>;
 
@@ -548,13 +564,21 @@ const HISTORY: Record<string, string> = {
   'password.reset': 'Chose a new password from an email link',
   'password.removed': 'Removed the password',
   'password.paused': 'Password sign-in paused after 5 wrong tries',
+  'passkey.added': 'Added a passkey',
+  'passkey.removed': 'Removed a passkey',
+  'session.secured': 'Secured the account: signed out everywhere, password and passkeys removed',
 };
 
 /** The account part of a data download: profile, choices, sign-ins and history. */
 export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, userId: string) {
   const user = await repo.findUserById(deps.db, userId);
   if (!user) return null;
-  const [sessions, trail, appeals] = await Promise.all([repo.allSessions(deps.db, userId), auditTrail(deps.db, `user:${userId}`, Object.keys(HISTORY), 1000), lockAppealsOf(deps.db, userId)]);
+  const [sessions, trail, appeals, keys] = await Promise.all([
+    repo.allSessions(deps.db, userId),
+    auditTrail(deps.db, `user:${userId}`, Object.keys(HISTORY), 1000),
+    lockAppealsOf(deps.db, userId),
+    repo.passkeysOf(deps.db, userId),
+  ]);
   return {
     account: {
       name: user.displayName,
@@ -575,6 +599,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       lastActive: s.lastSeenAt.toISOString(),
       ended: (s.revokedAt ?? (s.expiresAt <= deps.now() ? s.expiresAt : null))?.toISOString() ?? null,
     })),
+    passkeys: keys.map((k) => ({ madeOn: k.name, added: k.createdAt.toISOString(), lastUsed: k.lastUsedAt?.toISOString() ?? null })),
     history: trail.map((r) => ({ what: HISTORY[r.action] ?? r.action, at: r.at.toISOString() })),
     appeals,
   };

@@ -98,8 +98,8 @@ export function pageRoutes() {
       'How NaiView protects accounts and data, and how to report a security problem. We answer every report and take no legal action over good-faith research.',
       <Article crumbs="Security" title="Security" lead="How we protect your account and data, and how to tell us about a problem.">
         <ul class="list">
-          <li>Sign-in uses one-time codes, or a password of at least 15 characters that we store only as an Argon2id hash and check against known leaks. NaiView staff use passkeys only.</li>
-          <li>Downloading your data, deleting your account or adding a first password needs a fresh code from your inbox, even when you’re signed in.</li>
+          <li>Sign-in uses one-time codes, a password of at least 15 characters that we store only as an Argon2id hash and check against known leaks, or a passkey. NaiView staff use passkeys only.</li>
+          <li>Downloading your data, deleting your account, adding a first password or adding a passkey needs a fresh code from your inbox, even when you’re signed in.</li>
           <li>When someone signs in to your account from a new browser, we email you, with a link that signs out every device.</li>
           <li>Emails and proof files are stored encrypted; session tokens are stored only as secure hashes.</li>
           <li>All traffic uses HTTPS. Pages block inline scripts with a strict content policy.</li>
@@ -122,6 +122,7 @@ export function pageRoutes() {
         <ul class="list">
           <li>Your email, to sign you in. Stored encrypted.</li>
           <li>If you add a password: only a scrambled version of it (Argon2id), which nobody at NaiView can read. To check a new password isn’t in a known data leak, we send Have I Been Pwned the first 5 characters of another scrambled version; the password itself never leaves NaiView.</li>
+          <li>If you add a passkey: its public key, the browser and device it was made on, and when it was added and last used. Your fingerprint, face and screen lock stay on your device; we never see them.</li>
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
           <li>Earlier versions of a review you edit. Only you and our moderators see them.</li>
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
@@ -144,7 +145,7 @@ export function pageRoutes() {
         <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data. You can appeal a lock once within 30 days, and a trust lead who didn’t lock it decides.</p>
         <h2 class="h2">How long we keep it</h2>
         <ul class="list">
-          <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day.</li>
+          <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day. Passkey requests: about an hour after they expire.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
           <li>Records of signed-in devices: 30 days after the session ends.</li>
           <li>A business team’s networks: 30 days after the team last used them.</li>

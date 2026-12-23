@@ -35,7 +35,8 @@ export function PasswordSignInPage(props: {
         </Button>
       </form>
       <p class="small">
-        <a href="/signin/forgot">Forgot password?</a> · <a href={`/signin${q(props.audience, props.next)}`}>Email me a code instead</a>
+        <a href="/signin/forgot">Forgot password?</a> · <a href={`/signin${q(props.audience, props.next)}`}>Email me a code instead</a> ·{' '}
+        <a href={`/signin/passkey${q(props.audience, props.next)}`}>Use a passkey</a>
       </p>
       <p class="small">After 5 wrong passwords, password sign-in pauses for 15 minutes. Codes still work.</p>
     </AuthShell>

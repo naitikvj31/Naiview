@@ -1,7 +1,7 @@
 /** Staff sign-in and onboarding (screens A01 and J07). */
 import type { Child } from 'hono/jsx';
 import { formatDate } from '../../platform/text';
-import { Alert, Button, CsrfField, Icon, LinkButton, Logo, RadioList, TextField } from '../../views/ui';
+import { Alert, Button, CsrfField, Icon, LinkButton, Logo, PasskeyButton, RadioList, TextField } from '../../views/ui';
 import { ROLE_NAME, type StaffRole } from './domain';
 
 const ROLE_JOB: Record<StaffRole, string> = {
@@ -88,21 +88,6 @@ function OtherAccount(props: { csrf: string; dev: boolean }) {
       </Button>
     </form>
   ) : null;
-}
-
-function PasskeyButton(props: { mode: 'signin' | 'register'; options: string; verify: string; children: Child }) {
-  return (
-    <>
-      <button type="button" class="btn btn-block" data-passkey={props.mode} data-options={props.options} data-verify={props.verify}>
-        <Icon name="key" size={17} />
-        {props.children}
-      </button>
-      <p class="err" role="alert" data-passkey-error hidden></p>
-      <noscript>
-        <Alert tone="warn">Passkeys need JavaScript. Turn it on for this site.</Alert>
-      </noscript>
-    </>
-  );
 }
 
 export function PasskeyStep(props: { csrf: string; email: string; dev: boolean; welcome: boolean }) {
