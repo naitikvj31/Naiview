@@ -45,6 +45,7 @@ const FLASHES: Record<string, string> = {
   email_move_cancelled: 'Move cancelled. Your account stays on its current email, and we emailed both addresses.',
   email_move_none: 'No move was waiting.',
   invite_declined: 'Thanks. Nobody can use that invite now, and the business sees it as cancelled.',
+  review_deleted: 'Review deleted. The product page and its rating update within 15 minutes.',
 };
 
 /** Loads the signed-in viewer when a session cookie is present. Public cached pages never use this. */

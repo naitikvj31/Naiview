@@ -1,15 +1,15 @@
 /** Screen Z09: everything waiting for this person, from the queues their role works in, most urgent first. */
 import type { Deps } from '../../platform/deps';
 import { plural } from '../../platform/text';
-import { draftsWaiting, listingsByIds } from '../catalog';
+import { draftsWaiting, FIX_FIELD_LABEL, fixesToCheck, listingsByIds } from '../catalog';
 import { unreadNoCount } from '../help';
 import { lockAppealList } from '../identity';
 import { burstList } from '../invites';
 import { type Decider, queuePage, REPORT_REASON_SHORT, reportCases, reviewRef } from '../reviews';
 import { ASKS, grievanceList, scamReportList, topicLabel } from '../safety';
-import type { StaffRole } from '../staff';
+import { quarterDue, type StaffRole, teamOf } from '../staff';
 import { deskList, URGENT_LABEL } from '../support';
-import { CATALOG, DECIDERS, LOCK, GRIEVANCES, SAFETY, SUPPORT_DESK } from './shell';
+import { CATALOG, DECIDERS, LOCK, GRIEVANCES, SAFETY, SUPPORT_DESK, TEAM } from './shell';
 import { why } from './views';
 
 export interface WorkItem {
@@ -33,7 +33,7 @@ const urgency = (w: WorkItem) => (w.dueAt ?? new Date(w.since.getTime() + DAY)).
 export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Date): Promise<WorkItem[]> {
   const has = (list: readonly StaffRole[]) => list.includes(role);
   const db = deps.db;
-  const [queue, reports, bursts, locks, grievances, scams, noAnswers, drafts, cases] = await Promise.all([
+  const [queue, reports, bursts, locks, grievances, scams, noAnswers, drafts, cases, fixes, team] = await Promise.all([
     has(DECIDERS) ? queuePage(db, who, EACH) : [],
     has(DECIDERS) ? reportCases(db, who, 'all', now, EACH) : [],
     has(DECIDERS) ? burstList(deps) : [],
@@ -43,8 +43,10 @@ export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Da
     has(SAFETY) ? unreadNoCount(db) : 0,
     has(CATALOG) ? draftsWaiting(db, EACH) : [],
     has(SUPPORT_DESK) ? deskList(deps, 'open', { limit: EACH }) : [],
+    has(CATALOG) ? fixesToCheck(db, now, EACH) : [],
+    has(TEAM) ? teamOf(deps) : [],
   ]);
-  const products = new Map((await listingsByIds(db, [...new Set([...queue.map((q) => q.review.listingId), ...reports.map((r) => r.listingId)])])).map((l) => [l.id, l.name]));
+  const products = new Map((await listingsByIds(db, [...new Set([...queue.map((q) => q.review.listingId), ...reports.map((r) => r.listingId), ...fixes.map((f) => f.listingId)])])).map((l) => [l.id, l.name]));
   const product = (id: string) => products.get(id) ?? 'a product';
   const items: WorkItem[] = [];
 
@@ -103,6 +105,29 @@ export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Da
       since: s.statusAt,
       href: `/support/cases/${s.ref}`,
       action: 'Reply',
+    });
+  }
+  for (const f of fixes) {
+    const unclaimed = f.dueAt.getTime() === f.createdAt.getTime();
+    items.push({
+      title: `Listing fix ${f.ref} for ${product(f.listingId)}`,
+      why: `${FIX_FIELD_LABEL[f.field]}. ${f.status === 'kept' ? 'The business says the page is right.' : unclaimed ? 'Nobody has claimed this listing.' : 'The business didn’t answer in time.'}`,
+      dueAt: null,
+      since: f.answeredAt ?? f.dueAt,
+      href: `/listing-fixes/${f.ref}`,
+      action: 'Check the source',
+    });
+  }
+  // Nobody confirms their own access, so it isn't counted as theirs to do.
+  const toConfirm = team.filter((l) => l.state === 'active' && !l.confirmed && l.id !== who.id).length;
+  if (toConfirm) {
+    items.push({
+      title: `${plural(toConfirm, 'person’s access', 'people’s access')} to confirm this quarter`,
+      why: 'Confirm each still needs their roles, or change or remove them.',
+      dueAt: quarterDue(now),
+      since: now,
+      href: '/team',
+      action: 'Open the team',
     });
   }
   for (const d of drafts) {

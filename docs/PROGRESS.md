@@ -648,6 +648,12 @@ Sources of truth:
   - The Passkeys column says “1: add another” for anyone with fewer than two, the number everyone joins with.
   - Not built: break-glass access (it needs a second approver, Z05) and the automatic steps when someone leaves (they need an HR system).
   - Checks: 1,072 tests, 604 browser tests (306 desktop, 298 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: only desk pages changed. Worker 861.6 KiB gzip.
+- [x] Delete your own review (K05), and My work for listing fixes and access reviews (Z09), 2026-12-24.
+  - My reviews has Delete on each review, except one we took down (it keeps its public note). A page asks to tick “I understand this can’t be undone”; then the review goes with the business's reply, helpful votes, earlier versions and any proof, the same way as when an account is erased. The product's rating updates and cached pages clear.
+  - Before this, the report page told writers they could delete a review from My reviews, and they couldn't.
+  - The audit log keeps that it was deleted, the product, the status and the stars, never the words. 5 deletes a day per person, so nobody can test our checks by posting and deleting. The writer can review the product again; the new review is checked like any other. The privacy notice says so.
+  - My work now lists listing fixes waiting for the desk (trust leads and admins), and for admins how many people's access still needs confirming this quarter, due on the quarter's last day.
+  - Checks: 1,075 tests, 606 browser tests (307 desktop, 299 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.4 KB. Worker 863.5 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

@@ -10,19 +10,20 @@ import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
 import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, type NeedRow, needsOf, searchListings } from '../catalog';
-import { requireViewer, takeFlash, withViewer } from '../identity';
+import { requireViewer, setFlash, takeFlash, withViewer } from '../identity';
 import { REASON_TEXT } from '../trust';
 import { type EditForm, EMPTY_FORM, isOwnCompany, isPublicId, MEMBER_REASONS, PARTS, REPORT_REASON_TEXT, type ReviewForm, type StepError, validateReview } from './domain';
 import { editState, sendEdit } from './edits';
 import { decisionFor, fileAppeal, reviewByDecision } from './moderation';
 import { draftProof, dropDraftProof, proofFor, saveDraftProof } from './proofs';
 import { answerRequest, requestToAnswer } from './reports';
+import { canDelete, deleteOwnReview } from './privacy';
 import { findByPublicId, isLive, repliesFor, type ReviewRow } from './repo';
 import * as svc from './service';
 import { reviewerHome } from './badges';
 import { BadgesPage } from './badge-views';
 import { reviewerProfile } from './profile';
-import { AnsweredPage, AppealPage, EditReviewPage, type FixRequest, type ListingSummary, MyReviewsPage, NoVotePage, ReportPage, ReportSentPage, RespondPage, ReviewerPage, SentPage, VotePage, type WaitingInvite, WritePage } from './views';
+import { AnsweredPage, AppealPage, DeleteReviewPage, EditReviewPage, type FixRequest, type ListingSummary, MyReviewsPage, NoVotePage, ReportPage, ReportSentPage, RespondPage, ReviewerPage, SentPage, VotePage, type WaitingInvite, WritePage } from './views';
 import { castVote, voteOf } from './votes';
 
 const DEVICE = 'nv_did';
@@ -725,6 +726,33 @@ export function reviewRoutes(feeds: ReviewFeeds) {
       { title: 'Your review | NaiView', robots: 'noindex, nofollow' },
       <SentPage review={review} listing={{ name: l?.name ?? 'the product', slug: l?.slug ?? '' }} reasons={reasons} decision={decision} hasProof={!!proof} />,
     );
+  });
+
+  /** The viewer's own review in the address, if they may delete it, with its product's name. */
+  async function deletable(c: Ctx) {
+    const review = await findByPublicId(c.var.deps.db, c.req.param('publicId') ?? '');
+    if (!review || review.authorId !== c.var.viewer!.id || !canDelete(review.status)) return null;
+    const [l] = await listingsByIds(c.var.deps.db, [review.listingId]);
+    return { review, product: l?.name ?? 'this product' };
+  }
+
+  const deletePage = (c: Ctx, d: { review: ReviewRow; product: string }, error?: string, status: 200 | 422 | 429 = 200) =>
+    render(c, { title: 'Delete your review | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <DeleteReviewPage review={d.review} product={d.product} error={error} csrf={csrfToken(c)} />, status);
+
+  r.get('/account/reviews/:publicId/delete', requireViewer(), async (c) => {
+    const d = await deletable(c);
+    return d ? deletePage(c, d) : notFound(c);
+  });
+
+  r.post('/account/reviews/:publicId/delete', requireViewer(), async (c) => {
+    const d = await deletable(c);
+    if (!d) return notFound(c);
+    if (!bool(await c.req.parseBody(), 'confirm')) return deletePage(c, d, 'Tick the box to confirm, then press Delete review.', 422);
+    const done = await deleteOwnReview(c.var.deps, c.var.viewer!.id, d.review.publicId);
+    if (done === 'busy') return deletePage(c, d, 'You can delete 5 reviews a day. Try again tomorrow.', 429);
+    if (!done) return notFound(c);
+    setFlash(c, 'review_deleted');
+    return c.redirect('/account/reviews', 303);
   });
 
   r.get('/account/reviews', requireViewer(), async (c) => {

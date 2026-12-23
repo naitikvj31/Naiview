@@ -110,6 +110,7 @@ describe('the desk checks the source', () => {
     expect(list).toContain('Listing fixes');
     expect(list).toContain(`href="/listing-fixes/${ref}"`);
     expect(list).toContain('Business says it’s right');
+    expect(await (await lead.get('/my-work')).text()).toContain(`Listing fix ${ref} for Patang CRM`);
     const mod = await deskBrowser(env, 'meera', 'Meera Iyer', 'moderator');
     expect((await mod.get('/listing-fixes')).status).toBe(403);
     const html = await (await lead.get(`/listing-fixes/${ref}`)).text();

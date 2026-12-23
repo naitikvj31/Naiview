@@ -6,7 +6,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
-import { emit } from '../../platform/store';
+import { audit, emit, hitLimit } from '../../platform/store';
 import { allNeeds, listingsByIds } from '../catalog';
 import { forgetScores } from '../trust';
 import {
@@ -16,7 +16,7 @@ import { editsExport, eraseEdits } from './edits';
 import { readProof } from './proofs';
 import { isLive, LIVE, repliesFor } from './repo';
 import {
-  reviewAppeals, reviewDecisions, reviewerBadges, reviewProofs, reviewQueue, reviewReports, reviews, reviewStatusHistory, vendorReplies, vendorReplyVersions,
+  reviewAppeals, reviewDecisions, reviewEdits, reviewerBadges, reviewProofs, reviewQueue, reviewReports, reviews, reviewStatusHistory, vendorReplies, vendorReplyVersions,
 } from './tables';
 import { STATUS_LABEL } from './views';
 import { dropVotesOn } from './votes';
@@ -143,6 +143,51 @@ export async function proofFilesOf(deps: Deps, authorId: string): Promise<{ name
   return out;
 }
 
+/** These reviews go with everything about them: replies, reports, appeals, decisions, queue, history, scores and votes. */
+async function dropReviews(tx: Db, ids: string[]): Promise<void> {
+  const replyIds = (await tx.select({ id: vendorReplies.id }).from(vendorReplies).where(inArray(vendorReplies.reviewId, ids))).map((r) => r.id);
+  if (replyIds.length) await tx.delete(vendorReplyVersions).where(inArray(vendorReplyVersions.replyId, replyIds));
+  await tx.delete(vendorReplies).where(inArray(vendorReplies.reviewId, ids));
+  await tx.delete(reviewReports).where(inArray(reviewReports.reviewId, ids));
+  await tx.delete(reviewAppeals).where(inArray(reviewAppeals.reviewId, ids));
+  await tx.delete(reviewDecisions).where(inArray(reviewDecisions.reviewId, ids));
+  await tx.delete(reviewQueue).where(inArray(reviewQueue.reviewId, ids));
+  await tx.delete(reviewStatusHistory).where(inArray(reviewStatusHistory.reviewId, ids));
+  await forgetScores(tx, ids);
+  await dropVotesOn(tx, ids);
+  await tx.delete(reviews).where(inArray(reviews.id, ids));
+}
+
+/** Reviews a writer may delete. A review we took down keeps its public note, and a withdrawn one is already gone. */
+export const canDelete = (status: string): boolean => status !== 'removed' && status !== 'withdrawn';
+
+/** Deletes a writer makes in a day. Far above real use; it stops anyone testing our checks by posting and deleting. */
+const DELETES_PER_DAY = 5;
+
+/**
+ * The writer deletes one of their own reviews (K05), with everything about it, as when an account is erased. The audit
+ * log keeps that it happened, the product and the status it had, not its words.
+ */
+export async function deleteOwnReview(deps: Deps, authorId: string, publicId: string): Promise<'deleted' | 'busy' | null> {
+  const now = deps.now();
+  const [r] = await deps.db
+    .select({ id: reviews.id, status: reviews.status, listingId: reviews.listingId, rating: reviews.rating })
+    .from(reviews)
+    .where(and(eq(reviews.publicId, publicId), eq(reviews.authorId, authorId)))
+    .limit(1);
+  if (!r || !canDelete(r.status)) return null;
+  if (!(await hitLimit(deps.db, `review-delete:${authorId}`, DELETES_PER_DAY, 86_400, now)).ok) return 'busy';
+  await deps.db.transaction(async (tx) => {
+    const files = await tx.delete(reviewProofs).where(eq(reviewProofs.reviewId, r.id)).returning({ storeKey: reviewProofs.storeKey });
+    for (const { storeKey } of files) await emit(tx, 'proof.dropped', { storeKey }, now);
+    await tx.delete(reviewEdits).where(eq(reviewEdits.reviewId, r.id));
+    await dropReviews(tx, [r.id]);
+    await audit(tx, { actorId: authorId, actorKind: 'user', action: 'review.deleted_by_writer', target: `review:${r.id}`, detail: { listingId: r.listingId, status: r.status, rating: r.rating } }, now);
+    if (isLive(r.status)) await emit(tx, 'review.erased', { listingId: r.listingId }, now);
+  });
+  return 'deleted';
+}
+
 /**
  * Erasing an account (section 59). Live reviews stay under "Former member" when the person chose that; every other
  * review goes with everything about it. A review taken down keeps only its public note, so buyers still see that a
@@ -164,20 +209,7 @@ export async function eraseAuthor(tx: Db, authorId: string, keepLive: boolean, n
   // Every proof file this person added, sent or not: the rows hold the only keys, and the files follow.
   const files = await tx.delete(reviewProofs).where(eq(reviewProofs.authorId, authorId)).returning({ storeKey: reviewProofs.storeKey });
   for (const { storeKey } of files) await emit(tx, 'proof.dropped', { storeKey }, now);
-  if (gone.length) {
-    const ids = gone.map((r) => r.id);
-    const replyIds = (await tx.select({ id: vendorReplies.id }).from(vendorReplies).where(inArray(vendorReplies.reviewId, ids))).map((r) => r.id);
-    if (replyIds.length) await tx.delete(vendorReplyVersions).where(inArray(vendorReplyVersions.replyId, replyIds));
-    await tx.delete(vendorReplies).where(inArray(vendorReplies.reviewId, ids));
-    await tx.delete(reviewReports).where(inArray(reviewReports.reviewId, ids));
-    await tx.delete(reviewAppeals).where(inArray(reviewAppeals.reviewId, ids));
-    await tx.delete(reviewDecisions).where(inArray(reviewDecisions.reviewId, ids));
-    await tx.delete(reviewQueue).where(inArray(reviewQueue.reviewId, ids));
-    await tx.delete(reviewStatusHistory).where(inArray(reviewStatusHistory.reviewId, ids));
-    await forgetScores(tx, ids);
-    await dropVotesOn(tx, ids);
-    await tx.delete(reviews).where(inArray(reviews.id, ids));
-  }
+  if (gone.length) await dropReviews(tx, gone.map((r) => r.id));
   // Stats and every cached page that showed these reviews or this name.
   const touched = new Set([...kept, ...notes, ...gone.filter((r) => isLive(r.status))].map((r) => r.listingId));
   for (const listingId of touched) await emit(tx, 'review.erased', { listingId }, now);

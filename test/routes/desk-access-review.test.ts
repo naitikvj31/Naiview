@@ -32,6 +32,8 @@ describe('quarterly access review', () => {
     const page = await (await admin.get(`/team/${meera}`)).text();
     expect(page).toContain('Do they still need Moderator?');
     expect(page).toContain(`action="/team/${meera}/confirm"`);
+    // Their own access isn't theirs to confirm, so only Meera counts.
+    expect(await (await admin.get('/my-work')).text()).toContain('1 person’s access to confirm this quarter');
   });
 
   it('records a confirmation in the audit log, never for oneself, and only by an admin', async () => {

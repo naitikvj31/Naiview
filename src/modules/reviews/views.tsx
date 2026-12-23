@@ -472,6 +472,43 @@ export const STATUS_LABEL: Record<string, [string, 'ok' | 'blue' | 'warn' | 'bad
   withdrawn: ['Withdrawn', 'neutral'],
 };
 
+/** The writer deletes their own review (K05), after ticking that they understand it can't be undone. */
+export function DeleteReviewPage(props: { review: ReviewRow; product: string; error?: string; csrf: string }) {
+  const r = props.review;
+  const live = r.status === 'published' || r.status === 'flagged';
+  return (
+    <div class="wrap wrap-narrow stack stack-lg">
+      <Crumbs items={[{ name: 'My reviews', href: '/account/reviews' }, { name: 'Delete review' }]} />
+      <h1 class="h1">Delete your {props.product} review?</h1>
+      {props.error ? (
+        <Alert tone="bad" role="alert">
+          {props.error}
+        </Alert>
+      ) : null}
+      <Card class="stack stack-md">
+        <div class="stack stack-xs">
+          <Stars rating={r.rating} size={14} />
+          <p class="p strong">{r.title || 'Your review'}</p>
+        </div>
+        <p class="p">
+          {live ? 'It leaves the product page within 15 minutes and the rating updates.' : 'We stop checking it and it won’t be published.'} The business’s reply, helpful votes and any proof
+          you added go with it. This can’t be undone.
+        </p>
+        <form method="post" action={`/account/reviews/${r.publicId}/delete`} class="stack stack-md" novalidate>
+          <CsrfField token={props.csrf} />
+          <Checkbox id="confirm" label="I understand this can’t be undone" error={props.error?.startsWith('Tick') ? props.error : undefined} />
+          <div class="row">
+            <Button kind="danger">Delete review</Button>
+            <LinkButton href="/account/reviews" kind="secondary">
+              Keep it
+            </LinkButton>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
 /** What this person sees about one of their reviews: where it is, what we asked for, and what they can do next. */
 export function SentPage(props: { review: ReviewRow; listing: { name: string; slug: string }; reasons: string[]; decision: DecisionView | null; hasProof: boolean }) {
   const r = props.review;
@@ -770,11 +807,18 @@ export function MyReviewsPage(props: {
                       <td>
                         <Chip tone={tone}>{label}</Chip>
                         {r.status === 'published' && helpfulLine(r) ? <div class="small">{helpfulLine(r)}</div> : null}
-                        {r.status === 'published' ? (
-                          <a class="small" href={`/account/reviews/${r.publicId}/edit`} aria-label={`Edit your ${listingName} review`}>
-                            Edit
-                          </a>
-                        ) : null}
+                        <span class="row small">
+                          {r.status === 'published' ? (
+                            <a href={`/account/reviews/${r.publicId}/edit`} aria-label={`Edit your ${listingName} review`}>
+                              Edit
+                            </a>
+                          ) : null}
+                          {r.status !== 'removed' && r.status !== 'withdrawn' ? (
+                            <a href={`/account/reviews/${r.publicId}/delete`} aria-label={`Delete your ${listingName} review`}>
+                              Delete
+                            </a>
+                          ) : null}
+                        </span>
                       </td>
                       <td>{formatDate(r.createdAt)}</td>
                     </tr>
