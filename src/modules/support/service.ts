@@ -207,12 +207,17 @@ const WHERE: Partial<Record<DeskShow, (now: Date, staffId: string | null) => SQL
 };
 
 /** Cases still owed a reply: urgent first, then by reply time. The rest newest first. */
-export async function deskList(deps: Deps, show: DeskShow, o: { staffId?: string | null; limit?: number } = {}): Promise<CaseLine[]> {
+/** A queue line, with the name of whoever has the case. */
+export type DeskLine = CaseLine & { agent: string | null };
+
+export async function deskList(deps: Deps, show: DeskShow, o: { staffId?: string | null; limit?: number } = {}): Promise<DeskLine[]> {
   const now = deps.now();
   const where = WHERE[show]?.(now, o.staffId ?? null) ?? eq(cases.status, show as Status);
   const limit = o.limit ?? 100;
   const order = ['open', 'urgent', 'late', 'manager', 'mine'].includes(show) ? [sql`${cases.urgent} is null`, asc(cases.dueAt)] : [desc(cases.statusAt)];
-  return (await deps.db.select().from(cases).where(where).orderBy(...order).limit(limit)).map((r) => lineOf(r, now));
+  const rows = await deps.db.select().from(cases).where(where).orderBy(...order).limit(limit);
+  const names = await namesOf(deps, [...new Set(rows.flatMap((r) => (r.agentId ? [r.agentId] : [])))]);
+  return rows.map((r) => ({ ...lineOf(r, now), agent: r.agentId ? (names.get(r.agentId) ?? null) : null }));
 }
 
 export interface DeskCase extends CaseView {
@@ -303,6 +308,52 @@ export async function escalate(deps: Deps, staffId: string, ref: string, team: s
   return 'passed';
 }
 
+const isMovable = (r: Row) => r.status === 'open' || r.status === 'waiting';
+
+/**
+ * Gives a case to someone on the desk by name (J11). Replying takes a case too. The hour-before warning starts again,
+ * so the new person gets it.
+ */
+export async function assignCase(deps: Deps, by: string, ref: string, to: string): Promise<'assigned' | 'same' | 'gone' | 'not_open'> {
+  const now = deps.now();
+  const r = await byRef(deps, ref);
+  if (!r) return 'gone';
+  if (!isMovable(r)) return 'not_open';
+  if (r.agentId === to) return 'same';
+  await deps.db.transaction(async (tx) => {
+    await tx.update(cases).set({ agentId: to, warnedAt: null }).where(eq(cases.id, r.id));
+    await audit(tx, { actorKind: 'staff', actorId: by, action: 'support.assigned', target: r.ref, detail: { from: r.agentId, to } }, now);
+    if (to !== by) await emit(tx, 'support.assigned', { id: r.id }, now);
+  });
+  return 'assigned';
+}
+
+/** Everything someone has open or waiting goes to a teammate (J14), or back to the queue when `to` is null. */
+export async function moveCases(deps: Deps, by: string, from: string, to: string | null): Promise<number> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const moved = await tx
+      .update(cases)
+      .set({ agentId: to, warnedAt: null })
+      .where(and(eq(cases.agentId, from), inArray(cases.status, ['open', 'waiting'])))
+      .returning({ ref: cases.ref });
+    if (!moved.length) return 0;
+    const refs = moved.map((m) => m.ref);
+    await audit(tx, { actorKind: 'staff', actorId: by, action: 'support.cases_moved', target: `staff:${from}`, detail: { to, cases: refs } }, now);
+    if (to && to !== by) await emit(tx, 'support.cases_moved', { from, to, refs }, now);
+    return moved.length;
+  });
+}
+
+/** How many cases someone has open or waiting. */
+export async function casesHeldBy(deps: Pick<Deps, 'db'>, staffId: string): Promise<number> {
+  const [r] = await deps.db
+    .select({ n: sql<number>`count(*)` })
+    .from(cases)
+    .where(and(eq(cases.agentId, staffId), inArray(cases.status, ['open', 'waiting'])));
+  return Number(r?.n ?? 0);
+}
+
 /** This week's first replies (the median wait) and ratings. */
 export async function deskStats(deps: Deps): Promise<{ firstReplyMs: number | null; rating: number | null; rated: number }> {
   const since = new Date(deps.now().getTime() - 7 * DAY);
@@ -322,6 +373,11 @@ export async function deskStats(deps: Deps): Promise<{ firstReplyMs: number | nu
 async function caseById(deps: Deps, id: string): Promise<Row | undefined> {
   return (await deps.db.select().from(cases).where(eq(cases.id, id)).limit(1))[0];
 }
+
+/** The desk team works in India time, so emails to them show it. */
+const TEAM_ZONE = 'Asia/Kolkata';
+/** J14 lists this many cases; the queue has the rest. */
+const MOVED_LISTED = 20;
 
 async function agentName(deps: Deps, r: Row): Promise<string> {
   return r.agentId ? firstWord((await namesOf(deps, [r.agentId])).get(r.agentId) ?? 'Support') : 'Support';
@@ -362,7 +418,27 @@ export const caseHandlers: Record<string, (deps: Deps, p: Record<string, unknown
     const agent = r?.agentId ? await contactOf(deps, r.agentId) : null;
     const person = r ? await personFor(deps, r.userId) : null;
     if (!r || !agent || !r.dueAt) return;
-    await sendEmail(deps, agent.email, 'J12', { firstName: firstWord(agent.name), caseId: r.ref, from: person?.name ?? 'The customer', about: r.subject, reply: String(p.body), due: emailMoment(r.dueAt, 'Asia/Kolkata') });
+    await sendEmail(deps, agent.email, 'J12', { firstName: firstWord(agent.name), caseId: r.ref, from: person?.name ?? 'The customer', about: r.subject, reply: String(p.body), due: emailMoment(r.dueAt, TEAM_ZONE) });
+  },
+  'support.assigned': async (deps, p) => {
+    const r = await caseById(deps, String(p.id));
+    const agent = r?.agentId ? await contactOf(deps, r.agentId) : null;
+    if (!r || !agent || !isMovable(r)) return;
+    const person = await personFor(deps, r.userId);
+    await sendEmail(deps, agent.email, 'J11', {
+      firstName: firstWord(agent.name), caseId: r.ref, from: person?.name ?? 'The customer', about: r.subject, priority: r.urgent ? 'Urgent' : 'Normal',
+      due: r.dueAt ? emailMoment(r.dueAt, TEAM_ZONE) : 'Once they answer',
+    });
+  },
+  'support.cases_moved': async (deps, p) => {
+    const to = await contactOf(deps, String(p.to));
+    const refs = Array.isArray(p.refs) ? p.refs.map(String) : [];
+    if (!to || !refs.length) return;
+    const from = (await namesOf(deps, [String(p.from)])).get(String(p.from)) ?? 'A teammate';
+    const rows = await deps.db.select({ ref: cases.ref, subject: cases.subject }).from(cases).where(inArray(cases.ref, refs)).orderBy(asc(cases.ref)).limit(MOVED_LISTED);
+    const more = refs.length - rows.length;
+    const list = rows.map((x) => `${x.ref} · ${x.subject}`);
+    await sendEmail(deps, to.email, 'J14', { firstName: firstWord(to.name), from, count: refs.length, cases: more > 0 ? [...list, `And ${more} more in your queue`] : list });
   },
 };
 
@@ -416,7 +492,7 @@ export async function sweepCases(deps: Deps): Promise<{ supportReminders: number
     const person = await personFor(deps, r.userId);
     await sendEmail(deps, agent.email, 'J13', {
       firstName: firstWord(agent.name), caseId: r.ref, from: person?.name ?? 'The customer', about: r.subject, agent: agent.name,
-      waiting: `Since ${emailMoment(r.statusAt, 'Asia/Kolkata')}`, due: emailMoment(r.dueAt, 'Asia/Kolkata'),
+      waiting: `Since ${emailMoment(r.statusAt, TEAM_ZONE)}`, due: emailMoment(r.dueAt, TEAM_ZONE),
     });
     warned++;
   }

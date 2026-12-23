@@ -611,6 +611,14 @@ Sources of truth:
   - Before this, adding a category needed a script run by an engineer.
   - Not built: parent groups and merging two categories (merging needs a second admin to agree).
   - Checks: 1,041 tests, 590 browser tests (299 desktop, 291 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: only desk pages changed. Worker 848.9 KiB gzip.
+- [x] Who has a support case (H04), 2026-12-23.
+  - On a case, Assign gives it to anyone on the support desk by name, and they get J11. Replying still makes a case yours. Each queue line shows who has the case.
+  - Mine has Hand over your cases: all of them go to one teammate, with history and reply times, and they get J14 with the list.
+  - When an admin removes someone, the Remove access card asks who takes their open cases, or sends them back to the queue. Before this, their cases stayed with an account that can't sign in, and replies and reminders went nowhere.
+  - The hour-before reminder (J13) starts again for whoever takes a case. Every move goes in the audit log.
+  - J14's button pointed at a page that doesn't exist; it now opens the person's own cases.
+  - Not built: reply times by plan. They wait for billing.
+  - Checks: 1,048 tests, 592 browser tests (300 desktop, 292 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: only desk pages changed. Worker 850.7 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

@@ -6,8 +6,8 @@ import { caseHandlers, sweepCases } from './service';
 export { supportRoutes } from './routes';
 export { accessForCase, askAccess, openAccess } from './access';
 export {
-  addNote, type After, type CaseLine, casesForExport, deskCase, deskCounts, deskList, type DeskCase, type DeskShow, DESK_SHOWS, deskStats, escalate, forgetRequester,
-  revealContact, staffReply,
+  addNote, type After, assignCase, type CaseLine, casesForExport, casesHeldBy, deskCase, deskCounts, deskList, type DeskCase, type DeskLine, type DeskShow, DESK_SHOWS, deskStats, escalate,
+  forgetRequester, moveCases, revealContact, staffReply,
 } from './service';
 export { Body } from './views';
 export { ACCESS_AREA_LABEL, ACCESS_AREAS, type AccessArea, AFTER, asksForSecret, checkText, SAVED, statusLabel, SUPPORT, TEAMS, TEAM_LABEL, TOPIC_LABEL, URGENT_LABEL } from './domain';

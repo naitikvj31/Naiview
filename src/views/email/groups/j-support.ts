@@ -174,7 +174,7 @@ const J10 = define({
 const AGENT = { firstName: 'Neha', caseId: 'C-48213', from: 'Kavya Nair', about: 'Can’t download my GST invoice' };
 
 const J11 = define({
-  ...row('J11', 'Case assigned to you', 'Later', 'Support agent', 'A case is assigned'),
+  ...row('J11', 'Case assigned to you', 'Now', 'Support agent', 'A case is assigned'),
   sample: { ...AGENT, priority: 'Normal', due: 'Mon 22 Dec 2026, 1:00 pm IST' },
   build: (v, ctx) => ({
     stream: 'team',
@@ -220,17 +220,17 @@ const J13 = define({
 });
 
 const J14 = define({
-  ...row('J14', 'Cases moved to you', 'Later', 'New agent', 'A teammate leaves or hands over'),
-  sample: { firstName: 'Neha', from: 'Imran Sheikh', cases: ['C-48190 · Refund for a double charge', 'C-48201 · Review link not working', 'C-48207 · Change of business name'] },
+  ...row('J14', 'Cases moved to you', 'Now', 'New agent', 'A teammate leaves or hands over'),
+  sample: { firstName: 'Neha', from: 'Imran Sheikh', count: 3, cases: ['C-48190 · Refund for a double charge', 'C-48201 · Review link not working', 'C-48207 · Change of business name'] },
   build: (v, ctx) => ({
     stream: 'team',
-    subject: `${plural(v.cases.length, 'case')} moved to you from ${v.from}`,
+    subject: `${plural(v.count, 'case')} moved to you from ${v.from}`,
     preheader: v.cases[0] ?? '',
     blocks: [
       { kind: 'h', text: 'Cases moved to you' },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.from}’s open cases are yours now. Each keeps its history and its reply-time target.` },
       { kind: 'list', items: v.cases.map((c) => md`${c}`) },
-      { kind: 'button', label: 'Open your queue', href: at(ctx.adminUrl, '/support/queue') },
+      { kind: 'button', label: 'Open your cases', href: at(ctx.adminUrl, '/support?show=mine') },
     ],
   }),
 });

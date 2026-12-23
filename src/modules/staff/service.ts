@@ -397,6 +397,14 @@ export async function contactOf(deps: Pick<Deps, 'db' | 'keys'>, memberId: strin
   return m && m.state === 'active' ? { name: m.name, email: await deps.keys.decrypt(m.emailEnc) } : null;
 }
 
+/** Everyone still on the team with one of these roles, by name: the people a piece of work can go to. */
+export async function activeWith(deps: Pick<Deps, 'db'>, roles: readonly StaffRole[]): Promise<{ id: string; name: string }[]> {
+  return (await repo.allMembers(deps.db))
+    .filter((m) => m.state === 'active' && m.roles.some((r) => roles.includes(r)))
+    .map((m) => ({ id: m.id, name: m.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function namesOf(deps: Pick<Deps, 'db'>, ids: string[]): Promise<Map<string, string>> {
   return new Map((await repo.namesOf(deps.db, ids)).map((m) => [m.id, m.name]));
 }

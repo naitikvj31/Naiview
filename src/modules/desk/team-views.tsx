@@ -1,6 +1,6 @@
 /** The admin's Team page (A05, O05): who works on the desk, what each role can do, and the changes only an admin makes. */
 import { formatDate, formatMoment, plural } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Icon, TextField } from '../../views/ui';
+import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Icon, SelectField, TextField } from '../../views/ui';
 import { DESK } from '../reviews';
 import { type InviteErrors, type InviteForm, ROLE_NAME, ROLES, STAFF, type StaffRole, type TeamLine } from '../staff';
 import { WHO_CAN } from './shell';
@@ -223,7 +223,10 @@ export function TeamPage(props: {
   );
 }
 
-export function MemberPage(props: { line: TeamLine; you: boolean; picked: string[]; error?: string; csrf: string; link?: NewLink; done?: string }) {
+/** Support cases someone holds, and who could take them when they leave. */
+export type HeldCases = { count: number; people: { id: string; name: string }[] };
+
+export function MemberPage(props: { line: TeamLine; you: boolean; picked: string[]; error?: string; csrf: string; link?: NewLink; done?: string; held: HeldCases }) {
   const { line: l } = props;
   const gone = l.state === 'left';
   return (
@@ -290,6 +293,15 @@ export function MemberPage(props: { line: TeamLine; you: boolean; picked: string
               <p class="small">Every session ends at once. Passkeys and open links go. Reviews they had open go back to the queue within {DESK.claimMinutes} minutes.</p>
               <form method="post" action={`/team/${l.id}/remove`} class="stack stack-sm">
                 <CsrfField token={props.csrf} />
+                {props.held.count ? (
+                  <SelectField
+                    id="cases"
+                    label={`Their ${plural(props.held.count, 'open support case')} go to`}
+                    options={props.held.people.map((p) => [p.id, p.name] as [string, string])}
+                    placeholder="Back to the queue"
+                    hint="We email whoever takes them."
+                  />
+                ) : null}
                 <label class="check">
                   <input type="checkbox" name="confirm" value="yes" required />
                   <span>Remove {l.name}’s access now</span>

@@ -29,7 +29,7 @@ export const cases = support.table(
     statusAt: ts('status_at').notNull(),
     /** The team it was passed to, if any. */
     team: text('team'),
-    /** Whoever on the desk last replied: J12 and J13 go to them. */
+    /** Who has the case: whoever it was assigned to or last replied. J12 and J13 go to them. */
     agentId: uuid('agent_id'),
     /** When our next reply is due. Only open cases have one. */
     dueAt: ts('due_at'),

@@ -1,4 +1,4 @@
-/** Support desk (H04): reply to cases, show a contact with a logged reason, pass a case to a team. */
+/** Support desk (H04): reply to cases, show a contact with a logged reason, assign a case, hand cases over, pass a case to a team. */
 import { Hono } from 'hono';
 import { type FieldError, str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
@@ -6,12 +6,12 @@ import { csrfToken } from '../../platform/http/middleware';
 import { charCount, tidyText } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
 import { notFound } from '../../views/errors';
-import { requireStaff } from '../staff';
+import { activeWith, requireStaff } from '../staff';
 import { isListed, listingsOfVendor } from '../catalog';
 import { widgetCode } from '../promises';
 import { publishedFacts } from '../reviews';
 import { ROLE_NAMES, teamPeople } from '../vendors';
-import { accessForCase, ACCESS_AREA_LABEL, type AccessArea, askAccess, openAccess, addNote, type After, asksForSecret, checkText, deskCase, deskCounts, deskList, type DeskShow, DESK_SHOWS, deskStats, escalate, revealContact, SAVED, staffReply, SUPPORT, TEAM_LABEL } from '../support';
+import { accessForCase, ACCESS_AREA_LABEL, type AccessArea, askAccess, openAccess, addNote, type After, assignCase, asksForSecret, checkText, deskCase, deskCounts, deskList, type DeskShow, DESK_SHOWS, deskStats, escalate, moveCases, revealContact, SAVED, staffReply, SUPPORT, TEAM_LABEL } from '../support';
 import { shell, SUPPORT_DESK } from './shell';
 import { AccessViewPage } from './access-views';
 import { SupportCasePage, SupportQueuePage } from './support-views';
@@ -22,7 +22,12 @@ const DONE: Record<string, string> = {
   closed: 'That case is closed, so it takes no more replies.',
   noted: 'Note added. Only staff see it.',
   asked: 'Asked. They have it as a reply, and the owners see it on their Support access page.',
+  assigned: 'Assigned. We emailed them.',
+  yours: 'It’s yours now.',
+  same: 'They already have it.',
 };
+const QUEUE_DONE: Record<string, string> = { moved: 'Handed over. We emailed them the list.' };
+const CHOOSE = 'Choose someone on the support desk.';
 const ASKS_SECRET = 'Never ask for passwords or codes. The case already comes from their signed-in account.';
 const SECURITY = 'Security decides an account takeover. Pass it to Security first.';
 
@@ -30,21 +35,60 @@ export function supportDeskRoutes() {
   const r = new Hono<AppEnv>();
   const only = requireStaff(SUPPORT_DESK);
 
-  r.get('/support', only, async (c) => {
-    const show = (DESK_SHOWS as string[]).includes(c.req.query('show') ?? '') ? (c.req.query('show') as DeskShow) : 'open';
+  const deskPeople = (c: Ctx) => activeWith(c.var.deps, SUPPORT_DESK);
+
+  const queuePage = async (c: Ctx, show: DeskShow, errors: FieldError[] = [], status: 200 | 422 = 200) => {
     const me = c.var.staff!.memberId;
-    const [items, counts, stats] = await Promise.all([deskList(c.var.deps, show, { staffId: me }), deskCounts(c.var.deps, me), deskStats(c.var.deps)]);
-    return renderDesk(c, 'Support desk', <SupportQueuePage items={items} counts={counts} show={show} stats={stats} now={c.var.deps.now()} />, { shell: await shell(c, '/support') });
+    const [items, counts, stats, people] = await Promise.all([deskList(c.var.deps, show, { staffId: me }), deskCounts(c.var.deps, me), deskStats(c.var.deps), deskPeople(c)]);
+    return renderDesk(
+      c,
+      'Support desk',
+      <SupportQueuePage
+        items={items}
+        counts={counts}
+        show={show}
+        stats={stats}
+        now={c.var.deps.now()}
+        teammates={people.filter((p) => p.id !== me)}
+        done={QUEUE_DONE[c.req.query('done') ?? '']}
+        errors={errors}
+        csrf={csrfToken(c)}
+      />,
+      { shell: await shell(c, '/support'), status },
+    );
+  };
+
+  r.get('/support', only, (c) => {
+    const show = (DESK_SHOWS as string[]).includes(c.req.query('show') ?? '') ? (c.req.query('show') as DeskShow) : 'open';
+    return queuePage(c, show);
+  });
+
+  r.post('/support/handover', only, async (c) => {
+    const me = c.var.staff!.memberId;
+    const to = str(await c.req.parseBody(), 'to', 40);
+    if (to === me || !(await deskPeople(c)).some((p) => p.id === to)) return queuePage(c, 'mine', [{ field: 'to', message: CHOOSE }], 422);
+    await moveCases(c.var.deps, me, me, to);
+    return c.redirect('/support?show=mine&done=moved', 303);
   });
 
   const casePage = async (c: Ctx, o: { contact?: string; errors?: FieldError[]; values?: Record<string, string> } = {}, status: 200 | 409 | 422 = 200) => {
     const found = await deskCase(c.var.deps, c.req.param('ref') ?? '');
     if (!found) return notFound(c);
-    const access = found.vendorId ? await accessForCase(c.var.deps, found.ref, found.vendorId) : null;
+    const [access, people] = await Promise.all([found.vendorId ? accessForCase(c.var.deps, found.ref, found.vendorId) : null, deskPeople(c)]);
     return renderDesk(
       c,
       found.ref,
-      <SupportCasePage c={found} access={access} now={c.var.deps.now()} contact={o.contact} done={DONE[c.req.query('done') ?? '']} errors={o.errors ?? []} values={o.values ?? {}} csrf={csrfToken(c)} />,
+      <SupportCasePage
+        c={found}
+        access={access}
+        now={c.var.deps.now()}
+        contact={o.contact}
+        done={DONE[c.req.query('done') ?? '']}
+        errors={o.errors ?? []}
+        values={o.values ?? {}}
+        csrf={csrfToken(c)}
+        people={people}
+      />,
       { shell: await shell(c, '/support'), status },
     );
   };
@@ -119,6 +163,16 @@ export function supportDeskRoutes() {
     }
     const email = await revealContact(c.var.deps, c.var.staff!.memberId, c.req.param('ref'), reason);
     return email ? casePage(c, { contact: email }) : notFound(c);
+  });
+
+  r.post('/support/cases/:ref/assign', only, async (c) => {
+    const me = c.var.staff!.memberId;
+    const to = str(await c.req.parseBody(), 'to', 40);
+    if (!(await deskPeople(c)).some((p) => p.id === to)) return casePage(c, { errors: [{ field: 'to', message: CHOOSE }], values: { to } }, 422);
+    const done = await assignCase(c.var.deps, me, c.req.param('ref'), to);
+    if (done === 'gone') return notFound(c);
+    if (done === 'not_open') return casePage(c, { errors: [{ field: 'to', message: 'Only an open or waiting case can be assigned.' }], values: { to } }, 409);
+    return c.redirect(`/support/cases/${c.req.param('ref')}?done=${done === 'same' ? 'same' : to === me ? 'yours' : 'assigned'}`, 303);
   });
 
   r.post('/support/cases/:ref/escalate', only, async (c) => {

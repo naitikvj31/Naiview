@@ -37,6 +37,8 @@ const STAFF = [
   ['tanvi', 'Tanvi Kulkarni', 'trust_lead'],
   ['parth', 'Parth Desai', 'trust_lead'],
   ['aditi', 'Aditi Rao', 'admin'],
+  ['salma', 'Salma Qadri', 'support'],
+  ['hina', 'Hina Mirza', 'support'],
 ] as const;
 // One process for every invite: starting tsx once per person took most of the server's start-up time.
 const invites = `PGLITE_DIR=${DATA}/pg PORT=${PORT} npx tsx scripts/staff-invite.ts ${STAFF.map(([user, name, roles]) => `--email ${user}@naiview.com --name "${name}" --roles ${roles}`).join(' ')} >> ${DATA}/staff.log`;

@@ -4,8 +4,9 @@ import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { hitLimit } from '../../platform/store';
 import { renderDesk } from '../../views/desk';
-import { ALREADY_STAFF, changeRoles, checkInvite, freshLink, type InviteErrors, type InviteForm, inviteMember, removeAccess, requireStaff, ROLES, type StaffRole, teamOf } from '../staff';
-import { shell, TEAM } from './shell';
+import { activeWith, ALREADY_STAFF, changeRoles, checkInvite, freshLink, type InviteErrors, type InviteForm, inviteMember, removeAccess, requireStaff, ROLES, type StaffRole, teamOf } from '../staff';
+import { casesHeldBy, moveCases } from '../support';
+import { shell, SUPPORT_DESK, TEAM } from './shell';
 import { MemberPage, type NewLink, TeamPage } from './team-views';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -47,12 +48,14 @@ async function listPage(c: Ctx, extra: { form?: InviteForm; errors?: InviteError
 }
 
 async function memberPage(c: Ctx, id: string, extra: { picked?: string[]; error?: string; url?: string; done?: string } = {}, status: 200 | 422 | 429 = 200) {
-  const line = (await teamOf(c.var.deps)).find((l) => l.id === id);
+  const [lines, count, people] = await Promise.all([teamOf(c.var.deps), casesHeldBy(c.var.deps, id), activeWith(c.var.deps, SUPPORT_DESK)]);
+  const line = lines.find((l) => l.id === id);
   if (!line) return c.notFound();
+  const held = { count, people: people.filter((p) => p.id !== id) };
   return renderDesk(
     c,
     line.name,
-    <MemberPage line={line} you={line.id === c.var.staff!.memberId} picked={extra.picked ?? line.roles} error={extra.error} csrf={csrfToken(c)} link={extra.url ? { name: line.name, email: line.email, url: extra.url } : undefined} done={extra.done} />,
+    <MemberPage line={line} you={line.id === c.var.staff!.memberId} picked={extra.picked ?? line.roles} error={extra.error} csrf={csrfToken(c)} link={extra.url ? { name: line.name, email: line.email, url: extra.url } : undefined} done={extra.done} held={held} />,
     { shell: await shell(c, '/team'), status },
   );
 }
@@ -113,9 +116,15 @@ export function teamRoutes() {
     if (!UUID.test(id)) return c.notFound();
     const body = await c.req.parseBody({ all: true });
     if (text(body, 'confirm', 10) !== 'yes') return memberPage(c, id, { error: 'Tick the box to confirm, then press Remove access.' }, 422);
+    const to = text(body, 'cases', 40);
+    if (to && (to === id || !(await activeWith(c.var.deps, SUPPORT_DESK)).some((p) => p.id === to))) return memberPage(c, id, { error: 'Choose someone on the support desk for their cases.' }, 422);
     if (await overLimit(c)) return memberPage(c, id, { error: SLOW_DOWN }, 429);
-    const res = await removeAccess(c.var.deps, c.var.staff!.memberId, id);
-    return res.ok ? c.redirect('/team?done=removed', 303) : memberPage(c, id, { error: res.error }, 422);
+    const me = c.var.staff!.memberId;
+    const res = await removeAccess(c.var.deps, me, id);
+    if (!res.ok) return memberPage(c, id, { error: res.error }, 422);
+    // Nobody left has these cases otherwise: replies and reminders would go to an account that can't sign in.
+    await moveCases(c.var.deps, me, id, to || null);
+    return c.redirect('/team?done=removed', 303);
   });
 
   return r;

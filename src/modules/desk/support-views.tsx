@@ -2,7 +2,7 @@
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMoment, num } from '../../platform/text';
 import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, SelectField, Stat, TextArea } from '../../views/ui';
-import { ACCESS_AREA_LABEL, ACCESS_AREAS, type AccessArea, AFTER, Body, type CaseLine, type DeskCase, type DeskShow, SAVED, statusLabel, SUPPORT, TEAM_LABEL, TEAMS, TOPIC_LABEL, URGENT_LABEL } from '../support';
+import { ACCESS_AREA_LABEL, ACCESS_AREAS, type AccessArea, AFTER, Body, type CaseLine, type DeskCase, type DeskLine, type DeskShow, SAVED, statusLabel, SUPPORT, TEAM_LABEL, TEAMS, TOPIC_LABEL, URGENT_LABEL } from '../support';
 import { howLong } from './views';
 
 const SHOW_LABEL: Record<DeskShow, string> = {
@@ -24,14 +24,21 @@ function Due(props: { c: CaseLine; now: Date }) {
   return <Chip tone={left < 2 * 3_600_000 ? 'warn' : 'neutral'}>Reply in {howLong(left)}</Chip>;
 }
 
+type Person = { id: string; name: string };
+
 export function SupportQueuePage(props: {
-  items: CaseLine[];
+  items: DeskLine[];
   counts: Record<DeskShow, number>;
   show: DeskShow;
   stats: { firstReplyMs: number | null; rating: number | null; rated: number };
   now: Date;
+  teammates: Person[];
+  done?: string;
+  errors: FieldError[];
+  csrf: string;
 }) {
   const s = props.stats;
+  const handing = props.show === 'mine' && props.counts.mine > 0;
   return (
     <>
       <div class="desk-head">
@@ -40,6 +47,12 @@ export function SupportQueuePage(props: {
           <p class="sub">Cases from businesses and reviewers, with reply times. Contacts are masked, and every look is logged.</p>
         </div>
       </div>
+      {props.done ? (
+        <Alert tone="ok" role="status">
+          {props.done}
+        </Alert>
+      ) : null}
+      <ErrorSummary errors={props.errors} />
       <div class="desk-stats">
         <Stat label="Open" value={num(props.counts.open)} note={props.counts.late ? `${num(props.counts.late)} late` : 'None late'} />
         <Stat label="Waiting on them" value={num(props.counts.waiting)} note={`Closes after ${SUPPORT.closeWaitingDays} days with no answer`} />
@@ -75,12 +88,30 @@ export function SupportQueuePage(props: {
                   {c.urgent ? ' · Urgent' : ''}
                   {c.team ? ` · With ${TEAM_LABEL[c.team] ?? c.team}` : ''}
                   {c.manager ? ' · Manager asked' : ''}
+                  {c.status === 'open' || c.status === 'waiting' ? ` · ${c.agent ?? 'Nobody has it'}` : ''}
                 </p>
               </Card>
             </li>
           ))}
         </ul>
       )}
+      {handing ? (
+        <Card label="Hand over your cases" id="handover">
+          <h2 class="h2">Hand over your cases</h2>
+          {props.teammates.length ? (
+            <form method="post" action="/support/handover" class="stack" novalidate>
+              <CsrfField token={props.csrf} />
+              <p class="p">Going on leave or off shift? All {num(props.counts.mine)} go to one teammate, with their history and reply times. We email them the list.</p>
+              <SelectField id="to" label="Give them to" options={props.teammates.map((t) => [t.id, t.name] as [string, string])} placeholder="Choose…" error={errFor(props.errors, 'to')} />
+              <div>
+                <Button kind="secondary">Hand them over</Button>
+              </div>
+            </form>
+          ) : (
+            <p class="p">Nobody else on the support desk yet, so there is no one to hand them to.</p>
+          )}
+        </Card>
+      ) : null}
     </>
   );
 }
@@ -131,10 +162,21 @@ function TheirAccount(props: { c: DeskCase; access: CaseAccess; errors: FieldErr
   );
 }
 
-export function SupportCasePage(props: { c: DeskCase; access: CaseAccess | null; now: Date; contact?: string; done?: string; errors: FieldError[]; values: Record<string, string>; csrf: string }) {
+export function SupportCasePage(props: {
+  c: DeskCase;
+  access: CaseAccess | null;
+  now: Date;
+  contact?: string;
+  done?: string;
+  errors: FieldError[];
+  values: Record<string, string>;
+  csrf: string;
+  people: Person[];
+}) {
   const c = props.c;
   const v = props.values;
   const open = c.status !== 'closed';
+  const movable = c.status === 'open' || c.status === 'waiting';
   return (
     <>
       <p class="small">
@@ -276,11 +318,26 @@ export function SupportCasePage(props: { c: DeskCase; access: CaseAccess | null;
                 ['Urgent', c.urgentWhy ? (URGENT_LABEL[c.urgentWhy] ?? c.urgentWhy) : 'No'],
                 ['Reply time', c.urgentWhy ? `${SUPPORT.urgentHours} hours, any day` : `${SUPPORT.workingDays} working days`],
                 ...(c.team ? [['With', TEAM_LABEL[c.team] ?? c.team] as [string, string]] : []),
-                ['Last reply by', c.agent ?? 'Nobody yet'],
+                ['Who has it', c.agent ?? 'Nobody yet'],
                 ...(c.rating !== null ? [['Rating', `${c.rating} of 5${c.ratingText ? `: “${c.ratingText}”` : ''}`] as [string, string]] : []),
               ]}
             />
           </Card>
+          {movable && props.people.length ? (
+            <Card label="Assign" id="assign">
+              <h2 class="h2">Assign</h2>
+              <form method="post" action={`/support/cases/${c.ref}/assign`} class="stack" novalidate>
+                <CsrfField token={props.csrf} />
+                <SelectField id="to" label="Give it to" options={props.people.map((p) => [p.id, p.name] as [string, string])} placeholder="Choose…" value={v.to} error={errFor(props.errors, 'to')} />
+                <p class="small">They get an email. Replying to a case makes it yours too.</p>
+                <div>
+                  <Button kind="secondary" size="sm">
+                    Assign
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          ) : null}
           <Card label="Rules">
             <h2 class="h2">Rules</h2>
             <ul class="list">
