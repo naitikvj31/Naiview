@@ -391,6 +391,12 @@ export async function onShift(deps: Deps): Promise<{ memberId: string; name: str
   return rows.flatMap((r) => (r.role && !seen.has(r.memberId) && seen.add(r.memberId) ? [{ memberId: r.memberId, name: r.name, role: r.role }] : []));
 }
 
+/** Name and work email of someone still on the team, for emails about their own work. */
+export async function contactOf(deps: Pick<Deps, 'db' | 'keys'>, memberId: string): Promise<{ name: string; email: string } | null> {
+  const m = await repo.findMember(deps.db, memberId);
+  return m && m.state === 'active' ? { name: m.name, email: await deps.keys.decrypt(m.emailEnc) } : null;
+}
+
 export async function namesOf(deps: Pick<Deps, 'db'>, ids: string[]): Promise<Map<string, string>> {
   return new Map((await repo.namesOf(deps.db, ids)).map((m) => [m.id, m.name]));
 }

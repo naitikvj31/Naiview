@@ -20,6 +20,7 @@ import { appealRoutes } from './appeal-routes';
 import { teamRoutes } from './team-routes';
 import { helpDeskRoutes } from './help-routes';
 import { grievanceRoutes } from './grievance-routes';
+import { supportDeskRoutes } from './support-routes';
 import { linkBurstRoutes } from './link-routes';
 import { scamRoutes } from './scam-routes';
 import { DECIDERS, decider, shell } from './shell';
@@ -290,6 +291,7 @@ export function deskRoutes() {
   r.route('/', scamRoutes());
   r.route('/', linkBurstRoutes());
   r.route('/', grievanceRoutes());
+  r.route('/', supportDeskRoutes());
   r.route('/', helpDeskRoutes());
   r.route('/', auditRoutes());
   r.route('/', teamRoutes());

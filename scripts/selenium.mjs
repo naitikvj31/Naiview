@@ -217,6 +217,17 @@ async function journeys(name) {
     await label('Out of date'); await type('#f-comment', 'The download button has a new name.'); await button('Send feedback');
     await see('updates the article within a week', 'the help team gets the feedback');
 
+    part = 'support';
+    await d.get(O + '/help'); await link('Contact support'); await at(/\/support\/new$/, 'the help center opens Contact support'); await sound('contact support');
+    await label('My review'); await type('#f-subject', 'My review is still waiting');
+    await type('#f-body', 'Card 4111 1111 1111 1111. The review I wrote two days ago still says it is being checked.'); await button('Send to support');
+    await see('Remove the card number. Support never needs it.', 'a card number is refused');
+    await type('#f-body', 'The review I wrote for Patang CRM two days ago still says it is being checked.');
+    const askedFrom = mails().length; await button('Send to support'); await see('Sent. Your case is C-', 'the case gets a number');
+    const supportRef = /C-\d{6}/.exec(await (await $('main')).getText())[0];
+    check('the case number comes by email at once', (await mailTo(email, askedFrom, new RegExp(supportRef))).kind === 'J01');
+    await sound('case page'); await d.get(O + '/support/cases'); await see(supportRef, 'my tickets lists it'); await sound('my tickets');
+
     part = 'privacy';
     await d.get(O + '/account/privacy'); let n = mails().length;
     await button('Request download'); await at(/\/account\/privacy\/confirm\//, 'download asks to confirm it’s you');
@@ -460,12 +471,22 @@ async function journeys(name) {
       await type('#f-decision', 'We removed the review. It gave your home address, which our guidelines don’t allow.');
       const decidedFrom = mails().length; await button('Send decision'); await see('Decision sent. They have it by email.', 'the decision is sent');
       check('the decision reaches them by email', (await mailTo(wronged, decidedFrom, /gac\.gov\.in/)).kind === 'B12');
+      part = 'support desk';
+      await d.get(new URL(await d.getCurrentUrl()).origin + '/support'); await see(supportRef, 'the support desk lists the case');
+      await d.get(new URL(await d.getCurrentUrl()).origin + `/support/cases/${supportRef}`); await see('My review is still waiting', 'the case opens');
+      check('the contact is partly hidden', !(await src()).includes(email));
+      await type('#f-body', 'It’s live now. A moderator decided it this morning.'); await click('label:has(input[name=after][value=solved])');
+      const answeredFrom = mails().length; await button('Send reply'); await see('Reply sent.', 'support replies');
+      check('the answer reaches them by email', (await mailTo(email, answeredFrom, /It’s live now/)).kind === 'J05');
       await d.manage().deleteAllCookies();
       part = 'reviewer after';
       await d.get(O + '/signin'); await signIn(email);
       await d.get(O + sent); await see('Your review is live', 'the writer sees it live');
       await see('What buyers see', 'and sees it as buyers do');
       await d.get(O + '/products/saral-sales/reviews?sort=recent'); await see('Clear pipeline for a small sales team', 'buyers see it');
+      part = 'support rated';
+      await d.get(O + `/support/cases/${supportRef}`); await see('It’s live now.', 'the member reads the answer'); await see('Did this solve it?', 'and can reopen it');
+      await click('#f-rating label:has(input[value="5"])'); await button('Send rating'); await see('Thank you. Your rating goes to the support lead.', 'the member rates it');
       part = 'badges';
       const badge = await mailTo(email, 0, /your first review is live/);
       check('C22 names the badge', badge.subject === 'You earned the First review badge', badge.subject);

@@ -49,7 +49,7 @@ describe('articles', () => {
     expect(await text('/help?q=e')).toContain(`Type at least ${HELP.searchMin} letters.`);
     const none = await text('/help?q=zzqx');
     expect(none).toContain('No articles match “zzqx”');
-    expect(none).toContain('support@naiview.com');
+    expect(none).toContain('href="/support/new"');
   });
 
   it('opens an article with numbered steps, the date, reading time and a button to the screen', async () => {

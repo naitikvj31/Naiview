@@ -12,9 +12,10 @@ import { burstCount } from '../invites';
 import { deskPulse, openReviewAppealCount, placeOf, PULSE, queueCounts, reportCounts, reviewRef } from '../reviews';
 import { GRIEVANCE, grievanceByCase, grievanceCounts, scamReportCounts } from '../safety';
 import { namesOf, onShift, requireStaff, ROLE_NAME, type StaffRole } from '../staff';
+import { deskCase, deskCounts } from '../support';
 import { type GoState, type HomeTile, HomePage, MyWorkPage } from './home-views';
 import { searchPeople } from './people-routes';
-import { APPEALS, CATALOG, DECIDERS, decider, GRIEVANCES, LOCK, PEOPLE, SAFETY, shell } from './shell';
+import { APPEALS, CATALOG, DECIDERS, decider, GRIEVANCES, LOCK, PEOPLE, SAFETY, shell, SUPPORT_DESK } from './shell';
 import { howLong } from './views';
 import { workFor } from './work';
 
@@ -38,6 +39,7 @@ function findsFor(role: StaffRole): string {
     ...(DECIDERS.includes(role) ? ['a review, decision or appeal by its reference, like R-AB12CD34'] : []),
     ...(LOCK.includes(role) ? ['an account appeal, like AP-AB12CD34'] : []),
     ...(GRIEVANCES.includes(role) ? ['a grievance, like GR-AB12CD'] : []),
+    ...(SUPPORT_DESK.includes(role) ? ['a support case, like C-482130'] : []),
     ...(PEOPLE.includes(role) ? ['a member by email'] : []),
     ...(CATALOG.includes(role) ? ['a listing by name'] : []),
   ];
@@ -87,7 +89,7 @@ export function homeRoutes() {
     const has = (list: readonly StaffRole[]) => list.includes(role);
     const who = decider(c);
     const now = deps.now();
-    const [pulse, shift, q, rep, reviewAppeals, lockAppeals, griev, scams, noAnswers, bursts, work] = await Promise.all([
+    const [pulse, shift, q, rep, reviewAppeals, lockAppeals, griev, scams, noAnswers, bursts, cases, work] = await Promise.all([
       deskPulse(db, now),
       onShift(deps),
       has(DECIDERS) ? queueCounts(db, who, now) : null,
@@ -98,6 +100,7 @@ export function homeRoutes() {
       has(SAFETY) ? scamReportCounts(deps) : null,
       has(SAFETY) ? unreadNoCount(db) : null,
       has(DECIDERS) ? burstCount(deps) : null,
+      has(SUPPORT_DESK) ? deskCounts(deps) : null,
       workFor(deps, role, who, now),
     ]);
     const tiles: HomeTile[] = [];
@@ -114,6 +117,7 @@ export function homeRoutes() {
     if (rep) tiles.push({ label: 'Reports open', value: rep.open, note: rep.late ? `${num(rep.late)} late` : 'None late' });
     if (has(APPEALS)) tiles.push({ label: 'Appeals open', value: reviewAppeals + lockAppeals, note: 'Decided by someone new' });
     if (bursts !== null) tiles.push({ label: 'Link bursts', value: bursts, note: 'Many reviews through one link' });
+    if (cases) tiles.push({ label: 'Support cases open', value: cases.open, note: cases.late ? `${num(cases.late)} late` : 'None late' });
     if (griev) tiles.push({ label: 'Grievances open', value: griev.open, note: `Answer within ${plural(GRIEVANCE.days, 'day')}` });
     if (scams) tiles.push({ label: 'Scam reports open', value: scams.open, note: 'From “Is this really NaiView?”' });
     if (noAnswers !== null) tiles.push({ label: 'Help “No” answers', value: noAnswers, note: 'Not read yet' });
@@ -142,6 +146,10 @@ export function homeRoutes() {
     if (/^GR-[0-9A-Z]{6}$/i.test(q) && can(GRIEVANCES)) {
       const g = await grievanceByCase(deps, q.toUpperCase());
       return g ? c.redirect(`/grievances/${g.caseId}`, 303) : workPage(c, { q, error: 'No grievance has that case number.' }, 422);
+    }
+    if (/^C-\d{6}$/i.test(q) && can(SUPPORT_DESK)) {
+      const s = await deskCase(deps, q.toUpperCase());
+      return s ? c.redirect(`/support/cases/${s.ref}`, 303) : workPage(c, { q, error: 'No support case has that number.' }, 422);
     }
     if (can(CATALOG)) return c.redirect(`/listings?q=${encodeURIComponent(q.slice(0, 80))}`, 303);
     return nope();

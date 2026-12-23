@@ -85,6 +85,17 @@ export async function myListings(deps: Deps, userId: string) {
   return out;
 }
 
+/** The businesses someone is active in, with their live products: the “You are” and product choices on Contact support. */
+export async function businessesOf(deps: Pick<Deps, 'db'>, userId: string): Promise<{ vendorId: string; name: string; products: { id: string; name: string }[] }[]> {
+  const out = [];
+  for (const m of await repo.membershipsOf(deps.db, userId)) {
+    if (m.status !== 'active') continue;
+    const products = (await listingsOfVendor(deps.db, m.vendorId)).filter((l) => l.state !== 'draft').map((l) => ({ id: l.id, name: l.name }));
+    out.push({ vendorId: m.vendorId, name: m.vendor.name, products });
+  }
+  return out;
+}
+
 /** A person may have this many new listings waiting for the desk at once. */
 export const DRAFTS_WAITING_MAX = 3;
 

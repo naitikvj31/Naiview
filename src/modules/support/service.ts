@@ -1,0 +1,459 @@
+/** Support cases (H02 to H04): opening one, the conversation both ways, the desk's work, emails and housekeeping. */
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, type SQL, sql } from 'drizzle-orm';
+import { randomId, uuidv7 } from '../../platform/crypto';
+import type { Deps } from '../../platform/deps';
+import type { FieldError } from '../../platform/forms';
+import { audit, emit, hitLimit } from '../../platform/store';
+import { currentZone } from '../../platform/zone';
+import { emailDate, emailMoment, sendEmail } from '../../views/email/send';
+import { personFor, recipientOf } from '../identity';
+import { contactOf, namesOf } from '../staff';
+import { businessesOf } from '../vendors';
+import { type Business, checkNewCase, dueFrom, NEEDS_PRODUCT, type NewCase, type Status, SUPPORT, TEAM_LABEL } from './domain';
+import { cases, messages } from './tables';
+
+type Row = typeof cases.$inferSelect;
+const DAY = 86_400_000;
+const MIN = 60_000;
+
+export const businessesFor = (deps: Pick<Deps, 'db'>, userId: string): Promise<Business[]> => businessesOf(deps, userId);
+
+export type Opened = { kind: 'opened'; ref: string; dueAt: Date } | { kind: 'invalid'; errors: FieldError[] } | { kind: 'limited' };
+
+export async function openCase(deps: Deps, userId: string, c: NewCase): Promise<Opened> {
+  const now = deps.now();
+  const businesses = c.as === 'business' ? await businessesOf(deps, userId) : [];
+  const errors = checkNewCase(c, businesses);
+  if (errors.length) return { kind: 'invalid', errors };
+  if (!(await hitLimit(deps.db, `support-open:${userId}`, SUPPORT.perDay, 86_400, now)).ok) return { kind: 'limited' };
+  const biz = c.as === 'business' ? (businesses.find((b) => b.vendorId === c.vendorId) ?? null) : null;
+  const product = biz && NEEDS_PRODUCT.has(c.topic) ? (biz.products.find((p) => p.id === c.productId)?.name ?? null) : null;
+  const dueAt = dueFrom(now, c.urgent !== null);
+  return deps.db.transaction(async (tx) => {
+    for (;;) {
+      const id = uuidv7(now.getTime());
+      const ref = `C-${randomId(6, '0123456789')}`;
+      const [row] = await tx
+        .insert(cases)
+        .values({
+          id, ref, userId, vendorId: biz?.vendorId ?? null, business: biz?.name ?? null, product, topic: c.topic, subject: c.subject, urgent: c.urgent,
+          status: 'open', statusAt: now, dueAt, zone: currentZone(), createdAt: now,
+        })
+        .onConflictDoNothing({ target: cases.ref })
+        .returning({ id: cases.id });
+      if (!row) continue;
+      await tx.insert(messages).values({ id: uuidv7(now.getTime()), caseId: id, author: 'requester', body: c.body, createdAt: now });
+      await audit(tx, { actorKind: 'user', actorId: userId, action: 'support.opened', target: ref, detail: { topic: c.topic, urgent: c.urgent } }, now);
+      await emit(tx, 'support.opened', { id }, now);
+      return { kind: 'opened', ref, dueAt };
+    }
+  });
+}
+
+const isLate = (r: Pick<Row, 'status' | 'dueAt'>, now: Date) => r.status === 'open' && !!r.dueAt && r.dueAt < now;
+/** A solved case can be reopened until this moment; after it the case is as good as closed. */
+const reopenUntil = (r: Pick<Row, 'status' | 'statusAt'>) => (r.status === 'solved' ? new Date(r.statusAt.getTime() + SUPPORT.reopenDays * DAY) : null);
+const firstWord = (name: string) => name.split(/\s+/)[0] ?? name;
+
+export interface CaseLine {
+  ref: string;
+  subject: string;
+  topic: string;
+  status: Status;
+  late: boolean;
+  urgent: string | null;
+  business: string | null;
+  team: string | null;
+  dueAt: Date | null;
+  createdAt: Date;
+  statusAt: Date;
+  manager: boolean;
+}
+
+const lineOf = (r: Row, now: Date): CaseLine => ({
+  ref: r.ref, subject: r.subject, topic: r.topic, status: r.status, late: isLate(r, now), urgent: r.urgent, business: r.business, team: r.team,
+  dueAt: r.dueAt, createdAt: r.createdAt, statusAt: r.statusAt, manager: !!r.managerAt,
+});
+
+interface Message {
+  author: 'requester' | 'staff' | 'note';
+  name: string;
+  body: string;
+  at: Date;
+}
+
+export interface CaseView extends CaseLine {
+  product: string | null;
+  rating: number | null;
+  ratingText: string | null;
+  managerWhy: string | null;
+  reopenUntil: Date | null;
+  messages: Message[];
+}
+
+async function viewOf(deps: Deps, r: Row, requester: string, notes: boolean): Promise<CaseView> {
+  const now = deps.now();
+  const rows = (await deps.db.select().from(messages).where(eq(messages.caseId, r.id)).orderBy(asc(messages.createdAt), asc(messages.id))).filter((m) => notes || m.author !== 'note');
+  const names = await namesOf(deps, [...new Set(rows.flatMap((m) => (m.staffId ? [m.staffId] : [])))]);
+  return {
+    ...lineOf(r, now),
+    product: r.product,
+    rating: r.rating,
+    ratingText: r.ratingText,
+    managerWhy: r.managerWhy,
+    reopenUntil: reopenUntil(r),
+    messages: rows.map((m) => ({
+      author: m.author,
+      name: m.author === 'requester' ? requester : `${firstWord(names.get(m.staffId ?? '') ?? 'NaiView')}${m.author === 'note' ? ', internal note' : ', NaiView Support'}`,
+      body: m.body,
+      at: m.createdAt,
+    })),
+  };
+}
+
+export async function myCases(deps: Deps, userId: string): Promise<CaseLine[]> {
+  const now = deps.now();
+  return (await deps.db.select().from(cases).where(eq(cases.userId, userId)).orderBy(desc(cases.createdAt)).limit(200)).map((r) => lineOf(r, now));
+}
+
+const mine = async (deps: Deps, userId: string, ref: string): Promise<Row | undefined> =>
+  /^C-\d{6}$/.test(ref) ? (await deps.db.select().from(cases).where(and(eq(cases.ref, ref), eq(cases.userId, userId))).limit(1))[0] : undefined;
+
+export async function myCase(deps: Deps, userId: string, ref: string): Promise<CaseView | null> {
+  const r = await mine(deps, userId, ref);
+  return r ? viewOf(deps, r, 'You', false) : null;
+}
+
+export type Replied = { kind: 'sent'; reopened: boolean } | { kind: 'closed' } | { kind: 'limited' } | { kind: 'gone' };
+
+/**
+ * The person writes on their case. A waiting case opens again with a new reply time; a solved one reopens, within 7
+ * days; a closed one takes no more replies. On an open case the reply time we already gave stays.
+ */
+export async function requesterReply(deps: Deps, userId: string, ref: string, body: string): Promise<Replied> {
+  const now = deps.now();
+  const r = await mine(deps, userId, ref);
+  if (!r) return { kind: 'gone' };
+  const until = reopenUntil(r);
+  if (r.status === 'closed' || (until && until < now)) return { kind: 'closed' };
+  if (!(await hitLimit(deps.db, `support-reply:${userId}`, SUPPORT.repliesPerHour, 3600, now)).ok) return { kind: 'limited' };
+  const reopened = r.status === 'solved';
+  const dueAt = r.status === 'open' && r.dueAt ? r.dueAt : dueFrom(now, !!r.urgent);
+  await deps.db.transaction(async (tx) => {
+    await tx.insert(messages).values({ id: uuidv7(now.getTime()), caseId: r.id, author: 'requester', body, createdAt: now });
+    await tx
+      .update(cases)
+      .set({ status: 'open', statusAt: r.status === 'open' ? r.statusAt : now, dueAt, remindedAt: null, warnedAt: r.status === 'open' ? r.warnedAt : null, askedRatingAt: null })
+      .where(eq(cases.id, r.id));
+    await audit(tx, { actorKind: 'user', actorId: userId, action: reopened ? 'support.reopened' : 'support.replied', target: r.ref }, now);
+    if (reopened) await emit(tx, 'support.reopened', { id: r.id }, now);
+    if (r.agentId) await emit(tx, 'support.requester_replied', { id: r.id, body }, now);
+  });
+  return { kind: 'sent', reopened };
+}
+
+/** Once per case, after it is solved. */
+export async function rateCase(deps: Deps, userId: string, ref: string, rating: number, text: string): Promise<boolean> {
+  const now = deps.now();
+  const r = await mine(deps, userId, ref);
+  if (!r || r.rating !== null || (r.status !== 'solved' && r.status !== 'closed')) return false;
+  await deps.db.transaction(async (tx) => {
+    await tx.update(cases).set({ rating, ratingText: text || null, ratedAt: now }).where(eq(cases.id, r.id));
+    await audit(tx, { actorKind: 'user', actorId: userId, action: 'support.rated', target: r.ref, detail: { rating } }, now);
+  });
+  return true;
+}
+
+/** Only once the reply time has passed, and once. */
+export async function askManager(deps: Deps, userId: string, ref: string, why: string): Promise<boolean> {
+  const now = deps.now();
+  const r = await mine(deps, userId, ref);
+  if (!r || !isLate(r, now) || r.managerAt) return false;
+  await deps.db.transaction(async (tx) => {
+    await tx.update(cases).set({ managerAt: now, managerWhy: why }).where(eq(cases.id, r.id));
+    await audit(tx, { actorKind: 'user', actorId: userId, action: 'support.manager_asked', target: r.ref }, now);
+  });
+  return true;
+}
+
+// ---- The desk ----------------------------------------------------------------------------------------
+
+export type DeskShow = 'open' | 'urgent' | 'late' | 'manager' | 'mine' | 'waiting' | 'solved' | 'closed';
+export const DESK_SHOWS: DeskShow[] = ['open', 'urgent', 'late', 'manager', 'mine', 'waiting', 'solved', 'closed'];
+
+/** `staffId` counts the cases they answered that are still open or waiting. */
+export async function deskCounts(deps: Deps, staffId: string | null = null): Promise<Record<DeskShow, number>> {
+  const now = deps.now();
+  const [row] = await deps.db
+    .select({
+      open: sql<number>`count(*) filter (where ${cases.status} = 'open')`,
+      urgent: sql<number>`count(*) filter (where ${cases.status} = 'open' and ${cases.urgent} is not null)`,
+      mine: sql<number>`count(*) filter (where ${cases.status} in ('open','waiting') and ${cases.agentId} = ${staffId})`,
+      late: sql<number>`count(*) filter (where ${cases.status} = 'open' and ${cases.dueAt} < ${now})`,
+      manager: sql<number>`count(*) filter (where ${cases.status} = 'open' and ${cases.managerAt} is not null)`,
+      waiting: sql<number>`count(*) filter (where ${cases.status} = 'waiting')`,
+      solved: sql<number>`count(*) filter (where ${cases.status} = 'solved')`,
+      closed: sql<number>`count(*) filter (where ${cases.status} = 'closed')`,
+    })
+    .from(cases);
+  return Object.fromEntries(DESK_SHOWS.map((k) => [k, Number(row?.[k] ?? 0)])) as Record<DeskShow, number>;
+}
+
+const WHERE: Partial<Record<DeskShow, (now: Date, staffId: string | null) => SQL | undefined>> = {
+  urgent: () => and(eq(cases.status, 'open'), isNotNull(cases.urgent)),
+  late: (now) => and(eq(cases.status, 'open'), lt(cases.dueAt, now)),
+  manager: () => and(eq(cases.status, 'open'), isNotNull(cases.managerAt)),
+  mine: (_, staffId) => (staffId ? and(inArray(cases.status, ['open', 'waiting']), eq(cases.agentId, staffId)) : sql`false`),
+};
+
+/** Cases still owed a reply: urgent first, then by reply time. The rest newest first. */
+export async function deskList(deps: Deps, show: DeskShow, o: { staffId?: string | null; limit?: number } = {}): Promise<CaseLine[]> {
+  const now = deps.now();
+  const where = WHERE[show]?.(now, o.staffId ?? null) ?? eq(cases.status, show as Status);
+  const limit = o.limit ?? 100;
+  const order = ['open', 'urgent', 'late', 'manager', 'mine'].includes(show) ? [sql`${cases.urgent} is null`, asc(cases.dueAt)] : [desc(cases.statusAt)];
+  return (await deps.db.select().from(cases).where(where).orderBy(...order).limit(limit)).map((r) => lineOf(r, now));
+}
+
+export interface DeskCase extends CaseView {
+  requester: { name: string; emailMasked: string; since: Date } | null;
+  urgentWhy: string | null;
+  agent: string | null;
+}
+
+const byRef = async (deps: Pick<Deps, 'db'>, ref: string): Promise<Row | undefined> =>
+  /^C-\d{6}$/.test(ref) ? (await deps.db.select().from(cases).where(eq(cases.ref, ref)).limit(1))[0] : undefined;
+
+/** What the desk sees. The address stays masked until someone gives a reason, and that is logged. */
+export async function deskCase(deps: Deps, ref: string): Promise<DeskCase | null> {
+  const r = await byRef(deps, ref);
+  if (!r) return null;
+  const person = await personFor(deps, r.userId);
+  const name = person?.name ?? 'A deleted account';
+  const view = await viewOf(deps, r, name, true);
+  const agent = r.agentId ? ((await namesOf(deps, [r.agentId])).get(r.agentId) ?? null) : null;
+  return { ...view, requester: person ? { name, emailMasked: person.emailMasked, since: person.createdAt } : null, urgentWhy: r.urgent, agent };
+}
+
+export async function revealContact(deps: Deps, staffId: string, ref: string, why: string): Promise<string | null> {
+  const r = await byRef(deps, ref);
+  const to = r ? await recipientOf(deps, r.userId) : null;
+  if (!r || !to) return null;
+  await audit(deps.db, { actorKind: 'staff', actorId: staffId, action: 'support.contact_shown', target: r.ref, detail: { why } }, deps.now());
+  return to.email;
+}
+
+export type After = 'open' | 'waiting' | 'solved';
+
+/** The reply goes to the person by email (J02, J03 or J05) and on their case page. */
+/** Security decides an account takeover: support can't mark one solved until it has been passed to them. */
+const securityDecides = (r: Row) => r.urgent === 'takeover' && r.team !== 'security';
+
+export async function staffReply(deps: Deps, staffId: string, ref: string, body: string, after: After): Promise<'sent' | 'closed' | 'gone' | 'security'> {
+  const now = deps.now();
+  const r = await byRef(deps, ref);
+  if (!r) return 'gone';
+  if (r.status === 'closed') return 'closed';
+  if (after === 'solved' && securityDecides(r)) return 'security';
+  await deps.db.transaction(async (tx) => {
+    const messageId = uuidv7(now.getTime());
+    await tx.insert(messages).values({ id: messageId, caseId: r.id, author: 'staff', staffId, body, createdAt: now });
+    await tx
+      .update(cases)
+      .set({
+        status: after, statusAt: now, dueAt: after === 'open' ? dueFrom(now, !!r.urgent) : null, agentId: staffId, firstReplyAt: r.firstReplyAt ?? now,
+        remindedAt: null, warnedAt: null, askedRatingAt: null,
+      })
+      .where(eq(cases.id, r.id));
+    await audit(tx, { actorKind: 'staff', actorId: staffId, action: 'support.staff_replied', target: r.ref, detail: { after } }, now);
+    await emit(tx, 'support.replied', { id: r.id, messageId, after }, now);
+  });
+  return 'sent';
+}
+
+/** A note only staff see: no email, no change to the case or its reply time. */
+export async function addNote(deps: Deps, staffId: string, ref: string, body: string): Promise<boolean> {
+  const now = deps.now();
+  const r = await byRef(deps, ref);
+  if (!r || r.status === 'closed') return false;
+  await deps.db.transaction(async (tx) => {
+    await tx.insert(messages).values({ id: uuidv7(now.getTime()), caseId: r.id, author: 'note', staffId, body, createdAt: now });
+    await audit(tx, { actorKind: 'staff', actorId: staffId, action: 'support.noted', target: r.ref }, now);
+  });
+  return true;
+}
+
+/** Passes the case to a specialist team (J08). It stays open, with the reply time it had. */
+/** Only open or waiting cases move. A takeover goes to Security and nowhere else. */
+export async function escalate(deps: Deps, staffId: string, ref: string, team: string, why: string): Promise<'passed' | 'gone' | 'not_open' | 'security'> {
+  const now = deps.now();
+  const r = await byRef(deps, ref);
+  if (!r || !TEAM_LABEL[team]) return 'gone';
+  if (r.status === 'closed' || r.status === 'solved') return 'not_open';
+  if (r.urgent === 'takeover' && team !== 'security') return 'security';
+  await deps.db.transaction(async (tx) => {
+    await tx
+      .update(cases)
+      .set({ team, status: 'open', statusAt: r.status === 'open' ? r.statusAt : now, dueAt: r.dueAt ?? dueFrom(now, !!r.urgent) })
+      .where(eq(cases.id, r.id));
+    await audit(tx, { actorKind: 'staff', actorId: staffId, action: 'support.escalated', target: r.ref, detail: { team, why } }, now);
+    await emit(tx, 'support.escalated', { id: r.id }, now);
+  });
+  return 'passed';
+}
+
+/** This week's first replies (the median wait) and ratings. */
+export async function deskStats(deps: Deps): Promise<{ firstReplyMs: number | null; rating: number | null; rated: number }> {
+  const since = new Date(deps.now().getTime() - 7 * DAY);
+  const [first] = await deps.db
+    .select({ ms: sql<number | null>`percentile_cont(0.5) within group (order by extract(epoch from ${cases.firstReplyAt} - ${cases.createdAt}) * 1000)` })
+    .from(cases)
+    .where(and(isNotNull(cases.firstReplyAt), sql`${cases.firstReplyAt} >= ${since}`));
+  const [rated] = await deps.db
+    .select({ avg: sql<number | null>`avg(${cases.rating})`, n: sql<number>`count(*)` })
+    .from(cases)
+    .where(and(isNotNull(cases.rating), sql`${cases.ratedAt} >= ${since}`));
+  return { firstReplyMs: first?.ms == null ? null : Number(first.ms), rating: rated?.avg == null ? null : Number(rated.avg), rated: Number(rated?.n ?? 0) };
+}
+
+// ---- Emails ------------------------------------------------------------------------------------------
+
+async function caseById(deps: Deps, id: string): Promise<Row | undefined> {
+  return (await deps.db.select().from(cases).where(eq(cases.id, id)).limit(1))[0];
+}
+
+async function agentName(deps: Deps, r: Row): Promise<string> {
+  return r.agentId ? firstWord((await namesOf(deps, [r.agentId])).get(r.agentId) ?? 'Support') : 'Support';
+}
+
+/** The person's address and greeting, and the case's own facts. Null if the account is gone. */
+async function toRequester(deps: Deps, id: string) {
+  const r = await caseById(deps, id);
+  const to = r ? await recipientOf(deps, r.userId) : null;
+  if (!r || !to) return null;
+  return { r, to, base: { firstName: to.firstName, caseId: r.ref, about: r.subject, agent: await agentName(deps, r) } };
+}
+
+export const supportHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  'support.opened': async (deps, p) => {
+    const c = await toRequester(deps, String(p.id));
+    if (c?.r.dueAt) await sendEmail(deps, c.to.email, 'J01', { ...c.base, due: emailMoment(c.r.dueAt, c.r.zone) });
+  },
+  'support.replied': async (deps, p) => {
+    const c = await toRequester(deps, String(p.id));
+    const [m] = await deps.db.select().from(messages).where(eq(messages.id, String(p.messageId))).limit(1);
+    if (!c || !m) return;
+    if (p.after === 'waiting') await sendEmail(deps, c.to.email, 'J03', { ...c.base, ask: m.body });
+    else if (p.after === 'solved') await sendEmail(deps, c.to.email, 'J05', { ...c.base, reply: m.body, reopenUntil: emailDate(new Date(m.createdAt.getTime() + SUPPORT.reopenDays * DAY), c.r.zone) });
+    else await sendEmail(deps, c.to.email, 'J02', { ...c.base, reply: m.body });
+  },
+  'support.reopened': async (deps, p) => {
+    const c = await toRequester(deps, String(p.id));
+    if (c?.r.dueAt) await sendEmail(deps, c.to.email, 'J06', { ...c.base, due: emailMoment(c.r.dueAt, c.r.zone) });
+  },
+  'support.escalated': async (deps, p) => {
+    const c = await toRequester(deps, String(p.id));
+    if (c?.r.dueAt && c.r.team) await sendEmail(deps, c.to.email, 'J08', { ...c.base, team: TEAM_LABEL[c.r.team] ?? c.r.team, due: emailMoment(c.r.dueAt, c.r.zone) });
+  },
+  // J12: to whoever last replied, so the answer doesn't wait for someone to open the queue.
+  'support.requester_replied': async (deps, p) => {
+    const r = await caseById(deps, String(p.id));
+    const agent = r?.agentId ? await contactOf(deps, r.agentId) : null;
+    const person = r ? await personFor(deps, r.userId) : null;
+    if (!r || !agent || !r.dueAt) return;
+    await sendEmail(deps, agent.email, 'J12', { firstName: firstWord(agent.name), caseId: r.ref, from: person?.name ?? 'The customer', about: r.subject, reply: String(p.body), due: emailMoment(r.dueAt, 'Asia/Kolkata') });
+  },
+};
+
+// ---- Housekeeping ------------------------------------------------------------------------------------
+
+/**
+ * Hourly. Waiting on the person: J04 after 3 days, closed after 10. Solved: J07 a day later, closed after 7. Open with
+ * an agent: J13 an hour before the reply is due. Closed cases go after 2 years.
+ */
+export async function sweepSupport(deps: Deps): Promise<{ supportReminders: number; supportClosed: number; supportWarned: number; supportDeleted: number }> {
+  const now = deps.now();
+  const t = now.getTime();
+  let reminders = 0;
+  let warned = 0;
+
+  const toRemind = await deps.db
+    .select()
+    .from(cases)
+    .where(and(eq(cases.status, 'waiting'), isNull(cases.remindedAt), lte(cases.statusAt, new Date(t - SUPPORT.remindDays * DAY))))
+    .limit(200);
+  for (const r of toRemind) {
+    const to = await recipientOf(deps, r.userId);
+    await deps.db.update(cases).set({ remindedAt: now }).where(eq(cases.id, r.id));
+    if (to) {
+      const closes = new Date(r.statusAt.getTime() + SUPPORT.closeWaitingDays * DAY);
+      await sendEmail(deps, to.email, 'J04', { firstName: to.firstName, caseId: r.ref, about: r.subject, agent: await agentName(deps, r), closes: emailDate(closes, r.zone) });
+      reminders++;
+    }
+  }
+
+  const toRate = await deps.db
+    .select()
+    .from(cases)
+    .where(and(eq(cases.status, 'solved'), isNull(cases.rating), isNull(cases.askedRatingAt), lte(cases.statusAt, new Date(t - SUPPORT.rateAfterHours * 3_600_000))))
+    .limit(200);
+  for (const r of toRate) {
+    const to = await recipientOf(deps, r.userId);
+    await deps.db.update(cases).set({ askedRatingAt: now }).where(eq(cases.id, r.id));
+    if (to) await sendEmail(deps, to.email, 'J07', { firstName: to.firstName, caseId: r.ref, about: r.subject, agent: await agentName(deps, r) });
+  }
+
+  const toWarn = await deps.db
+    .select()
+    .from(cases)
+    .where(and(eq(cases.status, 'open'), isNotNull(cases.agentId), isNull(cases.warnedAt), lte(cases.dueAt, new Date(t + SUPPORT.warnMinutes * MIN)), sql`${cases.dueAt} > ${now}`))
+    .limit(200);
+  for (const r of toWarn) {
+    const agent = await contactOf(deps, r.agentId!);
+    await deps.db.update(cases).set({ warnedAt: now }).where(eq(cases.id, r.id));
+    if (!agent || !r.dueAt) continue;
+    const person = await personFor(deps, r.userId);
+    await sendEmail(deps, agent.email, 'J13', {
+      firstName: firstWord(agent.name), caseId: r.ref, from: person?.name ?? 'The customer', about: r.subject, agent: agent.name,
+      waiting: `Since ${emailMoment(r.statusAt, 'Asia/Kolkata')}`, due: emailMoment(r.dueAt, 'Asia/Kolkata'),
+    });
+    warned++;
+  }
+
+  const closed = await deps.db
+    .update(cases)
+    .set({ status: 'closed', statusAt: now })
+    .where(
+      sql`(${cases.status} = 'waiting' and ${cases.statusAt} <= ${new Date(t - SUPPORT.closeWaitingDays * DAY)}) or (${cases.status} = 'solved' and ${cases.statusAt} <= ${new Date(t - SUPPORT.reopenDays * DAY)})`,
+    )
+    .returning({ id: cases.id });
+  const gone = await deps.db
+    .delete(cases)
+    .where(and(eq(cases.status, 'closed'), lt(cases.statusAt, new Date(t - SUPPORT.keepClosedDays * DAY))))
+    .returning({ id: cases.id });
+  return { supportReminders: reminders, supportClosed: closed.length, supportWarned: warned, supportDeleted: gone.length };
+}
+
+// ---- Privacy -----------------------------------------------------------------------------------------
+
+/** For the data download: every case and what was written on it. */
+export async function casesForExport(deps: Deps, userId: string) {
+  const rows = await deps.db.select().from(cases).where(eq(cases.userId, userId)).orderBy(asc(cases.createdAt));
+  if (!rows.length) return [];
+  const all = await deps.db.select().from(messages).where(inArray(messages.caseId, rows.map((r) => r.id))).orderBy(asc(messages.createdAt));
+  return rows.map((r) => ({
+    case: r.ref,
+    about: r.subject,
+    status: r.status,
+    opened: r.createdAt.toISOString(),
+    rating: r.rating,
+    messages: all
+      .filter((m) => m.caseId === r.id)
+      .map((m) => ({ from: m.author === 'requester' ? 'You' : m.author === 'note' ? 'NaiView Support, internal note' : 'NaiView Support', text: m.body, at: m.createdAt.toISOString() })),
+  }));
+}
+
+/** When the account is erased. Messages go with their cases. */
+export async function forgetRequester(tx: Deps['db'], userId: string): Promise<number> {
+  return (await tx.delete(cases).where(eq(cases.userId, userId)).returning({ id: cases.id })).length;
+}

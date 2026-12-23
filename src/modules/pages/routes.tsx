@@ -138,15 +138,17 @@ export function pageRoutes() {
           <li>If you ask a business for a demo or a pricing call: your name, your email, and the company, phone and message you add. Stored encrypted, and shared only with that business’s owners and admins, after you tick the box.</li>
           <li>Only if you turn on a public profile: a page with your name as you show it, when you joined, and the reviews you wrote under that name. Search engines are asked not to list it, and turning it off takes it down at once.</li>
           <li>If you report a scam: what you wrote, and your email if you give it. Stored encrypted; only NaiView staff read it.</li>
+          <li>If you contact support: what you write on the case, the business and product it’s about, and your rating of our reply. Only NaiView staff read it.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
         <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found, unless you send them a request for a demo or a pricing call. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
         <h2 class="h2">What NaiView staff see</h2>
-        <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data. You can appeal a lock once within 30 days, and a trust lead who didn’t lock it decides.</p>
+        <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data. You can appeal a lock once within 30 days, and a trust lead who didn’t lock it decides. On a support case, support sees your address partly hidden too; showing it in full needs a written reason, and is logged.</p>
         <h2 class="h2">How long we keep it</h2>
         <ul class="list">
           <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day. Passkey requests: about an hour after they expire.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
+          <li>Support cases: 2 years after they close.</li>
           <li>Records of signed-in devices: 30 days after the session ends.</li>
           <li>A business team’s networks: 30 days after the team last used them.</li>
           <li>Helpful votes: until you take them back or delete your account. The network and device of a vote: 30 days after you last changed it.</li>

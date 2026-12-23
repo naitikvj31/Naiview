@@ -7,7 +7,7 @@ const CASE = { firstName: 'Kavya', caseId: 'C-48213', about: 'Can’t download m
 const caseLink = (siteUrl: string, caseId: string) => at(siteUrl, `/support/cases/${caseId}`);
 
 const J01 = define({
-  ...row('J01', 'We got your request', 'Later', 'Requester', 'A case opens; its number and when to expect a reply'),
+  ...row('J01', 'We got your request', 'Now', 'Requester', 'A case opens; its number and when to expect a reply'),
   sample: { ...CASE, due: 'Mon 22 Dec 2026, 1:00 pm IST' },
   build: (v) => ({
     stream: 'support',
@@ -23,7 +23,7 @@ const J01 = define({
 });
 
 const J02 = define({
-  ...row('J02', 'Reply from NaiView Support', 'Later', 'Requester', 'An agent replies'),
+  ...row('J02', 'Reply from NaiView Support', 'Now', 'Requester', 'An agent replies'),
   sample: {
     ...CASE,
     reply: 'Thanks for waiting, Kavya. Invoices for December are ready from the 1st of the next month, so yours will be there on 1 January. Until then, your receipt has the same amounts.',
@@ -42,7 +42,7 @@ const J02 = define({
 });
 
 const J03 = define({
-  ...row('J03', 'We need something from you', 'Later', 'Requester', 'The case waits on the requester'),
+  ...row('J03', 'We need something from you', 'Now', 'Requester', 'The case waits on the requester'),
   sample: { ...CASE, ask: 'Could you send a screenshot of the error, and the business name on the account?' },
   build: (v, ctx) => ({
     stream: 'support',
@@ -59,7 +59,7 @@ const J03 = define({
 });
 
 const J04 = define({
-  ...row('J04', 'Still need your reply', 'Later', 'Requester', '3 days waiting; the case closes after 7 more'),
+  ...row('J04', 'Still need your reply', 'Now', 'Requester', '3 days waiting; the case closes after 7 more'),
   sample: { ...CASE, closes: '31 Dec 2026' },
   build: (v) => ({
     stream: 'support',
@@ -74,22 +74,24 @@ const J04 = define({
 });
 
 const J05 = define({
-  ...row('J05', 'Your case is solved', 'Later', 'Requester', 'Solved; replying within 7 days reopens it'),
-  sample: { ...CASE, reopenUntil: '28 Dec 2026' },
-  build: (v) => ({
+  ...row('J05', 'Your case is solved', 'Now', 'Requester', 'Solved; replying within 7 days reopens it'),
+  sample: { ...CASE, reply: 'Your December invoice is on your Billing page now. It has your GSTIN on it.', reopenUntil: '28 Dec 2026' },
+  build: (v, ctx) => ({
     stream: 'support',
     label: `Case ${v.caseId}`,
     subject: `[${v.caseId}] Solved: ${v.about}`,
-    preheader: `Not solved? Reply by ${v.reopenUntil}.`,
+    preheader: `Not solved? Reopen it by ${v.reopenUntil}.`,
     blocks: [
       { kind: 'h', text: 'Your case is solved' },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.agent} marked your case solved. If it isn’t, reply by ${v.reopenUntil} and it opens again.` },
+      { kind: 'quote', body: v.reply, by: `${v.agent}, NaiView Support` },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.agent} marked your case solved. If it isn’t, reopen it from the case page by ${v.reopenUntil}.` },
+      { kind: 'button2', label: 'See the whole case', href: caseLink(ctx.siteUrl, v.caseId) },
     ],
   }),
 });
 
 const J06 = define({
-  ...row('J06', 'Your case is open again', 'Later', 'Requester', 'The requester replies after it was solved'),
+  ...row('J06', 'Your case is open again', 'Now', 'Requester', 'The requester replies after it was solved'),
   sample: { ...CASE, due: 'Tue 23 Dec 2026, 1:00 pm IST' },
   build: (v) => ({
     stream: 'support',
@@ -104,7 +106,7 @@ const J06 = define({
 });
 
 const J07 = define({
-  ...row('J07', 'How did we do?', 'Later', 'Requester', 'One question after a case is solved'),
+  ...row('J07', 'How did we do?', 'Now', 'Requester', 'One question after a case is solved'),
   sample: CASE,
   build: (v, ctx) => ({
     stream: 'support',
@@ -122,7 +124,7 @@ const J07 = define({
 });
 
 const J08 = define({
-  ...row('J08', 'A specialist has your case', 'Later', 'Requester', 'Billing, Trust or security takes it over'),
+  ...row('J08', 'A specialist has your case', 'Now', 'Requester', 'Billing, Trust or security takes it over'),
   sample: { ...CASE, team: 'Billing', due: 'Tue 23 Dec 2026, 1:00 pm IST' },
   build: (v) => ({
     stream: 'support',
@@ -187,7 +189,7 @@ const J11 = define({
 });
 
 const J12 = define({
-  ...row('J12', '{name} replied', 'Later', 'Assigned agent', 'The requester answers'),
+  ...row('J12', '{name} replied', 'Now', 'Assigned agent', 'The requester answers'),
   sample: { ...AGENT, reply: 'Here’s the screenshot. The business is Northwind Traders.', due: 'Mon 22 Dec 2026, 5:00 pm IST' },
   build: (v, ctx) => ({
     stream: 'team',
@@ -203,7 +205,7 @@ const J12 = define({
 });
 
 const J13 = define({
-  ...row('J13', 'Reply due in 1 hour', 'Later', 'Assigned agent and support lead', 'The reply-time target is about to pass'),
+  ...row('J13', 'Reply due in 1 hour', 'Now', 'Assigned agent and support lead', 'The reply-time target is about to pass'),
   sample: { ...AGENT, agent: 'Neha Pillai', waiting: 'Since 21 Dec 2026, 1:00 pm IST', due: '22 Dec 2026, 1:00 pm IST' },
   build: (v, ctx) => ({
     stream: 'team',

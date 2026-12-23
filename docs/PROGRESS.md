@@ -331,7 +331,7 @@ Sources of truth:
   - Checks: 644 tests, 518 browser tests (263 desktop, 255 phone), Selenium 272 checks in Firefox and 294 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.5 KB, script 16.2 KB); Worker 652.9 KiB gzip.
 - [x] Help center (H01), partly: `/help`, linked from the footer and the sitemap.
   - 16 articles, 8 for reviewers and 8 for businesses, each about something that is built: numbered steps, the updated date, reading time and a button to the screen. `test/unit/help.test.ts` checks every number in them against the rule in the code, and that every button opens a real page.
-  - Search needs 2 letters and ranks title matches first. No match points to support@naiview.com.
+  - Search needs 2 letters and ranks title matches first. No match points to Contact support (support@naiview.com until support cases were built).
   - “Was this helpful?”: Yes counts in one click. No asks what went wrong (required) and an optional comment of up to 300 characters, refused if it holds a password, a code, a card number or contact details. 20 answers an hour per network. No account or address is kept; comments go after 90 days, the counts stay.
   - Desk: Help › Help feedback for support, trust leads and admins. Every “No”, unread first, with yes and no per article.
   - Pages carry the feedback form with its CSRF token, so like the scam check they aren't cached. No new CSS.
@@ -472,6 +472,16 @@ Sources of truth:
   - Why and how: [decision 0012](decisions/0012-member-passkeys.md).
   - Not built: naming a passkey yourself, passkey prompts in the email field (conditional UI), and sign-in with Google, LinkedIn or Microsoft.
   - Checks: 878 tests, 558 browser tests (283 desktop, 275 phone), Selenium 421 checks in Firefox and 526 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged (product page 209.7 KB, script 16.2 KB): the passkey script loads only on its two pages; Worker 761.3 KiB gzip.
+- [x] Support cases (H02, H03, H04), 2026-12-23: Contact support (`/support/new`), My tickets (`/support/cases`) and a case page, linked from the help center and Your account. On the desk: Support › Support desk (`/support`), for support and trust leads.
+  - Signed in only, so the form can't make NaiView email a stranger. You write as a reviewer or for one of your businesses; each has its own topics, and a business picks the product. Card numbers, passwords and codes are refused.
+  - Reply time 2 working days; 2 hours for a takeover, NaiView being down, or a business's widget showing wrong reviews. The time shows in the person's zone.
+  - Both ways: replies on the case page and by email. Waiting cases open again when the person answers. Solved cases can be reopened for 7 days, then rated 1 to 5. A late case lets the person ask a manager once, and then says “With a manager”. Reviewers are pointed to the scam check for scams.
+  - Desk: queue with urgent cases first, then by reply time. Filters: Open, Urgent, Late, Manager asked, Mine, Waiting, Solved and Closed. Median first reply and average rating. Four saved replies, “after sending” (keep open, waiting, solved), internal notes only staff see, and Pass to a team (Security, Billing, Trust, Engineering, Legal). A reply asking for a password or code is refused. A takeover goes only to Security, and only Security can mark it solved. The contact is partly hidden; showing it needs a reason and is logged. Cases show on My work, the home tiles and Go to anything (C-123456).
+  - Emails now sent: J01 to J08, J12 (to the agent when the person replies) and J13 (to the agent an hour before the reply is due). Housekeeping sends J04 after 3 days waiting and J07 a day after solving, closes waiting cases after 10 days and solved ones after 7, and deletes closed cases after 2 years.
+  - 5 new cases a day per account, 20 replies an hour. Cases are in the data download and go with the account. The privacy notice says what support sees and how long cases are kept.
+  - Why and how: [decision 0013](decisions/0013-support-cases.md).
+  - Not built: attachments, WhatsApp, call back, “That solved it”, linking a ticket to an old number, the manager’s 4-hour reply time, support access (Y05), assigning cases (J11), handover (J14), a support lead copy of J13, rewards and billing topics, and a queue for each team.
+  - Checks: 901 tests, 560 browser tests (284 desktop, 276 phone), Selenium 438 checks in Firefox and 551 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged (product page 209.7 KB, script 16.2 KB): the help center gains one link; Worker 778.7 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -495,6 +505,7 @@ Sources of truth:
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
 - desk imports invites for Review link bursts. invites never imports desk.
 - desk imports identity and reviews for Appeals (O03): appeals against a lock live in identity, review appeals in reviews.
+- support imports identity, staff, vendors and help: who is writing, agent names, the businesses a person is on, and the help articles to suggest. desk imports support for the Support desk; privacy imports it for the download and the delete.
 - desk's home and My work (O01, Z09) read counts and lists from reviews, identity, invites, safety, help, catalog and staff; none of them imports desk.
 - privacy also imports shortlists, to put it in the download and erase it, and commerce for requests to a business.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
@@ -503,7 +514,7 @@ Sources of truth:
 
 ## Next
 
-0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J (support cases) is a separate team’s work.
+0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J: J01 to J08, J12 and J13 are sent; J09 and J10 stay Later (an unconfirmed address), J11 and J14 wait for assigning and handover.
 1. The loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)

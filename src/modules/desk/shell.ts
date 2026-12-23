@@ -5,6 +5,7 @@ import { openReviewAppealCount, queueCounts, reportCounts, type Decider } from '
 import { unreadNoCount } from '../help';
 import { grievanceCounts, scamReportCounts } from '../safety';
 import { burstCount } from '../invites';
+import { deskCounts } from '../support';
 import { openLockAppealCount } from '../identity';
 import { ROLE_NAME, type StaffRole } from '../staff';
 
@@ -29,6 +30,9 @@ export const LOCK: readonly StaffRole[] = ['trust_lead'];
 /** Who sees the Appeals page (O03): seniors decide review appeals, trust leads also the appeals against a lock. */
 export const APPEALS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
 
+/** Who answers support cases (H04). */
+export const SUPPORT_DESK: readonly StaffRole[] = ['support', 'trust_lead'];
+
 /** Who decides complaints to the Grievance Officer (Y07). At launch the founder, as a trust lead. */
 export const GRIEVANCES: readonly StaffRole[] = ['trust_lead'];
 
@@ -42,6 +46,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['See proof files while deciding', DECIDERS],
   ['Suspend a listing, edit a category’s needs', CATALOG],
   ['Read scam reports and help feedback', SAFETY],
+  ['Answer support cases', SUPPORT_DESK],
   ['Find a member and sign them out everywhere', PEOPLE],
   ['Lock or unlock a member account, and decide appeals against another person’s lock', LOCK],
   ['Decide grievances', GRIEVANCES],
@@ -108,6 +113,10 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
       items: [{ label: 'Scam reports', href: '/scam-reports', icon: 'shield', count: n.open }, ...(PEOPLE.includes(role) ? [{ label: 'People', href: '/people', icon: 'user' as const }] : [])],
     });
     nav.push({ title: 'Help', items: [{ label: 'Help feedback', href: '/help-feedback', icon: 'chat', count: help }] });
+  }
+  if (SUPPORT_DESK.includes(role)) {
+    const n = await deskCounts(c.var.deps);
+    nav.push({ title: 'Support', items: [{ label: 'Support desk', href: '/support', icon: 'chat', count: n.open }] });
   }
   if (GRIEVANCES.includes(role)) {
     const g = await grievanceCounts(c.var.deps);

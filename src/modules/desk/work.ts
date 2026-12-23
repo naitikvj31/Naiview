@@ -8,7 +8,8 @@ import { burstList } from '../invites';
 import { type Decider, queuePage, REPORT_REASON_SHORT, reportCases, reviewRef } from '../reviews';
 import { ASKS, grievanceList, scamReportList, topicLabel } from '../safety';
 import type { StaffRole } from '../staff';
-import { CATALOG, DECIDERS, LOCK, GRIEVANCES, SAFETY } from './shell';
+import { deskList, URGENT_LABEL } from '../support';
+import { CATALOG, DECIDERS, LOCK, GRIEVANCES, SAFETY, SUPPORT_DESK } from './shell';
 import { why } from './views';
 
 export interface WorkItem {
@@ -32,7 +33,7 @@ const urgency = (w: WorkItem) => (w.dueAt ?? new Date(w.since.getTime() + DAY)).
 export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Date): Promise<WorkItem[]> {
   const has = (list: readonly StaffRole[]) => list.includes(role);
   const db = deps.db;
-  const [queue, reports, bursts, locks, grievances, scams, noAnswers, drafts] = await Promise.all([
+  const [queue, reports, bursts, locks, grievances, scams, noAnswers, drafts, cases] = await Promise.all([
     has(DECIDERS) ? queuePage(db, who, EACH) : [],
     has(DECIDERS) ? reportCases(db, who, 'all', now, EACH) : [],
     has(DECIDERS) ? burstList(deps) : [],
@@ -41,6 +42,7 @@ export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Da
     has(SAFETY) ? scamReportList(deps, 'open', EACH) : [],
     has(SAFETY) ? unreadNoCount(db) : 0,
     has(CATALOG) ? draftsWaiting(db, EACH) : [],
+    has(SUPPORT_DESK) ? deskList(deps, 'open', { limit: EACH }) : [],
   ]);
   const products = new Map((await listingsByIds(db, [...new Set([...queue.map((q) => q.review.listingId), ...reports.map((r) => r.listingId)])])).map((l) => [l.id, l.name]));
   const product = (id: string) => products.get(id) ?? 'a product';
@@ -92,6 +94,16 @@ export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Da
   }
   if (noAnswers) {
     items.push({ title: `${plural(noAnswers, '“No” answer')} on help articles`, why: 'Readers said an article didn’t help.', dueAt: null, since: now, href: '/help-feedback', action: 'Read the feedback' });
+  }
+  for (const s of cases) {
+    items.push({
+      title: `Support case ${s.ref}: ${s.subject}`,
+      why: s.urgent ? `Urgent: ${(URGENT_LABEL[s.urgent] ?? s.urgent).toLowerCase()}.` : s.manager ? 'They asked for a manager.' : s.business ? `From ${s.business}.` : 'From a reviewer.',
+      dueAt: s.dueAt,
+      since: s.statusAt,
+      href: `/support/cases/${s.ref}`,
+      action: 'Reply',
+    });
   }
   for (const d of drafts) {
     items.push({ title: `New listing: ${d.listing.name}`, why: 'A business asked for it to be listed.', dueAt: null, since: d.request.createdAt, href: `/listings/${d.listing.slug}`, action: 'Check the listing' });

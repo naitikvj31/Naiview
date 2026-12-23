@@ -42,6 +42,18 @@ export function previewEmail(deps: Pick<Deps, 'config'>, draft: EmailDraft): { s
 }
 
 const DAYS = new Map<string, Intl.DateTimeFormat>();
+const MOMENTS = new Map<string, Intl.DateTimeFormat>();
+
+/** "Tue 22 Dec 2026, 1:00 pm IST": a deadline to the minute, in the reader's zone. */
+export function emailMoment(d: Date, zone = currentZone()): string {
+  let f = MOMENTS.get(zone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: zone, timeZoneName: 'short' });
+    MOMENTS.set(zone, f);
+  }
+  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.weekday} ${p.day} ${String(p.month).replace(/Sept/, 'Sep')} ${p.year}, ${p.hour}:${p.minute} ${p.dayPeriod} ${p.timeZoneName}`;
+}
 
 /** "24 Dec 2026": how every email writes a date. In the zone given, else the request's (UTC for background work). */
 export function emailDate(d: Date, zone = currentZone()): string {

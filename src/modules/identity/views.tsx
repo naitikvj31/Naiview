@@ -373,6 +373,9 @@ export function AccountPage(props: {
             <LinkButton href="/account/privacy" kind="secondary" icon="lock" block>
               Your data and privacy
             </LinkButton>
+            <LinkButton href="/support/cases" kind="secondary" icon="chat" block>
+              Help and support
+            </LinkButton>
             <form method="post" action="/signout">
               <CsrfField token={props.csrf} />
               <Button kind="ghost" icon="logout" block>

@@ -19,6 +19,7 @@ const STAFF = [
   ['ravi', 'Ravi Menon', 'moderator'],
   ['sana', 'Sana Khan', 'support'],
   ['nisha', 'Nisha Rao', 'support'],
+  ['imran', 'Imran Qureshi', 'support'],
   ['lata', 'Lata Menon', 'trust_lead'],
   ['arjun', 'Arjun Das', 'admin'],
   ['farhan', 'Farhan Ali', 'trust_lead'],

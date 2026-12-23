@@ -21,9 +21,10 @@ function Contact() {
   return (
     <Card label="Still stuck?">
       <h2 class="h2">Still stuck?</h2>
-      <p class="p">
-        Email <a href="mailto:support@naiview.com">support@naiview.com</a> and say what you tried. Leave out passwords, codes and card numbers.
-      </p>
+      <p class="p">Write to support and a person replies within 2 working days. Say what you tried, and leave out passwords, codes and card numbers.</p>
+      <LinkButton href="/support/new" kind="secondary" icon="mail">
+        Contact support
+      </LinkButton>
     </Card>
   );
 }
@@ -70,7 +71,7 @@ export function HelpHome(props: { role: Role; q: string; results: Article[] | nu
                   <ArticleList items={props.results!} />
                 ) : (
                   <p class="p">
-                    No articles match “{props.q}”. Try other words, or email <a href="mailto:support@naiview.com">support@naiview.com</a>.
+                    No articles match “{props.q}”. Try other words, or <a href="/support/new">contact support</a>.
                   </p>
                 )}
                 <a href={PATH}>All articles</a>
