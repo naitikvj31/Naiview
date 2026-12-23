@@ -684,6 +684,15 @@ Sources of truth:
   - Kept 6 months, listed in the data download (account.json), and deleted with the account.
   - Not built from R05: WhatsApp and SMS, quiet hours, language choice, and community and meeting news (those features don’t exist yet).
   - Checks: 1,090 tests, 612 browser tests (310 desktop, 302 phone), Selenium Firefox 516 and Chrome 641, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB. Worker 870.2 KiB gzip.
+- [x] Legal requests (Y07), 2026-12-24.
+  - Desk › Legal and policy › Legal requests (`/legal-requests`), for trust leads and admins: log a court order, government notice, police request, private-details complaint, intimate images, or a business claim without a court order.
+  - Each kind has its clock from when it arrived: 36 hours for court and government, 72 for police and private details, 24 for intimate images, 15 days for a business claim.
+  - Five decisions with the section 64 rules: no removal for a business claim, India-only for a government notice, data only for police or a court, no "keep" for a court or government order. The official channel is confirmed every time; the order number too before removing, hiding or sharing.
+  - Removing, hiding or sharing waits for a second person on the legal desk; the decider can't approve their own, and the database refuses it too. The second person can send it back.
+  - Approving a removal takes the named reviews down in the same transaction, with a note in their place. The writer gets C19 with how to contest it (the Grievance Officer), unless the order forbids telling them; then the quote is saved. Moderators can't put such a review back: no appeal is offered.
+  - The list shows this quarter's transparency numbers. Answered requests are deleted after 3 years. The privacy notice says when we share data with police or a court.
+  - Not built from Y07: hiding in one country (approving "Hide in India only" records it and changes nothing on the site, and the page says so), sending data to police from NaiView (done by hand through the official channel), and the order-number check with the court (staff tick that they did it).
+  - Checks: 1,105 tests, 614 browser tests (311 desktop, 303 phone), Selenium Firefox 516 and Chrome 641, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB. Worker 878.9 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -704,7 +713,7 @@ Sources of truth:
 - shortlists imports catalog, identity, discovery and reviews: the member's shortlist (B15) and Suggestions for you (K06), which skips products already reviewed.
 - catalog keeps new listings as drafts with `listing_requests`; vendors asks for one, and desk publishes or turns it down.
 - reviews owns the public reviewer profile (B07) and asks identity whose profile a code is. app.tsx clears product pages on `profile.changed`.
-- safety imports staff: “Is this really NaiView?” (Y06) and the Grievance Officer (Y07). desk imports safety for its Scam reports and Grievances pages.
+- safety imports staff: “Is this really NaiView?” (Y06), the Grievance Officer and legal requests (Y07). desk imports safety for its Scam reports, Grievances and Legal requests pages. A legal removal runs reviews' `removeByOrder` inside safety's approval transaction, passed in by desk, so safety never imports reviews.
 - status imports nothing: the status page (Q03). help imports status for its status line; desk imports it for the Status page.
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
 - desk imports invites for Review link bursts. invites never imports desk.

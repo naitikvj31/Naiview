@@ -7,12 +7,12 @@ import type { FieldError } from '../../platform/forms';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { tidyText } from '../../platform/text';
 import { currentZone, dayStart, localDay } from '../../platform/zone';
-import { REVIEW_REASON_TEXT } from '../../views/email/templates';
+import { ORDER_REASON_TEXT, REVIEW_REASON_TEXT } from '../../views/email/templates';
 import { type EmailDraft, emailDate, previewEmail, sendDraft, sendEmail } from '../../views/email/send';
 import { listingById } from '../catalog';
 import { notify, recipientOf } from '../identity';
 import {
-  appealRef, checkAppeal, checkDecision, type DecisionForm, type DecisionReason, decisionRef, DESK, reportDueAt, reviewRef, trustWeight, type ValidDecision,
+  appealRef, checkAppeal, checkDecision, type DecisionForm, type DecisionReason, decisionRef, DESK, ORDER_REASON, reportDueAt, reviewRef, trustWeight, type ValidDecision,
 } from './domain';
 import { closeOpenEdit } from './edits';
 import { attachProof, dropProofOf, proofFor, readProof } from './proofs';
@@ -402,10 +402,11 @@ export async function decisionFor(deps: Pick<Deps, 'db' | 'now'>, review: Review
     ref: decisionRef(d.publicId),
     action: d.action,
     reason: d.reason,
-    reasonText: d.reason ? REVIEW_REASON_TEXT[d.reason as DecisionReason] : '',
+    reasonText: d.reason === ORDER_REASON ? ORDER_REASON_TEXT : d.reason ? REVIEW_REASON_TEXT[d.reason as DecisionReason] : '',
     note: d.note,
     replyBy: d.replyBy,
-    canAppeal: !appeal && inTime && (review.status === 'rejected' || review.status === 'needs_info' || review.status === 'removed') && d.action !== 'publish',
+    // A court or government order isn't a moderator's to undo: the Grievance Officer hears those.
+    canAppeal: !appeal && inTime && (review.status === 'rejected' || review.status === 'needs_info' || review.status === 'removed') && d.action !== 'publish' && d.reason !== ORDER_REASON,
     appeal: appeal ? { ref: appealRef(appeal.publicId), dueAt: appeal.dueAt, decided: appeal.outcome !== null } : null,
   };
 }

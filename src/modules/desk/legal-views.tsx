@@ -1,0 +1,327 @@
+/** Legal requests (Y07): the list with this quarter's numbers, logging one, and one request with its decision. */
+import type { FieldError } from '../../platform/forms';
+import { formatMoment, num, plural } from '../../platform/text';
+import { currentZone, zoneLabel } from '../../platform/zone';
+import { Alert, Button, Card, Checkbox, Chip, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, TextArea, TextField, type Tone } from '../../views/ui';
+import { reviewRef, STATUS_LABEL } from '../reviews';
+import {
+  type DecideForm,
+  decisionName,
+  DECISIONS,
+  isOfficial,
+  kindName,
+  LEGAL,
+  LEGAL_KINDS,
+  LEGAL_STATUS,
+  type LegalFile,
+  type LegalQuarter,
+  type LegalRequest,
+  legalRef,
+  type LogForm,
+  needsSecond,
+} from '../safety';
+
+const HOUR = 3_600_000;
+const STATUS_TONE: Record<LegalRequest['status'], Tone> = { open: 'warn', waiting: 'blue', answered: 'ok' };
+
+const left = (ms: number) => {
+  const h = Math.max(1, Math.round(Math.abs(ms) / HOUR));
+  return h < 72 ? `${h} h` : `${Math.round(h / 24)} days`;
+};
+
+function Deadline(props: { x: LegalRequest; now: Date }) {
+  const { x, now } = props;
+  if (x.status === 'answered') {
+    const late = x.answeredAt && x.answeredAt.getTime() > x.dueAt.getTime();
+    return <Chip tone={late ? 'warn' : 'ok'}>{late ? `Answered ${left(x.answeredAt!.getTime() - x.dueAt.getTime())} late` : 'Answered in time'}</Chip>;
+  }
+  const ms = x.dueAt.getTime() - now.getTime();
+  if (ms < 0) return <Chip tone="bad" icon="alert">Late by {left(ms)}</Chip>;
+  return <Chip tone={ms < 12 * HOUR ? 'bad' : 'warn'}>{left(ms)} left</Chip>;
+}
+
+const title = (x: Pick<LegalRequest, 'number' | 'kind'>) => `${legalRef(x.number)}: ${kindName(x.kind)}`;
+
+export function LegalRequestsPage(props: { items: LegalRequest[]; counts: { active: number; answered: number }; show: 'active' | 'answered'; now: Date; quarter: LegalQuarter; done?: string }) {
+  const q = props.quarter;
+  const tabs = [
+    { show: 'active', label: 'Open', n: props.counts.active, href: '/legal-requests' },
+    { show: 'answered', label: 'Answered', n: props.counts.answered, href: '/legal-requests?show=answered' },
+  ];
+  return (
+    <>
+      <div class="desk-head">
+        <div>
+          <h1 class="h1">Legal requests</h1>
+          <p class="sub">Court orders, government notices and police requests. Deadlines follow India’s IT Rules 2021 and the BNSS; our lawyers recheck them every quarter.</p>
+        </div>
+        <LinkButton href="/legal-requests/new" icon="plus">
+          Log a request
+        </LinkButton>
+      </div>
+      {props.done ? (
+        <Alert tone="ok" role="status">
+          {props.done}
+        </Alert>
+      ) : null}
+      <nav aria-label="Show" class="desk-filters">
+        {tabs.map((t) => (
+          <a href={t.href} class="desk-filter" aria-current={t.show === props.show ? 'true' : undefined}>
+            {t.label} <span class="desk-filter-n">{num(t.n)}</span>
+          </a>
+        ))}
+      </nav>
+      {props.items.length === 0 ? (
+        <Card>
+          <p class="p">{props.show === 'active' ? 'No open requests.' : 'Nothing answered yet. Each request is kept 3 years after its answer.'}</p>
+        </Card>
+      ) : (
+        <ul class="stack scam-list">
+          {props.items.map((x) => (
+            <li>
+              <Card>
+                <div class="row row-between">
+                  <h2 class="h3">
+                    <a href={`/legal-requests/${x.number}`}>{title(x)}</a>
+                  </h2>
+                  <span class="row">
+                    <Chip tone={STATUS_TONE[x.status]}>{LEGAL_STATUS[x.status]}</Chip>
+                    <Deadline x={x} now={props.now} />
+                  </span>
+                </div>
+                <p class="small">
+                  {x.about} · from {x.sender} · due {formatMoment(x.dueAt)}
+                </p>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p class="small">{props.show === 'active' ? 'Soonest deadline first.' : 'Newest answer first.'} The 100 first are shown.</p>
+      <Card label={`Transparency report, ${q.name}`}>
+        <h2 class="h2">Transparency report, {q.name}</h2>
+        <p class="small">Every request received this quarter counts, answered or not.</p>
+        <KeyValue
+          rows={[
+            ['Requests', num(q.total)],
+            ...q.kinds.map(([k, n]): [string, string] => [k, num(n)]),
+            ...q.decisions.map(([d, n]): [string, string] => [`Answered: ${d}`, num(n)]),
+            ['Reviews removed', num(q.removed)],
+            ['Answered late or late now', num(q.late)],
+          ]}
+        />
+      </Card>
+    </>
+  );
+}
+
+const KIND_OPTIONS: [string, string][] = LEGAL_KINDS.map(([k, name, due]) => [k, `${name}: ${due.toLowerCase()}`]);
+
+export function LogLegalPage(props: { form: LogForm; errors: FieldError[]; csrf: string }) {
+  const f = props.form;
+  const e = props.errors;
+  return (
+    <div class="stack stack-lg">
+      <div class="desk-head">
+        <div>
+          <h1 class="h1">Log a request</h1>
+          <p class="sub">Its deadline runs from when it arrived, not from now.</p>
+        </div>
+      </div>
+      <ErrorSummary errors={e} />
+      <Card>
+        <form method="post" action="/legal-requests/new" class="stack">
+          <CsrfField token={props.csrf} />
+          <RadioList id="kind" legend="What kind of request" options={KIND_OPTIONS} value={f.kind} error={errFor(e, 'kind')} />
+          <TextField id="from" label="Who sent it" hint="With the order or notice number, like Delhi High Court, CS(OS) 812/2026." value={f.from} error={errFor(e, 'from')} maxlength={LEGAL.fromMax} />
+          <TextField id="about" label="What it’s about" hint="Like 2 reviews of Shree Caterers." value={f.about} error={errFor(e, 'about')} maxlength={LEGAL.aboutMax} />
+          <TextField id="ask" label="What they ask for" hint="Like Take down for now (interim order)." value={f.ask} error={errFor(e, 'ask')} maxlength={LEGAL.askMax} />
+          <TextField
+            id="received"
+            type="datetime-local"
+            label="When it arrived"
+            optional
+            hint={`Leave it blank for now. In ${zoneLabel(currentZone())} time, up to ${LEGAL.backdateDays} days back.`}
+            value={f.received}
+            error={errFor(e, 'received')}
+          />
+          <TextArea
+            id="reviews"
+            label="Reviews it names"
+            optional
+            hint={`Review numbers like R-8F2K04XA, or review links. Up to ${LEGAL.maxReviews}. Approving a removal takes these down.`}
+            value={f.reviews}
+            error={errFor(e, 'reviews')}
+            rows={3}
+          />
+          <div>
+            <Button>Log request</Button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+const RULES = [
+  'Confirm the official channel for every request. For court orders, government notices and police requests, also check the order number with the source before removing or sharing anything.',
+  'A business saying a review is false, without a court order, can’t get it removed.',
+  'A government notice applies in India: hide it in India, not everywhere.',
+  'A police request asks for data, not removal. Data goes only to police or a court, and only what was asked for.',
+  'A court order or government notice is followed, or our lawyers challenge it.',
+  'Removing, hiding or sharing data needs a second person. Nothing changes until they approve.',
+];
+
+/** What approving will do, in plain words, so the second person knows before they press it. */
+function approveText(x: LegalRequest, live: number): string {
+  if (x.decision === 'remove') return live ? `Approving takes down ${plural(live, 'review')} now and adds a note in their place.` : 'The reviews it names are already gone, so approving only records it.';
+  if (x.decision === 'hide_in') return 'Hiding in one country isn’t built yet. Approving records the decision but changes nothing on the site, so ask the lawyer about the next step.';
+  return 'Approving records it. Send only the data asked for, through the official channel. NaiView doesn’t send it for you.';
+}
+
+export function LegalFilePage(props: {
+  file: LegalFile;
+  reviews: { publicId: string; status: string }[];
+  me: string;
+  now: Date;
+  csrf: string;
+  form: DecideForm;
+  errors: FieldError[];
+  done?: string;
+}) {
+  const { x, names } = props.file;
+  const e = props.errors;
+  const f = props.form;
+  const who = (id: string | null) => (id ? (names.get(id) ?? 'Former team member') : '');
+  const live = props.reviews.filter((r) => r.status === 'published' || r.status === 'flagged').length;
+  const reviewList = props.reviews.length ? (
+    <ul class="plain">
+      {props.reviews.map((r) => (
+        <li>
+          {reviewRef(r.publicId)} · {STATUS_LABEL[r.status]?.[0] ?? r.status}
+        </li>
+      ))}
+    </ul>
+  ) : (
+    'None'
+  );
+  const decided = x.decision ? (
+    <KeyValue
+      rows={[
+        ['Decision', decisionName(x.decision)],
+        ['Decided by', `${who(x.decidedBy)}, ${x.decidedAt ? formatMoment(x.decidedAt) : ''}`],
+        ...(x.approvedBy ? [['Approved by', who(x.approvedBy)] as [string, string]] : []),
+        ...(x.answeredAt ? [['Answered', formatMoment(x.answeredAt)] as [string, string]] : []),
+        ...(x.decision === 'remove' && x.status === 'answered' ? [['Reviews removed', num(x.removed)] as [string, string]] : []),
+        ['Order number checked', x.numberChecked ? 'Yes' : 'No'],
+        ['Reviewer', x.tell ? 'Told, with how to contest it' : `Not told. The order says: “${x.gag}”`],
+        ['Note', x.note],
+      ]}
+    />
+  ) : null;
+  return (
+    <div class="stack stack-lg">
+      <div class="desk-head">
+        <div>
+          <h1 class="h1">{title(x)}</h1>
+          <p class="sub">{x.about}</p>
+        </div>
+        <span class="row">
+          <Chip tone={STATUS_TONE[x.status]}>{LEGAL_STATUS[x.status]}</Chip>
+          <Deadline x={x} now={props.now} />
+        </span>
+      </div>
+      {props.done ? (
+        <Alert tone="ok" role="status">
+          {props.done}
+        </Alert>
+      ) : null}
+      <ErrorSummary errors={e} />
+      <Card>
+        <KeyValue
+          rows={[
+            ['From', x.sender],
+            ['They ask', x.ask],
+            ['Received', formatMoment(x.receivedAt)],
+            ['Due', `${formatMoment(x.dueAt)} (${LEGAL_KINDS.find(([k]) => k === x.kind)![2].toLowerCase()})`],
+            ['Reviews named', reviewList],
+            ['Logged by', who(props.file.createdBy)],
+          ]}
+        />
+      </Card>
+      {x.status === 'open' ? (
+        <Card label="Decide">
+          <h2 class="h2">Decide</h2>
+          <form method="post" action={`/legal-requests/${x.number}/decide`} class="stack">
+            <CsrfField token={props.csrf} />
+            <Checkbox id="source" label="We confirmed it came through an official channel" checked={f.source} error={errFor(e, 'source')} />
+            {isOfficial(x.kind) ? (
+              <Checkbox id="number" label="We checked the order or notice number with the court or department" hint="Needed before removing, hiding or sharing." checked={f.number} error={errFor(e, 'number')} />
+            ) : null}
+            <RadioList id="decision" legend="Decision" options={DECISIONS} value={f.decision} error={errFor(e, 'decision')} />
+            <Checkbox id="tell" label="Tell the reviewer" hint="For a removal they get an email saying why, and how to contest it." checked={f.tell} />
+            <TextArea
+              id="gag"
+              label="If the order says not to tell them, quote that part"
+              optional
+              hint={`Only when “Tell the reviewer” is off. ${LEGAL.gagMin} to ${LEGAL.gagMax} characters.`}
+              value={f.gag}
+              error={errFor(e, 'gag')}
+              rows={2}
+              maxlength={LEGAL.gagMax}
+            />
+            <TextArea
+              id="note"
+              label="Note on why"
+              hint={`Seen by the team only. ${LEGAL.noteMin} to ${LEGAL.noteMax} characters.`}
+              value={f.note}
+              error={errFor(e, 'note')}
+              rows={3}
+              maxlength={LEGAL.noteMax}
+              minChars={LEGAL.noteMin}
+            />
+            <div>
+              <Button>Save decision</Button>
+            </div>
+          </form>
+          <h3 class="h3">Rules</h3>
+          <ul class="small">
+            {RULES.map((r) => (
+              <li>{r}</li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+      {x.status === 'waiting' ? (
+        <Card label="Waiting for a second approver">
+          <h2 class="h2">Waiting for a second approver</h2>
+          {decided}
+          {x.decidedBy === props.me ? (
+            <p class="p">You decided this, so someone else on the legal desk approves it. Nothing changes until they do.</p>
+          ) : (
+            <p class="p">{approveText(x, live)}</p>
+          )}
+          <div class="row">
+            {x.decidedBy === props.me ? null : (
+              <form method="post" action={`/legal-requests/${x.number}/approve`}>
+                <CsrfField token={props.csrf} />
+                <Button>Approve: {decisionName(x.decision!).toLowerCase()}</Button>
+              </form>
+            )}
+            <form method="post" action={`/legal-requests/${x.number}/send-back`}>
+              <CsrfField token={props.csrf} />
+              <Button kind="secondary">Send back</Button>
+            </form>
+          </div>
+        </Card>
+      ) : null}
+      {x.status === 'answered' ? (
+        <Card label="Answered">
+          <h2 class="h2">Answered</h2>
+          {decided}
+          {x.decision && needsSecond(x.decision) && x.decision !== 'remove' ? <p class="small">{x.decision === 'hide_in' ? 'Hiding in one country isn’t built yet, so nothing on the site changed.' : 'The data went out by hand, through the official channel.'}</p> : null}
+        </Card>
+      ) : null}
+    </div>
+  );
+}

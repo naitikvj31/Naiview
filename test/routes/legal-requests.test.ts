@@ -1,0 +1,180 @@
+/** Legal requests (Y07): logged with a deadline, decided by the rules, and a second person approves any removal. */
+import { and, eq, inArray } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { notifications, users } from '../../src/modules/identity/tables';
+import { sweepSafety } from '../../src/modules/safety';
+import { legalRequests } from '../../src/modules/safety/tables';
+import { reviewAppeals, reviewDecisions, reviews } from '../../src/modules/reviews/tables';
+import { auditLog } from '../../src/platform/db/tables';
+import { verifyAuditChain } from '../../src/platform/store';
+import { deskBrowser } from '../desk';
+import { Browser, makeEnv, type TestEnv } from '../helpers';
+
+const DAY = 86_400_000;
+const WRITER = 'legal-writer@example.com';
+const NOTE = 'Interim order from the High Court, checked with the registry by phone.';
+const COURT = { kind: 'court', from: 'Delhi High Court, CS(OS) 812/2026', about: '2 reviews of a caterer', ask: 'Take down for now (interim order)', received: '', reviews: '' };
+
+let env: TestEnv;
+let vikram: Browser;
+let ana: Browser;
+let mod: Browser;
+let writer: Browser;
+let ids: string[] = [];
+
+const refOf = (id: string) => `R-${id.toUpperCase()}`;
+const statusOf = async (id: string) => (await env.deps.db.select({ s: reviews.status, note: reviews.publicNote }).from(reviews).where(eq(reviews.publicId, id)))[0]!;
+async function log(b: Browser, over: Partial<typeof COURT>): Promise<number> {
+  const res = await b.post('/legal-requests/new', { ...COURT, ...over });
+  expect(res.status, await res.clone().text()).toBe(303);
+  return Number(/\/legal-requests\/(\d+)\?done=logged$/.exec(res.headers.get('location')!)![1]);
+}
+const decide = (b: Browser, n: number, form: Record<string, string>) => b.post(`/legal-requests/${n}/decide`, { source: 'yes', number: 'yes', tell: 'yes', note: NOTE, ...form });
+const done = (res: Response) => new URL(res.headers.get('location')!, 'http://x').searchParams.get('done');
+
+beforeAll(async () => {
+  env = await makeEnv();
+  vikram = await deskBrowser(env, 'vikram', 'Vikram Rao', 'trust_lead');
+  ana = await deskBrowser(env, 'ana', 'Ana Roy', 'admin');
+  mod = await deskBrowser(env, 'meera', 'Meera Iyer', 'moderator');
+  writer = new Browser(env);
+  await writer.signIn(WRITER, 'member', 'Kavya Menon');
+  const [me] = await env.deps.db.select({ id: users.id }).from(users).where(eq(users.emailHash, await env.deps.keys.hash('email', WRITER)));
+  // One review per person per listing, so each comes from a different listing.
+  const all = await env.deps.db.select({ id: reviews.id, publicId: reviews.publicId, listingId: reviews.listingId }).from(reviews).where(eq(reviews.status, 'published')).limit(80);
+  const live = all.filter((r, i) => all.findIndex((x) => x.listingId === r.listingId) === i).slice(0, 4);
+  ids = live.map((r) => r.publicId);
+  await env.deps.db.update(reviews).set({ authorId: me!.id }).where(inArray(reviews.id, live.slice(0, 2).map((r) => r.id)));
+});
+afterAll(() => env.close());
+
+describe('legal requests', () => {
+  it('is for trust leads and admins', async () => {
+    expect((await mod.get('/legal-requests')).status).toBe(403);
+    const list = await (await vikram.get('/legal-requests')).text();
+    expect(list).toContain('No open requests.');
+    expect(list).toContain('href="/legal-requests"');
+    expect(list).toContain('Transparency report, Q4 2026');
+  });
+
+  it('logs a request with its deadline, and only real review numbers', async () => {
+    const bad = await vikram.post('/legal-requests/new', { ...COURT, kind: 'rumour', reviews: 'R-ZZZZZZZZ' });
+    expect(bad.status).toBe(422);
+    expect(await bad.text()).toContain('Choose what kind of request it is.');
+    const unknown = await vikram.post('/legal-requests/new', { ...COURT, reviews: 'R-ZZZZZZZZ' });
+    expect(unknown.status).toBe(422);
+    expect(await unknown.text()).toContain('No review has the number R-ZZZZZZZZ.');
+
+    const n = await log(vikram, { reviews: `${refOf(ids[0]!)}, https://naiview.com/products/x/reviews#r-${ids[0]}` });
+    const html = await (await vikram.get(`/legal-requests/${n}?done=logged`)).text();
+    expect(html).toContain(`LR-00${n}: Court order`);
+    expect(html).toContain('36 h left');
+    expect(html).toContain(`${refOf(ids[0]!)} · Live`);
+    const [row] = await env.deps.db.select().from(legalRequests).where(eq(legalRequests.number, n));
+    expect(row!.reviewIds).toEqual([ids[0]]);
+    expect(row!.dueAt.getTime() - row!.receivedAt.getTime()).toBe(36 * 3_600_000);
+  });
+
+  it('keeps the rules, then waits for a second person before anything comes down', async () => {
+    const n = await log(vikram, { reviews: refOf(ids[0]!) });
+    const keep = await decide(vikram, n, { decision: 'keep' });
+    expect(keep.status).toBe(422);
+    expect(await keep.text()).toContain('A court order or government notice must be followed, or challenged by our lawyers.');
+    const unchecked = await decide(vikram, n, { decision: 'remove', source: '', number: '' });
+    const errs = await unchecked.text();
+    expect(errs).toContain('Confirm where the request came from.');
+    expect(errs).toContain('Check the order or notice number with the court or department before acting.');
+
+    expect(done(await decide(vikram, n, { decision: 'remove' }))).toBe('waiting');
+    const waiting = await (await vikram.get(`/legal-requests/${n}`)).text();
+    expect(waiting).toContain('You decided this, so someone else on the legal desk approves it.');
+    expect(waiting).not.toContain('Approve: remove everywhere');
+    expect(done(await vikram.post(`/legal-requests/${n}/approve`, {}))).toBe('same');
+    expect((await statusOf(ids[0]!)).s).toBe('published');
+
+    expect(await (await ana.get(`/legal-requests/${n}`)).text()).toContain('Approving takes down 1 review now');
+    expect(done(await ana.post(`/legal-requests/${n}/approve`, {}))).toBe('removed');
+    const gone = await statusOf(ids[0]!);
+    expect(gone.s).toBe('removed');
+    expect(gone.note).toBe('A review was removed here on 21 Dec 2026 because of a court or government order.');
+    const answered = await (await ana.get(`/legal-requests/${n}`)).text();
+    expect(answered).toContain('Approved by');
+    expect(answered).toContain('Ana Roy');
+    // Approving twice changes nothing.
+    expect(done(await ana.post(`/legal-requests/${n}/approve`, {}))).toBe('gone');
+  });
+
+  it('tells the writer how to contest it, and moderators can’t put it back', async () => {
+    const mail = env.mailer.lastTo(WRITER, 'C19');
+    expect(mail?.subject).toMatch(/We’ve removed your review of /);
+    expect(mail!.text).toContain('a court or government order told us to take it down.');
+    expect(mail!.text).toContain('Grievance Officer');
+    expect(mail!.text).not.toContain('appeal once');
+    const [d] = await env.deps.db.select().from(reviewDecisions).where(eq(reviewDecisions.reason, 'legal_order'));
+    expect(d).toMatchObject({ action: 'remove' });
+    const mine = await (await writer.get('/account/reviews')).text();
+    expect(mine).not.toContain(`/appeals/new?d=D-${d!.publicId.toUpperCase()}`);
+    const ref = `D-${d!.publicId.toUpperCase()}`;
+    const form = await writer.get(`/appeals/new?d=${ref}`);
+    expect(form.status).toBe(303);
+    expect(form.headers.get('location')).toMatch(/^\/reviews\/sent\//);
+    await writer.post(`/appeals/new?d=${ref}`, { body: 'The order is wrong, my review is true and I have the invoice.' });
+    expect(await env.deps.db.select().from(reviewAppeals)).toHaveLength(0);
+    expect((await statusOf(ids[0]!)).s).toBe('removed');
+    const notes = await env.deps.db.select().from(notifications).where(eq(notifications.key, `decision:${d!.id}`));
+    expect(notes[0]?.text).toMatch(/because of a court or government order/);
+  });
+
+  it('doesn’t tell the writer when the order says so, and records why', async () => {
+    const before = env.mailer.sent.filter((m) => m.to === WRITER && m.kind === 'C19').length;
+    const n = await log(ana, { kind: 'privacy', from: 'A person named in a review', about: '1 review naming a shop worker', ask: 'Remove her full name', reviews: refOf(ids[1]!) });
+    const short = await decide(ana, n, { decision: 'remove', tell: '', gag: 'secret' });
+    expect(await short.text()).toContain('Write at least 10 characters.');
+    expect(done(await decide(ana, n, { decision: 'remove', tell: '', gag: 'The respondent shall not be informed of this order.' }))).toBe('waiting');
+    expect(done(await vikram.post(`/legal-requests/${n}/approve`, {}))).toBe('removed');
+    expect((await statusOf(ids[1]!)).s).toBe('removed');
+    expect(env.mailer.sent.filter((m) => m.to === WRITER && m.kind === 'C19')).toHaveLength(before);
+    expect(await (await ana.get(`/legal-requests/${n}`)).text()).toContain('Not told. The order says: “The respondent shall not be informed of this order.”');
+  });
+
+  it('hides a government notice in India only, and says what isn’t built', async () => {
+    const n = await log(vikram, { kind: 'gov', from: 'Notice under section 69A, IT Act', about: '1 review of a loan app', ask: 'Block in India', reviews: refOf(ids[2]!) });
+    expect(await (await decide(vikram, n, { decision: 'remove' })).text()).toContain('Choose “Hide in India only”.');
+    expect(done(await decide(vikram, n, { decision: 'hide_in' }))).toBe('waiting');
+    expect(await (await ana.get(`/legal-requests/${n}`)).text()).toContain('Hiding in one country isn’t built yet.');
+    expect(done(await ana.post(`/legal-requests/${n}/approve`, {}))).toBe('recorded');
+    expect((await statusOf(ids[2]!)).s).toBe('published');
+  });
+
+  it('sends a decision back, and answers a business claim at once', async () => {
+    const p = await log(vikram, { kind: 'police', from: 'Cyber police, notice under BNSS section 94', about: 'Who wrote 1 review', ask: 'Name, email and sign-in IPs' });
+    expect(await (await decide(vikram, p, { decision: 'hide_in' })).text()).toContain('A police request asks for data, not removal.');
+    expect(done(await decide(vikram, p, { decision: 'share' }))).toBe('waiting');
+    expect(done(await ana.post(`/legal-requests/${p}/send-back`, {}))).toBe('sent-back');
+    expect((await env.deps.db.select().from(legalRequests).where(eq(legalRequests.number, p)))[0]).toMatchObject({ status: 'open', decision: null, decidedBy: null });
+
+    const b = await log(ana, { kind: 'business', from: 'The owner of a trading shop', about: '1 review of their shop', ask: 'Remove as defamatory', reviews: refOf(ids[3]!) });
+    expect(await (await decide(ana, b, { decision: 'remove', number: '' })).text()).toContain('Without a court order we don’t remove a review');
+    expect(await (await decide(ana, b, { decision: 'share', number: '' })).text()).toContain('Data goes only to police or a court');
+    expect(done(await decide(ana, b, { decision: 'keep', number: '' }))).toBe('answered');
+    expect((await statusOf(ids[3]!)).s).toBe('published');
+  });
+
+  it('counts every request for the transparency report, and keeps the audit chain', async () => {
+    const list = await (await vikram.get('/legal-requests')).text();
+    expect(list).toContain('<dt>Requests</dt><dd>6</dd>');
+    expect(list).toContain('<dt>Reviews removed</dt><dd>2</dd>');
+    expect(list).toContain('<dt>Answered: Remove everywhere</dt><dd>2</dd>');
+    const actions = (await env.deps.db.select({ a: auditLog.action }).from(auditLog)).map((r) => r.a);
+    for (const a of ['legal.logged', 'legal.decided', 'legal.approved', 'legal.sent_back', 'review.removed_by_order']) expect(actions).toContain(a);
+    expect(await verifyAuditChain(env.deps.db)).toBeNull();
+  });
+
+  it('deletes answered requests after 3 years, never open ones', async () => {
+    env.clock.advance(3 * 365 * DAY + DAY);
+    const swept = await sweepSafety(env.deps);
+    expect(swept.legalRequests).toBe(4);
+    const left = await env.deps.db.select({ s: legalRequests.status }).from(legalRequests).where(and(eq(legalRequests.status, 'open')));
+    expect(left.length).toBe(2);
+  });
+});

@@ -1,5 +1,5 @@
 import type { Block } from '../layout';
-import { appeal, at, define, excerpt, guidelines, hi, inventory, lit, mask, md, notYou, plural, sign } from '../kit';
+import { appeal, at, define, excerpt, guidelines, hi, inventory, link, lit, mask, md, notYou, plural, sign } from '../kit';
 
 const row = inventory('C');
 
@@ -114,6 +114,9 @@ export const REVIEW_REASON_TEXT = {
   fake: 'our checks show a real customer didn’t write it.',
   abuse: 'it contains abuse, hate or threats.',
 } as const;
+
+/** A removal a court or government ordered (Y07). Not one of the guideline reasons: it can't be appealed to moderators. */
+export const ORDER_REASON_TEXT = 'a court or government order told us to take it down.';
 
 const C06 = define({
   ...row('C06', 'Your review needs one change', 'Desk', 'Reviewer', 'Rejected with a fixable reason; fix link for 30 days'),
@@ -405,7 +408,10 @@ const C19 = define({
       ...fromModerator(v.moderatorNote),
       { kind: 'p', text: 'This note now shows in its place:' },
       { kind: 'quote', body: v.publicNote },
-      appeal(ctx, v.appealPath),
+      // An order isn't ours to undo, so there is no appeal: the Grievance Officer hears it instead.
+      v.appealPath
+        ? appeal(ctx, v.appealPath)
+        : { kind: 'p', text: md`Think the order is wrong? Write to our ${link('Grievance Officer', at(ctx.siteUrl, '/trust/grievance'))}. We can’t put the review back while the order stands.` },
       sign(`Review ${v.reviewId}`, `Decision ${v.decisionId}`),
     ],
   }),

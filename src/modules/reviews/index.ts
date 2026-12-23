@@ -1,7 +1,7 @@
 export { reviewRoutes } from './routes';
 export { forgetVoter, votesExport } from './votes';
 export { eraseAuthor, liveReviewCount, proofFilesOf, reportsExport, reviewsExport } from './privacy';
-export { countLive, findByPublicId, isLive, listPublished, liveAmong, liveListingIdsOf, publicIdsOf, reviewedListingIds, liveSince, type MapFact, mapFacts, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, type SourceCount, sourceCounts, sourceTotals, reviewPulse, type ReviewPulse, sharedPlaceReviews, statusCounts, statusesByIds, type ReplyRow, type ReviewRow, type SortKey } from './repo';
+export { byPublicIds, countLive, findByPublicId, isLive, listPublished, liveAmong, liveListingIdsOf, publicIdsOf, reviewedListingIds, liveSince, type MapFact, mapFacts, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, type SourceCount, sourceCounts, sourceTotals, reviewPulse, type ReviewPulse, sharedPlaceReviews, statusCounts, statusesByIds, type ReplyRow, type ReviewRow, type SortKey } from './repo';
 export { fileReport, markInvited, replyRateFor, reportOf, reviewHandlers, saveReply, sweepReviews } from './service';
 export {
   decidedToday, decideReview, type Decider, type HeldReview, heldReview, openProof, previewDecision, putBack, type QueueCounts, queueCounts, type QueueItem, queuePage, takeNext,
@@ -19,5 +19,6 @@ export {
   REPLY_MAX, REPLY_MIN, REPLY_RATE, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportDecisionForm, type ReportOutcome, reviewRef, VENDOR_REASONS,
 } from './domain';
 export { draftProofListingIds } from './proofs';
+export { removeByOrder } from './orders';
 export { type DeskPulse, deskPulse, placeOf, PULSE } from './pulse';
 export { checkSourceFix, correctSource, SOURCE_FIX, type SourceFixForm } from './sources';

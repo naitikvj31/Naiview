@@ -532,6 +532,9 @@ export const DECISION_REASONS = {
 } as const;
 export type DecisionReason = keyof typeof DECISION_REASONS;
 
+/** Stored for a removal a court or government ordered (Y07). Not a guideline reason: it can't be chosen on the desk or appealed. */
+export const ORDER_REASON = 'legal_order';
+
 /** What a reviewer can put right, and what they can't. */
 export const FIX_REASONS = ['personal_info', 'no_proof', 'off_topic', 'abuse'] as const satisfies readonly DecisionReason[];
 export const REJECT_REASONS = ['fake', 'conflict', 'incentive_hidden', 'wrong_product', 'off_topic', 'abuse'] as const satisfies readonly DecisionReason[];

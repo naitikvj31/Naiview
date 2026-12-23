@@ -7,7 +7,8 @@ import { emailDate, sendEmail } from '../../views/email/send';
 import { activeStaffByEmail } from '../staff';
 import { DOMAIN, GRIEVANCE, type Grievance, readPasted, SCAM, topicLabel, type Verdict, verdictOf } from './domain';
 import { INCIDENT } from './incident-domain';
-import { grievances, scamReports, securityIncidents } from './tables';
+import { LEGAL } from './legal-domain';
+import { grievances, legalRequests, scamReports, securityIncidents } from './tables';
 
 const DAY = 86_400_000;
 const ipKey = (deps: Deps, ip: string) => deps.keys.hash('ip', ip);
@@ -172,7 +173,7 @@ export const safetyHandlers: Record<string, (deps: Deps, p: Record<string, unkno
 };
 
 /** Daily: scam reports go a year after they were sent; grievances a year after they were decided; security incidents 3 years after closing. Open ones stay. */
-export async function sweepSafety(deps: Deps): Promise<{ scamReports: number; grievances: number; securityIncidents: number }> {
+export async function sweepSafety(deps: Deps): Promise<{ scamReports: number; grievances: number; securityIncidents: number; legalRequests: number }> {
   const now = deps.now().getTime();
   const gone = await deps.db.delete(scamReports).where(lt(scamReports.createdAt, new Date(now - SCAM.keepDays * DAY))).returning({ id: scamReports.id });
   const decided = await deps.db
@@ -183,5 +184,9 @@ export async function sweepSafety(deps: Deps): Promise<{ scamReports: number; gr
     .delete(securityIncidents)
     .where(and(eq(securityIncidents.state, 'closed'), lt(securityIncidents.closedAt, new Date(now - INCIDENT.keepDays * DAY))))
     .returning({ id: securityIncidents.id });
-  return { scamReports: gone.length, grievances: decided.length, securityIncidents: closed.length };
+  const answered = await deps.db
+    .delete(legalRequests)
+    .where(and(eq(legalRequests.status, 'answered'), lt(legalRequests.answeredAt, new Date(now - LEGAL.keepDays * DAY))))
+    .returning({ id: legalRequests.id });
+  return { scamReports: gone.length, grievances: decided.length, securityIncidents: closed.length, legalRequests: answered.length };
 }

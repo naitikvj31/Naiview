@@ -1,0 +1,143 @@
+/** Legal requests (Y07): logged, decided, approved by a second person, and counted for the transparency report. */
+import { and, asc, count, desc, eq, gte, lt, ne } from 'drizzle-orm';
+import { uuidv7 } from '../../platform/crypto';
+import type { Deps } from '../../platform/deps';
+import type { Db } from '../../platform/db/client';
+import { audit } from '../../platform/store';
+import { namesOf } from '../staff';
+import { type DecideValues, DECISIONS, dueOf, type LegalDecision, type LegalKind, LEGAL_KINDS, legalRef, type LogValues, needsSecond, reportQuarter } from './legal-domain';
+import { legalRequests } from './tables';
+
+type Row = typeof legalRequests.$inferSelect;
+export type LegalRequest = Omit<Row, 'createdBy'>;
+const viewOf = ({ createdBy: _, ...r }: Row): LegalRequest => r;
+
+const log = (tx: Db, staffId: string, n: number, action: string, now: Date, detail?: Record<string, unknown>) =>
+  audit(tx, { actorKind: 'staff', actorId: staffId, action: `legal.${action}`, target: legalRef(n), detail }, now);
+
+export async function logLegal(deps: Deps, staffId: string, v: LogValues): Promise<number> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(legalRequests)
+      .values({ id: uuidv7(), kind: v.kind, sender: v.sender, about: v.about, ask: v.ask, reviewIds: v.reviews, receivedAt: v.receivedAt, dueAt: dueOf(v.kind, v.receivedAt), createdBy: staffId, createdAt: now })
+      .returning({ number: legalRequests.number });
+    await log(tx, staffId, row!.number, 'logged', now, { kind: v.kind, reviews: v.reviews.length });
+    return row!.number;
+  });
+}
+
+/** Open ones soonest deadline first; answered ones newest first. */
+export async function legalList(deps: Deps, show: 'active' | 'answered', limit = 100): Promise<LegalRequest[]> {
+  const rows = await deps.db
+    .select()
+    .from(legalRequests)
+    .where(show === 'active' ? ne(legalRequests.status, 'answered') : eq(legalRequests.status, 'answered'))
+    .orderBy(show === 'active' ? asc(legalRequests.dueAt) : desc(legalRequests.answeredAt))
+    .limit(limit);
+  return rows.map(viewOf);
+}
+
+export async function legalCounts(deps: Deps): Promise<{ active: number; answered: number }> {
+  const rows = await deps.db.select({ status: legalRequests.status, n: count() }).from(legalRequests).groupBy(legalRequests.status);
+  const n = (f: (s: string) => boolean) => rows.filter((r) => f(r.status)).reduce((a, r) => a + Number(r.n), 0);
+  return { active: n((s) => s !== 'answered'), answered: n((s) => s === 'answered') };
+}
+
+export interface LegalFile {
+  x: LegalRequest;
+  createdBy: string;
+  names: Map<string, string>;
+}
+
+export async function legalByNumber(deps: Deps, n: number): Promise<LegalFile | null> {
+  if (!Number.isSafeInteger(n) || n < 1) return null;
+  const [row] = await deps.db.select().from(legalRequests).where(eq(legalRequests.number, n)).limit(1);
+  if (!row) return null;
+  const ids = [row.createdBy, row.decidedBy, row.approvedBy].filter((v): v is string => !!v);
+  return { x: viewOf(row), createdBy: row.createdBy, names: await namesOf(deps, [...new Set(ids)]) };
+}
+
+/** Locked, so two people can't decide or approve the same request at once. */
+async function lock(tx: Db, n: number): Promise<Row | undefined> {
+  const [row] = await tx.select().from(legalRequests).where(eq(legalRequests.number, n)).limit(1).for('update');
+  return row;
+}
+
+/** Removing, hiding or sharing waits for a second person; the rest is answered now. */
+export async function decideLegal(deps: Deps, staffId: string, n: number, v: DecideValues): Promise<'waiting' | 'answered' | 'gone'> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const row = await lock(tx, n);
+    if (row?.status !== 'open') return 'gone';
+    const status = needsSecond(v.decision) ? 'waiting' : 'answered';
+    await tx
+      .update(legalRequests)
+      .set({ status, decision: v.decision, numberChecked: v.numberChecked, tell: v.tell, gag: v.gag, note: v.note, decidedBy: staffId, decidedAt: now, answeredAt: status === 'answered' ? now : null })
+      .where(eq(legalRequests.id, row.id));
+    await log(tx, staffId, n, 'decided', now, { decision: v.decision, told: v.tell, waiting: status === 'waiting' });
+    return status;
+  });
+}
+
+/** What approving does to the site, run inside the same transaction: it returns how many reviews came down. */
+export type LegalAct = (tx: Db, x: { decision: LegalDecision; reviewIds: string[]; tell: boolean; ref: string; now: Date }) => Promise<number>;
+
+export type ApproveResult = { kind: 'ok'; decision: LegalDecision; removed: number } | { kind: 'gone' } | { kind: 'same-person' };
+
+/** The second person. Whoever decided can't approve their own decision; the database refuses it too. */
+export async function approveLegal(deps: Deps, staffId: string, n: number, act: LegalAct): Promise<ApproveResult> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx): Promise<ApproveResult> => {
+    const row = await lock(tx, n);
+    if (row?.status !== 'waiting' || !row.decision) return { kind: 'gone' };
+    if (row.decidedBy === staffId) return { kind: 'same-person' };
+    const removed = await act(tx, { decision: row.decision, reviewIds: row.reviewIds, tell: row.tell, ref: legalRef(n), now });
+    await tx.update(legalRequests).set({ status: 'answered', approvedBy: staffId, answeredAt: now, removed }).where(eq(legalRequests.id, row.id));
+    await log(tx, staffId, n, 'approved', now, { decision: row.decision, removed });
+    return { kind: 'ok', decision: row.decision, removed };
+  });
+}
+
+/** The second person disagrees: it goes back to open, and the next decision starts fresh. */
+export async function sendBackLegal(deps: Deps, staffId: string, n: number): Promise<boolean> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const row = await lock(tx, n);
+    if (row?.status !== 'waiting') return false;
+    await tx
+      .update(legalRequests)
+      .set({ status: 'open', decision: null, numberChecked: false, tell: true, gag: '', note: '', decidedBy: null, decidedAt: null })
+      .where(eq(legalRequests.id, row.id));
+    await log(tx, staffId, n, 'sent_back', now, { decision: row.decision });
+    return true;
+  });
+}
+
+export interface LegalQuarter {
+  name: string;
+  total: number;
+  kinds: [string, number][];
+  decisions: [string, number][];
+  removed: number;
+  late: number;
+}
+
+/** This quarter's numbers for the transparency report: every request received counts, answered or not. */
+export async function legalQuarter(deps: Deps): Promise<LegalQuarter> {
+  const now = deps.now();
+  const q = reportQuarter(now);
+  const rows = await deps.db
+    .select({ kind: legalRequests.kind, decision: legalRequests.decision, status: legalRequests.status, dueAt: legalRequests.dueAt, answeredAt: legalRequests.answeredAt, removed: legalRequests.removed })
+    .from(legalRequests)
+    .where(and(gte(legalRequests.receivedAt, q.from), lt(legalRequests.receivedAt, q.to)));
+  const late = rows.filter((r) => (r.answeredAt ?? now).getTime() > r.dueAt.getTime()).length;
+  return {
+    name: q.name,
+    total: rows.length,
+    kinds: LEGAL_KINDS.map(([k, name]): [string, number] => [name, rows.filter((r) => r.kind === (k as LegalKind)).length]).filter(([, n]) => n > 0),
+    decisions: DECISIONS.map(([d, name]): [string, number] => [name, rows.filter((r) => r.status === 'answered' && r.decision === d).length]).filter(([, n]) => n > 0),
+    removed: rows.reduce((a, r) => a + r.removed, 0),
+    late,
+  };
+}

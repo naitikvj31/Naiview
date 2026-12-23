@@ -17,6 +17,7 @@ import { closeUnanswered, enqueue, moderationHandlers, remindProof, settleQueue,
 import { editHandlers } from './edits';
 import { attachProof, dropProofOf, proofHandlers, sweepProofs } from './proofs';
 import { signalsFor } from './signals';
+import { orderHandlers } from './orders';
 import { closeOrphanReports, pausedUntil, reportHandlers } from './reports';
 import { sweepBadges } from './badges';
 import { sweepVoteSignals } from './votes';
@@ -362,6 +363,7 @@ export const reviewHandlers: Record<string, EmailHandler> = {
   ...proofHandlers,
   ...moderationHandlers,
   ...reportHandlers,
+  ...orderHandlers,
   ...editHandlers,
 
   // C01 Review received. Checks may already have published it (C02 then) or turned it down, so look first.

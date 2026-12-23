@@ -1,0 +1,62 @@
+/**
+ * Reviews taken down because a court or government ordered it (Y07). Run inside the legal desk's approval, so the
+ * request and the removals are one transaction. Moderators can't put such a review back: an appeal isn't offered.
+ */
+import { eq, inArray } from 'drizzle-orm';
+import { randomId, uuidv7 } from '../../platform/crypto';
+import type { Db } from '../../platform/db/client';
+import type { Deps } from '../../platform/deps';
+import { audit, emit } from '../../platform/store';
+import { ORDER_REASON_TEXT } from '../../views/email/templates';
+import { emailDate, sendEmail } from '../../views/email/send';
+import { listingById } from '../catalog';
+import { notify, recipientOf } from '../identity';
+import { decisionRef, ORDER_REASON, reviewRef } from './domain';
+import { closeOpenEdit } from './edits';
+import * as repo from './repo';
+import { reviewDecisions, reviews } from './tables';
+
+const orderNote = (date: string) => `A review was removed here on ${date} because of a court or government order.`;
+
+/** Takes down each live review named. Returns how many came down; ones already gone are skipped. */
+export async function removeByOrder(tx: Db, staffId: string, publicIds: string[], o: { ref: string; tell: boolean }, now: Date): Promise<number> {
+  if (!publicIds.length) return 0;
+  const rows = await tx.select().from(reviews).where(inArray(reviews.publicId, publicIds)).for('update');
+  let removed = 0;
+  for (const r of rows) {
+    if (r.status !== 'published' && r.status !== 'flagged') continue;
+    await repo.updateReview(tx, r.id, { status: 'removed', publicNote: orderNote(emailDate(now)), updatedAt: now });
+    await closeOpenEdit(tx, r.id, now);
+    await repo.recordStatus(tx, { reviewId: r.id, from: r.status, to: 'removed', actorId: staffId, actorKind: 'staff', reasonCode: ORDER_REASON }, now);
+    const decisionId = uuidv7(now.getTime());
+    await tx.insert(reviewDecisions).values({ id: decisionId, publicId: randomId(8), reviewId: r.id, action: 'remove', reason: ORDER_REASON, teamNote: o.ref, decidedBy: staffId, decidedAt: now });
+    await audit(tx, { actorId: staffId, actorKind: 'staff', action: 'review.removed_by_order', target: `review:${r.id}`, detail: { request: o.ref, told: o.tell } }, now);
+    await emit(tx, 'review.status_changed', { reviewId: r.id, listingId: r.listingId }, now);
+    // Some orders forbid telling the writer. Then nothing reaches them, and the request records why.
+    if (o.tell) await emit(tx, 'review.removed_by_order', { decisionId }, now);
+    removed++;
+  }
+  return removed;
+}
+
+export const orderHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  'review.removed_by_order': async (deps, p) => {
+    const [d] = await deps.db.select().from(reviewDecisions).where(eq(reviewDecisions.id, String(p.decisionId))).limit(1);
+    const review = d ? await repo.findById(deps.db, d.reviewId) : undefined;
+    if (!d || review?.status !== 'removed') return;
+    const [to, listing] = await Promise.all([recipientOf(deps, review.authorId), listingById(deps.db, review.listingId)]);
+    if (!listing) return;
+    await notify(deps.db, review.authorId, { key: `decision:${d.id}`, kind: 'reviews', text: `We removed your ${listing.name} review because of a court or government order.`, href: '/account/reviews' }, deps.now());
+    if (!to) return;
+    await sendEmail(deps, to.email, 'C19', {
+      firstName: to.firstName,
+      product: listing.name,
+      reasonText: ORDER_REASON_TEXT,
+      moderatorNote: undefined,
+      publicNote: review.publicNote ?? '',
+      appealPath: '',
+      reviewId: reviewRef(review.publicId),
+      decisionId: decisionRef(d.publicId),
+    });
+  },
+};

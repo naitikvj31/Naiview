@@ -3,7 +3,7 @@ import type { Ctx } from '../../platform/http/context';
 import type { DeskShell } from '../../views/desk';
 import { openReviewAppealCount, queueCounts, reportCounts, type Decider } from '../reviews';
 import { unreadNoCount } from '../help';
-import { grievanceCounts, incidentCounts, scamReportCounts } from '../safety';
+import { grievanceCounts, incidentCounts, legalCounts, scamReportCounts } from '../safety';
 import { burstCount } from '../invites';
 import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
@@ -51,6 +51,9 @@ export const SUPPORT_DESK: readonly StaffRole[] = ['support', 'trust_lead'];
 /** Who decides complaints to the Grievance Officer (Y07). At launch the founder, as a trust lead. */
 export const GRIEVANCES: readonly StaffRole[] = ['trust_lead'];
 
+/** Who logs and decides court orders, government notices and police requests (Y07). A second one of them approves. */
+export const LEGAL_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
+
 /** Who posts problems and planned maintenance on the public status page (Q03). */
 export const STATUS_POSTERS: readonly StaffRole[] = ['admin', 'trust_lead'];
 
@@ -70,6 +73,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Find a member and sign them out everywhere', PEOPLE],
   ['Lock or unlock a member account, and decide appeals against another person’s lock', LOCK],
   ['Decide grievances', GRIEVANCES],
+  ['Log and decide legal requests, and approve another person’s decision', LEGAL_DESK],
   ['Post problems and maintenance on the status page', STATUS_POSTERS],
   ['See review sources and the watch list', SOURCE_VIEW],
   ['Correct a review’s source, with a reason', SOURCE_FIXERS],
@@ -150,10 +154,10 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     const n = await deskCounts(c.var.deps);
     nav.push({ title: 'Support', items: [{ label: 'Support desk', href: '/support', icon: 'chat', count: n.open }] });
   }
-  if (GRIEVANCES.includes(role)) {
-    const g = await grievanceCounts(c.var.deps);
-    nav.push({ title: 'Legal and policy', items: [{ label: 'Grievances', href: '/grievances', icon: 'file', count: g.open }] });
-  }
+  const legal: DeskShell['nav'][number]['items'] = [];
+  if (GRIEVANCES.includes(role)) legal.push({ label: 'Grievances', href: '/grievances', icon: 'file', count: (await grievanceCounts(c.var.deps)).open });
+  if (LEGAL_DESK.includes(role)) legal.push({ label: 'Legal requests', href: '/legal-requests', icon: 'file', count: (await legalCounts(c.var.deps)).active });
+  if (legal.length) nav.push({ title: 'Legal and policy', items: legal });
   const control: DeskShell['nav'][number]['items'] = [];
   if (STATUS_POSTERS.includes(role)) control.push({ label: 'Status page', href: '/incidents', icon: 'alert' });
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });

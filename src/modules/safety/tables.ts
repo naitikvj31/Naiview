@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 import type { Breach, IncidentState, Party, Severity, Told } from './incident-domain';
+import type { LegalDecision, LegalKind, LegalStatus } from './legal-domain';
 
 export const safety = pgSchema('safety');
 
@@ -106,4 +107,48 @@ export const incidentSteps = safety.table(
     createdAt: ts('created_at').notNull(),
   },
   (t) => [index('incident_steps_incident_idx').on(t.incidentId, t.at)],
+);
+
+/**
+ * Legal requests (Y07): court orders, government notices and police requests, with their deadlines. What the team
+ * wrote and the review numbers named, no member data. Deleted 3 years after the answer.
+ */
+export const legalRequests = safety.table(
+  'legal_requests',
+  {
+    id: uuid('id').primaryKey(),
+    /** Shown as LR-007. */
+    number: integer('number').generatedAlwaysAsIdentity({ startWith: 1 }).notNull().unique(),
+    kind: text('kind').notNull().$type<LegalKind>(),
+    sender: text('sender').notNull(),
+    about: text('about').notNull(),
+    ask: text('ask').notNull(),
+    /** Public ids of the reviews it names. */
+    reviewIds: jsonb('review_ids').notNull().$type<string[]>().default([]),
+    receivedAt: ts('received_at').notNull(),
+    dueAt: ts('due_at').notNull(),
+    status: text('status').notNull().default('open').$type<LegalStatus>(),
+    decision: text('decision').$type<LegalDecision>(),
+    numberChecked: boolean('number_checked').notNull().default(false),
+    tell: boolean('tell').notNull().default(true),
+    /** The part of the order that says not to tell the reviewer. */
+    gag: text('gag').notNull().default(''),
+    note: text('note').notNull().default(''),
+    decidedBy: uuid('decided_by'),
+    decidedAt: ts('decided_at'),
+    approvedBy: uuid('approved_by'),
+    answeredAt: ts('answered_at'),
+    /** Reviews taken down when it was approved. */
+    removed: integer('removed').notNull().default(0),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    check('legal_requests_kind_ck', sql`${t.kind} in ('court','gov','police','privacy','intimate','business')`),
+    check('legal_requests_status_ck', sql`${t.status} in ('open','waiting','answered')`),
+    check('legal_requests_decision_ck', sql`${t.decision} in ('remove','hide_in','keep','more','share')`),
+    check('legal_requests_second_ck', sql`${t.approvedBy} is null or ${t.approvedBy} <> ${t.decidedBy}`),
+    index('legal_requests_open_idx').on(t.dueAt).where(sql`${t.status} <> 'answered'`),
+    index('legal_requests_received_idx').on(t.receivedAt),
+  ],
 );

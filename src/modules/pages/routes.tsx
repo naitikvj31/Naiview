@@ -155,11 +155,14 @@ export function pageRoutes() {
         <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found, unless you send them a request for a demo or a pricing call. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
         <h2 class="h2">What NaiView staff see</h2>
         <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data. You can appeal a lock once within 30 days, and a trust lead who didn’t lock it decides. On a support case, support sees your address partly hidden too; showing it in full needs a written reason, and is logged. Support can see a business account only when one of its owners allows it, for up to 72 hours and view only; they see names and roles, never addresses, and every page they open is listed for the owners.</p>
+        <h2 class="h2">Courts, police and government</h2>
+        <p class="p">We share your data only with police or a court that sends a valid order, and only what it asks for. Two people on our legal desk check each order first. If a court or the government orders a review down, we tell its writer how to contest it, unless the order forbids telling them.</p>
         <h2 class="h2">How long we keep it</h2>
         <ul class="list">
           <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day. Passkey requests: about an hour after they expire.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
           <li>Notifications in your account: 6 months.</li>
+          <li>Legal requests, with the review numbers they name: 3 years after we answer.</li>
           <li>Support cases: 2 years after they close.</li>
           <li>Files you attach to a support case: until the case closes, 90 days at most. We keep only the file, never its name.</li>
           <li>Support access to a business, and the pages support opened: 1 year.</li>
