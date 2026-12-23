@@ -629,6 +629,10 @@ Sources of truth:
   - Contact support: each suggested article has That solved it. No case is opened, and the article counts as a Yes in the help center's scores, so the articles that work rise.
   - People › a person: Password card. For an account with a password, support sends the same reset link the person could ask for themselves (A06), to their own address, with a reason for the audit log. Staff never see or set a password. Locked accounts, accounts without a password and more than 3 links an hour are refused.
   - Checks: 1,058 tests, 598 browser tests (303 desktop, 295 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: no measured page changed. Worker 852.4 KiB gzip.
+- [x] Security checkup on the account page (P05), 2026-12-24.
+  - Your account has a Security checkup card: email confirmed, passkeys, password (or none to steal), and how many devices are signed in. Each thing still to do links to where it's done.
+  - It shows only facts NaiView holds. No leak check is claimed: that waits for a leak feed. No second step: that isn't built.
+  - Checks: 1,060 tests, 600 browser tests (304 desktop, 296 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: the account page isn't measured and no shared style changed. Worker 852.8 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

@@ -210,6 +210,38 @@ export function DetailsPage(props: { audience: Audience; values: DetailsValues; 
   );
 }
 
+/** Security checkup (P05): what protects the account now, and the next thing to do. Only facts we hold. */
+function SecurityCheckup(props: { passkeys: number; passwordSetAt: Date | null; devices: number }) {
+  const items: [done: boolean, text: Child][] = [
+    [true, 'Your email is confirmed. Every sign-in code and security email goes there.'],
+    props.passkeys
+      ? [true, `${props.passkeys === 1 ? 'A passkey is' : `${props.passkeys} passkeys are`} set up. Passkeys can’t be phished.`]
+      : [false, <>No passkey yet. <a href="#passkeys">Add one</a>: it signs you in with your fingerprint, face or screen lock, and can’t be phished.</>],
+    props.passwordSetAt
+      ? [true, `Password set on ${formatDate(props.passwordSetAt)}. Changing it signs out your other devices.`]
+      : [true, 'No password, so there is none to steal. You sign in with an email code or a passkey.'],
+    props.devices > 1
+      ? [false, <>Signed in on {props.devices} devices. <a href="#devices">Check they’re all yours</a>.</>]
+      : [true, 'Signed in on this device only.'],
+  ];
+  return (
+    <Card label="Security checkup">
+      <h2 class="h2">Security checkup</h2>
+      <ul class="checks">
+        {items.map(([done, text]) => (
+          <li>
+            <Icon name={done ? 'check' : 'plus'} size={16} />
+            <span>
+              {done ? null : <span class="visually-hidden">To do: </span>}
+              {text}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 export function AccountPage(props: {
   viewer: Viewer;
   sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null }[];
@@ -382,6 +414,7 @@ export function AccountPage(props: {
           </Card>
         </div>
         <div class="side">
+          <SecurityCheckup passkeys={props.passkeys.length} passwordSetAt={props.passwordSetAt} devices={props.sessions.length} />
           <Card>
             <h2 class="h2">Your activity</h2>
             <LinkButton href="/account/reviews" kind="secondary" icon="star" block>
