@@ -4,6 +4,7 @@ import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { MODEL_VERSION, type Score, scoreSignals, type Signals } from './domain';
+import { sweepClusterNotes } from './clusters';
 import { blocklist, deviceLinks, riskScores, teamNetworks } from './tables';
 
 /** Records that this account used this device; returns when the device was first seen by anyone. */
@@ -86,9 +87,9 @@ export async function teamsOnNetwork(db: Db, networkHash: string, now: Date): Pr
   return rows.map((r) => r.vendorId);
 }
 
-/** Hourly: team networks go 30 days after they were last used. */
-export async function sweepTrust(deps: Pick<Deps, 'db' | 'now'>): Promise<{ teamNetworks: number }> {
+/** Hourly: team networks go 30 days after they were last used, and cluster notes after 60 days. */
+export async function sweepTrust(deps: Pick<Deps, 'db' | 'now'>): Promise<{ teamNetworks: number; clusterNotes: number }> {
   const since = new Date(deps.now().getTime() - TEAM_NETWORK_DAYS * DAY);
   const gone = await deps.db.delete(teamNetworks).where(lt(teamNetworks.lastSeen, since)).returning({ v: teamNetworks.vendorId });
-  return { teamNetworks: gone.length };
+  return { teamNetworks: gone.length, clusterNotes: await sweepClusterNotes(deps.db, deps.now()) };
 }

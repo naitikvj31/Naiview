@@ -153,6 +153,7 @@ export function pageRoutes() {
           <li>Support access to a business, and the pages support opened: 1 year.</li>
           <li>Records of signed-in devices: 30 days after the session ends.</li>
           <li>A business team’s networks: 30 days after the team last used them.</li>
+          <li>A note that our team checked a shared network or device and found it ordinary, like an office or a college: 60 days.</li>
           <li>Helpful votes: until you take them back or delete your account. The network and device of a vote: 30 days after you last changed it.</li>
           <li>Reviewer badges: while their rule holds, until you delete your account.</li>
           <li>The known-browser and time zone cookies: one year in your browser.</li>

@@ -16,6 +16,7 @@ import { deskCase, deskCounts } from '../support';
 import { type GoState, type HomeTile, HomePage, MyWorkPage } from './home-views';
 import { searchPeople } from './people-routes';
 import { APPEALS, CATALOG, DECIDERS, decider, GRIEVANCES, LOCK, PEOPLE, SAFETY, shell, SUPPORT_DESK } from './shell';
+import { loadClusters } from './clusters';
 import { howLong } from './views';
 import { workFor } from './work';
 
@@ -89,7 +90,7 @@ export function homeRoutes() {
     const has = (list: readonly StaffRole[]) => list.includes(role);
     const who = decider(c);
     const now = deps.now();
-    const [pulse, shift, q, rep, reviewAppeals, lockAppeals, griev, scams, noAnswers, bursts, cases, work] = await Promise.all([
+    const [pulse, shift, q, rep, reviewAppeals, lockAppeals, griev, scams, noAnswers, bursts, clusters, cases, work] = await Promise.all([
       deskPulse(db, now),
       onShift(deps),
       has(DECIDERS) ? queueCounts(db, who, now) : null,
@@ -100,6 +101,7 @@ export function homeRoutes() {
       has(SAFETY) ? scamReportCounts(deps) : null,
       has(SAFETY) ? unreadNoCount(db) : null,
       has(DECIDERS) ? burstCount(deps) : null,
+      has(DECIDERS) ? loadClusters(deps) : null,
       has(SUPPORT_DESK) ? deskCounts(deps) : null,
       workFor(deps, role, who, now),
     ]);
@@ -117,6 +119,7 @@ export function homeRoutes() {
     if (rep) tiles.push({ label: 'Reports open', value: rep.open, note: rep.late ? `${num(rep.late)} late` : 'None late' });
     if (has(APPEALS)) tiles.push({ label: 'Appeals open', value: reviewAppeals + lockAppeals, note: 'Decided by someone new' });
     if (bursts !== null) tiles.push({ label: 'Link bursts', value: bursts, note: 'Many reviews through one link' });
+    if (clusters) tiles.push({ label: 'Fraud signals', value: clusters.filter((x) => x.state === 'look').length, note: 'One network or device, one product' });
     if (cases) tiles.push({ label: 'Support cases open', value: cases.open, note: cases.late ? `${num(cases.late)} late` : 'None late' });
     if (griev) tiles.push({ label: 'Grievances open', value: griev.open, note: `Answer within ${plural(GRIEVANCE.days, 'day')}` });
     if (scams) tiles.push({ label: 'Scam reports open', value: scams.open, note: 'From “Is this really NaiView?”' });

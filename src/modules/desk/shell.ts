@@ -9,6 +9,7 @@ import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
 import { openLockAppealCount } from '../identity';
 import { ROLE_NAME, type StaffRole } from '../staff';
+import { loadClusters } from './clusters';
 
 /** Support and admins sign in to the same desk but don't decide reviews. */
 export const DECIDERS: readonly StaffRole[] = ['moderator', 'senior_moderator', 'trust_lead'];
@@ -18,6 +19,9 @@ export const CATALOG: readonly StaffRole[] = ['trust_lead', 'admin'];
 
 /** Who answers Trust Map questions and fixes a map (G02). */
 export const RESEARCH: readonly StaffRole[] = ['trust_lead', 'admin'];
+
+/** Who marks a fraud-signal cluster normal (F02). Moderators read clusters; a senior decides they are ordinary. */
+export const CLUSTER_CLOSERS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
 
 /** Who reads the audit log (A08). */
 export const AUDIT: readonly StaffRole[] = ['trust_lead', 'admin'];
@@ -47,6 +51,7 @@ export const TEAM: readonly StaffRole[] = ['admin'];
 export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Decide new reviews and reports, and check review link bursts', DECIDERS],
   ['Decide high-risk reviews, appeals and questions from moderators', DECIDERS.filter((r) => r !== 'moderator')],
+  ['Mark a fraud-signal cluster normal', CLUSTER_CLOSERS],
   ['See proof files while deciding', DECIDERS],
   ['Suspend a listing, edit a category’s needs', CATALOG],
   ['Answer Trust Map questions and fix a map', RESEARCH],
@@ -85,10 +90,11 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     const who = decider(c);
     const now = c.var.deps.now();
     const appeals = APPEALS.includes(role);
-    const [q, rep, bursts, nReviewAppeals, nLockAppeals] = await Promise.all([
+    const [q, rep, bursts, clusters, nReviewAppeals, nLockAppeals] = await Promise.all([
       queueCounts(c.var.deps.db, who, now),
       reportCounts(c.var.deps.db, who, now),
       burstCount(c.var.deps),
+      loadClusters(c.var.deps),
       appeals ? openReviewAppealCount(c.var.deps.db) : 0,
       LOCK.includes(role) ? openLockAppealCount(c.var.deps.db) : 0,
     ]);
@@ -99,6 +105,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
         ...(appeals ? [{ label: 'Appeals', href: '/appeals', icon: 'compare' as const, count: nReviewAppeals + nLockAppeals }] : []),
         { label: 'Reports', href: '/reports', icon: 'flag', count: rep.open },
         { label: 'Review link bursts', href: '/review-links', icon: 'link', count: bursts },
+        { label: 'Fraud signals', href: '/clusters', icon: 'shield', count: clusters.filter((x) => x.state === 'look').length },
       ],
     });
   }

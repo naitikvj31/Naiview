@@ -267,6 +267,13 @@
       "when": 1798020604695,
       "tag": "0037_trust_maps",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798023508594,
+      "tag": "0038_cluster_notes",
+      "breakpoints": true
     }
   ]
 }

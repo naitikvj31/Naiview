@@ -1,4 +1,5 @@
-import { index, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { check, index, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 export const trust = pgSchema('trust');
 
@@ -51,4 +52,25 @@ export const teamNetworks = trust.table(
     lastSeen: ts('last_seen').notNull(),
   },
   (t) => [primaryKey({ columns: [t.vendorId, t.networkHash] }), index('team_networks_network_idx').on(t.networkHash)],
+);
+
+/**
+ * A shared network or device the Trust desk looked at and found ordinary, like an office or a college (F02). Reviews
+ * from it after the note open the cluster again. Notes go after 60 days, longer than the 30 days a cluster looks back.
+ */
+export const clusterNotes = trust.table(
+  'cluster_notes',
+  {
+    kind: text('kind').notNull().$type<'network' | 'device'>(),
+    hash: text('hash').notNull(),
+    reason: text('reason').notNull(),
+    note: text('note').notNull(),
+    staffId: uuid('staff_id').notNull(),
+    at: ts('at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.hash] }),
+    check('cluster_notes_kind_ck', sql`${t.kind} in ('network','device')`),
+    check('cluster_notes_reason_ck', sql`${t.reason} in ('office','college','mobile','household','other')`),
+  ],
 );

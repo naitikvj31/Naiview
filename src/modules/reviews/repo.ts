@@ -1,5 +1,5 @@
 /** Reviews' database access. Only this module touches the reviews schema. */
-import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, type SQLWrapper, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, notInArray, or, type SQLWrapper, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import { isPublicId } from './domain';
 import type { Db } from '../../platform/db/client';
@@ -407,4 +407,28 @@ export async function reviewPulse(db: Db, listingId: string, now: Date): Promise
   const weeks = Array.from({ length: 12 }, () => 0);
   for (const r of byWeek) if (r.w >= 0 && r.w < 12) weeks[r.w] = Number(r.n);
   return { live: Number(t?.live ?? 0), ratingSum: Number(t?.ratingSum ?? 0), verified: Number(t?.verified ?? 0), last30: Number(t?.last30 ?? 0), prev30: Number(t?.prev30 ?? 0), last90: Number(t?.last90 ?? 0), weeks };
+}
+
+/**
+ * Reviews from a network that `network` or more accounts used, or a device `device` or more accounts used, since a
+ * time (F02). Drafts and withdrawn reviews don't count. The Trust desk groups them; see trust's `findClusters`.
+ */
+export async function sharedPlaceReviews(db: Db, since: Date, min: { network: number; device: number }) {
+  const counted = and(gte(reviews.createdAt, since), notInArray(reviews.status, ['draft', 'withdrawn']));
+  const nets = db.select({ h: reviews.ipPrefixHash }).from(reviews).where(and(counted, isNotNull(reviews.ipPrefixHash))).groupBy(reviews.ipPrefixHash).having(sql`count(distinct ${reviews.authorId}) >= ${min.network}`);
+  const devices = db.select({ h: reviews.deviceHash }).from(reviews).where(and(counted, isNotNull(reviews.deviceHash))).groupBy(reviews.deviceHash).having(sql`count(distinct ${reviews.authorId}) >= ${min.device}`);
+  return db
+    .select({
+      publicId: reviews.publicId,
+      listingId: reviews.listingId,
+      authorId: reviews.authorId,
+      displayName: reviews.displayName,
+      rating: reviews.rating,
+      status: reviews.status,
+      createdAt: reviews.createdAt,
+      ipPrefixHash: reviews.ipPrefixHash,
+      deviceHash: reviews.deviceHash,
+    })
+    .from(reviews)
+    .where(and(counted, or(inArray(reviews.ipPrefixHash, nets), inArray(reviews.deviceHash, devices))));
 }

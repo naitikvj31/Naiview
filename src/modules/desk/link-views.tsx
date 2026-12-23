@@ -42,7 +42,7 @@ export function LinkBurstsPage(props: { items: BurstView[]; done?: string; csrf:
                     <ul class="row">
                       {reviews.map((r) => (
                         <li>
-                          <a href={`/reviews/${r.publicId}`}>{reviewRef(r.publicId)}</a> <span class="small">{STATUS_LABEL[r.status as keyof typeof STATUS_LABEL] ?? r.status}</span>
+                          <a href={`/reviews/${r.publicId}`}>{reviewRef(r.publicId)}</a> <span class="small">{STATUS_LABEL[r.status]?.[0] ?? r.status}</span>
                         </li>
                       ))}
                     </ul>

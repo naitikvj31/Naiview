@@ -3,7 +3,7 @@
  * buyer, reviewer, password, voter, shortlist, reporter, scam check, grievance, help, privacy, invites and their message, business owner (dashboard, insights, visits, print kit,
  * rating badge, reviews widget, review links),
  * claim, business team, invited customer,
- * and (in Chrome, which has virtual passkeys) the staff desk publishing the review, and a locked member appealing.
+ * and (in Chrome, which has virtual passkeys) the staff desk publishing the review, fraud-signal clusters, and a locked member appealing.
  *
  *   npm run test:selenium              Firefox and Chrome
  *   npm run test:selenium -- firefox   one browser (safari needs "Allow remote automation")
@@ -447,6 +447,12 @@ async function journeys(name) {
       await click('label:has(input[name=role][value=trust_lead])'); await button('Continue');
       await at(/:\d+\/audit$/, 'a trust lead opens the audit log'); await see('review.decided', 'the decision is in the log');
       await button('Check now'); await see('Chain intact', 'the hash chain is intact');
+      part = 'clusters';
+      await d.get(new URL(await d.getCurrentUrl()).origin + '/clusters'); await see('<h1 class="h1">Fraud signals: clusters</h1>', 'the clusters page opens'); await see('When accounts form a cluster', 'the clusters page says when accounts form one');
+      // Every review here comes from this machine's one network, so a cluster forms once three accounts have written.
+      const clusterLinks = await d.findElements(By.css('section[aria-label="Clusters"] tbody a'));
+      if (clusterLinks.length) { await tap(clusterLinks[0]); await see('Reviews in this cluster', 'a cluster lists its reviews'); await see('Mark as normal', 'a trust lead may mark it normal'); }
+      else { await see('No open clusters.', 'no cluster yet'); check('a trust lead may mark one normal (none to mark)', true); }
       part = 'team';
       await d.get(new URL(await d.getCurrentUrl()).origin + '/signin/role?next=/team');
       await click('label:has(input[name=role][value=admin])'); await button('Continue');
