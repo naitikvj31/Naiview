@@ -10,13 +10,13 @@ import { safeNextPath } from '../../platform/text';
 import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { fileLockAppeal, type LockState, lockStateOf } from './appeals';
-import { type Audience, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
+import { type Audience, checkName, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
 import { pendingEmailChange } from './email-change';
 import * as svc from './service';
 import { passkeyList } from './passkeys';
 import * as pw from './passwords';
 import type { HumanAsk } from '../../views/ui';
-import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockAppealPage, LockedPage, SecurePage, SignInPage, ThisWasMePage } from './views';
+import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockAppealPage, LockedPage, NamePage, SecurePage, SignInPage, ThisWasMePage } from './views';
 
 const SIGNIN_DESCRIPTION = 'Sign in to NaiView with a one-time code sent to your email. Write reviews, follow their checks and manage your business listing.';
 
@@ -46,6 +46,8 @@ const FLASHES: Record<string, string> = {
   email_move_none: 'No move was waiting.',
   invite_declined: 'Thanks. Nobody can use that invite now, and the business sees it as cancelled.',
   review_deleted: 'Review deleted. The product page and its rating update within 15 minutes.',
+  name_saved: 'Saved. New reviews use this name; reviews you already sent keep theirs.',
+  name_same: 'Nothing changed.',
 };
 
 /** Loads the signed-in viewer when a session cookie is present. Public cached pages never use this. */
@@ -359,6 +361,28 @@ export function identityRoutes() {
       { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account', passkeys: true },
       <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} passkeys={passkeys} emailChange={emailChange} flash={takeFlash(c)} csrf={csrfToken(c)} />,
     );
+  });
+
+  const nameMeta = { title: 'Your name | NaiView', robots: 'noindex, nofollow' as const, tab: 'account' as const };
+
+  r.get('/account/name', requireViewer(), (c) => {
+    const v = c.var.viewer!;
+    return render(c, nameMeta, <NamePage name={v.displayName ?? ''} display={v.displayStyle} errors={[]} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/account/name', requireViewer(), async (c) => {
+    const body = await c.req.parseBody();
+    const name = str(body, 'name', 200);
+    const display = str(body, 'display', 20);
+    const checked = checkName({ name, displayStyle: display });
+    if (checked.errors.length || !checked.style) return render(c, nameMeta, <NamePage name={name} display={display} errors={checked.errors} csrf={csrfToken(c)} />, 422);
+    const res = await svc.saveName(c.var.deps, c.var.viewer!.id, checked.name, checked.style);
+    if (res === 'busy') {
+      const errors = [{ field: 'name', message: 'You can change your name 5 times a day. Try again tomorrow.' }];
+      return render(c, nameMeta, <NamePage name={name} display={display} errors={errors} csrf={csrfToken(c)} />, 429);
+    }
+    setFlash(c, res === 'saved' ? 'name_saved' : 'name_same');
+    return c.redirect('/account', 303);
   });
 
   r.post('/account/profile', requireViewer(), async (c) => {

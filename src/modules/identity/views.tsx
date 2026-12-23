@@ -160,6 +160,51 @@ export interface DetailsValues {
   newsletter: boolean;
 }
 
+/** Changing the name and how it shows on reviews after the account is made (K05). */
+export function NamePage(props: { name: string; display: string; errors: FieldError[]; csrf: string }) {
+  return (
+    <div class="wrap wrap-narrow stack stack-lg">
+      <p class="small">
+        <a href="/account">Your account</a>
+      </p>
+      <div class="stack stack-xs">
+        <h1 class="h1">Your name</h1>
+        <p class="sub">Buyers see it on your reviews in the style you choose. Your email is never shown.</p>
+      </div>
+      <ErrorSummary errors={props.errors} />
+      <Card>
+        <form method="post" action="/account/name" class="stack" novalidate>
+          <CsrfField token={props.csrf} />
+          <TextField
+            id="name"
+            label="Your name"
+            hint="2 to 60 characters. We use your full name for our checks, even when reviews show only initials."
+            value={props.name}
+            error={errFor(props.errors, 'name')}
+            autocomplete="name"
+            maxlength={80}
+          />
+          <Segmented
+            id="display"
+            legend="How your name shows on reviews"
+            value={props.display}
+            error={errFor(props.errors, 'display')}
+            options={[
+              ['full', 'Full name'],
+              ['first_initial', 'First name and initial'],
+              ['initials', 'Initials'],
+            ]}
+          />
+          <p class="small">Reviews you already sent keep the name they went out with. If your public profile is on, it lists the reviews written under the name you choose here.</p>
+          <div>
+            <Button>Save</Button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
 export function DetailsPage(props: { audience: Audience; values: DetailsValues; errors: FieldError[]; next: string; csrf: string; summaryTitle?: string }) {
   const v = props.values;
   const e = props.errors;
@@ -276,6 +321,9 @@ export function AccountPage(props: {
                 ['Sign-in check', v.verificationLevel >= 1 ? 'Email confirmed' : 'Not confirmed'],
               ]}
             />
+            <p class="p">
+              <a href="/account/name">Change your name or how it shows</a>
+            </p>
           </Card>
           <Card>
             <h2 class="h2" id="profile">

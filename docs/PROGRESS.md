@@ -654,6 +654,13 @@ Sources of truth:
   - The audit log keeps that it was deleted, the product, the status and the stars, never the words. 5 deletes a day per person, so nobody can test our checks by posting and deleting. The writer can review the product again; the new review is checked like any other. The privacy notice says so.
   - My work now lists listing fixes waiting for the desk (trust leads and admins), and for admins how many people's access still needs confirming this quarter, due on the quarter's last day.
   - Checks: 1,075 tests, 606 browser tests (307 desktop, 299 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.4 KB. Worker 863.5 KiB gzip.
+- [x] Change your name and how it shows (K05), 2026-12-24.
+  - Your account › Profile links to Your name: the name and how it shows on reviews (full name, first name and initial, or initials), with the same rules as at sign-up.
+  - Before this, a typo in the name at sign-up stayed for good.
+  - Reviews already sent keep the name they went out with. A public profile lists the reviews under the new name, so its cached pages clear.
+  - The audit log records that the name changed and the style, not the name. 5 changes a day.
+  - Not built from K05: job title, company and company size on the profile (each review asks for role and company size), and LinkedIn checks.
+  - Checks: 1,078 tests, 608 browser tests (308 desktop, 300 phone), Selenium Firefox 516 and Chrome 641. Lighthouse not run: only account pages changed. Worker 864.2 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

@@ -113,7 +113,8 @@ export interface DetailsOk {
   newsletter: boolean;
 }
 
-export function validateDetails(input: DetailsInput, audience: Audience): { ok: true; value: DetailsOk } | { ok: false; errors: FieldError[] } {
+/** The name and how it shows on reviews: when the account is made, and when it changes later (K05). */
+export function checkName(input: { name: string; displayStyle: string }): { name: string; style: DetailsOk['displayStyle'] | null; errors: FieldError[] } {
   const errors: FieldError[] = [];
   const name = input.name.trim().replace(/\s+/g, ' ');
   const letters = (name.match(/\p{L}/gu) ?? []).length;
@@ -123,6 +124,11 @@ export function validateDetails(input: DetailsInput, audience: Audience): { ok: 
 
   const style = ['full', 'first_initial', 'initials'].includes(input.displayStyle) ? (input.displayStyle as DetailsOk['displayStyle']) : null;
   if (!style) errors.push({ field: 'display', message: MSG.displayEmpty });
+  return { name, style, errors };
+}
+
+export function validateDetails(input: DetailsInput, audience: Audience): { ok: true; value: DetailsOk } | { ok: false; errors: FieldError[] } {
+  const { name, style, errors } = checkName(input);
 
   let companyName: string | null = null;
   let companyWebsite: string | null = null;

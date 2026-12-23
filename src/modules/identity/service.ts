@@ -768,6 +768,27 @@ const profileName = (u: Pick<repo.UserRow, 'displayName' | 'displayStyle'>) => d
  * Turns the public profile on or off (B07). Off by default. Each time it goes on it gets a new address, so a link
  * shared before it was turned off never works again.
  */
+/** Name changes in a day. A typo takes one; more looks like someone trying names on. */
+const NAME_CHANGES_PER_DAY = 5;
+
+/**
+ * Changes the name and how it shows on reviews from now on (K05). Reviews already sent keep the name they went out
+ * with. The audit log records that the name changed, not the name.
+ */
+export async function saveName(deps: Deps, userId: string, name: string, displayStyle: DetailsOk['displayStyle']): Promise<'saved' | 'same' | 'busy'> {
+  const now = deps.now();
+  const before = await repo.findUserById(deps.db, userId);
+  if (!before || (before.displayName === name && before.displayStyle === displayStyle)) return 'same';
+  if (!(await hitLimit(deps.db, `name:${userId}`, NAME_CHANGES_PER_DAY, 86_400, now)).ok) return 'busy';
+  await deps.db.transaction(async (tx) => {
+    await repo.updateUser(tx, userId, { displayName: name, displayStyle, updatedAt: now });
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.name_changed', target: `user:${userId}`, detail: { nameChanged: before.displayName !== name, style: displayStyle } }, now);
+    // The public profile lists the reviews written under the current name, so its pages change with it.
+    if (before.profileHandle) await emit(tx, 'profile.changed', { userId }, now);
+  });
+  return 'saved';
+}
+
 export async function setPublicProfile(deps: Deps, userId: string, on: boolean): Promise<string | null> {
   const now = deps.now();
   const handle = on ? randomId(10).toLowerCase() : null;
