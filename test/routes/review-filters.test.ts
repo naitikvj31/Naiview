@@ -3,7 +3,9 @@ import { and, eq, gte, inArray, sum } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listings } from '../../src/modules/catalog/tables';
 import { listingStats } from '../../src/modules/discovery/tables';
+import { pct, tally } from '../../src/modules/discovery/domain';
 import { REVIEW_SIZES } from '../../src/modules/discovery/views';
+import { PARTS, publishedFacts } from '../../src/modules/reviews';
 import { reviews } from '../../src/modules/reviews/tables';
 import { Browser, makeEnv, metaOf, ORIGIN, type TestEnv } from '../helpers';
 
@@ -22,6 +24,30 @@ const live = (...more: ReturnType<typeof eq>[]) =>
 const heading = (html: string) => /id="reviews-h">\s*Reviews \(([\d,]+)(?:<!-- -->)?(?: of ([\d,]+))?\)/.exec(html)!;
 
 describe('review filters', () => {
+  it('works out parts, recommend and feature thumbs for the filtered reviews, from 5 answers like the page (section 52)', async () => {
+    const t = tally((await publishedFacts(env.deps.db, listingId)).filter((f) => f.source === 'organic'));
+    const html = await (await new Browser(env).get(`${PATH}?source=organic`)).text();
+    expect(html).toContain('In these reviews: parts, recommend and features');
+    let shown = 0;
+    for (const [k, label] of PARTS) {
+      const p = t.parts[k];
+      if (p && p.count >= 5) {
+        shown += 1;
+        expect(html).toContain(`<dt>${label}</dt><dd>${(p.sum / p.count).toFixed(1)} from ${p.count}</dd>`);
+      }
+    }
+    expect(shown).toBeGreaterThan(0);
+    expect(html.match(/<dd>\d\.\d from \d+<\/dd>/g)?.length).toBe(shown);
+    expect(html).toContain(`<dt>Would recommend (9 or 10)</dt><dd>${pct(t.promoters, t.reviewCount)}%</dd>`);
+    // Too few: a line instead of numbers. The plain page has neither.
+    const facts = await publishedFacts(env.deps.db, listingId);
+    const star = [1, 2, 3, 4, 5].find((n) => [1, 2, 3, 4].includes(facts.filter((f) => f.rating === n).length))!;
+    expect(await (await new Browser(env).get(`${PATH}?rating=${star}`)).text()).toContain('Too few answers in these reviews');
+    const plain = await (await new Browser(env).get(PATH)).text();
+    expect(plain).not.toContain('In these reviews');
+    expect(plain).not.toContain('Too few answers in these reviews');
+  });
+
   it('verified only shows reviews with checked proof, and says how many of all', async () => {
     const all = await live();
     const verified = await live(gte(reviews.verificationLevel, 2));

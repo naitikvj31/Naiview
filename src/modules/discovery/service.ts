@@ -4,8 +4,8 @@ import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { type CategoryRow, categoryById, type ListingBrief, listingBriefs, type ListingRow, listingById, listingsByIds, publicListingIds } from '../catalog';
 import { publishedFacts } from '../reviews';
-import { adjustedScore, avg, MIN_REVIEWS_FOR_AVERAGE, recencyWeight } from './domain';
-import { listingStats, type NeedCount, type SumCount } from './tables';
+import { adjustedScore, avg, MIN_REVIEWS_FOR_AVERAGE, recencyWeight, tally } from './domain';
+import { listingStats, type NeedCount } from './tables';
 
 export type StatsRow = typeof listingStats.$inferSelect;
 
@@ -16,61 +16,21 @@ export async function refreshListingStats(deps: Deps, listingId: string): Promis
   const { db } = deps;
   const now = deps.now();
   const facts = await publishedFacts(db, listingId);
-  const stars: [number, number, number, number, number] = [0, 0, 0, 0, 0];
-  const parts: Record<string, SumCount> = {};
-  const needs: Record<string, NeedCount> = {};
-  const features: Record<string, NeedCount> = {};
-  const sources: Record<string, SumCount> = {};
-  let ratingSum = 0;
   let weightedSum = 0;
   let weightTotal = 0;
-  let promoters = 0;
-  let verified = 0;
   let last: Date | null = null;
   for (const f of facts) {
-    ratingSum += f.rating;
-    stars[f.rating - 1]! += 1;
     const age = f.publishedAt ? (now.getTime() - f.publishedAt.getTime()) / DAY : 0;
     const w = f.trustWeight * recencyWeight(age);
     weightedSum += w * f.rating;
     weightTotal += w;
-    if (f.recommendScore >= 9) promoters += 1;
-    if (f.verificationLevel >= 2) verified += 1;
-    for (const [k, v] of Object.entries(f.parts)) {
-      if (v > 0) {
-        const p = (parts[k] ??= { sum: 0, count: 0 });
-        p.sum += v;
-        p.count += 1;
-      }
-    }
-    for (const [id, works] of Object.entries(f.needAnswers)) {
-      const n = (needs[id] ??= { yes: 0, total: 0 });
-      n.total += 1;
-      if (works) n.yes += 1;
-    }
-    for (const [name, up] of Object.entries(f.featureThumbs)) {
-      const t = (features[name] ??= { yes: 0, total: 0 });
-      t.total += 1;
-      if (up) t.yes += 1;
-    }
-    const s = (sources[f.source] ??= { sum: 0, count: 0 });
-    s.sum += f.rating;
-    s.count += 1;
     if (f.publishedAt && (!last || f.publishedAt > last)) last = f.publishedAt;
   }
   const row = {
     listingId,
-    reviewCount: facts.length,
-    ratingSum,
+    ...tally(facts),
     weightedSum: Math.round(weightedSum * 1000) / 1000,
     weightTotal: Math.round(weightTotal * 1000) / 1000,
-    starCounts: stars,
-    parts,
-    needs,
-    features,
-    promoters,
-    sources,
-    verifiedCount: verified,
     lastReviewAt: last,
     updatedAt: now,
   };

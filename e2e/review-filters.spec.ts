@@ -13,6 +13,10 @@ test('a buyer narrows reviews to verified ones from small companies', async ({ p
   for (const t of await chips.allTextContents()) expect(t).toMatch(/^(Verified|Proof of use) · /);
   await expect(page.locator('#reviews-h')).toContainText(' of ');
   await expect(page.locator('#reviews')).toContainText(/These \d+ reviews average \d\.\d★, against \d\.\d★ for all \d+\./);
+  // Section 52: the parts and the recommend share are worked out again for these reviews.
+  const these = page.locator('#reviews details').filter({ hasText: 'In these reviews' });
+  await these.locator('summary').click();
+  await expect(these).toContainText(/\d\.\d from \d+/);
 
   await page.locator('#f-size').selectOption('small');
   await expect(page).toHaveURL(/verified=1&size=small|size=small.*verified=1/);

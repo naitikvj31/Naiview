@@ -176,6 +176,64 @@ export function rankByNeeds<T extends { counts: (NeedAnswers | undefined)[] }>(r
     .map((x) => x.r);
 }
 
+/** What one live review adds to a product's numbers. */
+export interface Fact {
+  rating: number;
+  /** Stars per part, 0 for “Didn’t use it”. */
+  parts: object;
+  needAnswers: Record<string, boolean>;
+  featureThumbs: Record<string, boolean>;
+  recommendScore: number;
+  source: string;
+  verificationLevel: number;
+}
+
+export interface Tally {
+  reviewCount: number;
+  ratingSum: number;
+  starCounts: [number, number, number, number, number];
+  /** Sum and count per part; “Didn’t use it” (0) is left out, never counted as zero. */
+  parts: Record<string, { sum: number; count: number }>;
+  needs: Record<string, { yes: number; total: number }>;
+  features: Record<string, { yes: number; total: number }>;
+  /** Chose 9 or 10. */
+  promoters: number;
+  sources: Record<string, { sum: number; count: number }>;
+  verifiedCount: number;
+}
+
+/** Adds up live reviews the way the product page shows them (section 52). Each review counts once, verified or not. */
+export function tally(facts: Fact[]): Tally {
+  const t: Tally = { reviewCount: facts.length, ratingSum: 0, starCounts: [0, 0, 0, 0, 0], parts: {}, needs: {}, features: {}, promoters: 0, sources: {}, verifiedCount: 0 };
+  for (const f of facts) {
+    t.ratingSum += f.rating;
+    t.starCounts[f.rating - 1]! += 1;
+    if (f.recommendScore >= 9) t.promoters += 1;
+    if (f.verificationLevel >= 2) t.verifiedCount += 1;
+    for (const [k, v] of Object.entries(f.parts) as [string, number][]) {
+      if (v > 0) {
+        const p = (t.parts[k] ??= { sum: 0, count: 0 });
+        p.sum += v;
+        p.count += 1;
+      }
+    }
+    for (const [id, works] of Object.entries(f.needAnswers)) {
+      const n = (t.needs[id] ??= { yes: 0, total: 0 });
+      n.total += 1;
+      if (works) n.yes += 1;
+    }
+    for (const [name, up] of Object.entries(f.featureThumbs)) {
+      const x = (t.features[name] ??= { yes: 0, total: 0 });
+      x.total += 1;
+      if (up) x.yes += 1;
+    }
+    const s = (t.sources[f.source] ??= { sum: 0, count: 0 });
+    s.sum += f.rating;
+    s.count += 1;
+  }
+  return t;
+}
+
 export function pct(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 100) : 0;
 }

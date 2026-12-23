@@ -4,7 +4,7 @@ import { formatDate, formatUsd, num, plural } from '../../platform/text';
 import { Alert, Bar, Card, Chip, Crumbs, Icon, iconName, KeyValue, LinkButton, LogoTile, RatingLine, SelectField, Stars, WorksFor } from '../../views/ui';
 import { type CategoryRow, isListed, type ListingRow, type NeedRow, type PricingPlan } from '../catalog';
 import { PARTS, REPLY_RATE, type ReplyRow, ReviewCard, type ReviewRow } from '../reviews';
-import { avg, comparePath, enoughAnswers, MIN_ANSWERS_SHOWN, MIN_REVIEWS_FOR_AVERAGE, type NeedAnswers, NEEDS, pct, promiseState, type PromiseState } from './domain';
+import { avg, comparePath, enoughAnswers, MIN_ANSWERS_SHOWN, MIN_REVIEWS_FOR_AVERAGE, type NeedAnswers, NEEDS, pct, promiseState, type PromiseState, type Tally } from './domain';
 import type { Place, Ranked, StatsRow } from './service';
 
 export type LinkMap = Map<string, string>;
@@ -801,6 +801,29 @@ function SourcesCard(props: { stats: StatsRow | undefined }) {
   );
 }
 
+/** Section 52: parts, recommend and thumbs for the filtered reviews, with the same thresholds as the whole page. */
+function SubsetNumbers(props: { t: Tally; features: string[] }) {
+  const t = props.t;
+  const rows: [string, Child][] = [
+    ...PARTS.flatMap(([k, label]): [string, Child][] => {
+      const p = t.parts[k];
+      return p && p.count >= MIN_ANSWERS_SHOWN ? [[label, `${(p.sum / p.count).toFixed(1)} from ${p.count}`]] : [];
+    }),
+    ...(t.reviewCount >= MIN_ANSWERS_SHOWN ? ([['Would recommend (9 or 10)', `${pct(t.promoters, t.reviewCount)}%`]] as [string, Child][]) : []),
+    ...props.features.flatMap((x): [string, Child][] => {
+      const v = t.features[x];
+      return v && v.total >= MIN_ANSWERS_SHOWN ? [[x, `Liked by ${pct(v.yes, v.total)}% of ${v.total}`]] : [];
+    }),
+  ];
+  if (!rows.length) return <p class="small">Too few answers in these reviews to show parts or recommend: each needs {MIN_ANSWERS_SHOWN}.</p>;
+  return (
+    <details>
+      <summary class="small strong">In these reviews: parts, recommend and features</summary>
+      <KeyValue rows={rows} />
+    </details>
+  );
+}
+
 export interface ReviewFilters {
   sort: 'recent' | 'helpful' | 'highest' | 'lowest';
   source: '' | 'organic' | 'invited' | 'incentivized';
@@ -841,6 +864,8 @@ export function ProductPage(props: {
   altLinks: LinkMap;
   /** Public notes left where reviews were removed, newest first: shown on the first page when nothing is filtered. */
   removed?: string[];
+  /** The filtered reviews added up, when a filter narrows the set. */
+  subset?: Tally;
 }) {
   const l = props.listing;
   const s = props.stats;
@@ -1013,6 +1038,7 @@ export function ProductPage(props: {
                 These {num(props.total)} reviews average {fa.toFixed(1)}★, against {a!.toFixed(1)}★ for all {num(count)}.
               </p>
             ) : null}
+            {props.subset && props.subset.reviewCount > 0 ? <SubsetNumbers t={props.subset} features={attrs.features ?? []} /> : null}
             <form method="get" action={`/products/${l.slug}/reviews#reviews`} class="filterbar filterbar-fill">
               <SelectField
                 id="sort"

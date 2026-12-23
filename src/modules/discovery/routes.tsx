@@ -14,8 +14,8 @@ import {
 } from '../catalog';
 import { requestsOpen, visitLinks } from '../commerce';
 import { ARTICLES } from '../help';
-import { listPublished, profileLinksFor, removedNotes, repliesFor, replyRateFor, type SortKey } from '../reviews';
-import { COMPARE_MAX, comparePath, enoughAnswers, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, SITEMAP, titleYear } from './domain';
+import { listPublished, profileLinksFor, publishedFacts, removedNotes, repliesFor, replyRateFor, type SortKey } from '../reviews';
+import { COMPARE_MAX, comparePath, enoughAnswers, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, SITEMAP, tally, titleYear } from './domain';
 import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, type SitemapUrl, urlset, website } from './seo';
 import { answersByNeed, categoryOf, loadRanked, needCounts, type Place, places, statsFor, topRated, toRanked, totals } from './service';
 import { askAboutMap, checkQuestion, latestMap, latestPeriod, mapSummaries, type MapSize, periodLabel, type QuestionForm, SIZES } from './trust-map';
@@ -363,7 +363,10 @@ export function discoveryRoutes() {
     };
     const category = await categoryOf(deps.db, l);
     if (!category) return notFound(c);
-    const [list, all, needs] = await Promise.all([
+    const sizeBands: readonly string[] | undefined = REVIEW_SIZES.find(([k]) => k === filters.size)?.[2];
+    // Section 52: a narrower set of reviews gets its own numbers, worked out like the page's.
+    const narrowed = filters.source !== '' || filters.rating !== 0 || filters.verified || sizeBands !== undefined;
+    const [list, all, needs, facts] = await Promise.all([
       listPublished(deps.db, l.id, {
         page,
         perPage: PER_PAGE,
@@ -375,7 +378,19 @@ export function discoveryRoutes() {
       }),
       places(deps.db, category.id),
       needsOf(deps.db, category.id),
+      narrowed ? publishedFacts(deps.db, l.id) : null,
     ]);
+    const subset = facts
+      ? tally(
+          facts.filter(
+            (x) =>
+              (!filters.source || x.source === filters.source) &&
+              (!filters.rating || x.rating === filters.rating) &&
+              (!filters.verified || x.verificationLevel >= 2) &&
+              (!sizeBands || (x.companySizeBand !== null && sizeBands.includes(x.companySizeBand))),
+          ),
+        )
+      : undefined;
     const pages = Math.max(1, Math.ceil(list.total / PER_PAGE));
     if (page > pages) return notFound(c);
     const shown = [l.id, ...all.filter((x) => x.id !== l.id).slice(0, 4).map((x) => x.id)];
@@ -469,6 +484,7 @@ export function discoveryRoutes() {
         alternatives={alternatives}
         altLinks={links}
         removed={removed}
+        subset={subset}
       />,
     );
   });

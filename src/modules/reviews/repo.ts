@@ -128,6 +128,7 @@ export interface ReviewFact {
   source: string;
   verificationLevel: number;
   trustWeight: number;
+  companySizeBand: string | null;
   publishedAt: Date | null;
 }
 
@@ -142,6 +143,7 @@ export async function publishedFacts(db: Db, listingId: string): Promise<ReviewF
       source: reviews.source,
       verificationLevel: reviews.verificationLevel,
       trustWeight: reviews.trustWeight,
+      companySizeBand: reviews.companySizeBand,
       publishedAt: reviews.publishedAt,
     })
     .from(reviews)

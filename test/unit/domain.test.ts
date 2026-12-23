@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { changedParts, checkListingDetails, checkNeed, type DetailsInput, detailsOf, needSlug, priceCents } from '../../src/modules/catalog/domain';
 import { classifyClick, taggedUrl, validateLink } from '../../src/modules/commerce/domain';
-import { adjustedScore, checkDescription, checkTitle, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, promiseState, rankByNeeds, recencyWeight, titleYear } from '../../src/modules/discovery/domain';
+import { adjustedScore, checkDescription, checkTitle, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, promiseState, rankByNeeds, recencyWeight, tally, titleYear } from '../../src/modules/discovery/domain';
 import { robotsTxt } from '../../src/modules/discovery/seo';
 import { badgeCode, claimLine } from '../../src/modules/promises/domain';
 import { checkAnswer, checkAppeal, checkDecision, checkReply, checkReport, checkReportDecision, describeFile, MEMBER_REASONS, proofTypeOf, publicNote, replyRate, reportDueAt, reportPriority, requestDates, requestRef, VENDOR_REASONS } from '../../src/modules/reviews/domain';
@@ -436,5 +436,25 @@ describe('details a business keeps (screen 20)', () => {
     expect(changedParts(before, { ...before })).toEqual([]);
     expect(changedParts(before, { ...before, plans: [{ name: 'Growth', priceCents: 1200, unit: 'per user / month', bestFor: 'Small teams', trialDays: 14 }] })).toEqual([]);
     expect(changedParts(before, { ...before, tagline: 'B', teamSize: '1-10', logoColor: 'pink' })).toEqual(['description', 'company facts', 'logo colour']);
+  });
+});
+
+describe('tally (section 52)', () => {
+  const fact = (rating: number, setup: number, recommendScore: number, thumb?: boolean) => ({
+    rating,
+    parts: { setup, value: 4 },
+    needAnswers: {},
+    featureThumbs: thumb === undefined ? {} : { 'WhatsApp inbox': thumb },
+    recommendScore,
+    source: 'organic',
+    verificationLevel: 1,
+  });
+  it('counts each review once and leaves “Didn’t use it” out of a part, never as zero', () => {
+    const t = tally([fact(5, 4, 10, true), fact(3, 0, 6, false), fact(4, 2, 9)]);
+    expect(t).toMatchObject({ reviewCount: 3, ratingSum: 12, starCounts: [0, 0, 1, 1, 1], promoters: 2, verifiedCount: 0 });
+    expect(t.parts.setup).toEqual({ sum: 6, count: 2 });
+    expect(t.parts.value).toEqual({ sum: 12, count: 3 });
+    expect(t.features['WhatsApp inbox']).toEqual({ yes: 1, total: 2 });
+    expect(t.sources.organic).toEqual({ sum: 12, count: 3 });
   });
 });

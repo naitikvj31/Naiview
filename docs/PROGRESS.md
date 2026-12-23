@@ -589,6 +589,10 @@ Sources of truth:
   - The page drafts the CERT-In report text in India time. It doesn't send it: CERT-In publishes its method and form on cert-in.org.in. Decision 0019.
   - Records hold only what the team writes, no member data, and are deleted 3 years after closing. Every change writes the audit log.
   - Checks: 1,018 tests, 584 browser tests (296 desktop, 288 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB. Worker 838.7 KiB gzip.
+- [x] Numbers for the filtered reviews (section 52, K08), 2026-12-23.
+  - With a source, star, proof or company-size filter, the product page works out part ratings, the recommend share and feature thumbs again for those reviews, from 5 answers like the rest of the page, under “In these reviews”. Too few answers says so instead of a number.
+  - The product's stats and the filtered numbers come from one pure function (`tally`), so they can't drift apart. The plain page loads nothing more; only a filtered view reads the listing's review facts.
+  - Checks: 1,020 tests, 584 browser tests (296 desktop, 288 phone; the review filters test hit its 1-minute start limit once on phone and passed on its own), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB, unchanged. Worker 839.1 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
