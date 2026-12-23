@@ -7,7 +7,7 @@ import { audit, emit, hitLimit } from '../../platform/store';
 import { displayNameFor, tidyText } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { listingById, type ListingRow } from '../catalog';
-import { emailStopPath, recipientOf } from '../identity';
+import { emailStopPath, notify, recipientOf } from '../identity';
 import { type NetworkKind, networkKind, scoreReview } from '../trust';
 import {
   checkReply, checkReport, isOwnCompany, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, requestDates, requestRef, reviewRef, trustWeight,
@@ -377,7 +377,9 @@ export const reviewHandlers: Record<string, EmailHandler> = {
     const r = await repo.findById(deps.db, String(p.reviewId));
     if (!r || !repo.isLive(r.status)) return;
     const [to, listing] = await Promise.all([recipientOf(deps, r.authorId), listingById(deps.db, r.listingId)]);
-    if (!to || !listing) return;
+    if (!listing) return;
+    await notify(deps.db, r.authorId, { key: `live:${r.id}`, kind: 'reviews', text: `Your review of ${listing.name} is live.`, href: reviewPath(listing.slug, r.publicId) }, deps.now());
+    if (!to) return;
     await sendEmail(deps, to.email, 'C02', { firstName: to.firstName, product: listing.name, reviewId: reviewRef(r.publicId), proofLabel: proofLine(r), reviewPath: reviewPath(listing.slug, r.publicId) });
   },
 
@@ -387,7 +389,10 @@ export const reviewHandlers: Record<string, EmailHandler> = {
     const reply = r ? await repo.replyOf(deps.db, r.id) : undefined;
     if (!r || !reply || reply.status !== 'published' || !repo.isLive(r.status)) return;
     const [to, listing] = await Promise.all([recipientOf(deps, r.authorId), listingById(deps.db, r.listingId)]);
-    if (!to?.replyEmails || !listing) return;
+    if (!listing) return;
+    // In the app a reply always shows; only its email can be turned off.
+    await notify(deps.db, r.authorId, { key: `reply:${reply.id}`, kind: 'reviews', text: `${reply.vendorName} replied to your review of ${listing.name}.`, href: reviewPath(listing.slug, r.publicId) }, deps.now());
+    if (!to?.replyEmails) return;
     const text = [...reply.body].length > REPLY_EXCERPT ? `${[...reply.body].slice(0, REPLY_EXCERPT).join('').trimEnd()}…` : reply.body;
     await sendEmail(deps, to.email, 'C12', {
       firstName: to.firstName,
@@ -410,6 +415,10 @@ export const reviewHandlers: Record<string, EmailHandler> = {
       if (to) await sendEmail(deps, to.email, 'G04', { firstName: to.firstName, product: listing.name, requestId: requestRef(report.id), reason, due: emailDate(report.dueAt) });
       const review = await repo.findById(deps.db, report.reviewId);
       const writer = review && repo.isLive(review.status) ? await recipientOf(deps, review.authorId) : undefined;
+      if (review && repo.isLive(review.status)) {
+        const text = `A business asked us to remove your ${listing.name} review. Tell us your side.`;
+        await notify(deps.db, review.authorId, { key: `removal:${report.id}`, kind: 'reviews', text, href: `/account/reviews/${review.publicId}/respond` }, deps.now());
+      }
       if (review && writer) {
         await sendEmail(deps, writer.email, 'C13', {
           firstName: writer.firstName,

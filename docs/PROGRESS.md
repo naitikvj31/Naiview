@@ -676,6 +676,14 @@ Sources of truth:
   - A look moves the mark at most every 30 minutes, so a refresh soon after shows the same news.
   - Not built from Z09: quiet time, and invoice numbers in Go to anything, which wait for billing.
   - Checks: 1,085 tests, 610 browser tests (309 desktop, 301 phone), Selenium Firefox 516 and Chrome 641. Lighthouse not run: only desk pages changed. Worker 868.2 KiB gzip.
+- [x] Notifications in your account (R05), 2026-12-24.
+  - Your account › Notifications (`/account/notifications`) lists the news the emails carry, with All, Reviews and Account tabs and Mark all as read. Your account shows how many are new.
+  - Reviews: live, a fix or proof asked for, not published, an appeal decided, not published after no answer, a business reply (even with its email turned off), a business asking to remove it, an edit live, and a badge earned.
+  - Account: a sign-in from a new browser (country only), a password added, changed or removed, password sign-in paused, and a passkey added or removed.
+  - Each event adds its notification once, even when the event runs again. Only the person sees theirs.
+  - Kept 6 months, listed in the data download (account.json), and deleted with the account.
+  - Not built from R05: WhatsApp and SMS, quiet hours, language choice, and community and meeting news (those features don’t exist yet).
+  - Checks: 1,090 tests, 612 browser tests (310 desktop, 302 phone), Selenium Firefox 516 and Chrome 641, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB. Worker 870.2 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

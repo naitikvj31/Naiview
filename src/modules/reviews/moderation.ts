@@ -10,7 +10,7 @@ import { currentZone, dayStart, localDay } from '../../platform/zone';
 import { REVIEW_REASON_TEXT } from '../../views/email/templates';
 import { type EmailDraft, emailDate, previewEmail, sendDraft, sendEmail } from '../../views/email/send';
 import { listingById } from '../catalog';
-import { recipientOf } from '../identity';
+import { notify, recipientOf } from '../identity';
 import {
   appealRef, checkAppeal, checkDecision, type DecisionForm, type DecisionReason, decisionRef, DESK, reportDueAt, reviewRef, trustWeight, type ValidDecision,
 } from './domain';
@@ -326,6 +326,16 @@ export async function decideReview(deps: Deps, who: Decider, publicId: string, f
   });
 }
 
+/** The in-app line for a decision, beside its email. Publishing has its own (C02's), so it has none here. */
+function decisionNote(action: DecisionAction, reason: string | null, appeal: boolean, product: string): ((publicId: string) => { text: string; href: string }) | null {
+  const fix = (publicId: string) => `/account/reviews/${publicId}/fix`;
+  if (appeal) return () => ({ text: `We decided your appeal on the ${product} review.`, href: '/account/reviews' });
+  if (action === 'publish') return null;
+  if (action === 'reject') return () => ({ text: `We can’t publish your review of ${product}.`, href: '/account/reviews' });
+  if (reason === 'no_proof') return (id) => ({ text: `Show us you use ${product}: add proof to your review.`, href: fix(id) });
+  return (id) => ({ text: `One thing to fix in your ${product} review.`, href: fix(id) });
+}
+
 /** The email a decision sends, or null when publishing says it all (C02). */
 function decisionEmail(
   d: { action: DecisionAction; reason: string | null; note: string; ref: string; replyBy: Date | null },
@@ -496,7 +506,10 @@ export const moderationHandlers: Record<string, (deps: Deps, p: Record<string, u
     const review = d ? await repo.findById(deps.db, d.reviewId) : undefined;
     if (!d || !review) return;
     const [to, listing, appeal] = await Promise.all([recipientOf(deps, review.authorId), listingById(deps.db, review.listingId), d.appealId ? appealOf(deps.db, review.id) : undefined]);
-    if (!to || !listing) return;
+    if (!listing) return;
+    const said = decisionNote(d.action, d.reason, !!appeal, listing.name);
+    if (said) await notify(deps.db, review.authorId, { key: `decision:${d.id}`, kind: 'reviews', ...said(review.publicId) }, deps.now());
+    if (!to) return;
     const draft = decisionEmail(
       { ...d, ref: decisionRef(d.publicId) },
       { review, product: listing.name, productSlug: listing.slug, firstName: to.firstName, proofAccepted: !!d.proof && d.proof !== 'no', appeal },
@@ -527,7 +540,10 @@ export const moderationHandlers: Record<string, (deps: Deps, p: Record<string, u
     const review = await repo.findById(deps.db, String(p.reviewId));
     if (!review) return;
     const [to, listing] = await Promise.all([recipientOf(deps, review.authorId), listingById(deps.db, review.listingId)]);
-    if (!to || !listing) return;
+    if (!listing) return;
+    const text = `Your review of ${listing.name} ${p.wasLive === true ? 'won’t come back' : 'wasn’t published'}: we didn’t hear back in time.`;
+    await notify(deps.db, review.authorId, { key: `unanswered:${review.id}:${String(p.decisionId ?? p.reason)}`, kind: 'reviews', text, href: '/account/reviews' }, deps.now());
+    if (!to) return;
     await sendEmail(deps, to.email, 'C05', {
       firstName: to.firstName,
       product: listing.name,

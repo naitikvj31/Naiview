@@ -277,3 +277,28 @@ export const passkeyChallenges = identity.table(
   (t) => [index('passkey_challenges_expiry_idx').on(t.expiresAt), check('passkey_challenges_purpose_ck', sql`${t.purpose} in ('register','signin')`)],
 );
 
+/**
+ * In-app notifications (R05): the news the emails about a person's reviews and sign-ins carry, kept 180 days.
+ * The key stops a retried event from adding the same one twice.
+ */
+export const notifications = identity.table(
+  'notifications',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    kind: text('kind').notNull().$type<'reviews' | 'account'>(),
+    text: text('text').notNull(),
+    href: text('href').notNull(),
+    createdAt: ts('created_at').notNull(),
+    readAt: ts('read_at'),
+  },
+  (t) => [
+    check('notifications_kind_ck', sql`${t.kind} in ('reviews','account')`),
+    uniqueIndex('notifications_user_key_uq').on(t.userId, t.key),
+    index('notifications_user_idx').on(t.userId, t.createdAt),
+    index('notifications_created_idx').on(t.createdAt),
+  ],
+);

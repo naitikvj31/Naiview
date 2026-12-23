@@ -16,7 +16,8 @@ import * as svc from './service';
 import { passkeyList } from './passkeys';
 import * as pw from './passwords';
 import type { HumanAsk } from '../../views/ui';
-import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockAppealPage, LockedPage, NamePage, SecurePage, SignInPage, ThisWasMePage } from './views';
+import { type NoteKind, notesFor, readAllNotes, unreadNotes } from './notes';
+import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockAppealPage, LockedPage, NamePage, NotificationsPage, SecurePage, SignInPage, ThisWasMePage } from './views';
 
 const SIGNIN_DESCRIPTION = 'Sign in to NaiView with a one-time code sent to your email. Write reviews, follow their checks and manage your business listing.';
 
@@ -28,6 +29,7 @@ const HINT = 'nv_signed_in';
 const FLASH = 'nv_flash';
 
 const FLASHES: Record<string, string> = {
+  notes_read: 'All marked as read.',
   welcome_back: MSG.welcomeBack,
   signed_out: MSG.signedOut,
   signed_out_others: MSG.signedOutOthers,
@@ -349,18 +351,37 @@ export function identityRoutes() {
 
   r.get('/account', requireViewer(), async (c) => {
     const v = c.var.viewer!;
-    const [sessions, emails, passwordSetAt, passkeys, emailChange] = await Promise.all([
+    const [sessions, emails, passwordSetAt, passkeys, emailChange, unread] = await Promise.all([
       svc.listMySessions(c.var.deps, v.id),
       svc.emailChoices(c.var.deps, v.id),
       pw.passwordSetAt(c.var.deps, v.id),
       passkeyList(c.var.deps, v.id),
       pendingEmailChange(c.var.deps, v.id),
+      unreadNotes(c.var.deps.db, v.id),
     ]);
     return render(
       c,
       { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account', passkeys: true },
-      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} passkeys={passkeys} emailChange={emailChange} flash={takeFlash(c)} csrf={csrfToken(c)} />,
+      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} passkeys={passkeys} emailChange={emailChange} unread={unread} flash={takeFlash(c)} csrf={csrfToken(c)} />,
     );
+  });
+
+  r.get('/account/notifications', requireViewer(), async (c) => {
+    const id = c.var.viewer!.id;
+    const asked = c.req.query('show');
+    const show: NoteKind | null = asked === 'reviews' || asked === 'account' ? asked : null;
+    const [notes, unread] = await Promise.all([notesFor(c.var.deps.db, id, show), unreadNotes(c.var.deps.db, id)]);
+    return render(
+      c,
+      { title: 'Notifications | NaiView', robots: 'noindex, nofollow', tab: 'account' },
+      <NotificationsPage notes={notes} show={show} unread={unread} flash={takeFlash(c)} csrf={csrfToken(c)} />,
+    );
+  });
+
+  r.post('/account/notifications/read', requireViewer(), async (c) => {
+    await readAllNotes(c.var.deps.db, c.var.viewer!.id, c.var.deps.now());
+    setFlash(c, 'notes_read');
+    return c.redirect('/account/notifications', 303);
   });
 
   const nameMeta = { title: 'Your name | NaiView', robots: 'noindex, nofollow' as const, tab: 'account' as const };

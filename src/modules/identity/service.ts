@@ -8,6 +8,7 @@ import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
 import { closeLockAppeal, lockAppealsOf, sweepLockAppeals } from './appeals';
+import { allNotes, notify, sweepNotes } from './notes';
 import * as repo from './repo';
 import type { ConfirmAction } from './tables';
 
@@ -379,6 +380,7 @@ export const identityEmailHandlers: Record<string, (deps: Deps, p: Record<string
   'account.new_device': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));
     const at = new Date(String(p.at));
+    await notify(deps.db, String(p.userId), { key: `sign-in:${p.at}`, kind: 'account', text: `New sign-in from ${String(p.device)}, ${placeOf(p.country)}.`, href: '/account#devices' }, deps.now());
     if (to) {
       await sendEmail(deps, to.email, 'A02', {
         firstName: to.firstName,
@@ -418,7 +420,7 @@ export function summariseAgent(ua: string): string {
 /** Deletes finished sign-in records (hourly housekeeping). Returns how many of each went. */
 export async function sweepIdentity(
   deps: Deps,
-): Promise<{ codes: number; pauses: number; sessions: number; confirmations: number; passwordLinks: number; passwordFails: number; lockAppeals: number; passkeyChallenges: number }> {
+): Promise<{ codes: number; pauses: number; sessions: number; confirmations: number; passwordLinks: number; passwordFails: number; lockAppeals: number; passkeyChallenges: number; notifications: number }> {
   const now = deps.now().getTime();
   const grace = new Date(now - RETENTION.spentCodeGraceMin * MIN);
   const codes = await repo.deleteSpentCodes(deps.db, grace);
@@ -428,7 +430,8 @@ export async function sweepIdentity(
   const pw = await repo.deleteEndedPasswordRows(deps.db, new Date(now - DAY), new Date(now));
   const lockAppeals = await sweepLockAppeals(deps.db, new Date(now));
   const passkeyChallenges = await repo.deleteOldPasskeyChallenges(deps.db, grace);
-  return { codes, pauses, sessions, confirmations, passwordLinks: pw.links, passwordFails: pw.fails, lockAppeals, passkeyChallenges };
+  const notifications = await sweepNotes(deps.db, new Date(now));
+  return { codes, pauses, sessions, confirmations, passwordLinks: pw.links, passwordFails: pw.fails, lockAppeals, passkeyChallenges, notifications };
 }
 
 // ---- Confirm it's you (section 58) ----
@@ -604,11 +607,12 @@ const HISTORY: Record<string, string> = {
 export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, userId: string) {
   const user = await repo.findUserById(deps.db, userId);
   if (!user) return null;
-  const [sessions, trail, appeals, keys] = await Promise.all([
+  const [sessions, trail, appeals, keys, notes] = await Promise.all([
     repo.allSessions(deps.db, userId),
     auditTrail(deps.db, `user:${userId}`, Object.keys(HISTORY), 1000),
     lockAppealsOf(deps.db, userId),
     repo.passkeysOf(deps.db, userId),
+    allNotes(deps.db, userId),
   ]);
   return {
     account: {
@@ -631,6 +635,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       ended: (s.revokedAt ?? (s.expiresAt <= deps.now() ? s.expiresAt : null))?.toISOString() ?? null,
     })),
     passkeys: keys.map((k) => ({ madeOn: k.name, added: k.createdAt.toISOString(), lastUsed: k.lastUsedAt?.toISOString() ?? null })),
+    notifications: notes.map((n) => ({ text: n.text, at: n.createdAt.toISOString(), read: n.readAt?.toISOString() ?? null })),
     history: trail.map((r) => ({ what: HISTORY[r.action] ?? r.action, at: r.at.toISOString() })),
     appeals,
   };

@@ -11,6 +11,7 @@ import { emailDomain, maskEmail } from '../../platform/text';
 import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { checkNewPassword, PASSWORD, PW_MSG } from './domain';
+import { notify } from './notes';
 import * as repo from './repo';
 import { placeOf, recipientOf, securePath, type StaffAct, startConfirmation, summariseAgent } from './service';
 
@@ -231,8 +232,11 @@ export async function resetPassword(deps: Deps, token: string, input: { password
   return n === null ? { kind: 'gone' } : { kind: 'done', signedOut: n };
 }
 
+const SEEN_NOTE = { A04: 'You added a password to your account.', A05: 'Your password was changed.', A22: 'Your password was removed. You sign in with an email code.' } as const;
+
 async function sendSeen(deps: Deps, p: Record<string, unknown>, kind: 'A04' | 'A05' | 'A22', extra: Record<string, string> = {}): Promise<void> {
   const userId = String(p.userId);
+  await notify(deps.db, userId, { key: `${kind}:${p.at}`, kind: 'account', text: SEEN_NOTE[kind], href: '/account/password' }, deps.now());
   const to = await recipientOf(deps, userId);
   if (!to) return;
   const at = new Date(String(p.at));
@@ -253,6 +257,7 @@ export const passwordEmailHandlers: Record<string, (deps: Deps, p: Record<string
   'account.password_paused': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));
     const at = new Date(String(p.at));
+    await notify(deps.db, String(p.userId), { key: `A07:${p.at}`, kind: 'account', text: 'Password sign-in is paused after 5 wrong tries. Email codes still work.', href: '/account/password' }, deps.now());
     if (to) {
       await sendEmail(deps, to.email, 'A07', { firstName: to.firstName, when: emailDate(at, zoneFor(typeof p.country === 'string' ? p.country : null)), device: String(p.device), place: placeOf(p.country) });
     }

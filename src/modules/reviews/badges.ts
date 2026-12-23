@@ -7,7 +7,7 @@ import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { sendEmail } from '../../views/email/send';
 import { categoryById, categoryListingIds, listingsByIds } from '../catalog';
-import { recipientOf } from '../identity';
+import { notify, recipientOf } from '../identity';
 import { BADGE_RULES, badgeName, badgeProgress, badgeReason, badgesMet, type EarnedBadge, type ReviewerFacts } from './domain';
 import * as repo from './repo';
 import { helpfulVotes, REVIEWER_BADGES, type ReviewerBadge, reviewDecisions, reviewerBadges, reviews } from './tables';
@@ -180,9 +180,10 @@ const checkFor = (decided: boolean) => async (deps: Deps, p: Record<string, unkn
   const newly = await checkBadges(deps, authorId);
   if (!newly.length) return;
   const to = await recipientOf(deps, authorId);
-  if (!to) return;
   for (const b of newly) {
     const cat = b.scope ? (await categoryById(deps.db, b.scope))?.name : undefined;
+    await notify(deps.db, authorId, { key: `badge:${b.badge}:${b.scope}:${b.level}`, kind: 'reviews', text: `You earned the ${badgeName(b, cat)} badge.`, href: '/account/reviews' }, deps.now());
+    if (!to) continue;
     await sendEmail(deps, to.email, 'C22', { firstName: to.firstName, badge: badgeName(b, cat), reason: badgeReason(b, cat) });
   }
 };

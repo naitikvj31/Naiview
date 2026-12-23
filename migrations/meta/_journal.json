@@ -337,6 +337,13 @@
       "when": 1798055661099,
       "tag": "0047_staff_work_looks",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798056424254,
+      "tag": "0048_notifications",
+      "breakpoints": true
     }
   ]
 }

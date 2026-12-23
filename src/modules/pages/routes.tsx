@@ -159,6 +159,7 @@ export function pageRoutes() {
         <ul class="list">
           <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day. Passkey requests: about an hour after they expire.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
+          <li>Notifications in your account: 6 months.</li>
           <li>Support cases: 2 years after they close.</li>
           <li>Files you attach to a support case: until the case closes, 90 days at most. We keep only the file, never its name.</li>
           <li>Support access to a business, and the pages support opened: 1 year.</li>

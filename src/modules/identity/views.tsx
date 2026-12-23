@@ -4,11 +4,12 @@ import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
 import { formatDate, formatMoment, num } from '../../platform/text';
 import {
-  Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, PasskeyButton, Segmented, TextArea, TextField,
+  Alert, Button, Card, Checkbox, Chip, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, PasskeyButton, Segmented, TextArea, TextField,
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
 import type { LockState } from './appeals';
 import { type Audience, LOCK_APPEAL } from './domain';
+import type { NoteKind, NoteRow } from './notes';
 import type { PasskeyView } from './passkeys';
 
 export function AuthShell(props: { children: Child }) {
@@ -297,6 +298,8 @@ export function AccountPage(props: {
   passkeys: PasskeyView[];
   /** A move to a new email that is waiting (A09). */
   emailChange: { newMasked: string; dueAt: Date } | null;
+  /** Notifications not read yet (R05). */
+  unread: number;
   flash?: string;
   csrf: string;
 }) {
@@ -465,6 +468,9 @@ export function AccountPage(props: {
           <SecurityCheckup passkeys={props.passkeys.length} passwordSetAt={props.passwordSetAt} devices={props.sessions.length} />
           <Card>
             <h2 class="h2">Your activity</h2>
+            <LinkButton href="/account/notifications" kind="secondary" icon="info" block>
+              {props.unread ? `Notifications, ${props.unread} new` : 'Notifications'}
+            </LinkButton>
             <LinkButton href="/account/reviews" kind="secondary" icon="star" block>
               My reviews
             </LinkButton>
@@ -777,6 +783,61 @@ export function LockAppealPage(props: { state: LockState; body: string; errors: 
           </LinkButton>
         </div>
       </form>
+    </div>
+  );
+}
+
+export function NotificationsPage(props: { notes: NoteRow[]; show: NoteKind | null; unread: number; flash?: string; csrf: string }) {
+  const tabs: [string, string, boolean][] = [
+    ['/account/notifications', 'All', !props.show],
+    ['/account/notifications?show=reviews', 'Reviews', props.show === 'reviews'],
+    ['/account/notifications?show=account', 'Account', props.show === 'account'],
+  ];
+  return (
+    <div class="wrap wrap-narrow">
+      {props.flash ? (
+        <Alert tone="ok" role="status">
+          {props.flash}
+        </Alert>
+      ) : null}
+      <div class="row row-between">
+        <div class="stack stack-sm">
+          <h1 class="h1">Notifications</h1>
+          <p class="sub">News about your reviews and your account, kept for 6 months. The emails still come.</p>
+        </div>
+        {props.unread ? (
+          <form method="post" action="/account/notifications/read">
+            <CsrfField token={props.csrf} />
+            <Button kind="secondary" size="sm">
+              Mark all as read
+            </Button>
+          </form>
+        ) : null}
+      </div>
+      <Card label="Your notifications">
+        <nav class="auth-tabs" aria-label="Show">
+          {tabs.map(([href, label, on]) => (
+            <a href={href} aria-current={on ? 'page' : undefined}>
+              {label}
+            </a>
+          ))}
+        </nav>
+        {props.notes.length ? (
+          <ul class="stack">
+            {props.notes.map((n) => (
+              <li class="row row-between">
+                <a href={n.href} class={n.readAt ? 'grow' : 'grow strong'}>
+                  {n.text}
+                  <span class="small muted"> {formatMoment(n.createdAt)}</span>
+                </a>
+                {n.readAt ? null : <Chip tone="teal">New</Chip>}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="p">Nothing here yet. When a review goes live, a business replies or someone signs in to your account, it shows here.</p>
+        )}
+      </Card>
     </div>
   );
 }

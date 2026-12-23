@@ -11,7 +11,7 @@ import type { Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { sendEmail } from '../../views/email/send';
 import { listingById, type ListingRow } from '../catalog';
-import { recipientOf } from '../identity';
+import { notify, recipientOf } from '../identity';
 import { networkKind, scoreReview } from '../trust';
 import { DESK, EDIT_WINDOW_DAYS, type EditForm, EDITS_ALLOWED, reviewRef, STARS_AFTER_REPLY_DAYS, validateEdit } from './domain';
 import * as repo from './repo';
@@ -243,6 +243,7 @@ export const editHandlers: Record<string, (deps: Deps, p: Record<string, unknown
     const r = await repo.findById(deps.db, String(p.reviewId));
     if (!r || !repo.isLive(r.status)) return;
     const [to, listing] = await Promise.all([recipientOf(deps, r.authorId), listingById(deps.db, r.listingId)]);
+    if (listing) await notify(deps.db, r.authorId, { key: `edit:${String(p.editId)}`, kind: 'reviews', text: `Your edit to the ${listing.name} review is live.`, href: reviewPath(listing.slug, r.publicId) }, deps.now());
     if (to && listing) await sendEmail(deps, to.email, 'C08', { firstName: to.firstName, product: listing.name, reviewId: reviewRef(r.publicId), reviewPath: reviewPath(listing.slug, r.publicId) });
   },
 };

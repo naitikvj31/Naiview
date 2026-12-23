@@ -20,6 +20,7 @@ import { audit, emit, hitLimit } from '../../platform/store';
 import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import type { Where } from './passwords';
+import { notify } from './notes';
 import * as repo from './repo';
 import { placeOf, recipientOf, securePath, startConfirmation, summariseAgent } from './service';
 
@@ -192,6 +193,8 @@ export async function signInWithPasskey(deps: Deps, challengeId: string, respons
 
 async function tell(deps: Deps, p: Record<string, unknown>, kind: 'A15' | 'A16'): Promise<void> {
   const userId = String(p.userId);
+  const text = kind === 'A15' ? `A passkey was added: ${String(p.passkey)}.` : `A passkey was removed: ${String(p.passkey)}.`;
+  await notify(deps.db, userId, { key: `${kind}:${p.at}`, kind: 'account', text, href: '/account#passkeys' }, deps.now());
   const to = await recipientOf(deps, userId);
   if (!to) return;
   const at = new Date(String(p.at));

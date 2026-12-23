@@ -19,5 +19,6 @@ export {
   sweepIdentity, teammates, unlockAccount, useConfirmation, type ConfirmResult,
 } from './service';
 export { ConfirmPage, DeleteWaiting } from './views';
+export { notify } from './notes';
 
 export const identityEmailHandlers = { ...accountHandlers, ...passwordEmailHandlers, ...passkeyEmailHandlers, ...lockEmailHandlers, ...emailChangeHandlers };
