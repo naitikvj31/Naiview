@@ -38,3 +38,14 @@ test('tapping a star bar shows only the reviews with those stars', async ({ page
   await checkPage(page);
   w.expectClean();
 });
+
+test('How we count opens the rules behind every number on the page', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/products/patang-crm/reviews');
+  await page.getByRole('link', { name: 'How we count' }).click();
+  await expect(page).toHaveURL(/\/trust\/how-we-check#counting$/);
+  await expect(page.locator('#counting')).toBeInViewport();
+  await expect(page.getByRole('main')).toContainText('Helpful votes change only the order of reviews, never the stars.');
+  await checkPage(page);
+  w.expectClean();
+});

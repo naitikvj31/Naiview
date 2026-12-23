@@ -91,6 +91,26 @@ describe('review filters', () => {
     expect(html).toContain(`Without incentivized reviews: ${avg.toFixed(1)}★ from ${n} reviews.`);
   });
 
+  it('without incentivized reviews, never mentions them: rewards from NaiView are the only way to get one', async () => {
+    const all = await env.deps.db.select({ slug: listings.slug, stats: listingStats }).from(listingStats).innerJoin(listings, eq(listings.id, listingStats.listingId));
+    const plain = all.find((x) => x.stats.reviewCount >= 3 && !(x.stats.sources.incentivized?.count ?? 0))!;
+    expect(plain).toBeTruthy();
+    const html = await (await new Browser(env).get(`/products/${plain.slug}/reviews`)).text();
+    expect(html).not.toContain('Incentivized');
+    expect(html).toContain('href="/trust/how-we-check#counting"');
+    // A link to the filter still works, and shows what it picked.
+    expect(await (await new Browser(env).get(`/products/${plain.slug}/reviews?source=incentivized`)).text()).toContain('value="incentivized" selected');
+    const withThem = await (await new Browser(env).get(PATH)).text();
+    expect(withThem).toContain('Incentivized: NaiView thanked them');
+  });
+
+  it('how we count is on the trust page the product page links to', async () => {
+    const html = await (await new Browser(env).get('/trust/how-we-check')).text();
+    expect(html).toContain('id="counting"');
+    expect(html).toContain('the plain average of its published reviews');
+    expect(html).toContain('answered 9 or 10 out of 10');
+  });
+
   it('a filtered list gives its own average from 3 reviews, next to the average of all', async () => {
     const where = (...more: ReturnType<typeof eq>[]) => and(eq(reviews.listingId, listingId), eq(reviews.status, 'published'), ...more);
     const avgOf = async (...more: ReturnType<typeof eq>[]) => {

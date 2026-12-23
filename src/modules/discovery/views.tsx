@@ -763,19 +763,24 @@ function RatingsCard(props: { stats: StatsRow | undefined; name: string; slug: s
 function SourcesCard(props: { stats: StatsRow | undefined }) {
   const s = props.stats;
   const count = s?.reviewCount ?? 0;
+  // Incentivized reviews come only from NaiView reward campaigns, so the row and its meaning show only when there are some.
+  const incentivized = (s?.sources.incentivized?.count ?? 0) > 0;
   const rows: [string, string][] = [
     ['organic', 'Organic'],
     ['invited', 'Invited'],
-    ['incentivized', 'Incentivized'],
+    ...(incentivized ? ([['incentivized', 'Incentivized']] as [string, string][]) : []),
   ];
   // Section 52: when some reviews were incentivized, the average without them, once 3 others exist.
   const rest = ['organic', 'invited'].map((k) => s?.sources[k] ?? { sum: 0, count: 0 });
   const restN = rest.reduce((a, x) => a + x.count, 0);
-  const without = (s?.sources.incentivized?.count ?? 0) > 0 && restN >= 3 ? { n: restN, avg: rest.reduce((a, x) => a + x.sum, 0) / restN } : null;
+  const without = incentivized && restN >= 3 ? { n: restN, avg: rest.reduce((a, x) => a + x.sum, 0) / restN } : null;
   return (
     <Card>
       <h2 class="h2">How this rating is made</h2>
-      <p class="small">Organic: the writer came on their own. Invited: the business asked them to write. Incentivized: NaiView thanked them with a small reward, whatever stars they gave.</p>
+      <p class="small">
+        Organic: the writer came on their own. Invited: the business asked them to write.
+        {incentivized ? ' Incentivized: NaiView thanked them with a small reward, whatever stars they gave.' : ''}
+      </p>
       {rows.map(([k, label]) => {
         const src = s?.sources[k];
         const n = src?.count ?? 0;
@@ -791,7 +796,7 @@ function SourcesCard(props: { stats: StatsRow | undefined }) {
       })}
       {without ? <p class="small">Without incentivized reviews: {without.avg.toFixed(1)}★ from {plural(without.n, 'review')}.</p> : null}
       <KeyValue rows={[['Reviews with proof of use', `${pct(s?.verifiedCount ?? 0, count)}%`]]} />
-      <a href="/trust/how-we-check">How we check reviews</a>
+      <a href="/trust/how-we-check#counting">How we count</a>
     </Card>
   );
 }
@@ -1030,7 +1035,7 @@ export function ProductPage(props: {
                 options={[
                   ['organic', 'Organic only'],
                   ['invited', 'Invited by the business'],
-                  ['incentivized', 'Incentivized'],
+                  ...((s?.sources.incentivized?.count ?? 0) > 0 || f.source === 'incentivized' ? ([['incentivized', 'Incentivized']] as [string, string][]) : []),
                 ]}
               />
               <SelectField id="rating" label="Stars" autosubmit value={f.rating ? String(f.rating) : ''} placeholder="All stars" options={[5, 4, 3, 2, 1].map((n) => [String(n), `${n} stars`] as [string, string])} />
@@ -1375,7 +1380,7 @@ export function ComparePage(props: { items: Ranked[]; category: CategoryRow | un
             </tr>
             {row('Organic', share('organic'))}
             {row('Invited by the business', share('invited'))}
-            {row('Incentivized', share('incentivized'))}
+            {cols.some((c) => (c.stats?.sources.incentivized?.count ?? 0) > 0) ? row('Incentivized', share('incentivized')) : null}
             {row('With proof of use', (r) => `${pct(r.stats?.verifiedCount ?? 0, r.count)}%`)}
             <tr class="grp">
               <th colspan={span}>

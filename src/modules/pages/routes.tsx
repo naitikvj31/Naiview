@@ -47,8 +47,17 @@ export function pageRoutes() {
         <p class="p">It should describe real use in enough detail to help someone choose. We don’t accept contact details, links or copied text. If it reads like a sales pitch, or mentions a reward, we look closer.</p>
         <h2 class="h2">3. Signals of fake reviews</h2>
         <p class="p">People can’t review their own company’s products. Beyond that, no single sign decides. We notice several reviews of one product from the same network or device within days, text that closely matches another review, and forms filled in faster than anyone types. For now a person on our team reads every review before it goes live, whatever the checks say.</p>
-        <h2 class="h2">4. How ratings are worked out</h2>
-        <p class="p">We show an average once a product has 3 published reviews. For rankings, a review counts in full for its first year, half in its second, and a quarter after that. Stronger proof of use adds a little weight. Products with only a few reviews are pulled toward the category average, so one 5-star review can’t put a product at the top.</p>
+        <h2 class="h2" id="counting">
+          4. How ratings are worked out
+        </h2>
+        <ul class="list">
+          <li>A product’s stars are the plain average of its published reviews. Each review counts once, with proof of use or without.</li>
+          <li>An average shows from 3 reviews. A part’s average, the share who would recommend it and a feature’s thumbs show from 5 answers.</li>
+          <li>“Would recommend” is the share who answered 9 or 10 out of 10.</li>
+          <li>Helpful votes change only the order of reviews, never the stars.</li>
+          <li>A business can’t hide or reorder reviews, see one before it’s published, or pay to change any number. It can ask us to remove one that breaks the rules, and a person decides.</li>
+        </ul>
+        <p class="p">For rankings, a review counts in full for its first year, half in its second, and a quarter after that. Stronger proof of use adds a little weight. Products with only a few reviews are pulled toward the category average, so one 5-star review can’t put a product at the top.</p>
         <Card>
           <h3 class="h3">What money can’t buy</h3>
           <p class="p">Businesses will be able to pay for tools such as review invites. They can never pay to remove an honest review, change a rating or move up a ranking. If we ever show a sponsored place, it will say “Sponsored”.</p>

@@ -573,6 +573,11 @@ Sources of truth:
   - A11 pointed to an account recovery page that isn't built (J09). It now says to write to security@naiview.com.
   - Decision: `docs/decisions/0018-email-change.md`. Migration 0041 adds `identity.email_changes` and `sessions.new_device`.
   - Checks: 1,001 tests (11 new), 580 browser tests (294 desktop, 286 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB. Worker 826.3 KiB gzip.
+- [x] How we count (K08), and no word about rewards that don't exist yet, 2026-12-23.
+  - How we check reviews › How ratings are worked out (`#counting`) now lists what the product page does: the plain average, each review once; averages from 3 reviews and parts, recommend and thumbs from 5 answers; recommend means 9 or 10; helpful votes change only the order; what a business can't do. The design's line about awards is left out: awards aren't built.
+  - The product page's sources card links to it as “How we count” (no extra bytes).
+  - Incentivized reviews can come only from NaiView reward campaigns (section 38, not built). The sources card, the Source filter and the compare table now mention them only when a product has some, so a live product never says NaiView gives rewards.
+  - Checks: 1,003 tests, 582 browser tests (295 desktop, 287 phone; the appeals test hit its 1-minute limit once at the start of the run and passed on its own), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB, how we check 141.9 KB. Worker 826.6 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
