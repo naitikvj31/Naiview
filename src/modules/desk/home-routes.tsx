@@ -11,14 +11,14 @@ import { lockAppealByRef, openLockAppealCount } from '../identity';
 import { burstCount } from '../invites';
 import { deskPulse, openReviewAppealCount, placeOf, PULSE, queueCounts, reportCounts, reviewRef } from '../reviews';
 import { GRIEVANCE, grievanceByCase, grievanceCounts, scamReportCounts } from '../safety';
-import { namesOf, onShift, requireStaff, ROLE_NAME, type StaffRole } from '../staff';
+import { lookAtWork, namesOf, onShift, requireStaff, ROLE_NAME, type StaffRole } from '../staff';
 import { deskCase, deskCounts } from '../support';
 import { type GoState, type HomeTile, HomePage, MyWorkPage } from './home-views';
 import { searchPeople } from './people-routes';
 import { APPEALS, CATALOG, DECIDERS, decider, GRIEVANCES, LOCK, PEOPLE, SAFETY, shell, SUPPORT_DESK } from './shell';
 import { loadClusters } from './clusters';
 import { howLong } from './views';
-import { workFor } from './work';
+import { sinceLastLook, workFor } from './work';
 
 /** How the desk names a review's status: staff words, not the writer's. */
 const STANDING: Record<string, string> = {
@@ -51,8 +51,10 @@ async function workPage(c: Ctx, go: GoState = { q: '' }, status: 200 | 422 = 200
   const deps = c.var.deps;
   const role = c.var.staff!.role!;
   const skip = Math.min(Math.max(Number.parseInt(c.req.query('skip') ?? '0', 10) || 0, 0), 1000);
-  const items = await workFor(deps, role, decider(c), deps.now());
-  return renderDesk(c, 'My work', <MyWorkPage items={items} skip={skip} finds={findsFor(role)} go={go} csrf={csrfToken(c)} now={deps.now()} />, {
+  const memberId = c.var.staff!.memberId;
+  const [items, from] = await Promise.all([workFor(deps, role, decider(c), deps.now()), lookAtWork(deps, memberId, deps.now())]);
+  const since = from ? await sinceLastLook(deps, role, memberId, from) : null;
+  return renderDesk(c, 'My work', <MyWorkPage items={items} since={since} skip={skip} finds={findsFor(role)} go={go} csrf={csrfToken(c)} now={deps.now()} />, {
     shell: await shell(c, '/my-work'),
     status,
   });

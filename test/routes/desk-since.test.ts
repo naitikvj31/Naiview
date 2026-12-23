@@ -16,6 +16,13 @@ let ashaId = '';
 const idOf = async (name: string) => (await env.deps.db.select({ id: staffMembers.id }).from(staffMembers).where(eq(staffMembers.name, name)))[0]!.id;
 const log = (actorId: string | null, action: string, target: string) =>
   env.deps.db.transaction((tx) => audit(tx, { actorId, actorKind: actorId ? 'staff' : 'user', action, target }, env.deps.now()));
+/** Moves the clock while both people work on other desk pages, so their sessions stay open. */
+const pass = async (minutes: number) => {
+  for (let left = minutes; left > 0; left -= 20) {
+    env.clock.advance(Math.min(20, left) * MIN);
+    for (const b of [meera, sana]) expect((await b.get('/')).status).toBe(200);
+  }
+};
 const since = (html: string) => /<h2 class="h2">Since you last looked<\/h2>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? null;
 
 beforeAll(async () => {
@@ -39,7 +46,7 @@ describe('since you last looked', () => {
     await log(meeraId, 'review.decided', 'review:two');
     await log(null, 'review.appealed', 'review:two');
     await log(null, 'support.opened', 'C-100001');
-    env.clock.advance(31 * MIN);
+    await pass(31);
 
     const card = since(await (await meera.get('/my-work')).text())!;
     expect(card).toContain('Your own work isn’t counted.');
@@ -54,9 +61,9 @@ describe('since you last looked', () => {
   });
 
   it('shows the same news on a refresh soon after, then starts again from that look', async () => {
-    env.clock.advance(5 * MIN);
+    await pass(5);
     expect(since(await (await meera.get('/my-work')).text())).toContain('1 review decided by others');
-    env.clock.advance(31 * MIN);
+    await pass(31);
     const quiet = since(await (await meera.get('/my-work')).text())!;
     expect(quiet).toContain('Nothing new from others.');
     expect(await verifyAuditChain(env.deps.db)).toBeNull();

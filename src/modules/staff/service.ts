@@ -439,3 +439,17 @@ export async function sweepStaff(deps: Deps): Promise<Record<string, number>> {
   const r = await repo.sweep(deps.db, deps.now());
   return { staffChallenges: r.challenges, staffSessions: r.sessions };
 }
+
+/** A new look moves the mark at most every 30 minutes. */
+const LOOK_MS = 30 * 60_000;
+
+/**
+ * Marks that this person looked at My work, and returns the point to count from: their look before this one, or null
+ * on their first. Within 30 minutes of a look the mark stays, so the same news shows again.
+ */
+export async function lookAtWork(deps: Pick<Deps, 'db'>, memberId: string, now: Date): Promise<{ seq: number; at: Date } | null> {
+  const row = await repo.workLook(deps.db, memberId);
+  if (row && now.getTime() - row.seenAt.getTime() < LOOK_MS) return row.prevSeq !== null && row.prevAt ? { seq: row.prevSeq, at: row.prevAt } : null;
+  await repo.saveWorkLook(deps.db, memberId, { seenSeq: await repo.lastAuditSeq(deps.db), seenAt: now, prevSeq: row?.seenSeq ?? null, prevAt: row?.seenAt ?? null });
+  return row ? { seq: row.seenSeq, at: row.seenAt } : null;
+}

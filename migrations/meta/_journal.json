@@ -330,6 +330,13 @@
       "when": 1798054786360,
       "tag": "0046_support_files",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798055661099,
+      "tag": "0047_staff_work_looks",
+      "breakpoints": true
     }
   ]
 }

@@ -1,11 +1,11 @@
 /** Screens O01 (the desk's home) and Z09 (my work). Every number here comes from the live tables. */
-import { num } from '../../platform/text';
+import { formatMoment, num } from '../../platform/text';
 import { currentZone, zoneLabel } from '../../platform/zone';
 import { Alert, Button, Card, Chip, CsrfField, DayBars, LinkButton, Stat, TextField } from '../../views/ui';
 import { type DeskPulse, PULSE } from '../reviews';
 import { STAFF } from '../staff';
 import { howLong } from './views';
-import type { WorkItem } from './work';
+import type { Since, WorkItem } from './work';
 
 export interface HomeTile {
   label: string;
@@ -187,7 +187,7 @@ export interface GoState {
   found?: { text: string; take?: string };
 }
 
-export function MyWorkPage(props: { items: WorkItem[]; skip: number; finds: string; go: GoState; csrf: string; now: Date }) {
+export function MyWorkPage(props: { items: WorkItem[]; since: Since | null; skip: number; finds: string; go: GoState; csrf: string; now: Date }) {
   const { items, now } = props;
   const at = items.length ? props.skip % items.length : 0;
   const next = items[at];
@@ -242,6 +242,21 @@ export function MyWorkPage(props: { items: WorkItem[]; skip: number; finds: stri
             ))}
           </ul>
           {rest.length > 10 ? <p class="small">And {num(rest.length - 10)} more after these.</p> : null}
+        </Card>
+      ) : null}
+      {props.since ? (
+        <Card label="Since you last looked">
+          <h2 class="h2">Since you last looked</h2>
+          <p class="small muted">Since {formatMoment(props.since.at)}. Your own work isn’t counted.</p>
+          {props.since.lines.length ? (
+            <ul class="small-list">
+              {props.since.lines.map((l) => (
+                <li>{l}</li>
+              ))}
+            </ul>
+          ) : (
+            <p class="p">Nothing new from others.</p>
+          )}
         </Card>
       ) : null}
       <Card label="Go to anything" id="go">

@@ -1,7 +1,8 @@
 /** The staff schema's database access. Only this module touches it. */
 import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { staffAccessReviews as accessReviews, staffChallenges as challenges, staffInvites as invites, staffMembers as members, staffPasskeys as passkeys, staffSessions as sessions } from './tables';
+import { auditLog } from '../../platform/db/tables';
+import { staffAccessReviews as accessReviews, staffChallenges as challenges, staffInvites as invites, staffMembers as members, staffPasskeys as passkeys, staffSessions as sessions, staffWorkLooks as workLooks } from './tables';
 
 export type MemberRow = typeof members.$inferSelect;
 export type PasskeyRow = typeof passkeys.$inferSelect;
@@ -169,4 +170,22 @@ export async function saveAccessReview(db: Db, row: typeof accessReviews.$inferI
     .insert(accessReviews)
     .values(row)
     .onConflictDoUpdate({ target: [accessReviews.memberId, accessReviews.quarter], set: { roles: row.roles, reviewedBy: row.reviewedBy, reviewedAt: row.reviewedAt } });
+}
+
+// ---- My work ---------------------------------------------------------------------------------------------
+
+export type WorkLook = typeof workLooks.$inferSelect;
+
+export async function workLook(db: Db, memberId: string): Promise<WorkLook | undefined> {
+  return (await db.select().from(workLooks).where(eq(workLooks.memberId, memberId)).limit(1))[0];
+}
+
+export async function saveWorkLook(db: Db, memberId: string, look: Omit<WorkLook, 'memberId'>): Promise<void> {
+  await db.insert(workLooks).values({ memberId, ...look }).onConflictDoUpdate({ target: workLooks.memberId, set: look });
+}
+
+/** The newest entry in the audit log. Its key is the log's order, so this reads one index entry. */
+export async function lastAuditSeq(db: Db): Promise<number> {
+  const [top] = await db.select({ seq: sql<string>`coalesce(max(${auditLog.seq}), 0)` }).from(auditLog);
+  return Number(top?.seq ?? 0);
 }

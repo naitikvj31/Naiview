@@ -669,6 +669,13 @@ Sources of truth:
   - Files are deleted when the case closes, after 90 days at most, or with the account. The data download lists the kind and size of each file.
   - If the form comes back with an error, it says to attach the files again: browsers clear file fields.
   - Checks: 1,082 tests, 610 browser tests (309 desktop, 301 phone), Selenium Firefox 516 and Chrome 641, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB. Worker 866.9 KiB gzip.
+- [x] Since you last looked, on My work (Z09), 2026-12-24.
+  - My work now says what others did in your areas since your last look: reviews and reports decided, appeals, new support cases and replies, locks, grievances, new listings and fixes, and staff changes, each by role.
+  - It also says how many of your own decisions were appealed.
+  - Your own work never counts. Counts come from the audit log, read from where you last looked, so nothing new is stored about the work itself.
+  - A look moves the mark at most every 30 minutes, so a refresh soon after shows the same news.
+  - Not built from Z09: quiet time, and invoice numbers in Go to anything, which wait for billing.
+  - Checks: 1,085 tests, 610 browser tests (309 desktop, 301 phone), Selenium Firefox 516 and Chrome 641. Lighthouse not run: only desk pages changed. Worker 868.2 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

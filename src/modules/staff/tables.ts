@@ -106,3 +106,17 @@ export const staffAccessReviews = staff.table(
   },
   (t) => [uniqueIndex('staff_access_reviews_member_quarter_uq').on(t.memberId, t.quarter)],
 );
+
+/**
+ * Where in the audit log this person last looked at My work (Z09), and the look before it. "Since you last looked"
+ * counts what others did after the earlier mark, so a refresh soon after doesn't empty it.
+ */
+export const staffWorkLooks = staff.table('work_looks', {
+  memberId: uuid('member_id')
+    .primaryKey()
+    .references(() => staffMembers.id, { onDelete: 'cascade' }),
+  seenSeq: bigint('seen_seq', { mode: 'number' }).notNull(),
+  seenAt: ts('seen_at').notNull(),
+  prevSeq: bigint('prev_seq', { mode: 'number' }),
+  prevAt: ts('prev_at'),
+});

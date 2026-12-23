@@ -1,4 +1,6 @@
 /** Screen Z09: everything waiting for this person, from the queues their role works in, most urgent first. */
+import { and, count, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { auditLog } from '../../platform/db/tables';
 import type { Deps } from '../../platform/deps';
 import { plural } from '../../platform/text';
 import { draftsWaiting, FIX_FIELD_LABEL, fixesToCheck, listingsByIds } from '../catalog';
@@ -134,4 +136,58 @@ export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Da
     items.push({ title: `New listing: ${d.listing.name}`, why: 'A business asked for it to be listed.', dueAt: null, since: d.request.createdAt, href: `/listings/${d.listing.slug}`, action: 'Check the listing' });
   }
   return items.sort((a, b) => urgency(a) - urgency(b));
+}
+
+// ---- Since you last looked -----------------------------------------------------------------------------
+
+/** What others did in a role's areas, from the audit log, as one line each. */
+const NEWS: [readonly StaffRole[], string, (n: number) => string][] = [
+  [DECIDERS, 'review.decided', (n) => `${plural(n, 'review')} decided by others`],
+  [DECIDERS, 'report.decided', (n) => `${plural(n, 'report')} decided by others`],
+  [DECIDERS, 'review.appealed', (n) => `${plural(n, 'appeal')} sent by reviewers`],
+  [SUPPORT_DESK, 'support.opened', (n) => plural(n, 'new support case')],
+  [SUPPORT_DESK, 'support.staff_replied', (n) => `${plural(n, 'reply', 'replies')} from teammates`],
+  [SUPPORT_DESK, 'support.rated', (n) => `${plural(n, 'case')} rated by customers`],
+  [LOCK, 'account.locked', (n) => `${plural(n, 'account')} locked by others`],
+  [LOCK, 'account.appealed', (n) => `${plural(n, 'appeal')} against a lock`],
+  [GRIEVANCES, 'safety.grievance_filed', (n) => `${plural(n, 'grievance')} filed`],
+  [CATALOG, 'listing.requested', (n) => `${plural(n, 'new listing')} asked for`],
+  [CATALOG, 'listing.fix_suggested', (n) => `${plural(n, 'fix', 'fixes')} suggested to listings`],
+  [TEAM, 'staff.invited', (n) => `${plural(n, 'person', 'people')} invited to the desk`],
+  [TEAM, 'staff.roles_changed', (n) => `${plural(n, 'role change')} by other admins`],
+  [TEAM, 'staff.removed', (n) => `${plural(n, 'person', 'people')} removed from the desk`],
+];
+
+export interface Since {
+  at: Date;
+  lines: string[];
+}
+
+/** Counts what others did since this person's last look. Their own actions never count. */
+export async function sinceLastLook(deps: Deps, role: StaffRole, memberId: string, from: { seq: number; at: Date }): Promise<Since> {
+  const mine = NEWS.filter(([roles]) => roles.includes(role));
+  if (!mine.length) return { at: from.at, lines: [] };
+  const after = gt(auditLog.seq, from.seq);
+  const rows = await deps.db
+    .select({ action: auditLog.action, n: count() })
+    .from(auditLog)
+    .where(and(after, inArray(auditLog.action, mine.map(([, action]) => action)), or(isNull(auditLog.actorId), ne(auditLog.actorId, memberId))))
+    .groupBy(auditLog.action);
+  const counts = new Map(rows.map((r) => [r.action, Number(r.n)]));
+  const lines = mine.flatMap(([, action, say]) => (counts.get(action) ? [say(counts.get(action)!)] : []));
+  if (DECIDERS.includes(role)) {
+    const [appealed] = await deps.db
+      .select({ n: count() })
+      .from(auditLog)
+      .where(
+        and(
+          after,
+          eq(auditLog.action, 'review.appealed'),
+          sql`exists (select 1 from ${auditLog} decided where decided.target = ${auditLog.target} and decided.action = 'review.decided' and decided.actor_id = ${memberId} and decided.seq < ${auditLog.seq})`,
+        ),
+      );
+    const n = Number(appealed?.n ?? 0);
+    if (n) lines.unshift(`${n === 1 ? '1 of your decisions was' : `${n} of your decisions were`} appealed`);
+  }
+  return { at: from.at, lines };
 }
