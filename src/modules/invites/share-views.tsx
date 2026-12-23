@@ -2,7 +2,7 @@
 import { raw } from 'hono/html';
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMoment, num } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, LinkButton, LogoTile, TextField, type Tone } from '../../views/ui';
+import { Alert, Button, Card, Chip, CsrfField, errFor, ErrorSummary, LinkButton, LogoTile, Stat, TextField, type Tone } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { SHARE, SHARE_KIND_HELP, SHARE_KINDS, type ShareForm, type ShareKind } from './domain';
 import type { ShareState, ShareView } from './share-service';
@@ -20,16 +20,6 @@ const STATE: Record<ShareState, [string, Tone]> = {
 const statusOf = (l: ShareView): [string, Tone] => (l.state === 'paused' && l.pausedBy === 'burst' ? ['Paused automatically', 'warn'] : STATE[l.state]);
 
 const of = (part: number, all: number) => (all ? `${Math.round((part / all) * 100)}% of started` : 'none started yet');
-
-function Stat(props: { label: string; value: number; note: string }) {
-  return (
-    <Card tag="div" class="stat">
-      <span class="l">{props.label}</span>
-      <span class="n">{num(props.value)}</span>
-      <span class="l">{props.note}</span>
-    </Card>
-  );
-}
 
 const ends = (l: ShareView) => (l.state === 'ended' ? formatDate(l.endedAt ?? l.expiresAt) : formatDate(l.expiresAt));
 

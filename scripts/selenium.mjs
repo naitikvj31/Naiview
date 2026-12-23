@@ -125,7 +125,7 @@ async function journeys(name) {
     part = 'pages';
     for (const [w, h] of [[1440, 900], [500, 844]]) {
       await d.manage().window().setRect({ width: w, height: h });
-      for (const p of ['/', '/categories', '/categories/crm', '/products/patang-crm/reviews', '/products/patang-crm/alternatives', '/products/patang-crm/pricing', '/compare', '/compare/patang-crm-vs-saral-sales', '/search?q=crm', '/categories/crm?need=tally', '/categories/crm/best-for/whatsapp-follow-ups', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/privacy', '/privacy/choices', '/terms', '/signin', '/write-a-review', '/business/claim']) { await d.get(O + p); await sound(`${p} @${w}`); }
+      for (const p of ['/', '/categories', '/categories/crm', '/products/patang-crm/reviews', '/products/patang-crm/alternatives', '/products/patang-crm/pricing', '/compare', '/compare/patang-crm-vs-saral-sales', '/search?q=crm', '/categories/crm?need=tally', '/categories/crm/best-for/whatsapp-follow-ups', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/reviewer-badges', '/privacy', '/privacy/choices', '/terms', '/signin', '/write-a-review', '/business/claim']) { await d.get(O + p); await sound(`${p} @${w}`); }
     }
     await d.manage().window().setRect({ width: 1280, height: 900 });
 
@@ -147,6 +147,7 @@ async function journeys(name) {
     await send(); await at(/\/reviews\/sent\/[0-9a-z]{8}$/, 'review is sent'); check('the file waits for the moderator', (await src()).includes('Your file is waiting for the moderator'));
     const sent = new URL(await d.getCurrentUrl()).pathname, ref = (await (await $('.ref')).getText()).trim();
     await d.get(O + '/account/reviews'); check('My reviews lists it', (await src()).includes('Clear pipeline for a small sales team'));
+    await sound('reviewer home'); await see('Hi Asha', 'the reviewer home greets them'); await see('Next: First review', 'and names the first badge');
 
     part = 'voter';
     await d.get(`${O}/products/${T.vote}/reviews`);
@@ -431,6 +432,11 @@ async function journeys(name) {
       await d.get(O + sent); await see('Your review is live', 'the writer sees it live');
       await see('What buyers see', 'and sees it as buyers do');
       await d.get(O + '/products/saral-sales/reviews?sort=recent'); await see('Clear pipeline for a small sales team', 'buyers see it');
+      part = 'badges';
+      const badge = await mailTo(email, 0, /your first review is live/);
+      check('C22 names the badge', badge.subject === 'You earned the First review badge', badge.subject);
+      await d.get(O + '/account/reviews#badges'); await see('Next: Trusted reviewer', 'the home moves to the next badge');
+      check('First review shows as earned', (await (await $('#badges')).getText()).includes('Earned'));
       part = 'profile';
       await d.get(O + '/account'); await button('Turn on my public profile'); await see('Your public profile is on.', 'the public profile turns on');
       // The browser keeps a public page for a minute; a reload asks again.
@@ -438,6 +444,7 @@ async function journeys(name) {
       await tap(await d.findElement(By.xpath('//article[contains(@class,"review")][.//h3[normalize-space()="Clear pipeline for a small sales team"]]//a[contains(@class,"who-name")]')));
       await at(/\/reviewers\/[0-9a-z]{10}$/, 'the name on the review opens the profile'); await sound('profile page');
       await see('Clear pipeline for a small sales team', 'the profile lists the review');
+      await see('How badges work', 'the profile shows the badge'); check('the badge is named on the profile', (await (await $('.chips')).getText()).includes('First review'));
       const profile = await d.getCurrentUrl();
       await link('Manage my profile'); await at(/\/account#profile$/, 'the owner can manage it');
       await button('Turn it off'); await see('Its link no longer works.', 'the profile turns off');

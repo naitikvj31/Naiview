@@ -18,6 +18,7 @@ import { editHandlers } from './edits';
 import { attachProof, dropProofOf, proofHandlers, sweepProofs } from './proofs';
 import { signalsFor } from './signals';
 import { closeOrphanReports, pausedUntil, reportHandlers } from './reports';
+import { sweepBadges } from './badges';
 import { sweepVoteSignals } from './votes';
 import * as repo from './repo';
 import type { ReportRow, ReviewRow } from './repo';
@@ -437,5 +438,6 @@ export async function sweepReviews(deps: Deps): Promise<Record<string, number>> 
     unansweredReviews: await closeUnanswered(deps),
     orphanReports: await closeOrphanReports(deps),
     voteSignals: await sweepVoteSignals(deps.db, deps.now()),
+    badgesEnded: await sweepBadges(deps),
   };
 }

@@ -443,6 +443,13 @@ Sources of truth:
   - Kept a year after the decision, or until the account is deleted; in the data download. `addWorkingDays` moved to `platform/zone` so identity can use it.
   - Not done: hiding a locked person's reviews while the lock is checked (J10 shows it; the desk removes them one by one for now), and appeals by a business against a refused removal request.
   - Checks: 824 tests, 550 browser tests (279 desktop, 271 phone), Selenium 392 checks in Firefox and 470 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged; Worker 736.6 KiB gzip.
+- [x] Reviewer badges and the reviewer home (R01, the badge part of B07, C22), 2026-12-23: My reviews (`/account/reviews`), the public profile, and the rules page (`/trust/reviewer-badges`).
+  - First review, Trusted reviewer (levels 2 and 3), Category expert and Helpful voice, by the section 49 rules. Checked when a review goes live, a decision or status change, a helpful count change, and every month (decision 0010).
+  - A decision can take a badge away at once (a removed review ends Trusted reviewer); a vote only adds. C22 goes once per badge or level, and no longer promises a badge on every review.
+  - My reviews greets the reviewer and shows reviews live, helpful votes (with the last 30 days) and badges, then the reviews, badge cards with progress, and how buyers see them. No points tile: there are no points.
+  - Badges are on the public profile, in the data download (`badges.json`) and erased with the account. One `Stat` in `views/ui` replaces four copies.
+  - Not done from R01: invites waiting for the reviewer, and drafts saved on the phone. Review cards don't show badges (product page budget).
+  - Checks: 841 tests, 552 browser tests (280 desktop, 272 phone), Selenium 406 checks in Firefox and 489 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged; Worker 741.1 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

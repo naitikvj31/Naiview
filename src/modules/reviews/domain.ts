@@ -2,7 +2,7 @@
 import type { FieldError } from '../../platform/forms';
 import { charCount, containsContactDetails, hostBelongsTo, mostlyCapitals, num, tidyText } from '../../platform/text';
 import { addWorkingDays } from '../../platform/zone';
-import type { DecisionAction, EditReason, PartRatings, ProofAnswer, ProofType, ReportReason, ReviewWords } from './tables';
+import type { DecisionAction, EditReason, PartRatings, ProofAnswer, ProofType, ReportReason, ReviewerBadge, ReviewWords } from './tables';
 
 export type Opt = [value: string, label: string];
 
@@ -663,4 +663,77 @@ export function requestRef(id: string): string {
 
 export function isOwnCompany(viewer: { emailDomain: string }, listing: { websiteDomain: string }): boolean {
   return hostBelongsTo(viewer.emailDomain, listing.websiteDomain);
+}
+
+// ---- Reviewer badges (section 49) ------------------------------------------------------------------
+
+/** What each badge is called and its rule, as the reviewer and the public badges page show it. */
+export const BADGE_RULES: Record<ReviewerBadge, { name: string; rule: string }> = {
+  first_review: { name: 'First review', rule: 'Your first review is live.' },
+  trusted: { name: 'Trusted reviewer', rule: 'Level 2: 3 live reviews with proof of use, none removed. Level 3: 10 live reviews, most with proof of use, none removed.' },
+  category_expert: { name: 'Category expert', rule: '5 live reviews with proof of use in one category, more helpful to buyers than the category’s typical review.' },
+  helpful_voice: { name: 'Helpful voice', rule: '100 helpful votes from other buyers.' },
+};
+
+/** What the badge rules read from a reviewer's reviews. */
+export interface ReviewerFacts {
+  live: number;
+  liveWithProof: number;
+  removed: number;
+  helpful: number;
+  /** Categories the reviewer has live reviews in; the median is filled only where 5 have proof. */
+  categories: { id: string; name: string; withProof: number; helpfulAvg: number; median: number | null }[];
+}
+
+export interface EarnedBadge {
+  badge: ReviewerBadge;
+  scope: string;
+  level: number;
+}
+
+/** Every badge a reviewer meets the rule for now. */
+export function badgesMet(f: ReviewerFacts): EarnedBadge[] {
+  const out: EarnedBadge[] = [];
+  if (f.live >= 1) out.push({ badge: 'first_review', scope: '', level: 1 });
+  if (f.removed === 0) {
+    if (f.live >= 10 && f.liveWithProof * 2 > f.live) out.push({ badge: 'trusted', scope: '', level: 3 });
+    else if (f.liveWithProof >= 3) out.push({ badge: 'trusted', scope: '', level: 2 });
+  }
+  for (const c of f.categories) {
+    if (c.withProof >= 5 && c.median !== null && c.helpfulAvg > c.median) out.push({ badge: 'category_expert', scope: c.id, level: 1 });
+  }
+  if (f.helpful >= 100) out.push({ badge: 'helpful_voice', scope: '', level: 1 });
+  return out;
+}
+
+/** How far the reviewer is from each badge's next step, for their own page. */
+export function badgeProgress(f: ReviewerFacts, trustedLevel: number): Record<ReviewerBadge, { done: number; of: number; note?: string }> {
+  const best = Math.max(0, ...f.categories.map((c) => c.withProof));
+  return {
+    first_review: { done: Math.min(f.live, 1), of: 1 },
+    trusted:
+      f.removed > 0
+        ? { done: Math.min(f.liveWithProof, 3), of: 3, note: 'Not while one of your reviews is removed.' }
+        : trustedLevel >= 2
+          ? { done: Math.min(f.live, 10), of: 10, note: 'For level 3, most of them with proof of use.' }
+          : { done: Math.min(f.liveWithProof, 3), of: 3 },
+    category_expert: { done: Math.min(best, 5), of: 5 },
+    helpful_voice: { done: Math.min(f.helpful, 100), of: 100 },
+  };
+}
+
+/** The badge's full name: “Trusted reviewer, level 2”, “Category expert: CRM”. */
+export function badgeName(b: EarnedBadge, categoryName?: string): string {
+  const name = BADGE_RULES[b.badge].name;
+  if (b.badge === 'trusted') return `${name}, level ${b.level}`;
+  if (b.badge === 'category_expert') return `${name}: ${categoryName ?? 'a category'}`;
+  return name;
+}
+
+/** Why it was earned, as the C22 email says it after “Hi Aarav,”. */
+export function badgeReason(b: EarnedBadge, categoryName?: string): string {
+  if (b.badge === 'first_review') return 'your first review is live';
+  if (b.badge === 'trusted') return b.level >= 3 ? 'you have 10 live reviews, most with proof of use, and none was removed' : '3 of your live reviews have proof of use, and none was removed';
+  if (b.badge === 'category_expert') return `5 of your live reviews in ${categoryName ?? 'one category'} have proof of use, and buyers find them more helpful than most`;
+  return 'other buyers have marked your reviews helpful 100 times';
 }

@@ -1,7 +1,7 @@
 /** Screens A05 (reports) and A06 (decide a reported review). */
 import type { FieldError } from '../../platform/forms';
 import { formatDate, num, plural } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Icon, SelectField, Stars, TextArea } from '../../views/ui';
+import { Alert, Button, Card, Chip, CsrfField, errFor, ErrorSummary, Icon, SelectField, Stars, Stat, TextArea } from '../../views/ui';
 import {
   CHANGE_REASONS, DECISION_REASONS, describeFile, proofLine, REMOVE_REASONS, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportCase, type ReportCaseRow, type ReportCounts,
   type ReportDecisionForm, type ReportOutcome, type ReportShow, reviewRef,
@@ -10,16 +10,6 @@ import {
 function howLong(ms: number): string {
   const hours = Math.max(1, Math.round(ms / 3_600_000));
   return hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} days`;
-}
-
-function Stat(props: { label: string; value: number; note: string }) {
-  return (
-    <Card tag="div" class="stat">
-      <span class="l">{props.label}</span>
-      <span class="n">{num(props.value)}</span>
-      <span class="l">{props.note}</span>
-    </Card>
-  );
 }
 
 function Due(props: { at: Date; now: Date }) {

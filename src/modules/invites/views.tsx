@@ -3,7 +3,7 @@ import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
 import { formatDate, num, plural } from '../../platform/text';
 import { StatusPage } from '../../views/errors';
-import { Alert, Button, Card, Checkbox, Chip, CsrfField, ErrorSummary, errFor, Icon, type IconName, LinkButton, LogoTile, SelectField, TextField, type Tone } from '../../views/ui';
+import { Alert, Button, Card, Checkbox, Chip, CsrfField, errFor, ErrorSummary, Icon, type IconName, LinkButton, LogoTile, SelectField, Stat, TextField, type Tone } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { INVITE } from './domain';
 import type { Check, LinkView } from './service';
@@ -35,16 +35,6 @@ function Bullets(props: { items: string[] }) {
         ))}
       </ul>
     </div>
-  );
-}
-
-function Stat(props: { label: string; value: number; note: string }) {
-  return (
-    <Card tag="div" class="stat">
-      <span class="l">{props.label}</span>
-      <span class="n">{num(props.value)}</span>
-      <span class="l">{props.note}</span>
-    </Card>
   );
 }
 

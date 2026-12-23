@@ -358,3 +358,28 @@ export const helpfulVotes = reviewsSchema.table(
     index('helpful_votes_aging_idx').on(t.updatedAt).where(sql`${t.networkHash} is not null or ${t.deviceHash} is not null`),
   ],
 );
+
+export const REVIEWER_BADGES = ['first_review', 'trusted', 'category_expert', 'helpful_voice'] as const;
+export type ReviewerBadge = (typeof REVIEWER_BADGES)[number];
+
+/**
+ * Reviewer badges (section 49, R01, B07), earned by rule from live reviews and never sold. Checked every month: a badge
+ * whose rule no longer holds goes. Erased with the reviewer's account.
+ */
+export const reviewerBadges = reviewsSchema.table(
+  'reviewer_badges',
+  {
+    userId: uuid('user_id').notNull(),
+    badge: text('badge').notNull().$type<ReviewerBadge>(),
+    /** The category, for Category expert; '' for the others. */
+    scope: text('scope').notNull().default(''),
+    level: smallint('level').notNull().default(1),
+    earnedAt: ts('earned_at').notNull(),
+    checkedAt: ts('checked_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.badge, t.scope] }),
+    index('reviewer_badges_checked_idx').on(t.checkedAt),
+    check('reviewer_badges_badge_ck', sql`${t.badge} in ('first_review','trusted','category_expert','helpful_voice')`),
+  ],
+);

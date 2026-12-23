@@ -15,7 +15,7 @@ import { emailDate, sendEmail } from '../../views/email/send';
 import {
   accountExport, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
-import { eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, reportsExport, reviewsExport, votesExport } from '../reviews';
+import { badgesExport, eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, reportsExport, reviewsExport, votesExport } from '../reviews';
 import { forgetInvitee, invitesExport } from '../invites';
 import { forgetShortlist, hiddenSuggestionsExport, shortlistExport } from '../shortlists';
 import { forgetUser } from '../trust';
@@ -133,7 +133,7 @@ export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise
 
 const README: Record<ExportPart, string> = {
   account: 'account.json: your profile, your email choices and the business teams you belong to; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; suggestions-hidden.json: products you told us you don’t use',
-  reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions',
+  reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; badges.json: the reviewer badges you hold',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on',
   signins: 'sign-ins.json: the devices you signed in on, and what you did with your account',
   proofs: 'proof-files: proof files a moderator hasn’t decided on yet (decided ones are already deleted)',
@@ -152,7 +152,10 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'shortlist.json', data: json(await shortlistExport(deps.db, row.userId)) });
       entries.push({ name: 'suggestions-hidden.json', data: json(await hiddenSuggestionsExport(deps.db, row.userId)) });
     }
-    if (part === 'reviews') entries.push({ name: 'reviews.json', data: json(await reviewsExport(deps.db, row.userId)) });
+    if (part === 'reviews') {
+      entries.push({ name: 'reviews.json', data: json(await reviewsExport(deps.db, row.userId)) });
+      entries.push({ name: 'badges.json', data: json(await badgesExport(deps.db, row.userId)) });
+    }
     if (part === 'reports') {
       entries.push({ name: 'reports.json', data: json(await reportsExport(deps.db, row.userId)) });
       entries.push({ name: 'helpful-votes.json', data: json(await votesExport(deps.db, row.userId)) });

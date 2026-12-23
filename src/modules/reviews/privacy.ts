@@ -16,7 +16,7 @@ import { editsExport, eraseEdits } from './edits';
 import { readProof } from './proofs';
 import { isLive, LIVE, repliesFor } from './repo';
 import {
-  reviewAppeals, reviewDecisions, reviewProofs, reviewQueue, reviewReports, reviews, reviewStatusHistory, vendorReplies, vendorReplyVersions,
+  reviewAppeals, reviewDecisions, reviewerBadges, reviewProofs, reviewQueue, reviewReports, reviews, reviewStatusHistory, vendorReplies, vendorReplyVersions,
 } from './tables';
 import { STATUS_LABEL } from './views';
 import { dropVotesOn } from './votes';
@@ -159,6 +159,7 @@ export async function eraseAuthor(tx: Db, authorId: string, keepLive: boolean, n
     await tx.update(reviews).set({ ...forget, title: '', likesText: '', dislikesText: '', problemText: '' }).where(inArray(reviews.id, notes.map((r) => r.id)));
   }
   await eraseEdits(tx, authorId);
+  await tx.delete(reviewerBadges).where(eq(reviewerBadges.userId, authorId));
   // Every proof file this person added, sent or not: the rows hold the only keys, and the files follow.
   const files = await tx.delete(reviewProofs).where(eq(reviewProofs.authorId, authorId)).returning({ storeKey: reviewProofs.storeKey });
   for (const { storeKey } of files) await emit(tx, 'proof.dropped', { storeKey }, now);

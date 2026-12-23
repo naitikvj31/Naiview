@@ -6,7 +6,7 @@ import { and, count, eq, gt, inArray, isNotNull, lt, ne, or, sql } from 'drizzle
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
-import { hitLimit } from '../../platform/store';
+import { emit, hitLimit } from '../../platform/store';
 import { type ListingRow, listingsByIds } from '../catalog';
 import { teamsOnNetwork } from '../trust';
 import { isOwnCompany } from './domain';
@@ -60,6 +60,8 @@ export async function castVote(
         .onConflictDoUpdate({ target: [helpfulVotes.reviewId, helpfulVotes.voterId], set: { helpful, counted, networkHash, deviceHash, updatedAt: now } });
     }
     const c = await shift(tx, review.id, delta(after).yes - delta(before).yes, delta(after).no - delta(before).no);
+    // Badges read helpful counts, so a change is a reason to check them.
+    if (delta(after).yes !== delta(before).yes) await emit(tx, 'review.voted', { reviewId: review.id }, now);
     return { kind: 'ok', vote: input.vote, yes: c.yes, no: c.no };
   });
 }

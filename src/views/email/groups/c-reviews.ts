@@ -464,16 +464,17 @@ const C21 = define({
 });
 
 const C22 = define({
-  ...row('C22', 'Badge earned', 'Later', 'Reviewer', 'A reviewer badge is earned'),
-  sample: { firstName: 'Aarav', badge: 'Trusted reviewer', reason: 'you’ve written 5 verified reviews' },
+  ...row('C22', 'Badge earned', 'Now', 'Reviewer', 'A reviewer badge is earned'),
+  sample: { firstName: 'Aarav', badge: 'Trusted reviewer, level 2', reason: '3 of your live reviews have proof of use, and none was removed' },
   build: (v, ctx) => ({
     stream: 'account',
     subject: `You earned the ${v.badge} badge`,
-    preheader: 'It shows on your profile and your reviews.',
+    preheader: 'It shows on your public profile.',
     blocks: [
       { kind: 'h', text: v.badge },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.reason}, so you’ve earned the ${v.badge} badge. It shows on your profile and next to your name on every review.` },
-      { kind: 'button', label: 'See your profile', href: at(ctx.siteUrl, '/account/profile') },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.reason}, so you’ve earned the ${v.badge} badge. It shows on your public profile.` },
+      { kind: 'small', text: 'Badges follow your live reviews. If a rule stops holding, the badge goes.' },
+      { kind: 'button', label: 'See your badges', href: at(ctx.siteUrl, '/account/reviews#badges') },
     ],
   }),
 });

@@ -2,6 +2,7 @@
 import type { Deps } from '../../platform/deps';
 import { allCategories, listingsByIds } from '../catalog';
 import { profileByHandle, profilesOf } from '../identity';
+import { type BadgeView, badgesOf } from './badges';
 import { liveUnderName, type ReviewRow } from './repo';
 
 /** Enough for a profile page; someone with more sees the newest. */
@@ -36,13 +37,14 @@ export interface ProfileView {
   helpful: number;
   categories: number;
   withProof: number;
+  badges: BadgeView[];
 }
 
 export async function reviewerProfile(deps: Pick<Deps, 'db'>, handle: string): Promise<ProfileView | null> {
   const who = await profileByHandle(deps, handle);
   if (!who) return null;
   const rows = await liveUnderName(deps.db, who.userId, who.name, PROFILE_MAX);
-  const [listings, cats] = await Promise.all([listingsByIds(deps.db, [...new Set(rows.map((r) => r.listingId))]), allCategories(deps.db)]);
+  const [listings, cats, badges] = await Promise.all([listingsByIds(deps.db, [...new Set(rows.map((r) => r.listingId))]), allCategories(deps.db), badgesOf(deps.db, who.userId)]);
   const listingOf = new Map(listings.map((l) => [l.id, l]));
   const catName = new Map(cats.map((c) => [c.id, c.name]));
   const items = rows.flatMap((r) => {
@@ -56,5 +58,6 @@ export async function reviewerProfile(deps: Pick<Deps, 'db'>, handle: string): P
     helpful: items.reduce((n, i) => n + i.review.helpfulCount, 0),
     categories: new Set(items.map((i) => i.category)).size,
     withProof: items.filter((i) => i.review.verificationLevel >= 2).length,
+    badges,
   };
 }

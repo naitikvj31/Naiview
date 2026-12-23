@@ -3,21 +3,22 @@ import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMonth, num, plural } from '../../platform/text';
 import {
-  Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, LogoTile, RadioList, Segmented,
-  SelectField, Stars, TextArea, TextField,
+  Alert, Bar, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, LogoTile, RadioList, Segmented,
+  SelectField, Stars, Stat, TextArea, TextField,
 } from '../../views/ui';
 import {
   APPEAL_MAX, APPEAL_MIN, COMPANY_SIZE, describeFile, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
   RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, writingSuggestions,
-  proofOf, reportPriority, REQUEST, reviewRef, EDIT_REASON_OPTS, EDIT_WINDOW_DAYS, EDITS_ALLOWED, type EditForm, STARS_AFTER_REPLY_DAYS,
+  proofOf, reportPriority, REQUEST, reviewRef, EDIT_REASON_OPTS, EDIT_WINDOW_DAYS, EDITS_ALLOWED, type EditForm, STARS_AFTER_REPLY_DAYS, BADGE_RULES,
 } from './domain';
 import type { EditRow, EditState } from './edits';
 import type { NeedRow } from '../catalog';
 import type { DecisionView } from './moderation';
 import type { ProofRow } from './proofs';
+import type { BadgeView, ReviewerHome } from './badges';
 import type { ProfileView } from './profile';
 import type { ReplyRow, ReportRow, ReviewRow } from './repo';
-import type { EditStatus, ReportReason } from './tables';
+import { type EditStatus, type ReportReason, REVIEWER_BADGES } from './tables';
 
 export interface ListingSummary {
   slug: string;
@@ -617,64 +618,153 @@ export function AnsweredPage(props: { listingName: string; dueAt: Date | null; b
   );
 }
 
-export function MyReviewsPage(props: { items: { review: ReviewRow; listingName: string; listingSlug: string }[]; flash?: string }) {
+export function MyReviewsPage(props: {
+  items: { review: ReviewRow; listingName: string; listingSlug: string }[];
+  home: ReviewerHome;
+  firstName: string | null;
+  profileHandle: string | null;
+  flash?: string;
+}) {
+  const { facts, badges, progress, helpfulLately } = props.home;
+  const trusted = badges.find((b) => b.badge === 'trusted');
+  const next = REVIEWER_BADGES.find((b) => !badges.some((x) => x.badge === b));
+  const nextNote = trusted && trusted.level < 3 ? 'Next: Trusted reviewer, level 3' : next ? `Next: ${BADGE_RULES[next].name}` : 'Every badge earned';
   return (
-    <div class="wrap wrap-narrow">
+    <div class="wrap wrap-narrow stack stack-lg">
       {props.flash ? <Alert tone="ok" role="status">{props.flash}</Alert> : null}
       <div class="row row-between">
-        <h1 class="h1">My reviews</h1>
+        <div class="stack stack-xs">
+          <h1 class="h1">{props.firstName ? `Hi ${props.firstName}` : 'My reviews'}</h1>
+          <p class="sub">Your reviews and badges in one place.</p>
+        </div>
         <LinkButton href="/write-a-review" icon="star">
           Write a review
         </LinkButton>
       </div>
-      {props.items.length === 0 ? (
-        <Card>
-          <p class="p">You haven’t written a review yet. Reviews help other buyers choose, and every one is checked before it goes live.</p>
-        </Card>
-      ) : (
-        <div class="tbl-wrap">
-          <table class="tbl">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Your rating</th>
-                <th>Status</th>
-                <th>Written</th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.items.map(({ review: r, listingName, listingSlug }) => {
-                const [label, tone] = STATUS_LABEL[r.status] ?? ['Unknown', 'neutral'];
-                return (
-                  <tr>
-                    <td>
-                      <a href={`/reviews/sent/${r.publicId}`}>{listingName}</a>
-                      <div class="small">{r.title}</div>
-                      <a class="small" href={`/products/${listingSlug}/reviews`}>
-                        Product page
-                      </a>
-                    </td>
-                    <td>
-                      <Stars rating={r.rating} size={14} />
-                    </td>
-                    <td>
-                      <Chip tone={tone}>{label}</Chip>
-                      {r.status === 'published' && helpfulLine(r) ? <div class="small">{helpfulLine(r)}</div> : null}
-                      {r.status === 'published' ? (
-                        <a class="small" href={`/account/reviews/${r.publicId}/edit`} aria-label={`Edit your ${listingName} review`}>
-                          Edit
+      <div class="desk-stats">
+        <Stat label="Reviews live" value={facts.live} note={facts.liveWithProof ? `${num(facts.liveWithProof)} with proof of use` : 'Add proof to a review to count it'} />
+        <Stat label="Helpful votes" value={facts.helpful} note={`${num(helpfulLately)} in the last 30 days`} />
+        <Stat label="Badges" value={badges.length} note={nextNote} />
+      </div>
+      <section class="stack stack-md" aria-labelledby="mine">
+        <h2 class="h2" id="mine">My reviews</h2>
+        {props.items.length === 0 ? (
+          <Card>
+            <p class="p">You haven’t written a review yet. Reviews help other buyers choose, and every one is checked before it goes live.</p>
+          </Card>
+        ) : (
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Your rating</th>
+                  <th>Status</th>
+                  <th>Written</th>
+                </tr>
+              </thead>
+              <tbody>
+                {props.items.map(({ review: r, listingName, listingSlug }) => {
+                  const [label, tone] = STATUS_LABEL[r.status] ?? ['Unknown', 'neutral'];
+                  return (
+                    <tr>
+                      <td>
+                        <a href={`/reviews/sent/${r.publicId}`}>{listingName}</a>
+                        <div class="small">{r.title}</div>
+                        <a class="small" href={`/products/${listingSlug}/reviews`}>
+                          Product page
                         </a>
-                      ) : null}
-                    </td>
-                    <td>{formatDate(r.createdAt)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </td>
+                      <td>
+                        <Stars rating={r.rating} size={14} />
+                      </td>
+                      <td>
+                        <Chip tone={tone}>{label}</Chip>
+                        {r.status === 'published' && helpfulLine(r) ? <div class="small">{helpfulLine(r)}</div> : null}
+                        {r.status === 'published' ? (
+                          <a class="small" href={`/account/reviews/${r.publicId}/edit`} aria-label={`Edit your ${listingName} review`}>
+                            Edit
+                          </a>
+                        ) : null}
+                      </td>
+                      <td>{formatDate(r.createdAt)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section class="stack stack-md" id="badges" aria-labelledby="badges-h">
+        <div class="row row-between">
+          <h2 class="h2" id="badges-h">Badges</h2>
+          <a class="small" href="/trust/reviewer-badges">
+            How badges work
+          </a>
         </div>
-      )}
+        <div class="tile-grid">
+          {REVIEWER_BADGES.flatMap((type) => {
+            const earned = badges.filter((b) => b.badge === type);
+            const step = progress[type];
+            const showStep = earned.length === 0 || (type === 'trusted' && earned[0]!.level < 3);
+            const cards = earned.length ? earned : [null];
+            return cards.map((b) => <BadgeCard type={type} badge={b} step={showStep ? step : null} />);
+          })}
+        </div>
+      </section>
+      <section class="stack stack-md" aria-labelledby="seen">
+        <h2 class="h2" id="seen">How buyers see you</h2>
+        <Card class="stack stack-sm">
+          {props.profileHandle ? (
+            <>
+              <p class="p">Your public profile shows your name, your live reviews under that name, and your badges.</p>
+              <div class="row">
+                <LinkButton href={`/reviewers/${props.profileHandle}`} kind="secondary">
+                  See your profile
+                </LinkButton>
+                <a href="/account#profile">Edit profile</a>
+              </div>
+            </>
+          ) : (
+            <>
+              <p class="p">Your public profile is off, so buyers see only the name on each review. Turn it on to show your reviews and badges together.</p>
+              <div>
+                <LinkButton href="/account#profile" kind="secondary">
+                  Turn on your profile
+                </LinkButton>
+              </div>
+            </>
+          )}
+        </Card>
+      </section>
     </div>
+  );
+}
+
+function BadgeCard(props: { type: BadgeView['badge']; badge: BadgeView | null; step: { done: number; of: number; note?: string } | null }) {
+  const { badge, step } = props;
+  return (
+    <Card class="stack stack-sm">
+      <div class="row row-between">
+        <h3 class="h3">{badge ? badge.name : BADGE_RULES[props.type].name}</h3>
+        {badge ? (
+          <Chip tone="ok" icon="check">
+            Earned {formatDate(badge.earnedAt)}
+          </Chip>
+        ) : null}
+      </div>
+      <p class="small">{BADGE_RULES[props.type].rule}</p>
+      {step ? (
+        <div class="row">
+          <Bar pct={(step.done / step.of) * 100} tone="teal" />
+          <span class="small">
+            {num(step.done)} of {num(step.of)} done
+          </span>
+        </div>
+      ) : null}
+      {step?.note ? <p class="small">{step.note}</p> : null}
+    </Card>
   );
 }
 
@@ -1214,7 +1304,17 @@ export function ReviewerPage(props: { profile: ProfileView; mine: boolean }) {
               Proof of use on {plural(p.withProof, 'review')}
             </Chip>
           ) : null}
+          {p.badges.map((b) => (
+            <Chip tone="teal" icon="star">
+              {b.name}
+            </Chip>
+          ))}
         </div>
+        {p.badges.length ? (
+          <p class="small">
+            Badges come from live reviews by rule, never from payment. <a href="/trust/reviewer-badges">How badges work</a>
+          </p>
+        ) : null}
         <p class="p">
           {plural(p.items.length, 'review')} · {plural(p.helpful, 'helpful vote')} · {plural(p.categories, 'category', 'categories')}
         </p>

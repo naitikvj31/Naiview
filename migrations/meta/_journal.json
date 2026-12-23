@@ -225,6 +225,13 @@
       "when": 1798009375851,
       "tag": "0031_account_appeals",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798010783424,
+      "tag": "0032_reviewer_badges",
+      "breakpoints": true
     }
   ]
 }

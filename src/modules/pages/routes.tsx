@@ -148,6 +148,7 @@ export function pageRoutes() {
           <li>Records of signed-in devices: 30 days after the session ends.</li>
           <li>A business team’s networks: 30 days after the team last used them.</li>
           <li>Helpful votes: until you take them back or delete your account. The network and device of a vote: 30 days after you last changed it.</li>
+          <li>Reviewer badges: while their rule holds, until you delete your account.</li>
           <li>The known-browser and time zone cookies: one year in your browser.</li>
           <li>Your shortlist and notes: until you remove them or delete your account.</li>
           <li>Scam reports: one year.</li>

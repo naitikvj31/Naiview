@@ -210,6 +210,17 @@ export function Crumbs(props: { items: { name: string; href?: string }[] }) {
   );
 }
 
+/** A number with what it counts and a short note under it, as the dashboards show them. */
+export function Stat(props: { label: string; value: number | string; note: string }) {
+  return (
+    <Card tag="div" class="stat">
+      <span class="l">{props.label}</span>
+      <span class="n">{typeof props.value === 'number' ? num(props.value) : props.value}</span>
+      <span class="l">{props.note}</span>
+    </Card>
+  );
+}
+
 /** Horizontal bar; width comes from a class (w0 to w100) so CSP can forbid inline styles. */
 export function Bar(props: { pct: number; tone?: 'star' | 'teal' }) {
   const w = Math.max(0, Math.min(100, Math.round(props.pct)));

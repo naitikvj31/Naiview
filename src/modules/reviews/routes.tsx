@@ -2,11 +2,11 @@
 import { Hono } from 'hono';
 import { randomToken } from '../../platform/crypto';
 import { bool, type FieldError, str } from '../../platform/forms';
-import { type AppEnv, type Ctx, clientIp, clientNetwork, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
+import { type AppEnv, type Ctx, cachePublic, clientIp, clientNetwork, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { displayNameFor, formatUsd } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
-import { render } from '../../views/render';
+import { absUrl, render } from '../../views/render';
 import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
 import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, type NeedRow, needsOf, searchListings } from '../catalog';
 import { requireViewer, takeFlash, withViewer } from '../identity';
@@ -18,6 +18,8 @@ import { draftProof, dropDraftProof, proofFor, saveDraftProof } from './proofs';
 import { answerRequest, requestToAnswer } from './reports';
 import { findByPublicId, isLive, repliesFor, type ReviewRow } from './repo';
 import * as svc from './service';
+import { reviewerHome } from './badges';
+import { BadgesPage } from './badge-views';
 import { reviewerProfile } from './profile';
 import { AnsweredPage, AppealPage, EditReviewPage, type FixRequest, type ListingSummary, MyReviewsPage, NoVotePage, ReportPage, ReportSentPage, RespondPage, ReviewerPage, SentPage, VotePage, WritePage } from './views';
 import { castVote, voteOf } from './votes';
@@ -137,6 +139,20 @@ export function reviewRoutes() {
       <ReviewerPage profile={profile} mine={mine} />,
     );
   });
+  r.get('/trust/reviewer-badges', (c) => {
+    cachePublic(c, 3600);
+    return render(
+      c,
+      {
+        title: 'Reviewer badges and how they’re earned | NaiView',
+        description: 'NaiView reviewer badges come from live reviews by fixed rules. Nobody can buy one, and a badge goes when its rule stops holding.',
+        canonical: absUrl(c, '/trust/reviewer-badges'),
+        robots: 'index, follow',
+      },
+      <BadgesPage />,
+    );
+  });
+
   const meta = (name: string) => ({ title: `Write a review of ${name} | NaiView`, robots: 'noindex, nofollow' as const });
 
   r.get('/write-a-review', async (c) => {
@@ -694,7 +710,13 @@ export function reviewRoutes() {
     const listings = await listingsByIds(c.var.deps.db, [...new Set(mine.map((m) => m.listingId))]);
     const byId = new Map(listings.map((l) => [l.id, l]));
     const items = mine.map((review) => ({ review, listingName: byId.get(review.listingId)?.name ?? 'Product', listingSlug: byId.get(review.listingId)?.slug ?? '' }));
-    return render(c, { title: 'My reviews | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <MyReviewsPage items={items} flash={takeFlash(c)} />);
+    const v = c.var.viewer!;
+    const home = await reviewerHome(c.var.deps, v.id);
+    return render(
+      c,
+      { title: 'My reviews | NaiView', robots: 'noindex, nofollow', tab: 'account' },
+      <MyReviewsPage items={items} home={home} firstName={v.displayName?.split(/\s+/)[0] || null} profileHandle={v.profileHandle} flash={takeFlash(c)} />,
+    );
   });
 
   return r;

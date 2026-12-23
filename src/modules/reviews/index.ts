@@ -13,6 +13,7 @@ export {
 export { decideEdit, type HeldEdit, openEditOf } from './edits';
 export { ReportPage, ReportSentPage, ReviewCard, STATUS_LABEL } from './views';
 export { profileLinksFor } from './profile';
+export { badgeHandlers, badgesExport } from './badges';
 export {
   CHANGE_REASONS, COMPANY_SIZE, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, STARS_AFTER_REPLY_DAYS, FIX_REASONS, FREQUENCY, isPublicId, labelOf, PARTS, proofLine, REJECT_REASONS, REMOVE_REASONS,
   REPLY_MAX, REPLY_MIN, REPLY_RATE, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportDecisionForm, type ReportOutcome, reviewRef, VENDOR_REASONS,

@@ -1,7 +1,7 @@
 /** Screens A03 (review queue) and A04 (decide a review). */
 import type { FieldError } from '../../platform/forms';
 import { num, plural } from '../../platform/text';
-import { Alert, Bar, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Icon, Segmented, SelectField, Stars, TextArea } from '../../views/ui';
+import { Alert, Bar, Button, Card, Chip, CsrfField, errFor, ErrorSummary, Icon, Segmented, SelectField, Stars, Stat, TextArea } from '../../views/ui';
 import type { NeedRow } from '../catalog';
 import {
   DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, FIX_REASONS, FREQUENCY, type HeldEdit, type HeldReview, labelOf, PARTS, type QueueCounts,
@@ -24,16 +24,6 @@ function why(item: QueueItem): string {
   if (item.queue.question) return 'A moderator has a question';
   if (item.review.riskScore === null) return 'The automatic checks didn’t finish';
   return REASON_TEXT[item.review.reasonCodes[0] ?? ''] ?? 'Nothing unusual';
-}
-
-function Stat(props: { label: string; value: number; note: string }) {
-  return (
-    <Card tag="div" class="stat">
-      <span class="l">{props.label}</span>
-      <span class="n">{num(props.value)}</span>
-      <span class="l">{props.note}</span>
-    </Card>
-  );
 }
 
 export function QueuePage(props: {
