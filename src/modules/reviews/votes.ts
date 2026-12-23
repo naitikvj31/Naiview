@@ -30,12 +30,12 @@ export type VoteResult =
 
 export async function castVote(
   deps: Deps,
-  input: { review: ReviewRow; listing: ListingRow; viewer: Viewer; vote: Vote | null; ipPrefix: string; deviceId: string | null },
+  input: { review: ReviewRow; listing: ListingRow; viewer: Viewer; vote: Vote | null; ipPrefix: string; deviceId: string | null; teams: string[] },
 ): Promise<VoteResult> {
   const { review, listing, viewer } = input;
   if (!isLive(review.status)) return { kind: 'not_live' };
   if (review.authorId === viewer.id) return { kind: 'own' };
-  if (isOwnCompany(viewer, listing)) return { kind: 'business' };
+  if (isOwnCompany(viewer, listing) || (listing.vendorId !== null && input.teams.includes(listing.vendorId))) return { kind: 'business' };
   const now = deps.now();
   const limit = await hitLimit(deps.db, `helpful:${viewer.id}`, VOTES_PER_HOUR, 3600, now);
   if (!limit.ok) return { kind: 'too_many', retryAfterSec: limit.retryAfterSec };

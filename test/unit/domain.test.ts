@@ -160,7 +160,7 @@ describe('claiming (section 7)', () => {
 
 describe('trust rules (section 10)', () => {
   const clean: Signals = {
-    vendorDomainMatch: false, blocked: false, accountAgeMinutes: 5000, disposableEmail: false, deviceNewToday: false,
+    vendorDomainMatch: false, ownTeamMember: false, rivalTeamMember: false, blocked: false, accountAgeMinutes: 5000, disposableEmail: false, deviceNewToday: false,
     otherAccountsOnDeviceReviewedListing7d: 0, sameNetworkReviewsOfListing7d: 0, formSeconds: 400, totalChars: 600,
     maxSimilarity: 0.1, rating: 4, recommend: 8, incentiveLanguage: false, verificationLevel: 1,
     network: 'other', ownTeamNetwork: false, rivalTeamNetwork: false, networkAuthorsToday: 0,

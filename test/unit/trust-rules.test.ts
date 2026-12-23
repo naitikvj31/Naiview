@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { REASON_TEXT, RULES, scoreSignals, type Signals } from '../../src/modules/trust/domain';
 
 const BASE: Signals = {
-  vendorDomainMatch: false, blocked: false, accountAgeMinutes: 1000, disposableEmail: false, deviceNewToday: false,
+  vendorDomainMatch: false, ownTeamMember: false, rivalTeamMember: false, blocked: false, accountAgeMinutes: 1000, disposableEmail: false, deviceNewToday: false,
   otherAccountsOnDeviceReviewedListing7d: 0, sameNetworkReviewsOfListing7d: 0, network: 'other', ownTeamNetwork: false,
   rivalTeamNetwork: false, networkAuthorsToday: 0, formSeconds: null, totalChars: 500, maxSimilarity: 0, rating: 4,
   recommend: 8, incentiveLanguage: false, verificationLevel: 1,
@@ -12,6 +12,7 @@ const BASE: Signals = {
 /** For each rule: signals that just meet it, and (for two-step rules) signals for the higher step and just under. */
 const TRIGGERS: Record<string, { low: Partial<Signals>; high?: Partial<Signals>; under?: Partial<Signals> }> = {
   R140_VENDOR_DOMAIN_MATCH: { low: { vendorDomainMatch: true } },
+  R142_TEAM_MEMBER: { low: { ownTeamMember: true } },
   R150_BLOCKED: { low: { blocked: true } },
   R120_NEW_ACCOUNT: { low: { accountAgeMinutes: 59 }, under: { accountAgeMinutes: 60 } },
   R130_DISPOSABLE_EMAIL: { low: { disposableEmail: true } },
@@ -23,6 +24,7 @@ const TRIGGERS: Record<string, { low: Partial<Signals>; high?: Partial<Signals>;
   R330_HOSTING_NETWORK: { low: { network: 'hosting' } },
   R342_OWN_TEAM_NETWORK: { low: { ownTeamNetwork: true } },
   R344_RIVAL_TEAM_NETWORK: { low: { rivalTeamNetwork: true, rating: 3, recommend: 5 }, under: { rivalTeamNetwork: true, rating: 4 } },
+  R346_RIVAL_TEAM_MEMBER: { low: { rivalTeamMember: true, rating: 3, recommend: 5 }, under: { rivalTeamMember: true, rating: 4 } },
   R250_FAST_FORM: { low: { formSeconds: 10, totalChars: 121 }, under: { formSeconds: 10, totalChars: 120 } },
   R204_NEAR_DUPLICATE: { low: { maxSimilarity: 0.6 }, high: { maxSimilarity: 0.85 }, under: { maxSimilarity: 0.59 } },
   R230_INCENTIVE_LANGUAGE: { low: { incentiveLanguage: true } },

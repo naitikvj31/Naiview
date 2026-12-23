@@ -64,6 +64,8 @@ interface Sending {
   ipPrefix: string;
   network: { asn: number | null; country: string | null };
   deviceId: string | null;
+  /** Businesses the writer is on the team of, or asking to join. */
+  teams: string[];
 }
 
 /** Shares the hourly limit with sending reviews, so edits are no way around it. */
@@ -119,6 +121,7 @@ export async function sendEdit(deps: Deps, input: Sending): Promise<EditResult> 
     network: networkKind(input.network.asn, input.network.country),
     deviceHash: input.deviceId ? await keys.hash('device', input.deviceId) : null,
     formSeconds: null,
+    teams: input.teams,
   };
   try {
     const status = await db.transaction(async (tx): Promise<EditStatus> => {

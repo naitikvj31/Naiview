@@ -57,7 +57,7 @@ test('three accounts on one network form a cluster a senior can mark normal', as
   if (await menu.isVisible()) await menu.click();
   await page.locator('a[href="/trust-rules"]:visible').first().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Trust rules');
-  await expect(page.getByRole('region', { name: 'Rules, in the order they run' }).locator('tbody tr')).toHaveCount(16);
+  await expect(page.getByRole('region', { name: 'Rules, in the order they run' }).locator('tbody tr')).toHaveCount(18);
   await expect(page.getByRole('region', { name: 'How the score decides' })).toContainText('a person reads every review');
   await checkPage(page);
   w.expectClean();

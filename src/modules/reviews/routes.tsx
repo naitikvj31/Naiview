@@ -2,6 +2,7 @@
 import { Hono } from 'hono';
 import { randomToken } from '../../platform/crypto';
 import { bool, type FieldError, str } from '../../platform/forms';
+import type { Deps } from '../../platform/deps';
 import { type AppEnv, type Ctx, cachePublic, clientIp, clientNetwork, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { displayNameFor, formatUsd } from '../../platform/text';
@@ -124,8 +125,19 @@ function writable(l: ListingRow | undefined): l is ListingRow {
   return !!l && (l.state === 'claimed' || l.state === 'unclaimed');
 }
 
-export function reviewRoutes() {
+export interface ReviewFeeds {
+  /** Businesses a person is on the team of, or asking to join. Their products are theirs: no reviews, votes or member reports. */
+  teams: (deps: Deps, userId: string) => Promise<string[]>;
+}
+
+export function reviewRoutes(feeds: ReviewFeeds) {
   const r = new Hono<AppEnv>();
+  /** Why this person can't act as a buyer on this listing: their email is at the company, or they're on its team. */
+  const insider = async (c: Ctx, l: ListingRow): Promise<'domain' | 'team' | null> => {
+    const viewer = c.var.viewer!;
+    if (isOwnCompany(viewer, l)) return 'domain';
+    return l.vendorId !== null && (await feeds.teams(c.var.deps, viewer.id)).includes(l.vendorId) ? 'team' : null;
+  };
 
   // Public reviewer profiles (B07). Kept out of search engines, and never cached: turning one off takes it down at once.
   r.get('/reviewers/:handle', withViewer, async (c) => {
@@ -202,7 +214,8 @@ export function reviewRoutes() {
     if (!writable(l)) return notFound(c);
     const viewer = c.var.viewer!;
     const [sum, needs] = await Promise.all([summary(c, l), needsOf(c.var.deps.db, l.primaryCategoryId)]);
-    if (isOwnCompany(viewer, l)) {
+    const inside = await insider(c, l);
+    if (inside) {
       return render(
         c,
         meta(l.name),
@@ -212,8 +225,8 @@ export function reviewRoutes() {
           </span>
           <h1 class="h1">You can’t review {l.name}</h1>
           <p class="sub">
-            You’re signed in with an email at {viewer.emailDomain}, which is {l.companyName}’s own domain. People can’t review their own company’s
-            products. Your business account is where you manage {l.name}’s page instead.
+            {inside === 'domain' ? `You’re signed in with an email at ${viewer.emailDomain}, which is ${l.companyName}’s own domain.` : `You’re on ${l.companyName}’s team on NaiView.`}{' '}
+            People can’t review their own company’s products. Your business account is where you manage {l.name}’s page instead.
           </p>
           <LinkButton href="/business">Go to your business account</LinkButton>
         </div>,
@@ -295,6 +308,7 @@ export function reviewRoutes() {
       network: clientNetwork(c),
       deviceId: deviceId(c),
       invite,
+      teams: await feeds.teams(deps, viewer.id),
     };
     const result = fix ? await svc.resubmitReview(deps, fix.review, sending) : await svc.submitReview(deps, sending);
     if (result.kind === 'own_company') return c.redirect(`/products/${l.slug}/write`, 303);
@@ -410,6 +424,7 @@ export function reviewRoutes() {
       ipPrefix: ipPrefix(clientIp(c)),
       network: clientNetwork(c),
       deviceId: deviceId(c),
+      teams: await feeds.teams(deps, c.var.viewer!.id),
     });
     if (result.kind === 'sent') return c.redirect(`/account/reviews/${found.publicId}/edit?sent=${result.status}`, 303);
     if (result.kind === 'rate_limited') return tooMany(c, result.retryAfterSec, 'reviews');
@@ -542,7 +557,7 @@ export function reviewRoutes() {
   const REPORT_META = { title: 'Report a review | NaiView', robots: 'noindex, nofollow' } as const;
 
   /** The writer, or the business itself: explain where to go instead. Null when this person may report. */
-  function cannotReport(c: Ctx, review: ReviewRow, l: ListingRow) {
+  async function cannotReport(c: Ctx, review: ReviewRow, l: ListingRow) {
     const viewer = c.var.viewer!;
     if (review.authorId === viewer.id) {
       return render(
@@ -559,7 +574,8 @@ export function reviewRoutes() {
         403,
       );
     }
-    if (isOwnCompany(viewer, l)) {
+    const inside = await insider(c, l);
+    if (inside) {
       const claimed = l.state === 'claimed';
       return render(
         c,
@@ -570,8 +586,8 @@ export function reviewRoutes() {
           </span>
           <h1 class="h1">Report it from your business account</h1>
           <p class="sub">
-            You’re signed in with an email at {viewer.emailDomain}, which is {l.companyName}’s own domain. Businesses report reviews of their own
-            listings from their business account, where the Trust desk can see the records you checked.
+            {inside === 'domain' ? `You’re signed in with an email at ${viewer.emailDomain}, which is ${l.companyName}’s own domain.` : `You’re on ${l.companyName}’s team on NaiView.`}{' '}
+            Businesses report reviews of their own listings from their business account, where the Trust desk can see the records you checked.
           </p>
           <LinkButton href={claimed ? `/business/listings/${l.slug}/reviews/${review.publicId}/report` : `/business/claim/${l.slug}`}>
             {claimed ? 'Report from your business account' : `Claim ${l.name} first`}
@@ -607,7 +623,7 @@ export function reviewRoutes() {
   r.get('/reviews/:publicId/report', requireViewer(), async (c) => {
     const t = await reportTarget(c);
     if (!t) return notFound(c);
-    const blocked = cannotReport(c, t.review, t.listing);
+    const blocked = await cannotReport(c, t.review, t.listing);
     if (blocked) return blocked;
     const mine = await svc.reportOf(c.var.deps, t.review.id, c.var.viewer!.id);
     if (!mine) return reportForm(c, t);
@@ -617,7 +633,7 @@ export function reviewRoutes() {
   r.post('/reviews/:publicId/report', requireViewer(), async (c) => {
     const t = await reportTarget(c);
     if (!t) return notFound(c);
-    const blocked = cannotReport(c, t.review, t.listing);
+    const blocked = await cannotReport(c, t.review, t.listing);
     if (blocked) return blocked;
     const body = await c.req.parseBody();
     const form = { reason: str(body, 'reason', 40), details: str(body, 'details', 2000) };
@@ -653,7 +669,7 @@ export function reviewRoutes() {
     if (!t) return notFound(c);
     const viewer = c.var.viewer!;
     if (t.review.authorId === viewer.id) return cannotVote(c, 'own', t.listing);
-    if (isOwnCompany(viewer, t.listing)) return cannotVote(c, 'business', t.listing);
+    if (await insider(c, t.listing)) return cannotVote(c, 'business', t.listing);
     const mine = await voteOf(c.var.deps.db, t.review.id, viewer.id);
     const saved = SAVED.find((s) => s === c.req.query('saved')) ?? null;
     return render(
@@ -684,6 +700,7 @@ export function reviewRoutes() {
       vote: asked === 'none' ? null : asked,
       ipPrefix: ipPrefix(clientIp(c)),
       deviceId: deviceId(c),
+      teams: await feeds.teams(c.var.deps, c.var.viewer!.id),
     });
     if (result.kind === 'not_live') return notFound(c);
     if (result.kind === 'own' || result.kind === 'business') return cannotVote(c, result.kind, t.listing);

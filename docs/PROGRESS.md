@@ -528,6 +528,12 @@ Sources of truth:
   - The help center shows the same status line, and the footer links the page. Every post is audited; incidents go 400 days after they end.
   - Not built, and not claimed on the page: checks from outside NaiView, a separate host for the page, email and webhook updates.
   - Checks: 970 tests, 570 browser tests (289 desktop, 281 phone), Selenium 492 checks in Firefox and 617 in Chrome. Lighthouse 100 on all 20 runs, /status included at 151.9 KB; other public pages unchanged (product page 209.7 KB, script 16.2 KB). Worker 818.7 KiB gzip.
+- [x] A business's own team can't act as its buyers, 2026-12-23 (a gap found while checking the sign-up page J01). Before, only an email at the company's domain was stopped, so an owner or editor signed in with a personal address could review their own product, vote its reviews helpful or report them as a buyer.
+  - Anyone on the business's team on NaiView, or asking to join it, now gets the same answer as a company email on the write page, the helpful vote and the report form. People who left the team are free again.
+  - The trust check has two new rules: R142 rejects a review from the business's own team at once (for edits too, and for anyone who joins after starting), and R346 sends 3 stars or fewer from someone on a rival's team in the same category to a person (40 points). The Trust rules page lists 18 rules.
+  - reviews gets the teams from vendors through `reviewRoutes({ teams })`, a required argument, so the check can't be left unwired.
+  - Not changed: reviews written before someone joined a team stay up; suggestions may still list a team's own product, and opening it says why it can't be reviewed.
+  - Checks: 974 tests, 570 browser tests (289 desktop, 281 phone), Selenium 492 checks in Firefox and 617 in Chrome. Lighthouse 100 on all 20 runs, pages unchanged (product page 209.7 KB, script 16.2 KB). Worker 819.0 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

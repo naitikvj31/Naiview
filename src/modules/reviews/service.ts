@@ -49,6 +49,8 @@ interface Sending {
   deviceId: string | null;
   /** The invite link it came through, if the form says so. Only invites checks that it really is this person's. */
   invite?: string | null;
+  /** Businesses the writer is on the team of, or asking to join. */
+  teams: string[];
 }
 
 /** What the writer says, as columns: the same for a new review and for one sent again after a fix. */
@@ -98,7 +100,7 @@ export async function submitReview(deps: Deps, input: Sending): Promise<SubmitRe
   const { viewer, listing, review } = input;
   const now = deps.now();
 
-  if (isOwnCompany(viewer, listing)) return { kind: 'own_company' };
+  if (isOwnCompany(viewer, listing) || (listing.vendorId !== null && input.teams.includes(listing.vendorId))) return { kind: 'own_company' };
   const existing = await repo.findOpenByAuthor(db, listing.id, viewer.id);
   if (existing) return { kind: 'already', publicId: existing.publicId };
 
@@ -140,7 +142,7 @@ export async function submitReview(deps: Deps, input: Sending): Promise<SubmitRe
     throw err;
   }
 
-  const status = await screen(deps, { id, listing, viewer, review, ...from, hasProof });
+  const status = await screen(deps, { id, listing, viewer, review, ...from, hasProof, teams: input.teams });
   return { kind: 'ok', publicId, status };
 }
 
@@ -163,7 +165,7 @@ export async function resubmitReview(deps: Deps, before: ReviewRow, input: Sendi
   });
   if (hasProof === null) return { kind: 'already', publicId: before.publicId };
   // A review that was live once and came down after a report goes back up only when a person says so.
-  const status = await screen(deps, { id: before.id, listing, viewer, review, ...from, hasProof, personFirst: before.publishedAt !== null });
+  const status = await screen(deps, { id: before.id, listing, viewer, review, ...from, hasProof, personFirst: before.publishedAt !== null, teams: input.teams });
   return { kind: 'ok', publicId: before.publicId, status };
 }
 
@@ -181,6 +183,7 @@ async function screen(
     formSeconds: number | null;
     hasProof: boolean;
     personFirst?: boolean;
+    teams: string[];
   },
 ): Promise<ReviewStatus> {
   const { db } = deps;

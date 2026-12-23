@@ -25,7 +25,7 @@ import { privacyHandlers, privacyRoutes, sweepPrivacy } from './modules/privacy'
 import { promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
 import { accessGate, staffRoutes, sweepStaff } from './modules/staff';
-import { sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
+import { insiderOf, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
@@ -218,7 +218,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', passkeyRoutes());
   app.route('/', supportRoutes());
   app.route('/', privacyRoutes());
-  app.route('/', reviewRoutes());
+  app.route('/', reviewRoutes({ teams: insiderOf }));
   app.route('/', vendorRoutes({ buyers: buyerActivity }));
   app.route('/', commerceRoutes());
   app.route('/', invitesRoutes());

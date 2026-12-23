@@ -6,6 +6,8 @@ export const MODEL_VERSION = 'rules-v0';
 export interface Signals {
   /** Hard rules act before any score. */
   vendorDomainMatch: boolean;
+  /** On the business's team on NaiView, or asking to join it. */
+  ownTeamMember: boolean;
   blocked: boolean;
   /** Behaviour and account. */
   accountAgeMinutes: number;
@@ -17,6 +19,8 @@ export interface Signals {
   network: NetworkKind;
   ownTeamNetwork: boolean;
   rivalTeamNetwork: boolean;
+  /** On the team of another business with a product in the same category. */
+  rivalTeamMember: boolean;
   /** Other accounts that reviewed anything from this network in the last 24 hours. */
   networkAuthorsToday: number;
   formSeconds: number | null;
@@ -44,6 +48,7 @@ export interface Score {
 /** Plain-language explanations shown to the reviewer for each reason code. */
 export const REASON_TEXT: Record<string, string> = {
   R140_VENDOR_DOMAIN_MATCH: 'Your email is at the same company as the product. People can’t review their own company’s products.',
+  R142_TEAM_MEMBER: 'You’re on this business’s team on NaiView. People can’t review their own company’s products.',
   R150_BLOCKED: 'This account can’t post reviews right now.',
   R120_NEW_ACCOUNT: 'The account is very new.',
   R130_DISPOSABLE_EMAIL: 'The email address is from a throwaway email service.',
@@ -58,6 +63,7 @@ export const REASON_TEXT: Record<string, string> = {
   R332_TOR: 'It was sent through Tor, which hides where it came from.',
   R342_OWN_TEAM_NETWORK: 'The business’s own team used the same network recently.',
   R344_RIVAL_TEAM_NETWORK: 'A rival business’s team used the same network recently.',
+  R346_RIVAL_TEAM_MEMBER: 'You’re on the team of another business in the same category.',
   R410_RATING_TEXT_MISMATCH: 'The stars and the 0 to 10 answer disagree.',
 };
 
@@ -80,6 +86,7 @@ export interface RuleInfo {
 
 export const RULES: readonly RuleInfo[] = [
   { code: 'R140_VENDOR_DOMAIN_MATCH', when: 'The reviewer’s email is at the company that makes the product', points: [100], hard: true },
+  { code: 'R142_TEAM_MEMBER', when: 'The reviewer is on the business’s team on NaiView, or asking to join it', points: [100], hard: true },
   { code: 'R150_BLOCKED', when: 'The account or its device is on the blocklist', points: [100], hard: true },
   { code: 'R120_NEW_ACCOUNT', when: 'The account is under an hour old', points: [6] },
   { code: 'R130_DISPOSABLE_EMAIL', when: 'The email is from a throwaway email service', points: [2] },
@@ -91,6 +98,7 @@ export const RULES: readonly RuleInfo[] = [
   { code: 'R330_HOSTING_NETWORK', when: 'It came from a data centre or hosting network', points: [22] },
   { code: 'R342_OWN_TEAM_NETWORK', when: 'The business’s own team used this network in the last 30 days', points: [30] },
   { code: 'R344_RIVAL_TEAM_NETWORK', when: '3 stars or fewer, from a network a rival’s team used in the last 30 days', points: [25] },
+  { code: 'R346_RIVAL_TEAM_MEMBER', when: '3 stars or fewer, from someone on the team of another business in the same category', points: [40] },
   { code: 'R250_FAST_FORM', when: 'Over 12 characters a second, across the whole form', points: [8] },
   { code: 'R204_NEAR_DUPLICATE', when: 'The text is 60% like another review', points: [25, 40], more: 'it is 85% alike' },
   { code: 'R230_INCENTIVE_LANGUAGE', when: 'The text mentions a reward for writing it', points: [15] },
@@ -123,8 +131,9 @@ export function scoreSignals(s: Signals, stage: TrustStage): Score {
   const add = (code: string, points: number) => reasons.push({ code, points });
 
   if (s.vendorDomainMatch) add('R140_VENDOR_DOMAIN_MATCH', 100);
+  if (s.ownTeamMember) add('R142_TEAM_MEMBER', 100);
   if (s.blocked) add('R150_BLOCKED', 100);
-  const hard = s.vendorDomainMatch || s.blocked;
+  const hard = s.vendorDomainMatch || s.ownTeamMember || s.blocked;
 
   if (s.accountAgeMinutes < 60) add('R120_NEW_ACCOUNT', 6);
   if (s.disposableEmail) add('R130_DISPOSABLE_EMAIL', 2);
@@ -138,6 +147,8 @@ export function scoreSignals(s: Signals, stage: TrustStage): Score {
   else if (s.network === 'hosting') add('R330_HOSTING_NETWORK', 22);
   if (s.ownTeamNetwork) add('R342_OWN_TEAM_NETWORK', 30);
   if (s.rivalTeamNetwork && s.rating <= 3) add('R344_RIVAL_TEAM_NETWORK', 25);
+  // A rival's low rating is not proof of anything: a person reads it.
+  if (s.rivalTeamMember && s.rating <= 3) add('R346_RIVAL_TEAM_MEMBER', 40);
   if (s.formSeconds !== null && s.formSeconds > 0 && s.totalChars / s.formSeconds > 12) add('R250_FAST_FORM', 8);
   if (s.maxSimilarity >= 0.6) add('R204_NEAR_DUPLICATE', s.maxSimilarity >= 0.85 ? 40 : 25);
   if (s.incentiveLanguage) add('R230_INCENTIVE_LANGUAGE', 15);

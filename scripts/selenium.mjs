@@ -460,7 +460,7 @@ async function journeys(name) {
       if (clusterLinks.length) { await tap(clusterLinks[0]); await see('Reviews in this cluster', 'a cluster lists its reviews'); await see('Mark as normal', 'a trust lead may mark it normal'); }
       else { await see('No open clusters.', 'no cluster yet'); check('a trust lead may mark one normal (none to mark)', true); }
       await d.get(new URL(await d.getCurrentUrl()).origin + '/trust-rules'); await see('<h1 class="h1">Trust rules</h1>', 'the trust rules page opens');
-      check('it lists all 16 rules', (await d.findElements(By.css('section[aria-label="Rules, in the order they run"] tbody tr'))).length === 16);
+      check('it lists all 18 rules', (await d.findElements(By.css('section[aria-label="Rules, in the order they run"] tbody tr'))).length === 18);
       part = 'team';
       await d.get(new URL(await d.getCurrentUrl()).origin + '/signin/role?next=/team');
       await click('label:has(input[name=role][value=admin])'); await button('Continue');

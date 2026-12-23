@@ -204,6 +204,11 @@ export async function ownedAlone(deps: Pick<Deps, 'db'>, userId: string): Promis
   return alone.filter((n): n is string => n !== null);
 }
 
+/** Businesses the person is on the team of, or asking to join: their products are off limits for reviews and votes. */
+export async function insiderOf(deps: Pick<Deps, 'db'>, userId: string): Promise<string[]> {
+  return (await repo.membershipsOf(deps.db, userId)).filter((m) => m.status !== 'removed').map((m) => m.vendorId);
+}
+
 /** The business teams part of a data download. */
 export async function teamsOf(deps: Pick<Deps, 'db'>, userId: string) {
   return (await repo.membershipsOf(deps.db, userId)).map((m) => ({ business: m.vendor.name, domain: m.vendor.domain, role: m.role, status: m.status, since: m.createdAt.toISOString() }));

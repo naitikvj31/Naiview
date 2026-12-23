@@ -20,6 +20,17 @@ export interface Scored {
   network: NetworkKind;
   deviceHash: string | null;
   formSeconds: number | null;
+  /** Businesses the writer is on the team of, or asking to join, on NaiView. */
+  teams: string[];
+}
+
+/** True when any of these businesses, other than the product's own, has a product in its category. */
+async function anyRival(tx: Db, vendorIds: string[], listing: ListingRow): Promise<boolean> {
+  for (const vendorId of vendorIds) {
+    if (vendorId === listing.vendorId) continue;
+    if ((await listingsOfVendor(tx, vendorId)).some((l) => l.primaryCategoryId === listing.primaryCategoryId)) return true;
+  }
+  return false;
 }
 
 export async function signalsFor(deps: Pick<Deps, 'keys' | 'now'>, tx: Db, r: Scored): Promise<Signals> {
@@ -37,14 +48,7 @@ export async function signalsFor(deps: Pick<Deps, 'keys' | 'now'>, tx: Db, r: Sc
   const networkAuthorsToday = await repo.countNetworkAuthorsSince(tx, r.ipPrefixHash, r.viewer.id, new Date(now.getTime() - 86_400_000));
   const teams = await teamsOnNetwork(tx, r.ipPrefixHash, now);
   const ownTeamNetwork = r.listing.vendorId !== null && teams.includes(r.listing.vendorId);
-  let rivalTeamNetwork = false;
-  for (const vendorId of teams) {
-    if (vendorId === r.listing.vendorId) continue;
-    if ((await listingsOfVendor(tx, vendorId)).some((l) => l.primaryCategoryId === r.listing.primaryCategoryId)) {
-      rivalTeamNetwork = true;
-      break;
-    }
-  }
+  const rivalTeamNetwork = await anyRival(tx, teams, r.listing);
   const text = `${r.words.likes}\n${r.words.dislikes}\n${r.words.problem}`;
   const mine = shingles(text);
   let maxSimilarity = 0;
@@ -55,6 +59,8 @@ export async function signalsFor(deps: Pick<Deps, 'keys' | 'now'>, tx: Db, r: Sc
   const blockHashes = [await deps.keys.hash('user', r.viewer.id), ...(r.deviceHash ? [r.deviceHash] : [])];
   return {
     vendorDomainMatch: isOwnCompany(r.viewer, r.listing),
+    ownTeamMember: r.listing.vendorId !== null && r.teams.includes(r.listing.vendorId),
+    rivalTeamMember: await anyRival(tx, r.teams, r.listing),
     blocked: await isBlocked(tx, blockHashes, now),
     accountAgeMinutes: (now.getTime() - r.viewer.createdAt.getTime()) / 60_000,
     disposableEmail: isDisposableEmailDomain(r.viewer.emailDomain),
