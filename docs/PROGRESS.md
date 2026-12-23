@@ -395,6 +395,14 @@ Sources of truth:
   - The script is 2.3 KB gzip, loads after the page, draws inside its own shadow root so the website's styles don't touch it, writes every word as text, links only to NaiView, and sends no cookies. Any website may read the data; it is cached at the edge with the listing.
   - Not built: the testimonials API with keys, and webhooks.
   - Checks: 740 tests, 536 browser tests (272 desktop, 264 phone; one puts the code on another website on another address), Selenium 320 checks in Firefox and 379 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 687.5 KiB gzip.
+- [x] Review links (L01, L02, L04): Invite customers › Review links on the business dashboard, `/business/listings/{listing}/review-links`, and `/r/{code}` for the customer. Desk: Review link bursts.
+  - Four types: open link, QR code for print, event link (30 days at most, 50 reviews a day) and sales-rep link. A name only the team sees, 1 to 365 days, and an optional limit of 1 to 10,000 reviews.
+  - The code looks like `PTN-7K2Q9D4M`: three letters of the product, four random characters and four of signature, so a wrong or edited code is turned away without a database lookup. Wrong codes count towards the same per-network limit as one-time links.
+  - The business sees opens, reviews started and reviews published for each link, never who opened it or a rating before it is published. A review written through a working link shows “Invited by the business”.
+  - Past 20 opens a minute from one network, the link slows down for that network. 40 opens from one network in ten minutes pause it for everyone; the business keeps it paused or resumes it, and the Trust desk reads the reviews written from it and marks it checked.
+  - The person who opens it sees the open, paused, ended, full or conflict-of-interest page (L04). Nothing about who opened a link is stored; the network is a keyed hash in a rate-limit counter, kept a day at most.
+  - Not built: asking for an order number, and incentive campaigns (section 38). The print kit's QR code still points to `/w/{listing}` and its reviews stay organic.
+  - Checks: 755 tests, 538 browser tests (273 desktop, 265 phone), Selenium 340 checks in Firefox and 399 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 697.1 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -416,6 +424,7 @@ Sources of truth:
 - reviews owns the public reviewer profile (B07) and asks identity whose profile a code is. app.tsx clears product pages on `profile.changed`.
 - safety imports staff: “Is this really NaiView?” (Y06) and the Grievance Officer (Y07). desk imports safety for its Scam reports and Grievances pages.
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
+- desk imports invites for Review link bursts. invites never imports desk.
 - privacy also imports shortlists, to put it in the download and erase it.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.

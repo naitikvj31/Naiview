@@ -176,6 +176,18 @@ export async function countLive(db: Db, ids: string[]): Promise<number> {
   return row?.n ?? 0;
 }
 
+/** Public ids and states of these reviews, for desk links. */
+export async function publicIdsOf(db: Db, ids: string[]): Promise<{ id: string; publicId: string; status: ReviewStatus }[]> {
+  if (!ids.length) return [];
+  return db.select({ id: reviews.id, publicId: reviews.publicId, status: reviews.status }).from(reviews).where(inArray(reviews.id, ids));
+}
+
+/** Which of these reviews are live now. */
+export async function liveAmong(db: Db, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  return (await db.select({ id: reviews.id }).from(reviews).where(and(inArray(reviews.id, ids), inArray(reviews.status, LIVE)))).map((r) => r.id);
+}
+
 export type SortKey = 'recent' | 'helpful' | 'highest' | 'lowest';
 
 export interface ListOpts {

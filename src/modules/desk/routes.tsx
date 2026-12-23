@@ -18,6 +18,7 @@ import { peopleRoutes } from './people-routes';
 import { teamRoutes } from './team-routes';
 import { helpDeskRoutes } from './help-routes';
 import { grievanceRoutes } from './grievance-routes';
+import { linkBurstRoutes } from './link-routes';
 import { scamRoutes } from './scam-routes';
 import { CATALOG, DECIDERS, decider, shell } from './shell';
 import { EMPTY_REPORT_FORM, ReportCasePage, type ReportFormValues, ReportsPage } from './report-views';
@@ -291,6 +292,7 @@ export function deskRoutes() {
 
   r.route('/', catalogRoutes());
   r.route('/', scamRoutes());
+  r.route('/', linkBurstRoutes());
   r.route('/', grievanceRoutes());
   r.route('/', helpDeskRoutes());
   r.route('/', auditRoutes());

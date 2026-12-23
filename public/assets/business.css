@@ -37,3 +37,4 @@
   .print-sheet-inserts { grid-template-columns: repeat(2, 9cm); }
   .print-insert, .print-standee { break-inside: avoid; }
 }
+.share-qr { width: 180px; }

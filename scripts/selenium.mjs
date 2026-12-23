@@ -263,7 +263,14 @@ async function journeys(name) {
     await pick('layout', 'carousel'); await pick('min', '4'); await button('Update preview');
     await at(/layout=carousel&min=4/, 'the preview follows the choice');
     check('the widget code carries the choice', (await (await $('#code-widget')).getAttribute('value')).includes('data-layout="carousel" data-min="4"'));
+    await d.get(O + '/business/listings/patang-crm'); await link('Review links'); await at(/\/review-links$/, 'review links page'); await sound('review links page');
+    await link('New link'); await sound('new review link page');
+    await type('#f-name', `Shop counter ${name}`); await pick('kind', 'qr'); await type('#f-days', '30'); await button('Create link');
+    await see('Link ready', 'a review link is made'); await sound('review link page');
+    const shareUrl = await (await $('#share-url')).getAttribute('value');
+    check('the review link has a signed code', /\/r\/[A-Z]{3}-[0-9A-HJKMNP-TV-Z]{8}$/.test(shareUrl), shareUrl);
     await signOut();
+    await d.get(shareUrl); await see('Start my review', 'a customer opens the review link'); await sound('review link landing');
 
     part = 'claim';
     await d.get(`${O}/business/claim/${T.claim}`); await at(/\/signin/, 'claiming asks to sign in');

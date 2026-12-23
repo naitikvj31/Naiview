@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, jsonb, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const invites = pgSchema('invites');
 
@@ -87,3 +87,69 @@ export const inviteStops = invites.table('stops', {
   emailHash: text('email_hash').primaryKey(),
   at: ts('at').notNull(),
 });
+
+export const SHARE_STATUSES = ['live', 'paused', 'ended'] as const;
+export type ShareStatus = (typeof SHARE_STATUSES)[number];
+
+/**
+ * Review links and QR codes anyone who used the product can open (section 37). The code is printed on counters and
+ * invoices, so it is stored as it is; its last four characters are a signature, so it can't be guessed or edited.
+ * Nothing here says who opened a link.
+ */
+export const shareLinks = invites.table(
+  'share_links',
+  {
+    id: uuid('id').primaryKey(),
+    listingId: uuid('listing_id').notNull(),
+    vendorId: uuid('vendor_id').notNull(),
+    createdBy: uuid('created_by').notNull(),
+    /** Seen by the business's team only. */
+    name: text('name').notNull(),
+    kind: text('kind').notNull(),
+    code: text('code').notNull().unique(),
+    status: text('status').notNull().default('live').$type<ShareStatus>(),
+    pausedBy: text('paused_by'),
+    pausedAt: ts('paused_at'),
+    maxReviews: integer('max_reviews'),
+    createdAt: ts('created_at').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    endedAt: ts('ended_at'),
+    /** The last burst, for the Trust desk, until someone there marks it checked. */
+    burstAt: ts('burst_at'),
+    burstOpens: integer('burst_opens'),
+    checkedAt: ts('checked_at'),
+    checkedBy: uuid('checked_by'),
+  },
+  (t) => [
+    check('share_links_kind_ck', sql`${t.kind} in ('open','qr','event','rep')`),
+    check('share_links_status_ck', sql`${t.status} in ('live','paused','ended')`),
+    check('share_links_paused_by_ck', sql`${t.pausedBy} is null or ${t.pausedBy} in ('burst','business')`),
+    check('share_links_max_ck', sql`${t.maxReviews} is null or ${t.maxReviews} between 1 and 10000`),
+    index('share_links_listing_idx').on(t.listingId, t.createdAt),
+    index('share_links_open_idx').on(t.expiresAt).where(sql`${t.status} <> 'ended'`),
+    index('share_links_burst_idx').on(t.burstAt).where(sql`${t.burstAt} is not null`),
+  ],
+);
+
+/** Opens and starts per link per day (UTC). Counts only. */
+export const shareLinkDays = invites.table(
+  'share_link_days',
+  {
+    linkId: uuid('link_id').notNull(),
+    day: text('day').notNull(),
+    opens: integer('opens').notNull().default(0),
+    started: integer('started').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.linkId, t.day] })],
+);
+
+/** Reviews written through a review link. The review itself says “Invited by the business”. */
+export const shareLinkReviews = invites.table(
+  'share_link_reviews',
+  {
+    reviewId: uuid('review_id').primaryKey(),
+    linkId: uuid('link_id').notNull(),
+    at: ts('at').notNull(),
+  },
+  (t) => [index('share_link_reviews_link_idx').on(t.linkId, t.at)],
+);

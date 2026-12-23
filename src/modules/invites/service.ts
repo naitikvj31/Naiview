@@ -11,6 +11,7 @@ import { listingById, type ListingRow } from '../catalog';
 import { emailKey, emailKeyOf, recipientOf } from '../identity';
 import { countLive, markInvited } from '../reviews';
 import { type Customer, daytimeIn, INVITE, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
+import { attachReview, endShareLinks, shareById } from './share-service';
 import { inviteBatches, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
 
 const DAY = 86_400_000;
@@ -589,11 +590,17 @@ export const invitesHandlers: Record<string, Handler> = {
     if (!link?.emailEnc || !link.firstNameEnc) return;
     await sendEmail(deps, await deps.keys.decrypt(link.emailEnc), 'E06', { firstName: await deps.keys.decrypt(link.firstNameEnc) });
   },
-  // A review sent from an invite counts as invited only if its writer is the person the business invited.
+  // A review sent from an invite counts as invited only if its writer is the person the business invited. One sent
+  // from a review link counts while that link works, whoever opened it: the link was shared for anyone.
   'review.submitted': async (deps, p) => {
     if (typeof p.invite !== 'string' || typeof p.authorId !== 'string' || typeof p.reviewId !== 'string') return;
     const [link] = await deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, p.invite)).limit(1);
-    if (!link || link.listingId !== p.listingId || !(await isFor(deps, link, p.authorId))) return;
+    if (!link) {
+      const share = await shareById(deps, p.invite);
+      if (share && share.listingId === p.listingId) await attachReview(deps, share, p.reviewId);
+      return;
+    }
+    if (link.listingId !== p.listingId || !(await isFor(deps, link, p.authorId))) return;
     const now = deps.now();
     if (link.status === 'open' && link.expiresAt > now) {
       const took = await deps.db
@@ -665,5 +672,5 @@ export async function sweepInvites(deps: Deps): Promise<Record<string, number>> 
     .delete(inviteSends)
     .where(lte(inviteSends.at, new Date(now.getTime() - 31 * DAY)))
     .returning({ one: sql<number>`1` });
-  return { invitesEnded: ended.length, invitesReminded: reminded, invitesScrubbed: scrubbed.length, inviteDrafts: drafts.length, inviteSends: sends.length };
+  return { invitesEnded: ended.length, invitesReminded: reminded, invitesScrubbed: scrubbed.length, inviteDrafts: drafts.length, inviteSends: sends.length, reviewLinksEnded: await endShareLinks(deps) };
 }

@@ -308,10 +308,13 @@ export function vendorRoutes() {
           </Card>
           <Card>
             <h2 class="h2">Invite customers</h2>
-            <p class="p">Send customers a link that works once. Every review is checked before it goes live.</p>
+            <p class="p">Send customers a link that works once, or share a review link and QR code with everyone. Every review is checked before it goes live.</p>
             <div class="row">
               <LinkButton href={`/business/listings/${l.slug}/invites`} icon="mail">
                 Invite customers
+              </LinkButton>
+              <LinkButton href={`/business/listings/${l.slug}/review-links`} kind="secondary" icon="link">
+                Review links
               </LinkButton>
               <LinkButton href={`/business/listings/${l.slug}/print`} kind="secondary" icon="file">
                 Print kit

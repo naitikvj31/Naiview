@@ -243,3 +243,98 @@ export function checkWording(raw: string): string[] {
   if (n > PRINT.wordingMax) problems.push(`Keep it to ${PRINT.wordingMax} characters so it fits. You have ${n}.`);
   return problems;
 }
+
+// ---- Review links (section 37) ------------------------------------------------------------------------------
+
+export const SHARE = {
+  nameMin: 3,
+  nameMax: 40,
+  daysMax: 365,
+  eventDaysMax: 30,
+  reviewsMax: 10_000,
+  eventPerDay: 50,
+  /** Live or paused links per product. */
+  liveMax: 50,
+  /** Opens a minute from one network before the link slows down for it. */
+  opensPerMinute: 20,
+  /** Opens from one network in ten minutes that pause the link. */
+  burst: 40,
+  burstWindowSec: 600,
+  startsPer10Min: 20,
+} as const;
+
+export const SHARE_KINDS = [
+  ['open', 'Open link'],
+  ['qr', 'QR code for print'],
+  ['event', 'Event link'],
+  ['rep', 'Sales-rep link'],
+] as const;
+export type ShareKind = (typeof SHARE_KINDS)[number][0];
+
+export const SHARE_KIND_HELP: Record<ShareKind, string> = {
+  open: 'Anyone with the link can start a review. Their review shows Proof of use only if they add an invoice.',
+  qr: 'For counters, packaging and invoices. Check your wording in the print kit before printing.',
+  event: 'For stalls and meetups: 30 days at most, and 50 reviews a day.',
+  rep: 'Name it after the rep, like “Rahul’s customers”. Only your team sees the name.',
+};
+
+export const SHARE_MSG = {
+  name: 'Give the link a name of 3 to 40 characters, like “Shop counter QR”.',
+  kind: 'Choose a type of link.',
+  days: 'Enter a number of days from 1 to 365.',
+  eventDays: 'Event links work for 30 days at most. Enter 1 to 30.',
+  max: 'Enter a whole number from 1 to 10,000, or leave it empty for no limit.',
+  tooMany: 'You have 50 live links for this product. End one you no longer use first.',
+};
+
+export interface ShareForm {
+  name: string;
+  kind: string;
+  days: string;
+  max: string;
+}
+
+export type ShareInput = { name: string; kind: ShareKind; days: number; maxReviews: number | null };
+
+export function checkShareForm(f: ShareForm): { ok: true; value: ShareInput } | { ok: false; errors: { field: string; message: string }[] } {
+  const errors: { field: string; message: string }[] = [];
+  const name = f.name.trim().replace(/\s+/g, ' ');
+  if ([...name].length < SHARE.nameMin || [...name].length > SHARE.nameMax) errors.push({ field: 'name', message: SHARE_MSG.name });
+  const kind = SHARE_KINDS.find(([k]) => k === f.kind)?.[0];
+  if (!kind) errors.push({ field: 'kind', message: SHARE_MSG.kind });
+  const cap = kind === 'event' ? SHARE.eventDaysMax : SHARE.daysMax;
+  const days = /^\d{1,3}$/.test(f.days.trim()) ? Number(f.days.trim()) : 0;
+  if (days < 1 || days > cap) errors.push({ field: 'days', message: kind === 'event' ? SHARE_MSG.eventDays : SHARE_MSG.days });
+  const m = f.max.trim().replace(/,/g, '');
+  const maxReviews = m === '' ? null : /^\d{1,5}$/.test(m) ? Number(m) : 0;
+  if (maxReviews !== null && (maxReviews < 1 || maxReviews > SHARE.reviewsMax)) errors.push({ field: 'max', message: SHARE_MSG.max });
+  if (errors.length || !kind) return { ok: false, errors };
+  return { ok: true, value: { name, kind, days, maxReviews } };
+}
+
+/** Crockford's letters: no I, L, O or U, so a printed code reads back the same. */
+const CODE_LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export const SHARE_CODE = /^[A-Z]{3}-[0-9A-HJKMNP-TV-Z]{8}$/;
+
+/** Three letters from the product's name, so a printed code says whose it is: Patang CRM → PTN. */
+export function codePrefix(name: string): string {
+  const letters = name.toUpperCase().replace(/[^A-Z]/g, '');
+  if (!letters) return 'NVW';
+  return (letters[0]! + letters.slice(1).replace(/[AEIOU]/g, '') + letters.slice(1)).slice(0, 3).padEnd(3, 'X');
+}
+
+/** Four characters from the first 20 bits of a signature. */
+export function sigChars(hex: string): string {
+  const n = parseInt(hex.slice(0, 5), 16);
+  let out = '';
+  for (let i = 3; i >= 0; i--) out += CODE_LETTERS[(n >> (i * 5)) & 31];
+  return out;
+}
+
+/** A code as someone typed it: any case, and O, I or L read as 0 or 1 in the part after the dash. */
+export function readShareCode(raw: string): string {
+  const up = raw.trim().toUpperCase();
+  return up.length === 12 && up[3] === '-' ? up.slice(0, 4) + up.slice(4).replace(/O/g, '0').replace(/[IL]/g, '1') : up;
+}
+
+export const randomShareChars = (): string => [...crypto.getRandomValues(new Uint8Array(4))].map((b) => CODE_LETTERS[b & 31]).join('');

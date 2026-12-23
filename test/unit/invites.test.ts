@@ -1,6 +1,8 @@
 /** Review invites, the rules without a database: names, emails, customer files, months and fair samples. */
 import { describe, expect, it } from 'vitest';
-import { checkEmail, checkWording, cleanFirstName, daytimeIn, INVITE, monthOf, MSG, parseCsv, randomSample, readCustomers, shownStatus } from '../../src/modules/invites/domain';
+import {
+  checkEmail, checkShareForm, checkWording, cleanFirstName, codePrefix, daytimeIn, INVITE, monthOf, MSG, parseCsv, randomSample, randomShareChars, readCustomers, readShareCode, SHARE_CODE, SHARE_MSG, shownStatus, sigChars,
+} from '../../src/modules/invites/domain';
 
 const D = { own: 'patangcrm.example', staff: 'naiview.com' };
 
@@ -160,5 +162,46 @@ describe('checkWording (print kit)', () => {
     expect(checkWording('If you are happy, review us')).toEqual(['Don’t ask only happy customers. Ask everyone the same way.']);
     expect(checkWording('   ')).toEqual(['Write the line you want to print.']);
     expect(checkWording('a'.repeat(121))).toEqual(['Keep it to 120 characters so it fits. You have 121.']);
+  });
+});
+
+describe('review link codes', () => {
+  it('start with three letters of the product, so a printed code says whose it is', () => {
+    expect(codePrefix('Patang CRM')).toBe('PTN');
+    expect(codePrefix('Ola')).toBe('OLL');
+    expect(codePrefix('A1')).toBe('AXX');
+    expect(codePrefix('पतंग')).toBe('NVW');
+  });
+
+  it('use only letters that read back the same, and a four-letter signature', () => {
+    for (let i = 0; i < 50; i++) expect(randomShareChars()).toMatch(/^[0-9A-HJKMNP-TV-Z]{4}$/);
+    expect(sigChars('00000')).toBe('0000');
+    expect(sigChars('fffff')).toBe('ZZZZ');
+    expect(sigChars('abcde1234')).toHaveLength(4);
+    expect(SHARE_CODE.test(`PTN-${randomShareChars()}${sigChars('12345')}`)).toBe(true);
+    expect(SHARE_CODE.test('PTN-7K2QIL0U')).toBe(false);
+  });
+
+  it('read a typed code in any case, with O, I and L as 0 and 1 after the dash', () => {
+    expect(readShareCode(' ptn-7k2qo1il ')).toBe('PTN-7K2Q0111');
+    expect(readShareCode('OLL-ABCD1234')).toBe('OLL-ABCD1234');
+    expect(readShareCode('abc')).toBe('ABC');
+  });
+});
+
+describe('a new review link', () => {
+  const form = (o: Partial<Record<'name' | 'kind' | 'days' | 'max', string>> = {}) => ({ name: 'Shop counter QR', kind: 'qr', days: '90', max: '', ...o });
+
+  it('takes a name, a type, the days and an optional limit', () => {
+    expect(checkShareForm(form({ name: '  Shop   counter QR ', max: '1,000' }))).toEqual({ ok: true, value: { name: 'Shop counter QR', kind: 'qr', days: 90, maxReviews: 1000 } });
+    expect(checkShareForm(form({ kind: 'event', days: '30' }))).toMatchObject({ ok: true, value: { kind: 'event', days: 30, maxReviews: null } });
+  });
+
+  it('says what to fix', () => {
+    const r = checkShareForm(form({ name: 'QR', kind: 'event', days: '31', max: '10001' }));
+    expect(r.ok ? [] : r.errors.map((e) => e.message)).toEqual([SHARE_MSG.name, SHARE_MSG.eventDays, SHARE_MSG.max]);
+    const s = checkShareForm(form({ name: 'x'.repeat(41), kind: 'poster', days: '0', max: 'ten' }));
+    expect(s.ok ? [] : s.errors.map((e) => e.field)).toEqual(['name', 'kind', 'days', 'max']);
+    expect(checkShareForm(form({ days: '366' })).ok).toBe(false);
   });
 });

@@ -16,6 +16,7 @@ import { currentZone } from '../../platform/zone';
 import { checkEmail, checkWording, cleanFirstName, CODE, INVITE, LINK_ID, MSG, type PrintLang } from './domain';
 import { type Design, PrintKitPage, PrintSheetPage } from './print-views';
 import * as svc from './service';
+import { isShareCode, shareOpen, shareRoutes, shareStart } from './share-routes';
 import { AccountInvitesPage, CheckPage, InvitesPage, LinkPage, LinkState, type LinkStateProps, type OneForm, StopPage } from './views';
 
 const NOINDEX = { robots: 'noindex, nofollow' as const };
@@ -202,6 +203,8 @@ export function invitesRoutes() {
     return c.redirect(`${base(t.listing)}?done=cancelled`, 303);
   });
 
+  shareRoutes(r, loadTeam);
+
   // ---- The customer's side --------------------------------------------------------------------------------
 
   /**
@@ -327,11 +330,13 @@ export function invitesRoutes() {
 
   // Opening the link changes nothing: mail scanners open links too. Start does the work.
   r.get('/r/:code', async (c) => {
+    if (isShareCode(c.req.param('code'))) return shareOpen(c, c.req.param('code'));
     const o = await lookup(c);
     return o !== 'paused' && o?.state === 'open' ? linkPage(c, o) : showState(c, o);
   });
 
   r.post('/r/:code/start', async (c) => {
+    if (isShareCode(c.req.param('code'))) return shareStart(c, c.req.param('code'));
     const o = await lookup(c);
     if (o === 'paused' || o?.state !== 'open') return showState(c, o);
     if (o.link.test) return c.redirect(`/r/${c.req.param('code')}`, 303);

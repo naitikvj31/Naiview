@@ -4,6 +4,7 @@ import type { DeskShell } from '../../views/desk';
 import { queueCounts, reportCounts, type Decider } from '../reviews';
 import { unreadNoCount } from '../help';
 import { grievanceCounts, scamReportCounts } from '../safety';
+import { burstCount } from '../invites';
 import { ROLE_NAME, type StaffRole } from '../staff';
 
 /** Support and admins sign in to the same desk but don't decide reviews. */
@@ -32,7 +33,7 @@ export const TEAM: readonly StaffRole[] = ['admin'];
 
 /** The Team page's “Who can do what”, built from the lists above so it can't drift from what the desk allows. */
 export const WHO_CAN: [string, readonly StaffRole[]][] = [
-  ['Decide new reviews and reports', DECIDERS],
+  ['Decide new reviews and reports, and check review link bursts', DECIDERS],
   ['Decide high-risk reviews, appeals and questions from moderators', DECIDERS.filter((r) => r !== 'moderator')],
   ['See proof files while deciding', DECIDERS],
   ['Suspend a listing, edit a category’s needs', CATALOG],
@@ -61,12 +62,13 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (DECIDERS.includes(role)) {
     const who = decider(c);
     const now = c.var.deps.now();
-    const [q, rep] = await Promise.all([queueCounts(c.var.deps.db, who, now), reportCounts(c.var.deps.db, who, now)]);
+    const [q, rep, bursts] = await Promise.all([queueCounts(c.var.deps.db, who, now), reportCounts(c.var.deps.db, who, now), burstCount(c.var.deps)]);
     nav.push({
       title: 'Reviews and trust',
       items: [
         { label: 'Review queue', href: '/reviews', icon: 'list', count: q.waiting },
         { label: 'Reports', href: '/reports', icon: 'flag', count: rep.open },
+        { label: 'Review link bursts', href: '/review-links', icon: 'link', count: bursts },
       ],
     });
   }
