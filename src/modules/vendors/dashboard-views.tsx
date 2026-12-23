@@ -17,6 +17,7 @@ export interface DashboardData {
   replyRate: number | null;
   waiting: number;
   buyers: Buyers | null;
+  fixes: number;
   health: Health;
   now: Date;
 }
@@ -109,6 +110,7 @@ export function NeedsYou(props: { l: ListingRow; d: DashboardData; canEdit: bool
   const items: [string, string, string][] = [];
   if (d.waiting) items.push([`${plural(d.waiting, 'review is', 'reviews are')} waiting for a reply`, 'Reply', `${base}/reviews`]);
   if (d.buyers?.unanswered) items.push([`${plural(d.buyers.unanswered, 'buyer request is', 'buyer requests are')} still new`, 'See requests', `${base}/leads`]);
+  if (canEdit && d.fixes) items.push([`${plural(d.fixes, 'buyer says', 'buyers say')} a fact on your page is wrong`, 'See fixes', `${base}/fixes`]);
   if (canEdit && pricesStale(l, d.now)) items.push([`Prices were last checked over ${HEALTH.priceDays} days ago, so they’re out of search`, 'Check prices', `${base}/details`]);
   if (canEdit && profile.score !== null && profile.score < 100 && profile.hint && !pricesStale(l, d.now)) items.push([`Your profile is ${profile.score}% complete. ${profile.hint}`, 'Edit details', `${base}/details`]);
   return (

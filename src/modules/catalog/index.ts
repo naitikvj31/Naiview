@@ -10,3 +10,7 @@ export {
   declineDraft, draftsWaiting, insertDraft, listedAt, listingNamed, publishDraft, requestOf, requestsBy, sweepDeclinedDrafts,
 } from './repo';
 export { MAX_PROMISES, type PricingPlan } from './tables';
+export {
+  addFix, answerFix, checkedNotes, checkFix, clearCheckedNotes, decideFix, FIX, FIX_FIELD_LABEL, FIX_FIELDS, type FixForm, type FixRow, fixById, fixByRef, fixesBy,
+  fixesToCheck, fixesToCheckCount, forgetFixer, isFixRef, openFixesFor,
+} from './fixes';

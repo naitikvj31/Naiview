@@ -633,6 +633,14 @@ Sources of truth:
   - Your account has a Security checkup card: email confirmed, passkeys, password (or none to steal), and how many devices are signed in. Each thing still to do links to where it's done.
   - It shows only facts NaiView holds. No leak check is claimed: that waits for a leak feed. No second step: that isn't built.
   - Checks: 1,060 tests, 600 browser tests (304 desktop, 296 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: the account page isn't measured and no shared style changed. Worker 852.8 KiB gzip.
+- [x] Suggested fixes to a listing (K06, G11, G12), 2026-12-24.
+  - Suggestions for you has Suggest a fix to a listing: product, what is wrong (price, features, company details, something else), what it should say, and the https link where the buyer saw it. Product pages link to it under the pricing table, with the product chosen.
+  - The business's owners, admins and editors get G11 and a line in Needs you. Its Suggested fixes page shows the suggestion and the link, never the buyer's name. I’ve fixed it closes it; It’s right as it is needs a 20 to 300 character reason and goes to the desk.
+  - After 7 days with no answer, or at once for an unclaimed listing, it waits in Desk › Catalog › Listing fixes (trust leads and admins), which says if the source is on the business's own site. The suggestion is right adds a “Checked by NaiView” note to the product page and sends G12; The page is right closes it and sends G12 too.
+  - NaiView never edits the business's words. The note comes down when the business next saves its details. Decision in docs/decisions/0021-listing-fixes.md.
+  - Prices in US dollars. 5 suggestions a day per person, one open per part of a page. Every step is in the audit log. The data download has listing-fixes.json; after an account is deleted its suggestions stay, not linked to anyone. The privacy notice says both.
+  - Not built: telling the buyer the outcome (no email designed for it).
+  - Checks: 1,069 tests, 602 browser tests (305 desktop, 297 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.4 KB (was 209.3). Worker 860.4 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -663,12 +671,13 @@ Sources of truth:
 - desk imports reviews and trust for fraud-signal clusters (F02): reviews gives the reviews from shared networks and devices, trust groups them and keeps the notes. Trust rules (O02) use trust's `rulePulse` and reviews' `statusesByIds`.
 - desk's home and My work (O01, Z09) read counts and lists from reviews, identity, invites, safety, help, catalog and staff; none of them imports desk.
 - privacy also imports shortlists, to put it in the download and erase it, and commerce for requests to a business.
+- privacy imports catalog for the fixes a person suggested to listings (download and erase).
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.
 - Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepTeam`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
 ## Next
 
-0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J: J01 to J08, J12 and J13 are sent; J09 and J10 stay Later (an unconfirmed address), J11 and J14 wait for assigning and handover.
+0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J: J01 to J08, J12 and J13 are sent; J09 and J10 stay Later (an unconfirmed address); J11 and J14 are sent since H04. G11 and G12 are sent since K06.
 1. The loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)

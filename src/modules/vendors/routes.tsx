@@ -8,13 +8,14 @@ import { formatDate } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, Icon, LinkButton, LogoTile } from '../../views/ui';
-import { categoryById, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, MAX_PLANS, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
+import { categoryById, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, MAX_PLANS, openFixesFor, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
 import { requireViewer, takeFlash } from '../identity';
 import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesFor, replyCounts, replyRateFor, REPLY_MAX, ReportPage, ReportSentPage, reportOf, reviewPulse, saveReply, STATUS_LABEL, statusCounts, VENDOR_REASONS } from '../reviews';
 import { healthOf } from './dashboard';
 import { type Buyers, type DashboardData, HealthCard, KpiTiles, NeedsYou, WeeklyReviews } from './dashboard-views';
 import type { Db } from '../../platform/db/client';
 import { canEditListing, checkClaimEmail } from './domain';
+import { fixRoutes } from './fixes';
 import { draftNote, newListingRoutes } from './new-listing';
 import { requestsWaiting } from './team';
 import { teamRoutes } from './team-routes';
@@ -43,6 +44,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
   r.use('/business/*', noteTeamNetwork);
   newListingRoutes(r);
   teamRoutes(r);
+  fixRoutes(r);
 
   // Public and cacheable, so it lives apart from /business, which is private to each signed-in person.
   r.get('/for-businesses', (c) => {
@@ -280,15 +282,16 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
     const role = await svc.roleFor(deps, c.var.viewer!.id, l);
     if (!role) return notFound(c);
     const now = deps.now();
-    const [allCounts, replies, pulse, replyRate, buyers] = await Promise.all([
+    const [allCounts, replies, pulse, replyRate, buyers, fixes] = await Promise.all([
       statusCounts(deps.db, [l.id]),
       replyCounts(deps.db, l.id),
       reviewPulse(deps.db, l.id, now),
       replyRateFor(deps, l),
       feeds.buyers ? feeds.buyers(deps.db, l.id, now) : Promise.resolve(null),
+      openFixesFor(deps.db, [l.id]),
     ]);
     const counts = allCounts[l.id] ?? {};
-    const d: DashboardData = { pulse, replyRate, waiting: replies.needs, buyers, health: healthOf(pulse, replyRate, l, now), now };
+    const d: DashboardData = { pulse, replyRate, waiting: replies.needs, buyers, fixes: fixes.length, health: healthOf(pulse, replyRate, l, now), now };
     return render(
       c,
       { ...META, title: `${l.name} dashboard | NaiView` },

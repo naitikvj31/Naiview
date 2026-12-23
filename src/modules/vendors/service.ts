@@ -5,13 +5,14 @@ import type { Viewer } from '../../platform/http/context';
 import { audit, emit } from '../../platform/store';
 import { sendEmail } from '../../views/email/send';
 import {
-  changedParts, detailsOf, insertDraft, type ListingDetails, listingById, listingNamed, type ListingRow, listingsOfVendor, LOGO_COLORS, markClaimed, type NewListing, requestOf, requestsBy,
+  changedParts, clearCheckedNotes, detailsOf, insertDraft, type ListingDetails, listingById, listingNamed, type ListingRow, listingsOfVendor, LOGO_COLORS, markClaimed, type NewListing, requestOf, requestsBy,
   saveListingDetails,
 } from '../catalog';
 import { recipientOf } from '../identity';
 import { noteTeamNetwork } from '../trust';
 import { canEditListing, checkClaimEmail, type VendorRole } from './domain';
 import * as repo from './repo';
+import { fixEmailHandlers } from './fix-mail';
 import { teamEmailHandlers } from './team';
 
 export type ClaimResult =
@@ -178,6 +179,7 @@ export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, 
     }
   },
   ...teamEmailHandlers,
+  ...fixEmailHandlers,
 };
 
 
@@ -191,8 +193,10 @@ export async function saveDetails(deps: Deps, viewer: Viewer, listing: ListingRo
   return deps.db.transaction(async (tx) => {
     if (!(await saveListingDetails(tx, listing.id, seen, details, now))) return false;
     await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'listing.details', target: `listing:${listing.id}`, detail: { changed } }, now);
+    // Our checked notes say the page was wrong. A save is the business correcting it, so they come down.
+    const cleared = await clearCheckedNotes(tx, listing.id);
     // Saving re-dates prices, which decides whether the pricing page is indexed, so even an unchanged save purges.
-    if (changed.length || details.plans.length) await emit(tx, 'listing.changed', { listingId: listing.id }, now);
+    if (changed.length || details.plans.length || cleared) await emit(tx, 'listing.changed', { listingId: listing.id }, now);
     return true;
   });
 }

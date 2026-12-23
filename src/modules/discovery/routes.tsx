@@ -9,6 +9,7 @@ import { notFound } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Icon } from '../../views/ui';
 import {
+  checkedNotes,
   allCategories, allNeeds, type CategoryRow, categoryById, categoryBySlug, firstNeeds, type ListingRow, isListed, isPublicListing, listingById, listingBySlug, listingCounts,
   type NeedRow, needsOf, searchCategories, searchListings, searchNeeds, slugRedirect,
 } from '../catalog';
@@ -395,7 +396,7 @@ export function discoveryRoutes() {
     if (page > pages) return notFound(c);
     const shown = [l.id, ...all.filter((x) => x.id !== l.id).slice(0, 4).map((x) => x.id)];
     const filtered = filters.sort !== 'recent' || filters.source !== '' || filters.rating !== 0 || filters.verified || filters.size !== '';
-    const [[own, ...alternatives], links, replies, replyRate, removed, profiles, demo] = await Promise.all([
+    const [[own, ...alternatives], links, replies, replyRate, removed, profiles, demo, checked] = await Promise.all([
       loadRanked(deps.db, shown),
       // Suspended and discontinued listings have no website button.
       visitLinks(deps.db, isListed(l) ? shown : shown.slice(1)),
@@ -405,6 +406,7 @@ export function discoveryRoutes() {
       page === 1 && !filtered ? removedNotes(deps.db, l.id) : Promise.resolve([]),
       profileLinksFor(deps, list.items),
       requestsOpen(deps.db, l),
+      checkedNotes(deps.db, l.id),
     ]);
     const s = own?.stats;
     const count = s?.reviewCount ?? 0;
@@ -484,6 +486,7 @@ export function discoveryRoutes() {
         alternatives={alternatives}
         altLinks={links}
         removed={removed}
+        checked={checked.flatMap((x) => (x.note ? [x.note] : []))}
         subset={subset}
       />,
     );

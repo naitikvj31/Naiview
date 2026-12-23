@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, jsonb, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, jsonb, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const catalog = pgSchema('catalog');
 
@@ -121,3 +121,43 @@ export const slugHistory = catalog.table('slug_history', {
   listingId: uuid('listing_id').notNull(),
   changedAt: ts('changed_at').notNull().defaultNow(),
 });
+
+/**
+ * A buyer's suggested fix to a listing fact (K06). The business answers within 7 days, or the desk checks the source.
+ * The suggester's id is cleared when their account goes; the suggestion stays for the listing's sake.
+ */
+export const listingFixes = catalog.table(
+  'listing_fixes',
+  {
+    id: uuid('id').primaryKey(),
+    /** Shown as F-2W8K. */
+    ref: text('ref').notNull().unique(),
+    listingId: uuid('listing_id').notNull(),
+    userId: uuid('user_id'),
+    field: text('field').notNull().$type<'price' | 'features' | 'company' | 'other'>(),
+    /** What the page showed when it was suggested. */
+    shown: text('shown'),
+    suggested: text('suggested').notNull(),
+    sourceUrl: text('source_url').notNull(),
+    status: text('status').notNull().default('open').$type<'open' | 'fixed' | 'kept' | 'right' | 'changed'>(),
+    /** When the desk checks if the business hasn't answered. */
+    dueAt: ts('due_at').notNull(),
+    answeredBy: uuid('answered_by'),
+    answeredAt: ts('answered_at'),
+    /** The business's reason when it says the page is right. */
+    answer: text('answer'),
+    decidedBy: uuid('decided_by'),
+    decidedAt: ts('decided_at'),
+    /** NaiView's checked note for the product page, when the buyer was right. */
+    note: text('note'),
+    noteShown: boolean('note_shown').notNull().default(false),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    check('listing_fixes_field_ck', sql`${t.field} in ('price','features','company','other')`),
+    check('listing_fixes_status_ck', sql`${t.status} in ('open','fixed','kept','right','changed')`),
+    index('listing_fixes_listing_idx').on(t.listingId, t.status),
+    index('listing_fixes_due_idx').on(t.dueAt).where(sql`${t.status} in ('open','kept')`),
+    index('listing_fixes_user_idx').on(t.userId),
+  ],
+);

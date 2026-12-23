@@ -206,16 +206,15 @@ const G10 = define({
 });
 
 const G11 = define({
-  ...row('G11', 'A buyer suggested a fix', 'Later', 'Owner and editors', 'A listing fact is reported wrong; 7 days to fix it'),
-  sample: { ...OWNER, field: 'Starting price', shown: '$12 a month', suggested: '$15 a month', note: 'The pricing page changed in November.', due: '28 Dec 2026', path: '/business/listings/ledgerleaf/fixes/F-2W8K' },
+  ...row('G11', 'A buyer suggested a fix', 'Now', 'Owner and editors', 'A listing fact is reported wrong; 7 days to fix it'),
+  sample: { ...OWNER, field: 'Price', shown: '$12 per user / month', suggested: '$15', source: 'ledgerleaf.example/pricing', due: '28 Dec 2026', path: '/business/listings/ledgerleaf/fixes/F-2W8K' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `A buyer says the ${v.field.toLowerCase()} for ${v.product} is wrong`,
     preheader: `Fix it or confirm it by ${v.due}.`,
     blocks: [
       { kind: 'h', text: 'A buyer suggested a fix' },
-      { kind: 'facts', rows: [['Field', v.field], ['Shown now', v.shown], ['Suggested', v.suggested]] },
-      { kind: 'quote', body: v.note, by: 'A buyer on NaiView' },
+      { kind: 'facts', rows: [['Field', v.field], ['Shown now', v.shown], ['Suggested', v.suggested], ['Where they saw it', v.source]] },
       { kind: 'p', text: md`Fix it or tell us it’s right by ${v.due}. After that, we check the source ourselves.` },
       { kind: 'button', label: 'Review the suggestion', href: at(ctx.siteUrl, v.path) },
     ],
@@ -223,20 +222,21 @@ const G11 = define({
 });
 
 const G12 = define({
-  ...row('G12', 'We checked the listing fix', 'Later', 'Owner and editors', '7 days pass; NaiView checked the source'),
-  sample: { ...OWNER, field: 'Starting price', value: '$15 a month', source: 'your pricing page', changed: true },
-  build: (v) => ({
+  ...row('G12', 'We checked the listing fix', 'Now', 'Owner and editors', 'NaiView checked the source: 7 days passed, or the business said the page was right'),
+  sample: { ...OWNER, field: 'Price', value: 'From $15 per user a month', source: 'ledgerleaf.example/pricing', changed: true, path: '/business/listings/ledgerleaf/details' },
+  build: (v, ctx) => ({
     stream: 'business',
     subject: `We checked the ${v.field.toLowerCase()} for ${v.product}`,
-    preheader: v.changed ? `It now reads ${v.value}.` : 'It was right, so nothing changed.',
+    preheader: v.changed ? `Your page now shows our note: ${v.value}.` : 'It was right, so nothing changed.',
     blocks: [
-      { kind: 'h', text: v.changed ? 'We updated your page' : 'Your page was right' },
+      { kind: 'h', text: v.changed ? 'We added a note to your page' : 'Your page was right' },
       {
         kind: 'p',
         text: v.changed
-          ? md`Hi ${v.firstName}, 7 days passed without a reply, so we checked ${v.source}. The ${v.field.toLowerCase()} on your page now reads ${v.value}.`
-          : md`Hi ${v.firstName}, 7 days passed without a reply, so we checked ${v.source}. Your page was right, so nothing changed.`,
+          ? md`Hi ${v.firstName}, we checked ${v.source} and the buyer was right. Your page now shows our note: “${v.value}”. Update your details to match, and the note goes.`
+          : md`Hi ${v.firstName}, we checked ${v.source}. Your page was right, so nothing changed.`,
       },
+      ...(v.changed ? [{ kind: 'button' as const, label: 'Update your details', href: at(ctx.siteUrl, v.path) }] : []),
     ],
   }),
 });

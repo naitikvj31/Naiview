@@ -144,6 +144,7 @@ export function pageRoutes() {
           <li>A cookie with a short code for each account that signed in on your browser, so we can tell you when a browser we don’t know signs in. It holds no name or email.</li>
           <li>On business pages, a cookie with your browser’s time zone (such as Asia/Kolkata), so dates, times and reports show in your own time.</li>
           <li>The products you save to your shortlist, and your notes on them. No business sees them.</li>
+          <li>Fixes you suggest to a listing, with the link you give. The business sees the suggestion and the link, never your name.</li>
           <li>If you ask a business for a demo or a pricing call: your name, your email, and the company, phone and message you add. Stored encrypted, and shared only with that business’s owners and admins, after you tick the box.</li>
           <li>Only if you turn on a public profile: a page with your name as you show it, when you joined, and the reviews you wrote under that name. Search engines are asked not to list it, and turning it off takes it down at once.</li>
           <li>If you report a scam: what you wrote, and your email if you give it. Stored encrypted; only NaiView staff read it.</li>
@@ -167,6 +168,7 @@ export function pageRoutes() {
           <li>Reviewer badges: while their rule holds, until you delete your account.</li>
           <li>The known-browser and time zone cookies: one year in your browser.</li>
           <li>Your shortlist and notes: until you remove them or delete your account.</li>
+          <li>Fixes you suggest: kept for the listing’s history, but no longer linked to you once you delete your account.</li>
           <li>A request to a business: your details until you withdraw it, delete your account, or a year passes. The business keeps that a request came, and what it did with it. What it copied into its own tools is up to the business.</li>
           <li>Scam reports: one year.</li>
           <li>Trust Map questions: one year.</li>

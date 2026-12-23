@@ -1,15 +1,16 @@
 /** Shortlists HTTP interface: screen B15. Public pages link here with ?add=, so saving needs the member's own form. */
 import { Hono } from 'hono';
-import { str } from '../../platform/forms';
+import { type FieldError, str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
+import { audit, emit, hitLimit } from '../../platform/store';
 import { render } from '../../views/render';
-import { isListed, listingBySlug } from '../catalog';
+import { addFix, checkFix, FIX, type FixForm, isListed, type ListingRow, listingBySlug } from '../catalog';
 import { priceFrom, statsFor, toRanked } from '../discovery';
 import { requireViewer } from '../identity';
 import { checkNote, MSG } from './domain';
 import * as svc from './service';
-import { SuggestionsPage } from './suggestion-views';
+import { type FixValues, SuggestionsPage } from './suggestion-views';
 import { type Row, ShortlistPage } from './views';
 
 const META = { title: 'Your shortlist | NaiView', robots: 'noindex, nofollow' as const, tab: 'account' as const };
@@ -47,18 +48,65 @@ async function page(c: Ctx, o: { flash?: string; error?: string; noteError?: { s
 
 const SUGGEST = '/account/suggestions';
 
-async function suggestions(c: Ctx, o: { error?: string } = {}, status: Status = 200) {
+const SUGGEST_DONE: Record<string, string> = {
+  back: 'It’s back in your suggestions.',
+  fix: `Sent. The business has ${FIX.days} days to fix it; then we check your source.`,
+  'fix-desk': 'Sent. We’ll check your source.',
+};
+
+async function suggestions(c: Ctx, o: { error?: string; fix?: FixValues; fixErrors?: FieldError[] } = {}, status: Status = 200) {
   const deps = c.var.deps;
-  const items = await svc.suggestionsFor(deps.db, c.var.viewer!);
+  const viewer = c.var.viewer!;
+  const [items, saved] = await Promise.all([svc.suggestionsFor(deps.db, viewer), svc.savedBy(deps.db, viewer.id)]);
   const want = c.req.query('hidden');
   const gone = want && SLUG.test(want) ? await listingBySlug(deps.db, want) : undefined;
-  const flash = c.req.query('done') === 'back' ? 'It’s back in your suggestions.' : undefined;
+  // A product page's "Suggest a fix" link names its product, which may be on neither list.
+  const named = c.req.query('fix');
+  const asked = named && SLUG.test(named) ? await listingBySlug(deps.db, named) : undefined;
+  const choices = new Map<string, string>();
+  for (const l of [asked, ...items.map((i) => i.listing), ...saved.map((s) => s.listing)]) if (l && isListed(l)) choices.set(l.slug, l.name);
+  const fix = o.fix ?? { product: asked && isListed(asked) ? asked.slug : '', field: '', value: '', source: '' };
   return render(
     c,
     { ...META, title: 'Suggestions for you | NaiView' },
-    <SuggestionsPage items={items} hidden={gone ? { slug: gone.slug, name: gone.name } : undefined} flash={flash} error={o.error} csrf={csrfToken(c)} />,
+    <SuggestionsPage
+      items={items}
+      hidden={gone ? { slug: gone.slug, name: gone.name } : undefined}
+      flash={SUGGEST_DONE[c.req.query('done') ?? '']}
+      error={o.error}
+      csrf={csrfToken(c)}
+      fix={fix}
+      fixChoices={[...choices]}
+      fixErrors={o.fixErrors ?? []}
+    />,
     status,
   );
+}
+
+/** Saves a buyer's suggested fix and tells the business, or says why not. */
+async function suggestFix(c: Ctx) {
+  const body = await c.req.parseBody();
+  const form: FixForm = { product: str(body, 'product', 80), field: str(body, 'field', 20), value: str(body, 'value', FIX.valueMax * 4), source: str(body, 'source', FIX.sourceMax * 2) };
+  const deps = c.var.deps;
+  const userId = c.var.viewer!.id;
+  const found = SLUG.test(form.product) ? await listingBySlug(deps.db, form.product) : undefined;
+  const l: ListingRow | undefined = found && isListed(found) ? found : undefined;
+  const checked = checkFix({ ...form, product: l ? form.product : '' });
+  if (!checked.ok) return suggestions(c, { fix: form, fixErrors: checked.errors }, 422);
+  const now = deps.now();
+  if (!l) return c.redirect(SUGGEST, 303);
+  if (!(await hitLimit(deps.db, `fix:${userId}`, FIX.perDay, 86_400, now)).ok) {
+    return suggestions(c, { fix: form, fixErrors: [{ field: 'product', message: `You can send ${FIX.perDay} suggestions a day. Try again tomorrow.` }] }, 429);
+  }
+  const row = await deps.db.transaction(async (tx) => {
+    const added = await addFix(tx, l, userId, checked.value, now);
+    if (added === 'twice') return added;
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'listing.fix_suggested', target: `listing:${l.id}`, detail: { ref: added.ref, field: added.field } }, now);
+    if (l.vendorId) await emit(tx, 'listing.fix_suggested', { id: added.id }, now);
+    return added;
+  });
+  if (row === 'twice') return suggestions(c, { fix: form, fixErrors: [{ field: 'field', message: 'You already sent a fix for this part of the page. It’s still being checked.' }] }, 422);
+  return c.redirect(`${SUGGEST}?done=${l.vendorId ? 'fix' : 'fix-desk'}`, 303);
 }
 
 /** The listing named in the form, if a member may save it. */
@@ -111,6 +159,7 @@ export function shortlistRoutes() {
   // ---- Suggestions for you (K06) ------------------------------------------------------------------------
 
   r.get(SUGGEST, requireViewer(), (c) => suggestions(c));
+  r.post(`${SUGGEST}/fix`, requireViewer(), suggestFix);
 
   r.post(`${SUGGEST}/:slug/:act{hide|show}`, requireViewer(), async (c) => {
     const slug = c.req.param('slug');

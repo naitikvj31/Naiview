@@ -7,6 +7,7 @@ import { grievanceCounts, incidentCounts, scamReportCounts } from '../safety';
 import { burstCount } from '../invites';
 import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
+import { fixesToCheckCount } from '../catalog';
 import { openLockAppealCount } from '../identity';
 import { ROLE_NAME, type StaffRole } from '../staff';
 import { loadClusters } from './clusters';
@@ -62,7 +63,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Decide high-risk reviews, appeals and questions from moderators', DECIDERS.filter((r) => r !== 'moderator')],
   ['Mark a fraud-signal cluster normal', CLUSTER_CLOSERS],
   ['See proof files while deciding', DECIDERS],
-  ['Suspend a listing, add or edit a category and its needs', CATALOG],
+  ['Suspend a listing, add or edit a category and its needs, and check suggested fixes', CATALOG],
   ['Answer Trust Map questions and fix a map', RESEARCH],
   ['Read scam reports and help feedback', SAFETY],
   ['Answer support cases', SUPPORT_DESK],
@@ -123,13 +124,14 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     });
   }
   if (CATALOG.includes(role)) {
-    const maps = RESEARCH.includes(role) ? await mapQuestionCounts(c.var.deps.db) : null;
+    const [maps, fixes] = await Promise.all([RESEARCH.includes(role) ? mapQuestionCounts(c.var.deps.db) : null, fixesToCheckCount(c.var.deps.db, c.var.deps.now())]);
     nav.push({
       title: 'Catalog',
       items: [
         { label: 'Listings', href: '/listings', icon: 'shop' },
         { label: 'Categories', href: '/categories', icon: 'list' },
         { label: 'Needs', href: '/needs', icon: 'grid' },
+        { label: 'Listing fixes', href: '/listing-fixes', icon: 'check', count: fixes },
         ...(maps ? [{ label: 'Trust Map questions', href: '/map-questions', icon: 'chart' as const, count: maps.open }] : []),
       ],
     });

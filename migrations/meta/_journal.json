@@ -309,6 +309,13 @@
       "when": 1798047145257,
       "tag": "0043_vendor_handover",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798051063709,
+      "tag": "0044_listing_fixes",
+      "breakpoints": true
     }
   ]
 }

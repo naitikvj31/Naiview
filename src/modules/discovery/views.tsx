@@ -866,6 +866,8 @@ export function ProductPage(props: {
   removed?: string[];
   /** The filtered reviews added up, when a filter narrows the set. */
   subset?: Tally;
+  /** NaiView's notes where a buyer showed the page was wrong (K06), until the business updates its details. */
+  checked?: string[];
 }) {
   const l = props.listing;
   const s = props.stats;
@@ -975,6 +977,17 @@ export function ProductPage(props: {
           <JobCard listing={l} category={props.category} needs={props.needs} stats={s} />
           {props.alternatives[0] ? <NextToCard listing={l} stats={s} rival={props.alternatives[0]} needs={props.needs} /> : null}
           <RatingsCard stats={s} name={l.name} slug={l.slug} />
+          {props.checked?.length ? (
+            <Card label="Checked by NaiView">
+              <h2 class="h3">Checked by NaiView</h2>
+              <ul class="small-list">
+                {props.checked.map((n) => (
+                  <li>{n}</li>
+                ))}
+              </ul>
+              <p class="small">A buyer showed this page was out of date and we checked their source. The note goes when {l.companyName} updates its details.</p>
+            </Card>
+          ) : null}
           {plans.length ? (
             <Card id="pricing">
               <div class="card-head">
@@ -1004,7 +1017,7 @@ export function ProductPage(props: {
                 </table>
               </div>
               <p class="small">
-                Prices in US dollars. Indian businesses with a GSTIN pay 18% GST on top. <a href={`/products/${l.slug}/pricing`}>Full {l.name} pricing</a>
+                Prices in US dollars. Indian businesses with a GSTIN pay 18% GST on top. <a href={`/products/${l.slug}/pricing`}>Full {l.name} pricing</a> · <a href={`/account/suggestions?fix=${l.slug}#fix`}>Suggest a fix</a>
               </p>
             </Card>
           ) : null}
