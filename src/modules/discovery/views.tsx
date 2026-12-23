@@ -700,7 +700,7 @@ function NextToCard(props: { listing: ListingRow; stats: StatsRow | undefined; r
   );
 }
 
-function RatingsCard(props: { stats: StatsRow | undefined; name: string }) {
+function RatingsCard(props: { stats: StatsRow | undefined; name: string; slug: string }) {
   const s = props.stats;
   const count = s?.reviewCount ?? 0;
   if (!s || count < 3) {
@@ -727,12 +727,20 @@ function RatingsCard(props: { stats: StatsRow | undefined; name: string }) {
         <div class="ratings-bars" aria-label="Star counts">
           {[5, 4, 3, 2, 1].map((n) => {
             const k = s.starCounts[n - 1] ?? 0;
-            return (
-              <div class="r">
+            const inner = (
+              <>
                 <span>{n} stars</span>
                 <Bar pct={pct(k, count)} />
                 <span class="tnum">{pct(k, count)}%</span>
-              </div>
+              </>
+            );
+            // A bar opens the reviews with those stars (section 52); an empty one has nothing to open.
+            return k ? (
+              <a class="r" href={`/products/${props.slug}/reviews?rating=${n}#reviews`} aria-label={`${n} stars ${pct(k, count)}%: show the ${plural(k, 'review')}`}>
+                {inner}
+              </a>
+            ) : (
+              <div class="r">{inner}</div>
             );
           })}
         </div>
@@ -760,6 +768,10 @@ function SourcesCard(props: { stats: StatsRow | undefined }) {
     ['invited', 'Invited'],
     ['incentivized', 'Incentivized'],
   ];
+  // Section 52: when some reviews were incentivized, the average without them, once 3 others exist.
+  const rest = ['organic', 'invited'].map((k) => s?.sources[k] ?? { sum: 0, count: 0 });
+  const restN = rest.reduce((a, x) => a + x.count, 0);
+  const without = (s?.sources.incentivized?.count ?? 0) > 0 && restN >= 3 ? { n: restN, avg: rest.reduce((a, x) => a + x.sum, 0) / restN } : null;
   return (
     <Card>
       <h2 class="h2">How this rating is made</h2>
@@ -777,6 +789,7 @@ function SourcesCard(props: { stats: StatsRow | undefined }) {
           </div>
         );
       })}
+      {without ? <p class="small">Without incentivized reviews: {without.avg.toFixed(1)}★ from {plural(without.n, 'review')}.</p> : null}
       <KeyValue rows={[['Reviews with proof of use', `${pct(s?.verifiedCount ?? 0, count)}%`]]} />
       <a href="/trust/how-we-check">How we check reviews</a>
     </Card>
@@ -927,7 +940,7 @@ export function ProductPage(props: {
         <div class="main">
           <JobCard listing={l} category={props.category} needs={props.needs} stats={s} />
           {props.alternatives[0] ? <NextToCard listing={l} stats={s} rival={props.alternatives[0]} needs={props.needs} /> : null}
-          <RatingsCard stats={s} name={l.name} />
+          <RatingsCard stats={s} name={l.name} slug={l.slug} />
           {plans.length ? (
             <Card id="pricing">
               <div class="card-head">

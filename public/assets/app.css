@@ -498,6 +498,8 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .ratings-bars .r { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--label); }
 .ratings-bars .r > span:first-child { width: 48px; flex: none; }
 .ratings-bars .r > span:last-child { width: 36px; flex: none; text-align: right; }
+a.r { text-decoration: none; border-radius: 6px; }
+a.r:hover > span:first-child { text-decoration: underline; }
 .ratings-parts { flex: 1 1 260px; min-width: 0; }
 
 /* ── Reviews ──────────────────────────────────────────── */

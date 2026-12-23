@@ -556,6 +556,11 @@ Sources of truth:
   - Businesses see a Features card in review insights, hidden under 5 thumbs like every other group, and the CSV has a row per feature. Moderators see the thumbs on the desk, and the reviewer's data download includes them.
   - Sample reviews carry thumbs worked out from their place and stars, so every other sample value stays the same.
   - Checks: 987 tests, 576 browser tests (292 desktop, 284 phone; the reviewer flow taps thumbs), Selenium 506 checks in Firefox and 631 in Chrome. Lighthouse 100 on all 22 runs; product page 208.9 KB, still under this morning's 209.7 KB. Worker 821.6 KiB gzip.
+- [x] Star bars and the incentivized note (section 52, screen K08), 2026-12-23.
+  - Each star bar with reviews is a link to just those reviews (“5 stars 64%: show the 9 reviews”); a bar at 0 is not a link.
+  - With incentivized reviews on a product, “How this rating is made” adds the average without them, once 3 others exist: “Without incentivized reviews: 4.5★ from 13 reviews.”
+  - Still not built from section 52: every number recalculated for the filtered set.
+  - Checks: 989 tests, 578 browser tests (293 desktop, 285 phone), Selenium 507 checks in Firefox and 632 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB. Worker 821.8 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

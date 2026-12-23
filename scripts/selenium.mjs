@@ -154,6 +154,7 @@ async function journeys(name) {
     await choose('#f-verified', '1'); await at(/verified=1/, 'proof filter submits by itself');
     await choose('#f-size', 'small'); await at(/size=small/, 'size filter submits by itself');
     check('the proof filter stays on', (await d.getCurrentUrl()).includes('verified=1'));
+    await d.get(O + '/products/patang-crm/reviews'); await click('a.r[href*="rating=5"]'); await at(/rating=5#reviews$/, 'a star bar opens its reviews');
     await d.get(O + '/'); await link('See how it works'); await at(/\/for-businesses#promise$/, 'home banner opens the promise part');
 
     part = 'reviewer';

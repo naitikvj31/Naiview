@@ -24,3 +24,16 @@ test('a buyer narrows reviews to verified ones from small companies', async ({ p
   await expect(page.locator('#f-size')).toHaveValue('small');
   w.expectClean();
 });
+
+test('tapping a star bar shows only the reviews with those stars', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/products/patang-crm/reviews');
+  await page.getByRole('link', { name: /^5 stars \d+%: show the \d+ reviews?$/ }).click();
+  await expect(page).toHaveURL(/rating=5#reviews$/);
+  await expect(page.locator('#f-rating')).toHaveValue('5');
+  const stars = await page.locator('.review .stars').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  expect(stars.length).toBeGreaterThan(0);
+  for (const s of stars) expect(s).toBe('5 out of 5 stars');
+  await checkPage(page);
+  w.expectClean();
+});

@@ -2,6 +2,7 @@
 import { and, eq, gte, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listings } from '../../src/modules/catalog/tables';
+import { listingStats } from '../../src/modules/discovery/tables';
 import { REVIEW_SIZES } from '../../src/modules/discovery/views';
 import { reviews } from '../../src/modules/reviews/tables';
 import { Browser, makeEnv, metaOf, ORIGIN, type TestEnv } from '../helpers';
@@ -63,5 +64,30 @@ describe('review filters', () => {
     const html = await (await new Browser(env).get(`${PATH}?verified=yes&size=huge`)).text();
     expect(Number(heading(html)[1])).toBe(all);
     expect(heading(html)[2]).toBeUndefined();
+  });
+
+  it('each star bar with reviews opens just those reviews; an empty one is not a link', async () => {
+    const stats = (await env.deps.db.select().from(listingStats).where(eq(listingStats.listingId, listingId)))[0]!;
+    const html = await (await new Browser(env).get(PATH)).text();
+    for (const n of [1, 2, 3, 4, 5]) {
+      const k = stats.starCounts[n - 1]!;
+      const link = `href="${PATH}?rating=${n}#reviews"`;
+      if (k) {
+        expect(html, `${n} stars`).toContain(link);
+        const filtered = await (await new Browser(env).get(`${PATH}?rating=${n}`)).text();
+        expect(Number(heading(filtered)[1])).toBe(k);
+      } else expect(html, `${n} stars`).not.toContain(link);
+    }
+  });
+
+  it('with incentivized reviews, says the average without them', async () => {
+    const stats = (await env.deps.db.select().from(listingStats).where(eq(listingStats.listingId, listingId)))[0]!;
+    const inc = stats.sources.incentivized?.count ?? 0;
+    expect(inc).toBeGreaterThan(0);
+    const rest = ['organic', 'invited'].map((k) => stats.sources[k] ?? { sum: 0, count: 0 });
+    const n = rest.reduce((a, x) => a + x.count, 0);
+    const avg = rest.reduce((a, x) => a + x.sum, 0) / n;
+    const html = await (await new Browser(env).get(PATH)).text();
+    expect(html).toContain(`Without incentivized reviews: ${avg.toFixed(1)}★ from ${n} reviews.`);
   });
 });
