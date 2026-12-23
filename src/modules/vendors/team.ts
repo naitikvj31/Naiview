@@ -7,7 +7,7 @@ import type { FieldError } from '../../platform/forms';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { maskEmail } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { emailKey, emailKeyOf, findPeople, recipientOf, teammates } from '../identity';
+import { type ConfirmResult, emailKey, emailKeyOf, findPeople, recipientOf, startConfirmation, teammates, useConfirmation } from '../identity';
 import { canChangeMember, canManageTeam, checkTeamInvite, type GivenRole, inviteState, type InviteState, ROLE_NAMES, TEAM, type TeamInviteForm, type VendorRole } from './domain';
 import * as repo from './repo';
 import { teamInvites, vendorMembers } from './tables';
@@ -197,6 +197,70 @@ export async function removeMember(deps: Deps, t: Team, userId: string): Promise
     await emit(tx, 'team.removed', { vendorId: t.vendor.id, userId, by: t.me.id }, now);
   });
   return { kind: 'ok' };
+}
+
+// ---- Handing the business over (S11) ----------------------------------------------------------------------
+
+type Signed = { id: string; sessionId: string };
+export type HandoverStart = { kind: 'sent'; id: string } | { kind: 'refused'; message: string } | null;
+
+/** Only an owner hands over, and only to an admin: someone the business already trusts with everything else. */
+function handoverBlock(me: VendorRole | undefined, to: { status: string; role: string } | null | undefined): string | null {
+  if (me !== 'owner') return 'Only the owner can hand the business over.';
+  if (to?.status !== 'active') return 'They aren’t on the team any more.';
+  if (to.role !== 'admin') return 'Make them an admin first. Only an admin can become the owner.';
+  return null;
+}
+
+/** Sends the owner a code (A23). Nothing changes until it is entered. */
+export async function startHandover(deps: Deps, viewer: Signed, t: Team, userId: string): Promise<HandoverStart> {
+  if (userId === t.me.id) return null;
+  const to = await repo.membership(deps.db, t.vendor.id, userId);
+  if (!to || to.status !== 'active') return null;
+  const block = handoverBlock(t.me.role, to);
+  if (block) return { kind: 'refused', message: block };
+  const sent = await startConfirmation(deps, viewer, 'vendor.handover', { vendorId: t.vendor.id, to: userId });
+  return sent.kind === 'sent' ? sent : { kind: 'refused', message: sent.message };
+}
+
+class HandoverRefused extends Error {}
+
+/**
+ * Runs inside the transaction that spends the code. Both places are read again under a lock, so a role changed or a
+ * person removed since the code was sent stops it, and the code still works for a later try.
+ */
+async function finishHandover(tx: Db, ownerId: string, detail: Record<string, unknown>, now: Date): Promise<{ vendorId: string; to: string }> {
+  const vendorId = String(detail.vendorId);
+  const to = String(detail.to);
+  const rows = await tx
+    .select()
+    .from(vendorMembers)
+    .where(and(eq(vendorMembers.vendorId, vendorId), inArray(vendorMembers.userId, [ownerId, to])))
+    .for('update');
+  const me = rows.find((r) => r.userId === ownerId);
+  const them = rows.find((r) => r.userId === to);
+  const block = handoverBlock(me?.status === 'active' ? (me.role as VendorRole) : undefined, them);
+  if (block) throw new HandoverRefused(block);
+  await tx.update(vendorMembers).set({ role: 'owner' }).where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.userId, to)));
+  await tx.update(vendorMembers).set({ role: 'admin' }).where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.userId, ownerId)));
+  await audit(tx, { actorId: ownerId, actorKind: 'user', action: 'vendor.ownership_handed_over', target: `vendor:${vendorId}`, detail: { to } }, now);
+  // F10 tells the new owner. The old owner asked for it and confirmed with a code from their own inbox.
+  await emit(tx, 'team.role_changed', { vendorId, userId: to, by: ownerId, from: 'admin', to: 'owner' }, now);
+  return { vendorId, to };
+}
+
+export type HandoverResult = ConfirmResult | { kind: 'refused'; message: string };
+
+export async function confirmHandover(deps: Deps, viewer: Signed, id: string, code: string): Promise<HandoverResult> {
+  try {
+    return await useConfirmation(deps, viewer, id, code, async (tx, c) => {
+      if (c.action !== 'vendor.handover') throw new HandoverRefused('That code is for something else.');
+      await finishHandover(tx, viewer.id, c.detail, deps.now());
+    });
+  } catch (err) {
+    if (err instanceof HandoverRefused) return { kind: 'refused', message: err.message };
+    throw err;
+  }
 }
 
 // ---- The invited person's side ----------------------------------------------------------------------------

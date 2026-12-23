@@ -1,0 +1,2 @@
+ALTER TABLE "identity"."confirmations" DROP CONSTRAINT "confirmations_action_ck";--> statement-breakpoint
+ALTER TABLE "identity"."confirmations" ADD CONSTRAINT "confirmations_action_ck" CHECK ("identity"."confirmations"."action" in ('data.download','account.delete','password.add','passkey.add','email.change','vendor.handover'));

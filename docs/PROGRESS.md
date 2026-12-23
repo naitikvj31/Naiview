@@ -599,6 +599,11 @@ Sources of truth:
   - A trust lead corrects a review's source to organic or invited, with a reason. It writes the audit log, refreshes the product's numbers and clears its cached pages. Incentivized is never set by hand. Decision 0020.
   - Not built: the product-page notice and the awards pause for businesses over 50%. They wait for reward campaigns and awards.
   - Checks: 1,032 tests, 586 browser tests (297 desktop, 289 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB, unchanged. Worker 844.9 KiB gzip.
+- [x] Handing a business over (S11), 2026-12-23.
+  - The owner opens an admin's page on the team and chooses Make them the owner. A code goes to the owner's own inbox (A23); nothing changes until it's entered. The admin becomes the owner, the old owner becomes an admin, and the new owner gets F10.
+  - Only an owner hands over, and only to an admin. Both places are read again under a lock when the code is used, so a role changed or a person removed in between stops it.
+  - Before this, an only owner couldn't delete their account: the privacy page asked them to hand over, with no way to. It now points to the team page.
+  - Checks: 1,036 tests, 588 browser tests (298 desktop, 290 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: no public page changed. Worker 846.5 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

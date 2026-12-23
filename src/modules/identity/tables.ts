@@ -140,11 +140,11 @@ export const confirmations = identity.table(
   },
   (t) => [
     index('confirmations_user_idx').on(t.userId),
-    check('confirmations_action_ck', sql`${t.action} in ('data.download','account.delete','password.add','passkey.add','email.change')`),
+    check('confirmations_action_ck', sql`${t.action} in ('data.download','account.delete','password.add','passkey.add','email.change','vendor.handover')`),
   ],
 );
 
-export type ConfirmAction = 'data.download' | 'account.delete' | 'password.add' | 'passkey.add' | 'email.change';
+export type ConfirmAction = 'data.download' | 'account.delete' | 'password.add' | 'passkey.add' | 'email.change' | 'vendor.handover';
 
 /**
  * A move to a new email (A09 to A12). The new address is proved with a code, then the change waits 72 hours, or 96 when

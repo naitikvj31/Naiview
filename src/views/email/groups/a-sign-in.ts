@@ -384,7 +384,7 @@ const A22 = define({
 });
 
 const A23 = define({
-  ...row('A23', 'Confirm it’s you', 'Now', 'Account holder', 'Before a data download, an account delete or a first password (section 58); works once, for 10 minutes'),
+  ...row('A23', 'Confirm it’s you', 'Now', 'Account holder', 'Before a data download, an account delete, a first password, a new passkey or handing over a business page (section 58); works once, for 10 minutes'),
   sample: { code: '615204', what: 'delete your account' },
   build: (v, ctx) => ({
     stream: 'security',

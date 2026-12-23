@@ -6,7 +6,7 @@ import { csrfToken } from '../../platform/http/middleware';
 import { hitLimit } from '../../platform/store';
 import { notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
-import { requireViewer } from '../identity';
+import { ConfirmPage, confirmationView, parseCode, requireViewer, resendConfirmation } from '../identity';
 import { canChangeMember, canManageTeam, isGivenRole, type TeamInviteForm } from './domain';
 import * as team from './team';
 import { JoinPage, TeamChooser, TeamPage, TeamPersonPage } from './team-views';
@@ -25,6 +25,7 @@ const DONE: Record<string, string> = {
   declined: 'Request turned down.',
   role: 'Role changed. We emailed them.',
   removed: 'Removed. They lost access at once, and we emailed them.',
+  handover: 'Handed over. They’re the owner now and you’re an admin. We emailed them.',
 };
 
 type Status = 200 | 403 | 404 | 410 | 422 | 429;
@@ -109,7 +110,7 @@ export function teamRoutes(r: Hono<AppEnv>) {
     return render(
       c,
       { ...META, title: `${person.name} at ${t.vendor.name} | NaiView` },
-      <TeamPersonPage vendor={t.vendor} person={person} canChange={canChangeMember(t.me, person)} error={error} csrf={csrfToken(c)} />,
+      <TeamPersonPage vendor={t.vendor} person={person} canChange={canChangeMember(t.me, person)} isOwner={t.me.role === 'owner' && person.id !== t.me.id} error={error} csrf={csrfToken(c)} />,
       status,
     );
   }
@@ -139,6 +140,78 @@ export function teamRoutes(r: Hono<AppEnv>) {
     const res = await team.removeMember(c.var.deps, t, userId);
     if (!res) return notFound(c);
     return done(c, t, 'removed');
+  });
+
+  // ---- Handing the business over: the owner confirms with a code from their own inbox ----
+
+  async function handoverPage(c: Ctx, t: team.Team, id: string, msg: { error?: string; info?: string } = {}, status: Status = 200) {
+    const view = await confirmationView(c.var.deps, c.var.viewer!, id);
+    if (view?.action !== 'vendor.handover' || view.detail.vendorId !== t.vendor.id) return c.redirect(base(t), 303);
+    const to = (await team.teamView(c.var.deps, t)).members.find((m) => m.id === view.detail.to);
+    if (!to) return c.redirect(base(t), 303);
+    c.header('Cache-Control', 'private, no-store');
+    return render(
+      c,
+      { ...META, title: 'Confirm it’s you | NaiView' },
+      <ConfirmPage
+        about={`Make ${to.name} the owner of ${t.vendor.name}`}
+        detail="You become an admin. The new owner can change or remove your place, and only they can hand it over again."
+        masked={view.masked}
+        action={`${base(t)}/handover/${view.id}`}
+        resendAction={`${base(t)}/handover/${view.id}/resend`}
+        cancelHref={`${base(t)}/people/${to.id}`}
+        button={{ label: 'Hand it over', icon: 'users' }}
+        resendAt={view.resendAt}
+        error={msg.error}
+        info={msg.info}
+        csrf={csrfToken(c)}
+      />,
+      status,
+    );
+  }
+
+  r.post('/business/team/:vendorId/people/:userId/owner', requireViewer('business'), async (c) => {
+    const t = await load(c);
+    const userId = c.req.param('userId');
+    if (!t || !UUID.test(userId)) return notFound(c);
+    const res = await team.startHandover(c.var.deps, c.var.viewer!, t, userId);
+    if (!res) return notFound(c);
+    if (res.kind === 'refused') return personPage(c, t, userId, res.message, 422);
+    return c.redirect(`${base(t)}/handover/${res.id}`, 303);
+  });
+
+  r.get('/business/team/:vendorId/handover/:id', requireViewer('business'), async (c) => {
+    const t = await load(c);
+    const id = c.req.param('id');
+    if (!t) return notFound(c);
+    return UUID.test(id) ? handoverPage(c, t, id) : c.redirect(base(t), 303);
+  });
+
+  r.post('/business/team/:vendorId/handover/:id', requireViewer('business'), async (c) => {
+    const t = await load(c);
+    const id = c.req.param('id');
+    if (!t) return notFound(c);
+    if (!UUID.test(id)) return c.redirect(base(t), 303);
+    const view = await confirmationView(c.var.deps, c.var.viewer!, id);
+    if (view?.action !== 'vendor.handover' || view.detail.vendorId !== t.vendor.id) return c.redirect(base(t), 303);
+    const code = parseCode(str(await c.req.parseBody(), 'code', 20));
+    if (!code) return handoverPage(c, t, id, { error: 'Enter all 6 digits of the code.' }, 422);
+    const res = await team.confirmHandover(c.var.deps, c.var.viewer!, id, code);
+    if (res.kind === 'done') return done(c, t, 'handover');
+    if (res.kind === 'refused') return teamPage(c, t, { refused: res.message }, 422);
+    if (res.kind === 'gone') return c.redirect(base(t), 303);
+    return handoverPage(c, t, id, { error: res.message }, res.kind === 'wrong' ? 422 : 410);
+  });
+
+  r.post('/business/team/:vendorId/handover/:id/resend', requireViewer('business'), async (c) => {
+    const t = await load(c);
+    const id = c.req.param('id');
+    if (!t) return notFound(c);
+    if (!UUID.test(id)) return c.redirect(base(t), 303);
+    const sent = await resendConfirmation(c.var.deps, c.var.viewer!, id);
+    if (sent.kind === 'gone') return c.redirect(base(t), 303);
+    if (sent.kind === 'error') return handoverPage(c, t, id, { info: sent.message }, 429);
+    return handoverPage(c, t, id, { info: `New code sent to ${c.var.viewer!.emailMasked}. Use the newest code; older ones no longer work.` });
   });
 
   // ---- The invited person's side ----

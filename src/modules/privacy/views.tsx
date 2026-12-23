@@ -112,7 +112,10 @@ function DeleteCard(props: { facts: PrivacyFacts; forms: PrivacyForms; csrf: str
       </div>
       {facts.ownedAlone.length ? (
         <Alert tone="warn" title={`You’re the only owner of ${facts.ownedAlone.join(', ')} on NaiView`}>
-          <p>Deleting your account would leave the business page with no one in charge. Email privacy@naiview.com and we’ll help you hand it over first.</p>
+          <p>
+            Deleting your account would leave the business page with no one in charge. Hand it over first: on <a href="/business/team">your team page</a>, make someone an admin,
+            then make them the owner.
+          </p>
         </Alert>
       ) : (
         <form method="post" action="/account/privacy/delete" class="stack" novalidate>

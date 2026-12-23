@@ -302,6 +302,13 @@
       "when": 1798042998998,
       "tag": "0042_security_incidents",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798047145257,
+      "tag": "0043_vendor_handover",
+      "breakpoints": true
     }
   ]
 }

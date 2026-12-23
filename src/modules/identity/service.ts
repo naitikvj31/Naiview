@@ -440,6 +440,7 @@ const CONFIRM_WHAT: Record<ConfirmAction, string> = {
   'password.add': 'add a password',
   'passkey.add': 'add a passkey',
   'email.change': 'change your email',
+  'vendor.handover': 'hand over a business page',
 };
 
 /** A new email is proved at the new address (A10); every other change at the account's own inbox (A23). */

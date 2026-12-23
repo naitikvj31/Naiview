@@ -199,6 +199,8 @@ export function TeamPersonPage(props: {
   vendor: { id: string; name: string };
   person: { id: string; name: string; local: string; role: VendorRole; since: Date; lastSeenAt: Date | null };
   canChange: boolean;
+  /** The viewer owns the business and this is someone else. */
+  isOwner: boolean;
   error?: string;
   csrf: string;
 }) {
@@ -243,6 +245,24 @@ export function TeamPersonPage(props: {
       ) : (
         <Alert tone="info">{p.role === 'owner' ? 'The owner’s place can’t be changed here.' : 'Only the owner and admins can change roles. Nobody changes their own.'}</Alert>
       )}
+      {props.isOwner && p.role !== 'owner' ? (
+        <Card label="Hand the business over">
+          <h2 class="h2">Hand the business over</h2>
+          {p.role === 'admin' ? (
+            <>
+              <p class="p">
+                {p.name} becomes the owner of {v.name}, and you become an admin. Only the owner can hand it over again. We email you a code to confirm.
+              </p>
+              <form method="post" action={`${base}/people/${p.id}/owner`}>
+                <CsrfField token={props.csrf} />
+                <Button kind="secondary">Make {p.name} the owner</Button>
+              </form>
+            </>
+          ) : (
+            <p class="p">Only an admin can become the owner. Make {p.name} an admin first.</p>
+          )}
+        </Card>
+      ) : null}
       <LinkButton href={base} kind="secondary">
         Back to the team
       </LinkButton>
