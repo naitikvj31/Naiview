@@ -1,9 +1,9 @@
 /** The business's promises page and the badge it can show on its own website. */
 import { num, plural } from '../../platform/text';
-import { Alert, Card, Crumbs, CsrfField, WorksFor } from '../../views/ui';
+import { Alert, Card, Crumbs, CsrfField, RadioList, WorksFor } from '../../views/ui';
 import { type ListingRow, MAX_PROMISES } from '../catalog';
 import { enoughAnswers, NEEDS, PromiseChip, promiseState } from '../discovery';
-import { BADGE, badgeCode, badgePath, claimLine } from './domain';
+import { BADGE, badgeCode, badgePath, claimLine, WIDGET_LAYOUTS, WIDGET_MINS, type WidgetLayout, type WidgetMin, widgetCode } from './domain';
 import type { Standing } from './service';
 
 export function PromisesPage(props: { listing: ListingRow; categoryName: string; rows: Standing[]; canEdit: boolean; csrf: string; site: string; now: Date; flash?: { tone: 'ok' | 'warn'; text: string } }) {
@@ -224,5 +224,57 @@ export function RatingBadge(props: { product: string; average: number | null; re
         )}
       </g>
     </svg>
+  );
+}
+
+/** Where a business gets its reviews widget (S07): pick a layout and which reviews, see it, copy the code. */
+export function WidgetPage(props: { listing: ListingRow; site: string; layout: WidgetLayout; min: WidgetMin; listed: boolean }) {
+  const l = props.listing;
+  return (
+    <div class="wrap wrap-narrow">
+      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Reviews widget' }]} />
+      <div class="stack stack-sm">
+        <h1 class="h1">Show your reviews on your website</h1>
+        <p class="sub">Your latest NaiView reviews, on your own pages. It’s free, loads after your page, sets no cookies and works on any website builder.</p>
+      </div>
+      <Card>
+        <form method="get" action={`/business/listings/${l.slug}/widget`} class="stack">
+          <RadioList id="layout" legend="Layout" options={WIDGET_LAYOUTS.map(([k, t]) => [k, t])} value={props.layout} />
+          <RadioList id="min" legend="Which reviews" options={WIDGET_MINS.map(([k, t]) => [k, t])} value={props.min} />
+          <div>
+            <button type="submit" class="btn btn-secondary">
+              Update preview
+            </button>
+          </div>
+        </form>
+      </Card>
+      <Card label="Preview">
+        <h2 class="h2">Preview</h2>
+        {props.listed ? (
+          <>
+            <div data-naiview-product={l.slug} data-layout={props.layout} data-min={props.min} />
+            <script async src="/widget/v1.js" />
+          </>
+        ) : (
+          <p class="p">{l.name} isn’t live on NaiView right now, so the widget shows nothing.</p>
+        )}
+      </Card>
+      <Card>
+        <label class="label" for="code-widget">
+          Widget code for your website
+        </label>
+        <textarea class="input code" id="code-widget" rows={4} readonly>
+          {widgetCode(props.site, l.slug, props.layout, props.min)}
+        </textarea>
+        <button type="button" class="btn btn-secondary btn-sm self-start" data-copy="code-widget" hidden>
+          Copy widget code
+        </button>
+        <p class="small">Paste it where the reviews should appear. New reviews show within a few minutes.</p>
+      </Card>
+      <Card>
+        <h2 class="h2">What it always shows</h2>
+        <p class="p">When you pick only some stars, the widget says so and shows your overall rating from all reviews. That line can’t be turned off. Each review shows its stars, how it was checked, and whether you invited the reviewer.</p>
+      </Card>
+    </div>
   );
 }

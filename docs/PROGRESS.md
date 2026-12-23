@@ -386,9 +386,15 @@ Sources of truth:
 - [x] Rating badge (S07, the rating badge layout): `/badge/{listing}.svg`, and Promises and badges › Rating badge on the business dashboard.
   - The product's name, stars, the average and the count from all live reviews, the same numbers as its page; before the third review only the count. Never filtered.
   - The code is a plain link and image: no script, no cookies, nofollow as search engines ask of widget links. It loads on any website, is cached at the edge with the listing for an hour, and is free for every claimed listing.
-  - Not built: the carousel and grid widgets, the testimonials API with keys, and webhooks.
+  - Not built then: the carousel and grid widgets (now below), the testimonials API with keys, and webhooks.
   - Tests: `staff-invite` now takes several people in one run, so the browser test servers start in seconds instead of about two minutes.
   - Checks: 734 tests, 534 browser tests (271 desktop, 263 phone), Selenium 312 checks in Firefox and 371 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 686.0 KiB gzip.
+- [x] Reviews widget (S07, grid and carousel): Promises, badge and widget › Reviews widget on the business dashboard, `/widget/{listing}.json` and `/widget/v1.js`.
+  - The business picks grid or carousel, and all reviews or 3 and 4 stars and up, sees the widget on the page and copies two lines of code.
+  - The widget shows the six newest live reviews with their labels, and always the overall rating from every review. When it filters, it says so.
+  - The script is 2.3 KB gzip, loads after the page, draws inside its own shadow root so the website's styles don't touch it, writes every word as text, links only to NaiView, and sends no cookies. Any website may read the data; it is cached at the edge with the listing.
+  - Not built: the testimonials API with keys, and webhooks.
+  - Checks: 740 tests, 536 browser tests (272 desktop, 264 phone; one puts the code on another website on another address), Selenium 320 checks in Firefox and 379 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 687.5 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -396,7 +402,7 @@ Sources of truth:
 - identity imports nothing.
 - trust imports nothing. Reviews passes trust a plain signals object; trust returns the score, codes and decision, and stores `risk_scores`, `device_links` and `blocklist`.
 - reviews imports catalog, identity and trust. It runs the write flow, the sent page and `/account/reviews`. Its public queries are `publishedFacts(listingId)` and `listPublished(listingId, opts)`.
-- promises imports catalog, identity, vendors and discovery: the promises page and the badge.
+- promises imports catalog, identity, vendors and discovery: the promises page, the badge and the widget's business page. The widget's data lives in discovery.
 - discovery imports catalog, reviews and commerce. It owns `listing_stats` and the adjusted score, plus every buyer page:
   - home, `/categories`, category, product reviews, alternatives, compare and search
   - SEO title and description templates, JSON-LD, `sitemap.xml`, `robots.txt`, `llms.txt`

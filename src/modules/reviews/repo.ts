@@ -184,6 +184,8 @@ export interface ListOpts {
   sort: SortKey;
   source?: 'organic' | 'invited' | 'incentivized';
   rating?: number;
+  /** This many stars or more: the reviews widget's filter. */
+  minRating?: number;
   /** Only reviews the business has not answered yet. */
   unanswered?: boolean;
 }
@@ -194,6 +196,7 @@ export async function listPublished(db: Db, listingId: string, o: ListOpts): Pro
     inArray(reviews.status, LIVE),
     o.source ? eq(reviews.source, o.source) : undefined,
     o.rating ? eq(reviews.rating, o.rating) : undefined,
+    o.minRating ? gte(reviews.rating, o.minRating) : undefined,
     o.unanswered
       ? notExists(db.select({ id: vendorReplies.id }).from(vendorReplies).where(and(eq(vendorReplies.reviewId, reviews.id), eq(vendorReplies.status, 'published'))))
       : undefined,

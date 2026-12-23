@@ -51,8 +51,8 @@ export const securityHeaders = createMiddleware<AppEnv>(async (c, next) => {
   h.set('Referrer-Policy', /^\/(r|invites\/stop|emails\/stop)\//.test(c.req.path) ? 'same-origin' : 'strict-origin-when-cross-origin');
   h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()');
   h.set('Cross-Origin-Opener-Policy', 'same-origin');
-  // Images made for other places: /brand/ in emails, /badge/ on business websites. Nothing else may load elsewhere.
-  h.set('Cross-Origin-Resource-Policy', /^\/(brand|badge)\//.test(c.req.path) ? 'cross-origin' : 'same-origin');
+  // Made for other places: /brand/ in emails, /badge/ and /widget/ on business websites. Nothing else may load elsewhere.
+  h.set('Cross-Origin-Resource-Policy', /^\/(brand|badge|widget)\//.test(c.req.path) ? 'cross-origin' : 'same-origin');
   h.set('X-Frame-Options', 'DENY');
   if (prod) h.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
   if (!h.has('Cache-Control')) h.set('Cache-Control', 'private, no-store');

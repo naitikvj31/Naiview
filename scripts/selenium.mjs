@@ -253,7 +253,16 @@ async function journeys(name) {
     await link('Print inserts'); await see('print-insert', 'the insert sheet opens'); check('ten inserts to a sheet', (await has('.print-insert')) === 10);
     await d.get(O + '/business/listings/patang-crm'); await link('Rating badge'); await at(/\/badge$/, 'rating badge page'); await sound('rating badge page');
     check('the badge code links to the reviews', /\/products\/patang-crm\/reviews" rel="nofollow"><img src="[^"]+\/badge\/patang-crm\.svg"/.test(await (await $('#code-rating')).getAttribute('value')));
-    check('the badge image loads', await d.executeScript('const i = document.querySelector("img[src$=\'/badge/patang-crm.svg\']"); return i.complete && i.naturalWidth === 300'));
+    const badgeLoaded = () => d.executeScript('const i = document.querySelector("img[src$=\'/badge/patang-crm.svg\']"); return i.complete && i.naturalWidth === 300');
+    await d.wait(badgeLoaded, 5000).catch(() => {});
+    check('the badge image loads', await badgeLoaded());
+    await d.get(O + '/business/listings/patang-crm'); await link('Reviews widget'); await at(/\/widget$/, 'reviews widget page'); await sound('reviews widget page');
+    const widgetItems = () => d.executeScript('const h = document.querySelector("[data-naiview-product]"); return h && h.shadowRoot ? h.shadowRoot.querySelectorAll("li").length : 0');
+    await d.wait(async () => (await widgetItems()) === 6, 5000).catch(() => {});
+    check('the widget preview shows six reviews', (await widgetItems()) === 6);
+    await pick('layout', 'carousel'); await pick('min', '4'); await button('Update preview');
+    await at(/layout=carousel&min=4/, 'the preview follows the choice');
+    check('the widget code carries the choice', (await (await $('#code-widget')).getAttribute('value')).includes('data-layout="carousel" data-min="4"'));
     await signOut();
 
     part = 'claim';

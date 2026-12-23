@@ -193,6 +193,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   if (opts.assets) {
     app.use('/assets/*', opts.assets);
     app.use('/brand/*', opts.assets);
+    app.use('/widget/v1.js', opts.assets);
     app.use('/favicon.svg', opts.assets);
     app.use('/apple-touch-icon.png', opts.assets);
   }

@@ -21,3 +21,20 @@ export function badgeCode(site: string, l: { slug: string; name: string }, need?
 export function claimLine(product: string, need: string, answers: { yes: number; total: number }, now: Date): string {
   return `“${need}” works for ${num(answers.yes)} of ${num(answers.total)} reviewers. Source: NaiView reviews of ${product}, ${formatDate(now)}.`;
 }
+
+export const WIDGET_LAYOUTS = [
+  ['grid', 'Grid'],
+  ['carousel', 'Carousel'],
+] as const;
+export const WIDGET_MINS = [
+  ['0', 'All'],
+  ['3', '3 stars and up'],
+  ['4', '4 stars and up'],
+] as const;
+export type WidgetLayout = (typeof WIDGET_LAYOUTS)[number][0];
+export type WidgetMin = (typeof WIDGET_MINS)[number][0];
+
+/** The reviews widget's code (S07). The slug is checked before it gets here, so nothing in it needs escaping. */
+export function widgetCode(site: string, slug: string, layout: WidgetLayout, min: WidgetMin): string {
+  return `<div data-naiview-product="${slug}" data-layout="${layout}" data-min="${min}"></div>\n<script async src="${site}/widget/v1.js"></script>`;
+}

@@ -16,6 +16,7 @@ import { listPublished, profileLinksFor, removedNotes, repliesFor, replyRateFor,
 import { COMPARE_MAX, comparePath, enoughAnswers, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, SITEMAP, titleYear } from './domain';
 import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, type SitemapUrl, urlset, website } from './seo';
 import { answersByNeed, categoryOf, loadRanked, needCounts, type Place, places, statsFor, topRated, toRanked, totals } from './service';
+import { widgetRoutes } from './widget';
 import { AlternativesPage, CategoriesPage, type CategoryFilters, CategoryPage, ComparePage, ComparePicker, HomePage, NeedPage, priceFrom, PricingPage, ProductPage, type ReviewFilters, SearchPage } from './views';
 
 const PER_PAGE = 10;
@@ -706,6 +707,8 @@ export function discoveryRoutes() {
       ].join('\n'),
     );
   });
+
+  widgetRoutes(r);
 
   return r;
 }

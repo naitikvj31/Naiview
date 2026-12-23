@@ -10,9 +10,9 @@ import { categoryById, isListed, listingBySlug, MAX_PROMISES, needsOf, slugRedir
 import { promiseState, statsFor, toRanked } from '../discovery';
 import { requireViewer } from '../identity';
 import { canEditListing, roleFor } from '../vendors';
-import { badgePath } from './domain';
+import { badgePath, WIDGET_LAYOUTS, WIDGET_MINS, type WidgetLayout, type WidgetMin } from './domain';
 import * as svc from './service';
-import { Badge, PromisesPage, RatingBadge, RatingBadgePage } from './views';
+import { Badge, PromisesPage, RatingBadge, RatingBadgePage, WidgetPage } from './views';
 
 const FLASH = {
   made: { tone: 'ok', text: 'Promise made. It shows on your page within a few minutes.' },
@@ -69,6 +69,19 @@ export function promiseRoutes() {
     if (!found) return notFound(c);
     const l = found.listing;
     return render(c, { title: `${l.name} rating badge | NaiView`, robots: 'noindex, nofollow', area: 'business' }, <RatingBadgePage listing={l} site={c.var.deps.config.siteUrl} />);
+  });
+
+  r.get('/business/listings/:slug/widget', requireViewer('business'), async (c) => {
+    const found = await mine(c);
+    if (!found) return notFound(c);
+    const l = found.listing;
+    const layout: WidgetLayout = WIDGET_LAYOUTS.find(([k]) => k === c.req.query('layout'))?.[0] ?? 'grid';
+    const min: WidgetMin = WIDGET_MINS.find(([k]) => k === c.req.query('min'))?.[0] ?? '0';
+    return render(
+      c,
+      { title: `${l.name} reviews widget | NaiView`, robots: 'noindex, nofollow', area: 'business' },
+      <WidgetPage listing={l} site={c.var.deps.config.siteUrl} layout={layout} min={min} listed={isListed(l)} />,
+    );
   });
 
   // The rating badge (S07). Like the promise badges it loads on other people's websites: no cookie, no visitor.

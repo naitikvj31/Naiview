@@ -3,6 +3,11 @@
   X-Content-Type-Options: nosniff
   Cross-Origin-Resource-Policy: same-origin
 
+/widget/*
+  Cache-Control: public, max-age=3600
+  X-Content-Type-Options: nosniff
+  Cross-Origin-Resource-Policy: cross-origin
+
 /brand/*
   Cache-Control: public, max-age=86400
   X-Content-Type-Options: nosniff

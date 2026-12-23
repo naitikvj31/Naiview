@@ -179,3 +179,9 @@ export function pct(part: number, whole: number): number {
 export function avg(sum: number, count: number): number | null {
   return count > 0 ? Math.round((sum / count) * 10) / 10 : null;
 }
+
+/** The reviews widget (S07): how many it shows, and the star filters a business may pick. */
+export const WIDGET = { reviews: 6, mins: [0, 3, 4] as const };
+
+/** Said on the widget whenever it filters, next to the overall rating from every review. It can't be turned off. */
+export const widgetFilter = (min: number): string | null => (min ? `Showing ${min}–5 star reviews` : null);
