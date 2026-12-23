@@ -9,7 +9,7 @@ import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders
 import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
 import { listingById, sweepDeclinedDrafts } from './modules/catalog';
-import { commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
+import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats, sweepTrustMaps } from './modules/discovery';
 import { identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, sweepIdentity, withViewer } from './modules/identity';
@@ -217,7 +217,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', supportRoutes());
   app.route('/', privacyRoutes());
   app.route('/', reviewRoutes());
-  app.route('/', vendorRoutes());
+  app.route('/', vendorRoutes({ buyers: buyerActivity }));
   app.route('/', commerceRoutes());
   app.route('/', invitesRoutes());
   app.route('/', insightsRoutes());

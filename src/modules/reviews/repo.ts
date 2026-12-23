@@ -370,3 +370,41 @@ export async function liveListingIdsOf(db: Db, authorId: string): Promise<string
   const rows = await db.selectDistinct({ id: reviews.listingId }).from(reviews).where(and(eq(reviews.authorId, authorId), inArray(reviews.status, LIVE)));
   return rows.map((r) => r.id);
 }
+
+/** The business dashboard's review numbers (screen S03), from two small grouped counts over live reviews. */
+export interface ReviewPulse {
+  live: number;
+  ratingSum: number;
+  verified: number;
+  last30: number;
+  prev30: number;
+  last90: number;
+  /** Live reviews published in each of the last 12 seven-day stretches, oldest first. */
+  weeks: number[];
+}
+
+const DAY_MS = 86_400_000;
+
+export async function reviewPulse(db: Db, listingId: string, now: Date): Promise<ReviewPulse> {
+  const ago = (days: number) => new Date(now.getTime() - days * DAY_MS);
+  const live = and(eq(reviews.listingId, listingId), inArray(reviews.status, LIVE));
+  const start = ago(84);
+  const week = sql<number>`floor((extract(epoch from ${reviews.publishedAt}) - ${start.getTime() / 1000}) / ${7 * 86_400})::int`;
+  const [[t], byWeek] = await Promise.all([
+    db
+      .select({
+        live: sql<number>`count(*)::int`,
+        ratingSum: sql<number>`coalesce(sum(${reviews.rating}), 0)::int`,
+        verified: sql<number>`count(*) filter (where ${reviews.verificationLevel} >= 2)::int`,
+        last30: sql<number>`count(*) filter (where ${reviews.publishedAt} >= ${ago(30)})::int`,
+        prev30: sql<number>`count(*) filter (where ${reviews.publishedAt} >= ${ago(60)} and ${reviews.publishedAt} < ${ago(30)})::int`,
+        last90: sql<number>`count(*) filter (where ${reviews.publishedAt} >= ${ago(90)})::int`,
+      })
+      .from(reviews)
+      .where(live),
+    db.select({ w: week, n: count() }).from(reviews).where(and(live, gte(reviews.publishedAt, start))).groupBy(sql`1`),
+  ]);
+  const weeks = Array.from({ length: 12 }, () => 0);
+  for (const r of byWeek) if (r.w >= 0 && r.w < 12) weeks[r.w] = Number(r.n);
+  return { live: Number(t?.live ?? 0), ratingSum: Number(t?.ratingSum ?? 0), verified: Number(t?.verified ?? 0), last30: Number(t?.last30 ?? 0), prev30: Number(t?.prev30 ?? 0), last90: Number(t?.last90 ?? 0), weeks };
+}

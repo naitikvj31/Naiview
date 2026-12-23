@@ -173,6 +173,7 @@ const DATE_STYLES = {
   day: { day: 'numeric', month: 'short', year: 'numeric' },
   month: { month: 'short', year: 'numeric' },
   moment: { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true },
+  dayMonth: { day: 'numeric', month: 'short' },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
 const DATES = new Map<string, Intl.DateTimeFormat>();
 function dates(style: keyof typeof DATE_STYLES): Intl.DateTimeFormat {
@@ -199,6 +200,9 @@ export const formatDate = (d: Date): string => dates('day').format(d);
 
 /** "29 Dec 2026, 11:40 am", in the reader's zone on signed-in pages, else UTC. */
 export const formatMoment = (d: Date): string => dates('moment').format(d).replace(' at ', ', ');
+
+/** "21 Dec", in the reader's zone on signed-in pages, else UTC. */
+export const formatDayMonth = (d: Date): string => dates('dayMonth').format(d);
 
 /** "Dec 2026", in the reader's zone on signed-in pages, else UTC. */
 export const formatMonth = (d: Date): string => dates('month').format(d);

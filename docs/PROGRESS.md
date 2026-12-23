@@ -497,6 +497,14 @@ Sources of truth:
   - Why and how: [decision 0015](decisions/0015-trust-map.md).
   - Not built: sanctions, seasonal awards and badges (W02), a designed reply email, and Hindi.
   - Checks: 927 tests, 564 browser tests (286 desktop, 278 phone), Selenium 472 checks in Firefox and 585 in Chrome. Lighthouse 100 on all 18 runs, the map page added (144.7 KB, no new script or stylesheet); other public pages unchanged (product page 209.7 KB, script 16.2 KB); Worker 796.3 KiB gzip.
+- [x] Business dashboard (S03), 2026-12-23: `/business/listings/{listing}` now opens with what a business checks first.
+  - Tiles: rating (from 3 live reviews), new reviews in 30 days against the 30 before, counted website visits, buyer requests, and replies within 2 days.
+  - Reviews published per week for 12 weeks, with the same numbers as a table.
+  - Reputation health, 0 to 100: rating, recent reviews, reply speed, proof of use and a complete profile, each with what would raise it. Parts that can't be measured yet are left out. Only the team sees it; it never changes a rating, a rank or a Trust Map place.
+  - Needs you: reviews waiting for a reply, new buyer requests, and old prices or missing profile facts for people who may edit.
+  - Buyer numbers come from commerce through `vendorRoutes({ buyers })` in app.tsx, as commerce already imports vendors.
+  - Not built: profile visits (public pages are cached and carry no counter), buyer company names, meetings, plan use and the side menu.
+  - Checks: 936 tests, 566 browser tests (287 desktop, 279 phone), Selenium 484 checks in Firefox and 597 in Chrome. Lighthouse 100 on all 18 runs, public pages unchanged (product page 209.7 KB, script 16.2 KB): the chart's styles are in business.css. Worker 799.5 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -508,7 +516,7 @@ Sources of truth:
 - discovery imports catalog, reviews and commerce. It owns `listing_stats` and the adjusted score, plus every buyer page:
   - home, `/categories`, category, product reviews, alternatives, compare and search
   - SEO title and description templates, JSON-LD, `sitemap.xml`, `robots.txt`, `llms.txt`
-- vendors imports catalog and identity: claim, the business dashboard and the business team (identity's `teammates` gives names and last active).
+- vendors imports catalog, identity, reviews and trust: claim, the business dashboard and the business team (identity's `teammates` gives names and last active). The dashboard's buyer numbers come from commerce through `vendorRoutes({ buyers })` in app.tsx, as commerce imports vendors.
 - privacy imports identity, reviews, vendors and trust: the download, the delete and the erasure that runs 30 days later.
 - commerce imports catalog, vendors and identity: `/go/`, website links (C01) and clicks.
 - invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.

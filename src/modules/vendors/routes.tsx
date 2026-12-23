@@ -4,13 +4,16 @@ import type { MiddlewareHandler } from 'hono';
 import { type AppEnv, type Ctx, cachePublic, clientIp, ipPrefix } from '../../platform/http/context';
 import { type FieldError, str } from '../../platform/forms';
 import { csrfToken } from '../../platform/http/middleware';
-import { formatDate, num } from '../../platform/text';
+import { formatDate } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, Icon, LinkButton, LogoTile } from '../../views/ui';
 import { categoryById, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, MAX_PLANS, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
 import { requireViewer, takeFlash } from '../identity';
-import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesFor, replyCounts, REPLY_MAX, ReportPage, ReportSentPage, reportOf, saveReply, STATUS_LABEL, statusCounts, VENDOR_REASONS } from '../reviews';
+import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesFor, replyCounts, replyRateFor, REPLY_MAX, ReportPage, ReportSentPage, reportOf, reviewPulse, saveReply, STATUS_LABEL, statusCounts, VENDOR_REASONS } from '../reviews';
+import { healthOf } from './dashboard';
+import { type Buyers, type DashboardData, HealthCard, KpiTiles, NeedsYou, WeeklyReviews } from './dashboard-views';
+import type { Db } from '../../platform/db/client';
 import { canEditListing, checkClaimEmail } from './domain';
 import { draftNote, newListingRoutes } from './new-listing';
 import { requestsWaiting } from './team';
@@ -29,7 +32,12 @@ const noteTeamNetwork: MiddlewareHandler<AppEnv> = async (c, next) => {
   await c.var.later(svc.noteNetwork(c.var.deps, v.id, ipPrefix(clientIp(c))).catch((err) => c.var.deps.log('warn', 'team network not noted', { error: String(err) })));
 };
 
-export function vendorRoutes() {
+/** Numbers other modules own. app.tsx passes them in, so vendors needs no import of commerce. */
+export interface VendorFeeds {
+  buyers?: (db: Db, listingId: string, now: Date) => Promise<Buyers>;
+}
+
+export function vendorRoutes(feeds: VendorFeeds = {}) {
   const r = new Hono<AppEnv>();
   r.use('/business', noteTeamNetwork);
   r.use('/business/*', noteTeamNetwork);
@@ -265,19 +273,22 @@ export function vendorRoutes() {
   });
 
   r.get('/business/listings/:slug', requireViewer('business'), async (c) => {
-    const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
+    const deps = c.var.deps;
+    const l = await listingBySlug(deps.db, c.req.param('slug'));
     // Another company's pages answer 404, never 403, so nobody learns what exists (section 77).
     if (!l) return notFound(c);
-    const role = await svc.roleFor(c.var.deps, c.var.viewer!.id, l);
+    const role = await svc.roleFor(deps, c.var.viewer!.id, l);
     if (!role) return notFound(c);
-    const [allCounts, replies] = await Promise.all([statusCounts(c.var.deps.db, [l.id]), replyCounts(c.var.deps.db, l.id)]);
+    const now = deps.now();
+    const [allCounts, replies, pulse, replyRate, buyers] = await Promise.all([
+      statusCounts(deps.db, [l.id]),
+      replyCounts(deps.db, l.id),
+      reviewPulse(deps.db, l.id, now),
+      replyRateFor(deps, l),
+      feeds.buyers ? feeds.buyers(deps.db, l.id, now) : Promise.resolve(null),
+    ]);
     const counts = allCounts[l.id] ?? {};
-    const waiting = replies.needs;
-    const groups: [string, string[]][] = [
-      ['Live', ['published']],
-      ['Being checked', ['submitted', 'screening', 'in_review', 'needs_info', 'flagged']],
-      ['Not published', ['rejected', 'removed']],
-    ];
+    const d: DashboardData = { pulse, replyRate, waiting: replies.needs, buyers, health: healthOf(pulse, replyRate, l, now), now };
     return render(
       c,
       { ...META, title: `${l.name} dashboard | NaiView` },
@@ -292,26 +303,29 @@ export function vendorRoutes() {
               </span>
             </div>
           </div>
-          <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" iconRight="external">
-            Public page
-          </LinkButton>
+          <div class="row">
+            <LinkButton href={`/business/listings/${l.slug}/invites`} icon="mail">
+              Invite customers
+            </LinkButton>
+            <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" iconRight="external">
+              Public page
+            </LinkButton>
+          </div>
         </div>
-        <div class="cards">
-          {groups.map(([label, sts]) => (
-            <Card>
-              <div class="stat">
-                <span class="n">{sts.reduce((t, s) => t + (counts[s] ?? 0), 0)}</span>
-                <span class="l">Reviews: {label.toLowerCase()}</span>
-              </div>
-            </Card>
-          ))}
+        <KpiTiles d={d} />
+        <div class="two-col">
+          <div class="main">
+            <WeeklyReviews d={d} />
+            <NeedsYou l={l} d={d} canEdit={canEditListing(role)} />
+          </div>
+          <div class="side">
+            <HealthCard health={d.health} />
+          </div>
         </div>
         <div class="cards">
           <Card>
             <h2 class="h2">Reviews and replies</h2>
-            <p class="p">
-              {waiting === 0 ? 'Every live review has a reply.' : `${waiting === 1 ? '1 review needs' : `${num(waiting)} reviews need`} a reply.`} Replies are public and show your company’s name.
-            </p>
+            <p class="p">Replies are public and show your company’s name.</p>
             <div class="row">
               <LinkButton href={`/business/listings/${l.slug}/reviews`} icon="chat">
                 Reply to reviews
@@ -326,7 +340,7 @@ export function vendorRoutes() {
             <p class="p">Send customers a link that works once, or share a review link and QR code with everyone. Every review is checked before it goes live.</p>
             <div class="row">
               <LinkButton href={`/business/listings/${l.slug}/invites`} icon="mail">
-                Invite customers
+                Invite by email
               </LinkButton>
               <LinkButton href={`/business/listings/${l.slug}/review-links`} kind="secondary" icon="link">
                 Review links

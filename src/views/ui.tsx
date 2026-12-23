@@ -221,12 +221,15 @@ export function Stat(props: { label: string; value: number | string; note: strin
   );
 }
 
-/** One bar a day, 14 days. Its CSS is in business.css: only signed-in business and desk pages draw it. */
-export function DayBars(props: { days: { day: string; n: number }[]; title: (day: string, n: number) => string }) {
+/**
+ * One bar a day (or a week, with label). Its CSS is in business.css: only signed-in business and desk pages draw it.
+ * Sparse charts label every other bar.
+ */
+export function DayBars(props: { days: { day: string; n: number }[]; title: (day: string, n: number) => string; label?: (day: string) => string; sparse?: boolean }) {
   const top = Math.max(...props.days.map((d) => d.n), 0);
   const step = (n: number) => (top ? Math.round(((n / top) * 100) / 5) * 5 : 0);
   return (
-    <div class="vchart" aria-hidden="true">
+    <div class={props.sparse ? 'vchart vchart-sparse' : 'vchart'} aria-hidden="true">
       <span class="vchart-top small">{num(top)}</span>
       <ol class="vbars">
         {props.days.map((d) => (
@@ -237,7 +240,7 @@ export function DayBars(props: { days: { day: string; n: number }[]; title: (day
       </ol>
       <ol class="vbars-x small">
         {props.days.map((d) => (
-          <li>{Number(d.day.slice(8))}</li>
+          <li>{props.label ? props.label(d.day) : Number(d.day.slice(8))}</li>
         ))}
       </ol>
     </div>

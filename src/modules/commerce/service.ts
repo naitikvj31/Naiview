@@ -165,6 +165,31 @@ export async function interestSince(db: Db, listingIds: string[], since: Date): 
   return out;
 }
 
+/** What the business dashboard (screen S03) shows about buyers: counted visits and requests, now and the 30 days before. */
+export interface BuyerActivity {
+  visits30: number;
+  visitsPrev30: number;
+  requests30: number;
+  /** Requests nobody on the team has marked yet. */
+  unanswered: number;
+}
+
+export async function buyerActivity(db: Db, listingId: string, now: Date): Promise<BuyerActivity> {
+  const d30 = new Date(now.getTime() - 30 * 86_400_000);
+  const d60 = new Date(now.getTime() - 60 * 86_400_000);
+  const [[v], [l]] = await Promise.all([
+    db
+      .select({ now: sql<number>`count(*) filter (where ${clicks.createdAt} >= ${d30})::int`, before: sql<number>`count(*) filter (where ${clicks.createdAt} < ${d30})::int` })
+      .from(clicks)
+      .where(and(eq(clicks.listingId, listingId), eq(clicks.counted, true), gte(clicks.createdAt, d60))),
+    db
+      .select({ recent: sql<number>`count(*) filter (where ${leads.createdAt} >= ${d30})::int`, open: sql<number>`count(*) filter (where ${leads.status} = 'new')::int` })
+      .from(leads)
+      .where(eq(leads.listingId, listingId)),
+  ]);
+  return { visits30: Number(v?.now ?? 0), visitsPrev30: Number(v?.before ?? 0), requests30: Number(l?.recent ?? 0), unanswered: Number(l?.open ?? 0) };
+}
+
 /** The visits report (screen C02): the last 30 days in the business's chosen zone, from five small grouped counts. */
 export async function visitsOf(deps: Deps, listingId: string, zone: string): Promise<Visits> {
   const { days, starts } = lastDays(deps.now(), VISITS.days, zone);

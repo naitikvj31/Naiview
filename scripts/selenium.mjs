@@ -1,6 +1,6 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, password, voter, shortlist, reporter, scam check, grievance, help, privacy, invites and their message, business owner (insights, visits, print kit,
+ * buyer, reviewer, password, voter, shortlist, reporter, scam check, grievance, help, privacy, invites and their message, business owner (dashboard, insights, visits, print kit,
  * rating badge, reviews widget, review links),
  * claim, business team, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review, and a locked member appealing.
@@ -293,6 +293,11 @@ async function journeys(name) {
     part = 'business';
     const owner = 'riya@patangcrm.example', customer = `kiran.${tag}@kirantraders.example`;
     await signIn(owner, 'business');
+    await d.get(O + '/business/listings/patang-crm'); await sound('business dashboard');
+    for (const t of ['New reviews, 30 days', 'Website visits, 30 days', 'Reputation health', 'Reviews published per week', 'Needs you']) await see(t, `the dashboard shows ${t.toLowerCase()}`);
+    check('the weekly chart has 12 bars', (await d.findElements(By.css('.vchart-sparse .vbars li'))).length === 12);
+    await click('section[aria-label="Reviews published per week"] details summary'); check('its table opens with 12 weeks', (await d.findElements(By.css('section[aria-label="Reviews published per week"] details[open] tbody tr'))).length === 12);
+    check('health has five parts', (await d.findElements(By.css('section[aria-label="Reputation health"] .groups li'))).length === 5);
     await d.get(O + '/business/listings/patang-crm'); await link('Invite customers'); await at(/\/invites$/, 'invites page');
     n = mails().length;
     await type('#f-first_name', 'Kiran'); await type('#f-email', customer); await click('#f-consent'); await button('Send invite');
