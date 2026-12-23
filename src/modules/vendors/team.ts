@@ -70,6 +70,18 @@ export async function teamView(deps: Pick<Deps, 'db' | 'keys' | 'now'>, t: Team)
   };
 }
 
+/** Active people on a business, by name and role only: what NaiView support may see with permission (Y05). */
+export async function teamPeople(deps: Pick<Deps, 'db' | 'keys'>, vendorId: string): Promise<{ name: string; role: VendorRole }[]> {
+  const rows = await deps.db.select().from(vendorMembers).where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.status, 'active')));
+  const people = await teammates(deps, rows.map((r) => r.userId));
+  return rows
+    .map((r) => ({ name: people.get(r.userId)?.name ?? 'Name not given', role: r.role as VendorRole }))
+    .sort((a, b) => ORDER[a.role] - ORDER[b.role] || a.name.localeCompare(b.name));
+}
+
+/** A business's active owners: who may let support in, and who hears about it. */
+export const ownerIds = (deps: Pick<Deps, 'db'>, vendorId: string) => repo.activeOwners(deps.db, vendorId);
+
 /** Join requests waiting, for the businesses this person runs the team of. */
 export async function requestsWaiting(deps: Pick<Deps, 'db'>, userId: string): Promise<{ vendorId: string; name: string; n: number }[]> {
   const runs = (await repo.membershipsOf(deps.db, userId)).filter((m) => m.status === 'active' && canManageTeam(m.role as VendorRole));

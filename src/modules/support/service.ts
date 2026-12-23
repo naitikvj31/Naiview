@@ -216,6 +216,7 @@ export async function deskList(deps: Deps, show: DeskShow, o: { staffId?: string
 }
 
 export interface DeskCase extends CaseView {
+  vendorId: string | null;
   requester: { name: string; emailMasked: string; since: Date } | null;
   urgentWhy: string | null;
   agent: string | null;
@@ -232,7 +233,7 @@ export async function deskCase(deps: Deps, ref: string): Promise<DeskCase | null
   const name = person?.name ?? 'A deleted account';
   const view = await viewOf(deps, r, name, true);
   const agent = r.agentId ? ((await namesOf(deps, [r.agentId])).get(r.agentId) ?? null) : null;
-  return { ...view, requester: person ? { name, emailMasked: person.emailMasked, since: person.createdAt } : null, urgentWhy: r.urgent, agent };
+  return { ...view, vendorId: r.vendorId, requester: person ? { name, emailMasked: person.emailMasked, since: person.createdAt } : null, urgentWhy: r.urgent, agent };
 }
 
 export async function revealContact(deps: Deps, staffId: string, ref: string, why: string): Promise<string | null> {
@@ -334,7 +335,7 @@ async function toRequester(deps: Deps, id: string) {
   return { r, to, base: { firstName: to.firstName, caseId: r.ref, about: r.subject, agent: await agentName(deps, r) } };
 }
 
-export const supportHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+export const caseHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
   'support.opened': async (deps, p) => {
     const c = await toRequester(deps, String(p.id));
     if (c?.r.dueAt) await sendEmail(deps, c.to.email, 'J01', { ...c.base, due: emailMoment(c.r.dueAt, c.r.zone) });
@@ -371,7 +372,7 @@ export const supportHandlers: Record<string, (deps: Deps, p: Record<string, unkn
  * Hourly. Waiting on the person: J04 after 3 days, closed after 10. Solved: J07 a day later, closed after 7. Open with
  * an agent: J13 an hour before the reply is due. Closed cases go after 2 years.
  */
-export async function sweepSupport(deps: Deps): Promise<{ supportReminders: number; supportClosed: number; supportWarned: number; supportDeleted: number }> {
+export async function sweepCases(deps: Deps): Promise<{ supportReminders: number; supportClosed: number; supportWarned: number; supportDeleted: number }> {
   const now = deps.now();
   const t = now.getTime();
   let reminders = 0;

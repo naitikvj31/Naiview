@@ -7,8 +7,13 @@ import { charCount, tidyText } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
 import { notFound } from '../../views/errors';
 import { requireStaff } from '../staff';
-import { addNote, type After, asksForSecret, checkText, deskCase, deskCounts, deskList, type DeskShow, DESK_SHOWS, deskStats, escalate, revealContact, SAVED, staffReply, SUPPORT, TEAM_LABEL } from '../support';
+import { isListed, listingsOfVendor } from '../catalog';
+import { widgetCode } from '../promises';
+import { publishedFacts } from '../reviews';
+import { ROLE_NAMES, teamPeople } from '../vendors';
+import { accessForCase, ACCESS_AREA_LABEL, type AccessArea, askAccess, openAccess, addNote, type After, asksForSecret, checkText, deskCase, deskCounts, deskList, type DeskShow, DESK_SHOWS, deskStats, escalate, revealContact, SAVED, staffReply, SUPPORT, TEAM_LABEL } from '../support';
 import { shell, SUPPORT_DESK } from './shell';
+import { AccessViewPage } from './access-views';
 import { SupportCasePage, SupportQueuePage } from './support-views';
 
 const DONE: Record<string, string> = {
@@ -16,6 +21,7 @@ const DONE: Record<string, string> = {
   passed: 'Passed on. The customer was told which team has it.',
   closed: 'That case is closed, so it takes no more replies.',
   noted: 'Note added. Only staff see it.',
+  asked: 'Asked. They have it as a reply, and the owners see it on their Support access page.',
 };
 const ASKS_SECRET = 'Never ask for passwords or codes. The case already comes from their signed-in account.';
 const SECURITY = 'Security decides an account takeover. Pass it to Security first.';
@@ -34,10 +40,11 @@ export function supportDeskRoutes() {
   const casePage = async (c: Ctx, o: { contact?: string; errors?: FieldError[]; values?: Record<string, string> } = {}, status: 200 | 409 | 422 = 200) => {
     const found = await deskCase(c.var.deps, c.req.param('ref') ?? '');
     if (!found) return notFound(c);
+    const access = found.vendorId ? await accessForCase(c.var.deps, found.ref, found.vendorId) : null;
     return renderDesk(
       c,
       found.ref,
-      <SupportCasePage c={found} now={c.var.deps.now()} contact={o.contact} done={DONE[c.req.query('done') ?? '']} errors={o.errors ?? []} values={o.values ?? {}} csrf={csrfToken(c)} />,
+      <SupportCasePage c={found} access={access} now={c.var.deps.now()} contact={o.contact} done={DONE[c.req.query('done') ?? '']} errors={o.errors ?? []} values={o.values ?? {}} csrf={csrfToken(c)} />,
       { shell: await shell(c, '/support'), status },
     );
   };
@@ -69,6 +76,41 @@ export function supportDeskRoutes() {
     return ok ? c.redirect(`/support/cases/${c.req.param('ref')}?done=noted`, 303) : notFound(c);
   });
 
+  r.post('/support/cases/:ref/access', only, async (c) => {
+    const area = str(await c.req.parseBody(), 'area', 12);
+    if (!ACCESS_AREA_LABEL[area]) return casePage(c, { errors: [{ field: 'area', message: 'Choose what you need to see.' }] }, 422);
+    const done = await askAccess(c.var.deps, c.var.staff!.memberId, c.req.param('ref'), area as AccessArea);
+    if (done === 'gone' || done === 'not_business') return notFound(c);
+    if (done === 'asked') return c.redirect(`/support/cases/${c.req.param('ref')}?done=asked`, 303);
+    const message = done === 'active' ? 'Access is already on for this business.' : 'Only an open case can ask for access.';
+    return casePage(c, { errors: [{ field: 'area', message }], values: { area } }, 409);
+  });
+
+  // The business, view only, while its owners allow it. Every page opened here is on their log.
+  r.get('/support/access/:id', only, async (c) => {
+    const page = c.req.query('page') === 'team' ? 'team' : 'products';
+    const deps = c.var.deps;
+    const on = await openAccess(deps, c.req.param('id'), c.var.staff!.memberId, page === 'team' ? 'Team' : 'Products');
+    if (!on || (page === 'team' && on.area !== 'dashboard')) return renderDesk(c, 'Access ended', <AccessEnded />, { shell: await shell(c, '/support'), status: 403 });
+    const site = deps.config.siteUrl;
+    const products =
+      page === 'products'
+        ? await Promise.all(
+            (await listingsOfVendor(deps.db, on.vendorId)).map(async (l) => {
+              const facts = on.area === 'dashboard' ? await publishedFacts(deps.db, l.id) : [];
+              return {
+                name: l.name, slug: l.slug, state: l.state, live: isListed(l), publicUrl: `${site}/products/${l.slug}/reviews`, reviews: facts.length,
+                average: facts.length ? facts.reduce((s, f) => s + f.rating, 0) / facts.length : null, widget: widgetCode(site, l.slug, 'grid', '0'),
+              };
+            }),
+          )
+        : [];
+    const team = page === 'team' ? (await teamPeople(deps, on.vendorId)).map((t) => ({ name: t.name, role: ROLE_NAMES[t.role] })) : [];
+    return renderDesk(c, on.business, <AccessViewPage id={c.req.param('id')} business={on.business} area={on.area} ref={on.ref} endsAt={on.endsAt} page={page} products={products} team={team} />, {
+      shell: await shell(c, '/support'),
+    });
+  });
+
   r.post('/support/cases/:ref/contact', only, async (c) => {
     const reason = tidyText(str(await c.req.parseBody(), 'reason', SUPPORT.contactWhyMax * 4));
     const n = charCount(reason);
@@ -96,4 +138,16 @@ export function supportDeskRoutes() {
   });
 
   return r;
+}
+
+function AccessEnded() {
+  return (
+    <>
+      <h1 class="h1">Access ended</h1>
+      <p class="p">The owners ended it, its time ran out, or it never covered this page. Ask them again from the case if you still need to look.</p>
+      <p class="p">
+        <a href="/support">Back to the support desk</a>
+      </p>
+    </>
+  );
 }

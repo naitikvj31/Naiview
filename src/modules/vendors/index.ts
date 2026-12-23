@@ -1,4 +1,5 @@
 export { vendorRoutes } from './routes';
 export { canEditListing } from './domain';
 export { businessesOf, leadHandlers, leaveAllTeams, ownedAlone, provedDomain, roleFor, teamsOf, vendorEmailHandlers } from './service';
-export { forgetTeamInvites, sweepTeam } from './team';
+export { forgetTeamInvites, ownerIds, sweepTeam, teamFor, teamPeople } from './team';
+export { ROLE_NAMES } from './domain';

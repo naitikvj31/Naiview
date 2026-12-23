@@ -7,7 +7,9 @@ import { charCount, tidyText } from '../../platform/text';
 import { render } from '../../views/render';
 import { notFound } from '../../views/errors';
 import { requireViewer } from '../identity';
-import { type As, checkText, SUPPORT } from './domain';
+import * as acc from './access';
+import { AccessChooser, SupportAccessPage } from './access-views';
+import { ACCESS, ACCESS_AREA_LABEL, type AccessArea, type As, checkText, SUPPORT } from './domain';
 import * as svc from './service';
 import { CasePage, CasesPage, type NewForm, NewCasePage } from './views';
 
@@ -118,6 +120,54 @@ export function supportRoutes() {
     if (error) return casePage(c, { errors: [error], values: { why } }, 422);
     const ok = await svc.askManager(c.var.deps, c.var.viewer!.id, c.req.param('ref') ?? '', why);
     return ok ? back(c, 'manager') : refused(c, 'why', 'You can ask a manager once, after the reply time has passed.', { why }, 409);
+  });
+
+  // Support access (Y05): only for the business's team; everyone else gets the same 404 as for a business that doesn't exist.
+  const business = requireViewer('business');
+  const ACCESS_DONE: Record<string, string> = {
+    given: 'Access is on. Every owner has an email about it, and each page support opens shows below.',
+    ended: 'Access ended. Support can’t see your account now.',
+  };
+  const accessPage = async (c: Ctx, o: { errors?: FieldError[]; values?: Record<string, string>; refused?: string } = {}, status: 200 | 403 | 409 | 422 = 200) => {
+    const p = await acc.accessPage(c.var.deps, c.var.viewer!.id, c.req.param('vendorId') ?? '');
+    if (!p) return notFound(c);
+    return render(
+      c,
+      { title: 'Support access | NaiView', robots: 'noindex, nofollow', area: 'business' },
+      <SupportAccessPage p={p} done={ACCESS_DONE[c.req.query('done') ?? '']} refused={o.refused} errors={o.errors ?? []} values={o.values ?? {}} csrf={csrfToken(c)} />,
+      status,
+    );
+  };
+
+  r.get('/business/support-access', business, async (c) => {
+    const mine = await svc.businessesFor(c.var.deps, c.var.viewer!.id);
+    if (mine.length === 1) return c.redirect(`/business/support-access/${mine[0]!.vendorId}`, 303);
+    if (!mine.length) return c.redirect('/business', 303);
+    return render(c, { title: 'Support access | NaiView', robots: 'noindex, nofollow', area: 'business' }, <AccessChooser businesses={mine} />);
+  });
+
+  r.get('/business/support-access/:vendorId', business, (c) => accessPage(c));
+
+  r.post('/business/support-access/:vendorId/give', business, async (c) => {
+    const b = await c.req.parseBody();
+    const values = { case: str(b, 'case', 12), area: str(b, 'area', 12), hours: str(b, 'hours', 3) };
+    const errors: FieldError[] = [];
+    if (!/^C-\d{6}$/.test(values.case)) errors.push({ field: 'case', message: 'Choose the support case.' });
+    if (!ACCESS_AREA_LABEL[values.area]) errors.push({ field: 'area', message: 'Choose what support can see.' });
+    const hours = Number(values.hours);
+    if (!(ACCESS.hours as readonly number[]).includes(hours)) errors.push({ field: 'hours', message: 'Choose how long.' });
+    if (errors.length) return accessPage(c, { errors, values }, 422);
+    const done = await acc.giveAccess(c.var.deps, c.var.viewer!.id, c.req.param('vendorId'), { ref: values.case, area: values.area as AccessArea, hours });
+    if (done === 'given') return c.redirect(`/business/support-access/${c.req.param('vendorId')}?done=given`, 303);
+    if (done === 'not_owner') return accessPage(c, { refused: 'Only an owner can give support access.' }, 403);
+    if (done === 'active') return accessPage(c, { refused: 'Access is already on. End it first to change it.' }, 409);
+    return accessPage(c, { errors: [{ field: 'case', message: 'That case is closed or isn’t this business’s. Choose another.' }], values }, 422);
+  });
+
+  r.post('/business/support-access/:vendorId/end', business, async (c) => {
+    const done = await acc.endAccess(c.var.deps, c.var.viewer!.id, c.req.param('vendorId'));
+    if (done === 'not_owner') return accessPage(c, { refused: 'Only an owner can end support access.' }, 403);
+    return c.redirect(`/business/support-access/${c.req.param('vendorId')}?done=ended`, 303);
   });
 
   return r;

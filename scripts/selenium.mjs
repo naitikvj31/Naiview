@@ -368,6 +368,20 @@ async function journeys(name) {
     await link('Manage Dev Mehta'); await sound('team person page');
     await pick('role', 'admin'); await button('Change role'); await see('Role changed.', 'a role changes');
     await link('Manage Dev Mehta'); await button('Remove Dev Mehta'); await see('Removed. They lost access at once', 'a teammate is removed');
+
+    part = 'support access';
+    await d.get(teamUrl); await link('Support access'); await at(/\/business\/support-access\/[0-9a-f-]{36}$/, 'the team page opens Support access'); await sound('support access page');
+    const accessUrl = await d.getCurrentUrl();
+    await see('Nobody from NaiView can see your account right now.', 'nobody has access');
+    await link('Contact support'); await at(/\/support\/new\?as=business/, 'with no case, it points to Contact support');
+    await label('Widgets and website links'); await d.executeScript(`document.querySelector('#f-product').selectedIndex = 1`);
+    await type('#f-subject', 'Widget not on our pricing page'); await type('#f-body', 'The widget code is on our pricing page but nothing shows there since this morning.');
+    await button('Send to support'); await see('Sent. Your case is C-', 'the business opens a case');
+    await d.get(accessUrl); await label('Widgets and badges'); await label('1 hour');
+    let accessFrom = mails().length; await button('Give access'); await see('Access is on.', 'the owner gives access');
+    check('every owner hears it started', (await mailTo(T.owner, accessFrom, /NaiView Support look at/)).kind === 'F15');
+    accessFrom = mails().length; await button('End access now'); await see('Access ended. Support can’t see your account now.', 'the owner ends it');
+    check('and hears it ended', (await mailTo(T.owner, accessFrom, /ended on/)).kind === 'F16');
     await signOut();
 
     part = 'new listing';

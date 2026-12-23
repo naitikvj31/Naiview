@@ -1,8 +1,8 @@
 /** Support desk (H04): the queue of cases, and one case with the reply box. */
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMoment, num } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, RadioList, SelectField, Stat, TextArea } from '../../views/ui';
-import { AFTER, Body, type CaseLine, type DeskCase, type DeskShow, SAVED, statusLabel, SUPPORT, TEAM_LABEL, TEAMS, TOPIC_LABEL, URGENT_LABEL } from '../support';
+import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, SelectField, Stat, TextArea } from '../../views/ui';
+import { ACCESS_AREA_LABEL, ACCESS_AREAS, type AccessArea, AFTER, Body, type CaseLine, type DeskCase, type DeskShow, SAVED, statusLabel, SUPPORT, TEAM_LABEL, TEAMS, TOPIC_LABEL, URGENT_LABEL } from '../support';
 import { howLong } from './views';
 
 const SHOW_LABEL: Record<DeskShow, string> = {
@@ -85,7 +85,53 @@ export function SupportQueuePage(props: {
   );
 }
 
-export function SupportCasePage(props: { c: DeskCase; now: Date; contact?: string; done?: string; errors: FieldError[]; values: Record<string, string>; csrf: string }) {
+type CaseAccess = { active: { id: string; area: AccessArea; endsAt: Date; ref: string } | null; asked: { area: AccessArea; at: Date } | null };
+
+/** Support access (Y05) from the case: look while the owners allow it, or ask them. */
+function TheirAccount(props: { c: DeskCase; access: CaseAccess; errors: FieldError[]; csrf: string }) {
+  const { c, access: a } = props;
+  const area = (k: string) => (ACCESS_AREA_LABEL[k] ?? k).toLowerCase();
+  return (
+    <Card label="Their account">
+      <h2 class="h2">Their account</h2>
+      {a.active ? (
+        <>
+          <p class="p">
+            The owners let support see {area(a.active.area)} until {formatMoment(a.active.endsAt)}
+            {a.active.ref === c.ref ? '' : `, for case ${a.active.ref}`}.
+          </p>
+          <div>
+            <LinkButton href={`/support/access/${a.active.id}`} kind="secondary" icon="eye">
+              View {c.business}
+            </LinkButton>
+          </div>
+        </>
+      ) : (
+        <>
+          {a.asked ? (
+            <p class="p">
+              You asked on {formatMoment(a.asked.at)} to see {area(a.asked.area)}. No owner has allowed it yet.
+            </p>
+          ) : null}
+          {c.status === 'open' || c.status === 'waiting' ? (
+            <form method="post" action={`/support/cases/${c.ref}/access`} class="stack" novalidate>
+              <CsrfField token={props.csrf} />
+              <RadioList id="area" legend="What you need to see" options={ACCESS_AREAS} value={a.asked?.area ?? ''} error={errFor(props.errors, 'area')} />
+              <div>
+                <Button kind="secondary" size="sm">
+                  {a.asked ? 'Ask again' : 'Ask the owners'}
+                </Button>
+              </div>
+            </form>
+          ) : null}
+        </>
+      )}
+      <p class="small">You can’t see a business unless an owner allows it, and never as them.</p>
+    </Card>
+  );
+}
+
+export function SupportCasePage(props: { c: DeskCase; access: CaseAccess | null; now: Date; contact?: string; done?: string; errors: FieldError[]; values: Record<string, string>; csrf: string }) {
   const c = props.c;
   const v = props.values;
   const open = c.status !== 'closed';
@@ -220,6 +266,7 @@ export function SupportCasePage(props: { c: DeskCase; now: Date; contact?: strin
               </form>
             ) : null}
           </Card>
+          {props.access ? <TheirAccount c={c} access={props.access} errors={props.errors} csrf={props.csrf} /> : null}
           <Card label="Case">
             <h2 class="h2">Case</h2>
             <KeyValue

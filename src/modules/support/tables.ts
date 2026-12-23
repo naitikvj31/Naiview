@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, pgSchema, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, index, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const support = pgSchema('support');
 
@@ -73,4 +73,49 @@ export const messages = support.table(
     createdAt: ts('created_at').notNull(),
   },
   (t) => [check('messages_author_ck', sql`${t.author} in ('requester','staff','note')`), index('messages_case_idx').on(t.caseId, t.createdAt)],
+);
+
+/**
+ * Support access (Y05): an owner lets support look at the business, for one case, one area and up to 72 hours.
+ * A row starts as support's ask, or straight away as access an owner gave. The business's record, kept a year.
+ */
+export const access = support.table(
+  'access',
+  {
+    id: uuid('id').primaryKey(),
+    vendorId: uuid('vendor_id').notNull(),
+    caseRef: text('case_ref').notNull(),
+    area: text('area').notNull().$type<'widgets' | 'dashboard'>(),
+    status: text('status').notNull().$type<'asked' | 'active' | 'ended'>(),
+    askedBy: uuid('asked_by'),
+    askedAt: ts('asked_at'),
+    grantedBy: uuid('granted_by'),
+    startedAt: ts('started_at'),
+    endsAt: ts('ends_at'),
+    endedAt: ts('ended_at'),
+    endedHow: text('ended_how').$type<'owner' | 'time'>(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    check('access_area_ck', sql`${t.area} in ('widgets','dashboard')`),
+    check('access_status_ck', sql`${t.status} in ('asked','active','ended')`),
+    check('access_active_ck', sql`${t.status} = 'asked' or (${t.startedAt} is not null and ${t.endsAt} is not null and ${t.grantedBy} is not null)`),
+    index('access_vendor_idx').on(t.vendorId, t.createdAt),
+    uniqueIndex('access_one_active_idx').on(t.vendorId).where(sql`${t.status} = 'active'`),
+  ],
+);
+
+/** Every page support opened while access was on. The owner reads it; it goes with its access row. */
+export const accessLog = support.table(
+  'access_log',
+  {
+    id: uuid('id').primaryKey(),
+    accessId: uuid('access_id')
+      .notNull()
+      .references(() => access.id, { onDelete: 'cascade' }),
+    staffId: uuid('staff_id').notNull(),
+    page: text('page').notNull(),
+    at: ts('at').notNull(),
+  },
+  (t) => [index('access_log_access_idx').on(t.accessId, t.at)],
 );

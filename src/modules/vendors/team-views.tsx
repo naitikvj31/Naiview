@@ -175,10 +175,21 @@ export function TeamPage(props: {
           </ul>
         </Card>
       ) : null}
+      <Card label="Support access">
+        <h2 class="h2">Support access</h2>
+        <p class="p">NaiView support can’t see {v.name}’s account unless an owner allows it, for a set time, and every page they open is listed.</p>
+        <div>
+          <LinkButton href={`/business/support-access/${v.id}`} kind="secondary" icon="shield">
+            Support access
+          </LinkButton>
+        </div>
+      </Card>
       <section class="stack stack-sm" aria-label="What each role can do">
         <h2 class="h2">What each role can do</h2>
         <RoleTable />
-        <p class="small">Handing the business to a new owner isn’t on this page yet. Write to support if you need it.</p>
+        <p class="small">
+          Handing the business to a new owner isn’t on this page yet. <a href={`/support/new?as=business&b=${v.id}`}>Contact support</a> if you need it.
+        </p>
       </section>
     </div>
   );

@@ -236,23 +236,23 @@ const F14 = define({
 });
 
 const F15 = define({
-  ...row('F15', 'Support access started', 'Later', 'Owners', 'The business lets NaiView support in'),
-  sample: { ...OWNER, by: 'Priya Menon', until: '23 Dec 2026, 6:00 pm IST', caseId: 'C-48213', endPath: '/business/support-access/end' },
+  ...row('F15', 'Support access started', 'Now', 'Owners', 'An owner lets NaiView support in'),
+  sample: { firstName: OWNER.firstName, business: OWNER.business, by: 'Priya Menon', until: 'Wed 23 Dec 2026, 6:00 pm IST', caseId: 'C-482130', endPath: '/business/support-access/0193e0a4-5c1d-7f22-9a41-2f6d3b8c1e07' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: `NaiView Support can see ${v.business} until ${v.until}`,
     preheader: `Allowed by ${v.by}, for case ${v.caseId}.`,
     blocks: [
       { kind: 'h', text: 'Support access is on' },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} let NaiView Support into ${v.business}’s account for case ${v.caseId}. Access ends on ${v.until}, and every step Support takes goes into your audit log.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} let NaiView Support look at ${v.business}’s account for case ${v.caseId}. Support can only look. Access ends on ${v.until}, and every page Support opens is listed on your Support access page.` },
       { kind: 'button2', label: 'End support access now', href: at(ctx.siteUrl, v.endPath) },
     ],
   }),
 });
 
 const F16 = define({
-  ...row('F16', 'Support access ended', 'Later', 'Owners', 'Access ends or is taken back'),
-  sample: { ...OWNER, when: '23 Dec 2026, 6:00 pm IST', how: 'The time ran out' },
+  ...row('F16', 'Support access ended', 'Now', 'Owners', 'The time runs out, or an owner ends it'),
+  sample: { firstName: OWNER.firstName, business: OWNER.business, when: 'Wed 23 Dec 2026, 6:00 pm IST', how: 'The time ran out', logPath: '/business/support-access/0193e0a4-5c1d-7f22-9a41-2f6d3b8c1e07' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: `NaiView Support no longer has access to ${v.business}`,
@@ -261,7 +261,7 @@ const F16 = define({
       { kind: 'h', text: 'Support access ended' },
       { kind: 'p', text: md`Hi ${v.firstName}, NaiView Support’s access to ${v.business} ended on ${v.when}.` },
       { kind: 'facts', rows: [['Why', v.how]] },
-      { kind: 'button', label: 'See what Support did', href: at(ctx.siteUrl, '/business/audit-log') },
+      { kind: 'button', label: 'See what Support did', href: at(ctx.siteUrl, v.logPath) },
     ],
   }),
 });

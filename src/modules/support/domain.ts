@@ -194,3 +194,12 @@ export function checkNewCase(c: NewCase, businesses: Business[]): FieldError[] {
   }
   return errors;
 }
+
+/** Support access (Y05): how long an owner may let support look, and what they may let them see. */
+export const ACCESS = { hours: [1, 24, 72], keepDays: 365 } as const;
+export type AccessArea = 'widgets' | 'dashboard';
+export const ACCESS_AREAS: [AccessArea, string][] = [
+  ['widgets', 'Widgets and badges'],
+  ['dashboard', 'The whole business account'],
+];
+export const ACCESS_AREA_LABEL: Record<string, string> = Object.fromEntries(ACCESS_AREAS);

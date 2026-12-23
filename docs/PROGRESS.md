@@ -482,6 +482,13 @@ Sources of truth:
   - Why and how: [decision 0013](decisions/0013-support-cases.md).
   - Not built: attachments, WhatsApp, call back, “That solved it”, linking a ticket to an old number, the manager’s 4-hour reply time, support access (Y05), assigning cases (J11), handover (J14), a support lead copy of J13, rewards and billing topics, and a queue for each team.
   - Checks: 901 tests, 560 browser tests (284 desktop, 276 phone), Selenium 438 checks in Firefox and 551 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged (product page 209.7 KB, script 16.2 KB): the help center gains one link; Worker 778.7 KiB gzip.
+- [x] Support access (Y05), 2026-12-23: Team › Support access (`/business/support-access/{business}`), and Their account on a business's case on the desk.
+  - Support asks from the case for widgets and badges, or the whole business account. The ask arrives as a case reply with the link, and the page shows it to the team.
+  - Only owners give access: one open case, one area, 1, 24 or 72 hours, view only. One at a time per business. Any owner ends it at once; it also ends when its time is up. F15 and F16 go to every owner.
+  - Desk view (`/support/access/{id}`): a “Viewing … with permission” banner; products with their state, public page and widget code; with the whole account, published reviews and the team by name and role. No addresses or contacts. Every page opened is logged for the owners and kept a year.
+  - Why and how: [decision 0014](decisions/0014-support-access.md).
+  - Not built: allowing support to change settings, break-glass access (O05, F17), and leads, invites and visits numbers in the view.
+  - Checks: 907 tests, 562 browser tests (285 desktop, 277 phone), Selenium 450 checks in Firefox and 563 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged (product page 209.7 KB, script 16.2 KB); Worker 786.3 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -505,7 +512,7 @@ Sources of truth:
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
 - desk imports invites for Review link bursts. invites never imports desk.
 - desk imports identity and reviews for Appeals (O03): appeals against a lock live in identity, review appeals in reviews.
-- support imports identity, staff, vendors and help: who is writing, agent names, the businesses a person is on, and the help articles to suggest. desk imports support for the Support desk; privacy imports it for the download and the delete.
+- support imports identity, staff, vendors and help (vendors for team roles and owners in Support access): who is writing, agent names, the businesses a person is on, and the help articles to suggest. desk imports support for the Support desk, and catalog, reviews, promises and vendors for the view support gets with permission; privacy imports support for the download and the delete.
 - desk's home and My work (O01, Z09) read counts and lists from reviews, identity, invites, safety, help, catalog and staff; none of them imports desk.
 - privacy also imports shortlists, to put it in the download and erase it, and commerce for requests to a business.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
