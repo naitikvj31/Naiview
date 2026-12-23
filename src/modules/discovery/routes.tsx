@@ -21,7 +21,7 @@ import { answersByNeed, categoryOf, loadRanked, needCounts, type Place, places, 
 import { askAboutMap, checkQuestion, latestMap, latestPeriod, mapSummaries, type MapSize, periodLabel, type QuestionForm, SIZES } from './trust-map';
 import { mapPath, MapQuestionPage, type OffMap, type OnMap, TrustMapPage } from './trust-map-views';
 import { widgetRoutes } from './widget';
-import { AlternativesPage, CategoriesPage, type CategoryFilters, CategoryPage, ComparePage, ComparePicker, HomePage, NeedPage, priceFrom, PricingPage, ProductPage, type ReviewFilters, SearchPage } from './views';
+import { AlternativesPage, CategoriesPage, type CategoryFilters, CategoryPage, ComparePage, ComparePicker, HomePage, NeedPage, priceFrom, PricingPage, ProductPage, type ReviewFilters, REVIEW_SIZES, SearchPage } from './views';
 
 const PER_PAGE = 10;
 const LISTINGS_PER_PAGE = 20;
@@ -357,6 +357,8 @@ export function discoveryRoutes() {
       sort: pick(q.sort, ['recent', 'helpful', 'highest', 'lowest'] as const, 'recent'),
       source: pick(q.source, ['', 'organic', 'invited', 'incentivized'] as const, ''),
       rating: /^[1-5]$/.test(q.rating ?? '') ? Number(q.rating) : 0,
+      verified: q.verified === '1',
+      size: pick(q.size, ['', ...REVIEW_SIZES.map(([k]) => k)] as const, ''),
       page,
     };
     const category = await categoryOf(deps.db, l);
@@ -368,6 +370,8 @@ export function discoveryRoutes() {
         sort: filters.sort as SortKey,
         source: filters.source || undefined,
         rating: filters.rating || undefined,
+        verified: filters.verified || undefined,
+        sizeBands: REVIEW_SIZES.find(([k]) => k === filters.size)?.[2],
       }),
       places(deps.db, category.id),
       needsOf(deps.db, category.id),
@@ -375,7 +379,7 @@ export function discoveryRoutes() {
     const pages = Math.max(1, Math.ceil(list.total / PER_PAGE));
     if (page > pages) return notFound(c);
     const shown = [l.id, ...all.filter((x) => x.id !== l.id).slice(0, 4).map((x) => x.id)];
-    const filtered = filters.sort !== 'recent' || filters.source !== '' || filters.rating !== 0;
+    const filtered = filters.sort !== 'recent' || filters.source !== '' || filters.rating !== 0 || filters.verified || filters.size !== '';
     const [[own, ...alternatives], links, replies, replyRate, removed, profiles, demo] = await Promise.all([
       loadRanked(deps.db, shown),
       // Suspended and discontinued listings have no website button.

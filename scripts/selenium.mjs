@@ -150,6 +150,9 @@ async function journeys(name) {
     check('compare bar shows', await (await $('#compare-bar')).isDisplayed()); await click('#compare-go'); await at(/patang-crm-vs-saral-sales$/, 'compare opens');
     await d.get(O + '/categories/crm/best-for/whatsapp-follow-ups'); await link('See Patang CRM'); await at(/\/products\/patang-crm\/reviews$/, 'need page leads to the winner');
     check('product shows the closest alternative', (await src()).includes('Next to '));
+    await choose('#f-verified', '1'); await at(/verified=1/, 'proof filter submits by itself');
+    await choose('#f-size', 'small'); await at(/size=small/, 'size filter submits by itself');
+    check('the proof filter stays on', (await d.getCurrentUrl()).includes('verified=1'));
     await d.get(O + '/'); await link('See how it works'); await at(/\/for-businesses#promise$/, 'home banner opens the promise part');
 
     part = 'reviewer';

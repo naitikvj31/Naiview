@@ -540,6 +540,14 @@ Sources of truth:
   - “Sign-in at a glance” gives each role's site, sign-in methods and session length (30 days; staff 12 hours or 30 idle minutes). A test reads the same constants the code uses, so the page can't drift from them. On phones the table becomes one card per role.
   - Not built, so not shown: sales rep, partner and developer roles, and Google, LinkedIn or Microsoft sign-in.
   - Checks: 977 tests, 574 browser tests (291 desktop, 283 phone), Selenium 503 checks in Firefox and 628 in Chrome. Lighthouse 100 on all 22 runs, /join included at 141.4 KB; other pages unchanged (product page 209.7 KB, script 16.2 KB). Worker 820.1 KiB gzip.
+- [x] Review filters on a product page (K08), 2026-12-23: two more filters next to Sort, Source and Stars.
+  - Proof: “With proof of use” keeps reviews with checked proof (a work email, an invoice or a screenshot), the same reviews the side panel counts as “Reviews with proof of use”.
+  - Company size: 1–50, 51–200 or 201+ people, from the size reviewers pick on the form. A review that didn't give a size is left out while the filter is on.
+  - The heading says “Reviews (4 of 14)”; filters combine, stay on every page link, and a filtered page is never indexed.
+  - The filters now sit in their own row under the heading: one line on a computer, two to a line on a phone.
+  - Not built: tapping a star row, feature thumbs, the “How we count” panel and a written summary.
+  - Lighter pages to pay for it: icons no longer carry `focusable="false"`, a leftover for Internet Explorer. That is 18 bytes on each of the 151 icons of a product page, so the product page went from 209.7 KB to 207.5 KB, and every other page lost a little too.
+  - Checks: 981 tests, 576 browser tests (292 desktop, 284 phone), Selenium 506 checks in Firefox and 631 in Chrome. Lighthouse 100 on all 22 runs; product page 207.5 KB, script 16.2 KB. Worker 820.4 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

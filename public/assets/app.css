@@ -517,6 +517,7 @@ select.input { appearance: none; padding-right: 36px; background-image: url("dat
 .filterbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .filterbar .field { flex: 0 1 190px; min-width: 150px; }
 .list-head .filterbar { flex: 1 1 520px; justify-content: flex-end; }
+.filterbar-fill .field { flex: 1 1 150px; }
 .pager { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
 
 /* ── Compare (B14) ────────────────────────────────────── */

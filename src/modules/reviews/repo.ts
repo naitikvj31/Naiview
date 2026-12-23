@@ -233,6 +233,10 @@ export interface ListOpts {
   minRating?: number;
   /** Only reviews the business has not answered yet. */
   unanswered?: boolean;
+  /** Only reviews with checked proof: a work email, an invoice or a screenshot. */
+  verified?: boolean;
+  /** Only reviewers from companies of these sizes; a review that didn't say is left out. */
+  sizeBands?: readonly string[];
 }
 
 export async function listPublished(db: Db, listingId: string, o: ListOpts): Promise<{ items: ReviewRow[]; total: number }> {
@@ -242,6 +246,8 @@ export async function listPublished(db: Db, listingId: string, o: ListOpts): Pro
     o.source ? eq(reviews.source, o.source) : undefined,
     o.rating ? eq(reviews.rating, o.rating) : undefined,
     o.minRating ? gte(reviews.rating, o.minRating) : undefined,
+    o.verified ? gte(reviews.verificationLevel, 2) : undefined,
+    o.sizeBands ? inArray(reviews.companySizeBand, [...o.sizeBands]) : undefined,
     o.unanswered
       ? notExists(db.select({ id: vendorReplies.id }).from(vendorReplies).where(and(eq(vendorReplies.reviewId, reviews.id), eq(vendorReplies.status, 'published'))))
       : undefined,

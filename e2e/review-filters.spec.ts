@@ -1,0 +1,26 @@
+/** Review summary filters (K08): verified only and company size, picked one after another, each kept by the next. */
+import { expect, test } from '@playwright/test';
+import { checkPage, watch } from './helpers';
+
+test('a buyer narrows reviews to verified ones from small companies', async ({ page }) => {
+  const w = watch(page);
+  await page.goto('/products/patang-crm/reviews');
+  const all = await page.locator('.review').count();
+  await page.locator('#f-verified').selectOption('1');
+  await expect(page).toHaveURL(/verified=1/);
+  const chips = page.locator('.review .chips .chip').filter({ hasText: /Verified|Proof of use|Email confirmed|Not verified/ });
+  await expect(chips.first()).toBeVisible();
+  for (const t of await chips.allTextContents()) expect(t).toMatch(/^(Verified|Proof of use) · /);
+  await expect(page.locator('#reviews-h')).toContainText(' of ');
+
+  await page.locator('#f-size').selectOption('small');
+  await expect(page).toHaveURL(/verified=1&size=small|size=small.*verified=1/);
+  await expect(page.locator('#f-verified')).toHaveValue('1');
+  expect(await page.locator('.review').count()).toBeLessThanOrEqual(all);
+  await checkPage(page);
+
+  await page.locator('#f-verified').selectOption('');
+  await expect(page).not.toHaveURL(/verified=1/);
+  await expect(page.locator('#f-size')).toHaveValue('small');
+  w.expectClean();
+});

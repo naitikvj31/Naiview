@@ -52,7 +52,7 @@ export function iconName(v: string): IconName {
 export function Icon(props: { name: IconName; size?: number; class?: string }) {
   const s = props.size ?? 18;
   return (
-    <svg class={`ic ${props.class ?? ''}`} width={s} height={s} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <svg class={props.class ? `ic ${props.class}` : 'ic'} width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">
       <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         {raw(ICONS[props.name])}
       </g>
@@ -67,7 +67,7 @@ const SPARK = 'M16 10.2Q16.7 15.3 21.8 16Q16.7 16.7 16 21.8Q15.3 16.7 10.2 16Q15
 function LogoMark(props: { size?: number }) {
   const s = props.size ?? 28;
   return (
-    <svg class="logo-mark" width={s} height={s} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+    <svg class="logo-mark" width={s} height={s} viewBox="0 0 32 32" aria-hidden="true">
       <rect width="32" height="32" rx="9" fill="#0F5F5C"></rect>
       <path d={LENS} fill="none" stroke="#FFFFFF" stroke-width="2.3" stroke-linejoin="round"></path>
       <path d={SPARK} fill="#F6C453"></path>
@@ -96,7 +96,7 @@ export function Stars(props: { rating: number; size?: number }) {
   return (
     <span class="stars" role="img" aria-label={label}>
       {[0, 1, 2, 3, 4].map((i) => (
-        <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">
           <path d={STAR_PATH} class={props.rating >= i + 0.75 ? 'star-on' : 'star-off'}></path>
         </svg>
       ))}

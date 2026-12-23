@@ -787,8 +787,18 @@ export interface ReviewFilters {
   sort: 'recent' | 'helpful' | 'highest' | 'lowest';
   source: '' | 'organic' | 'invited' | 'incentivized';
   rating: number;
+  verified: boolean;
+  size: '' | ReviewSize;
   page: number;
 }
+
+/** The company-size filter on a product's reviews, by the bands reviewers pick on the form. */
+export const REVIEW_SIZES = [
+  ['small', '1–50 people', ['1_10', '11_50']],
+  ['mid', '51–200 people', ['51_200']],
+  ['large', '201+ people', ['201_1000', '1000_plus']],
+] as const;
+type ReviewSize = (typeof REVIEW_SIZES)[number][0];
 
 export function ProductPage(props: {
   listing: ListingRow;
@@ -825,6 +835,8 @@ export function ProductPage(props: {
     if (f.sort !== 'recent') p.set('sort', f.sort);
     if (f.source) p.set('source', f.source);
     if (f.rating) p.set('rating', String(f.rating));
+    if (f.verified) p.set('verified', '1');
+    if (f.size) p.set('size', f.size);
     if (page > 1) p.set('page', String(page));
     const q = p.toString();
     return `/products/${l.slug}/reviews${q ? `?${q}` : ''}#reviews`;
@@ -963,42 +975,42 @@ export function ProductPage(props: {
           ) : null}
 
           <section class="stack" id="reviews" aria-labelledby="reviews-h">
-            <div class="list-head">
-              <h2 class="h2-lg" id="reviews-h">
-                Reviews ({num(props.total)}
-                {props.total !== count ? ` of ${num(count)}` : ''})
-              </h2>
-              <form method="get" action={`/products/${l.slug}/reviews#reviews`} class="filterbar">
-                <SelectField
-                  id="sort"
-                  label="Sort"
-                  autosubmit
-                  value={f.sort === 'recent' ? '' : f.sort}
-                  placeholder="Most recent"
-                  options={[
-                    ['helpful', 'Most helpful'],
-                    ['highest', 'Highest rated'],
-                    ['lowest', 'Lowest rated'],
-                  ]}
-                />
-                <SelectField
-                  id="source"
-                  label="Source"
-                  autosubmit
-                  value={f.source}
-                  placeholder="All sources"
-                  options={[
-                    ['organic', 'Organic only'],
-                    ['invited', 'Invited by the business'],
-                    ['incentivized', 'Incentivized'],
-                  ]}
-                />
-                <SelectField id="rating" label="Stars" autosubmit value={f.rating ? String(f.rating) : ''} placeholder="All stars" options={[5, 4, 3, 2, 1].map((n) => [String(n), `${n} stars`] as [string, string])} />
-                <button type="submit" class="btn btn-secondary" data-js-hide>
-                  Apply
-                </button>
-              </form>
-            </div>
+            <h2 class="h2-lg" id="reviews-h">
+              Reviews ({num(props.total)}
+              {props.total !== count ? ` of ${num(count)}` : ''})
+            </h2>
+            <form method="get" action={`/products/${l.slug}/reviews#reviews`} class="filterbar filterbar-fill">
+              <SelectField
+                id="sort"
+                label="Sort"
+                autosubmit
+                value={f.sort === 'recent' ? '' : f.sort}
+                placeholder="Most recent"
+                options={[
+                  ['helpful', 'Most helpful'],
+                  ['highest', 'Highest rated'],
+                  ['lowest', 'Lowest rated'],
+                ]}
+              />
+              <SelectField
+                id="source"
+                label="Source"
+                autosubmit
+                value={f.source}
+                placeholder="All sources"
+                options={[
+                  ['organic', 'Organic only'],
+                  ['invited', 'Invited by the business'],
+                  ['incentivized', 'Incentivized'],
+                ]}
+              />
+              <SelectField id="rating" label="Stars" autosubmit value={f.rating ? String(f.rating) : ''} placeholder="All stars" options={[5, 4, 3, 2, 1].map((n) => [String(n), `${n} stars`] as [string, string])} />
+              <SelectField id="verified" label="Proof" autosubmit value={f.verified ? '1' : ''} placeholder="All reviews" options={[['1', 'With proof of use']]} />
+              <SelectField id="size" label="Company size" autosubmit value={f.size} placeholder="All sizes" options={REVIEW_SIZES.map(([k, label]) => [k, label] as [string, string])} />
+              <button type="submit" class="btn btn-secondary" data-js-hide>
+                Apply
+              </button>
+            </form>
             {props.reviews.length === 0 ? (
               <Card>
                 <p class="p">{count === 0 ? (isListed(l) ? `Be the first to review ${l.name}.` : `${l.name} has no reviews.`) : 'No reviews match these filters.'}</p>
