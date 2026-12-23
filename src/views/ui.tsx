@@ -221,6 +221,29 @@ export function Stat(props: { label: string; value: number | string; note: strin
   );
 }
 
+/** One bar a day, 14 days. Its CSS is in business.css: only signed-in business and desk pages draw it. */
+export function DayBars(props: { days: { day: string; n: number }[]; title: (day: string, n: number) => string }) {
+  const top = Math.max(...props.days.map((d) => d.n), 0);
+  const step = (n: number) => (top ? Math.round(((n / top) * 100) / 5) * 5 : 0);
+  return (
+    <div class="vchart" aria-hidden="true">
+      <span class="vchart-top small">{num(top)}</span>
+      <ol class="vbars">
+        {props.days.map((d) => (
+          <li title={props.title(d.day, d.n)}>
+            <i class={`vh${step(d.n)}`}></i>
+          </li>
+        ))}
+      </ol>
+      <ol class="vbars-x small">
+        {props.days.map((d) => (
+          <li>{Number(d.day.slice(8))}</li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /** Horizontal bar; width comes from a class (w0 to w100) so CSP can forbid inline styles. */
 export function Bar(props: { pct: number; tone?: 'star' | 'teal' }) {
   const w = Math.max(0, Math.min(100, Math.round(props.pct)));

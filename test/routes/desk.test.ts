@@ -175,8 +175,8 @@ describe('the queue', () => {
   it('is for moderators only', async () => {
     const support = await deskBrowser(env, 'sana', 'Sana Khan', 'support');
     expect((await support.get('/reviews')).status).toBe(403);
-    expect((await support.get('/')).headers.get('location')).toBe('/scam-reports');
-    expect((await mod.get('/')).headers.get('location')).toBe('/reviews');
+    expect((await support.get('/')).status).toBe(200);
+    expect((await mod.get('/')).status).toBe(200);
   });
 
   it('gives two people two different reviews, the oldest first, and the same one again to whoever holds it', async () => {

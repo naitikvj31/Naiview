@@ -1,6 +1,6 @@
 /** Screen C02: visits NaiView sends to a business's website, checked for bots. */
 import { num } from '../../platform/text';
-import { Bar, Card, Crumbs, Icon, LinkButton, SelectField, Stat } from '../../views/ui';
+import { Bar, Card, Crumbs, DayBars, Icon, LinkButton, SelectField, Stat } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { ZONES, zoneLabel } from '../../platform/zone';
 import { NOT_COUNTED, VISITS, type Visits } from './domain';
@@ -25,7 +25,6 @@ function Chart(props: { v: Visits; by: By; picked: boolean }) {
   const days = props.v.perDay.slice(-VISITS.chartDays);
   const top = Math.max(...days.map((d) => d.counted), 0);
   const best = days.reduce((a, d) => (d.counted > a.counted ? d : a), days[0]!);
-  const step = (n: number) => (top ? Math.round(((n / top) * 100) / 5) * 5 : 0);
   return (
     <Card label="Counted visits, last 14 days">
       <h2 class="h2">Counted visits, last 14 days</h2>
@@ -35,21 +34,7 @@ function Chart(props: { v: Visits; by: By; picked: boolean }) {
           Days are {zoneLabel(props.v.zone)} time.
         </figcaption>
         <ZonePicker zone={props.v.zone} by={props.by} picked={props.picked} />
-        <div class="vchart" aria-hidden="true">
-          <span class="vchart-top small">{num(top)}</span>
-          <ol class="vbars">
-            {days.map((d) => (
-              <li title={`${dayLabel(d.day)}: ${num(d.counted)} counted visits`}>
-                <i class={`vh${step(d.counted)}`}></i>
-              </li>
-            ))}
-          </ol>
-          <ol class="vbars-x small">
-            {days.map((d) => (
-              <li>{Number(d.day.slice(8))}</li>
-            ))}
-          </ol>
-        </div>
+        <DayBars days={days.map((d) => ({ day: d.day, n: d.counted }))} title={(day, n) => `${dayLabel(day)}: ${num(n)} counted visits`} />
         <details>
           <summary>Show as a table</summary>
           <div class="tbl-wrap">

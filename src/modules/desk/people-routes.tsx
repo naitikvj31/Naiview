@@ -49,6 +49,20 @@ async function personPage(c: Ctx, id: string, forms: PersonForms = { form: '', r
   );
 }
 
+/** Also behind “Go to anything” when someone types an email. */
+export async function searchPeople(c: Ctx, q: string) {
+  const deps = c.var.deps;
+  let lines = null;
+  if (q) {
+    const now = deps.now();
+    if (!(await hitLimit(deps.db, `people-search:${c.var.staff!.memberId}`, SEARCHES_PER_HOUR, 3600, now)).ok) return c.text('Too many searches this hour. Try again later.', 429);
+    lines = await findPeople(deps, q);
+    // The search itself is logged, not what was typed: a typed address is personal data.
+    await audit(deps.db, { actorId: c.var.staff!.memberId, actorKind: 'staff', action: 'people.searched', target: 'people', detail: { by: q.includes('@') ? 'email' : 'name', found: lines.length } }, now);
+  }
+  return renderDesk(c, 'People', <PeoplePage q={q} lines={lines} csrf={csrfToken(c)} />, { shell: await shell(c, '/people') });
+}
+
 export function peopleRoutes() {
   const r = new Hono<AppEnv>();
   const seen = requireStaff(PEOPLE);
@@ -57,19 +71,7 @@ export function peopleRoutes() {
   r.get('/people', seen, async (c) => renderDesk(c, 'People', <PeoplePage q="" lines={null} csrf={csrfToken(c)} />, { shell: await shell(c, '/people') }));
 
   // A search is posted, not put in the address, so a typed email never lands in history or request logs.
-  r.post('/people', seen, async (c) => {
-    const deps = c.var.deps;
-    const q = str(await c.req.parseBody(), 'q', 254).trim();
-    let lines = null;
-    if (q) {
-      const now = deps.now();
-      if (!(await hitLimit(deps.db, `people-search:${c.var.staff!.memberId}`, SEARCHES_PER_HOUR, 3600, now)).ok) return c.text('Too many searches this hour. Try again later.', 429);
-      lines = await findPeople(deps, q);
-      // The search itself is logged, not what was typed: a typed address is personal data.
-      await audit(deps.db, { actorId: c.var.staff!.memberId, actorKind: 'staff', action: 'people.searched', target: 'people', detail: { by: q.includes('@') ? 'email' : 'name', found: lines.length } }, now);
-    }
-    return renderDesk(c, 'People', <PeoplePage q={q} lines={lines} csrf={csrfToken(c)} />, { shell: await shell(c, '/people') });
-  });
+  r.post('/people', seen, async (c) => searchPeople(c, str(await c.req.parseBody(), 'q', 254).trim()));
 
   r.get('/people/:id', seen, async (c) => {
     const id = c.req.param('id');

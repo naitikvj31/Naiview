@@ -457,6 +457,13 @@ Sources of truth:
   - A business can stop taking requests; the button goes from its page. In the data download (`requests.json`) and the privacy notice.
   - Not done: time slots from a connected calendar, paying per held demo, refunds, and an inbox across products.
   - Checks: 856 tests, 554 browser tests (281 desktop, 273 phone), Selenium 421 checks in Firefox and 504 in Chrome. Lighthouse 100 on all 16 runs; the product page is 209.7 KB (0.1 KB for the button, with no icon); Worker 748.4 KiB gzip.
+- [x] Desk home and My work (O01, Z09), 2026-12-23: every role now starts on the desk's home (`/`) instead of a queue, with My work (`/my-work`) and “Go to anything” (`POST /go`).
+  - Home: tiles for the areas the role works in (queue and its oldest wait, late, decided today, decided within 24 hours against the 95% target, reports, appeals, link bursts, grievances, scam reports, help feedback), reviews written per day for 14 days with a table view, late work, and who is on the desk in the last 30 minutes.
+  - My work: one next thing, most urgent first, from the role's queues (reviews, reports, link bursts, account appeals, grievances, scam reports, help feedback, new listings). A review is taken in one click; “Not now” moves to the next.
+  - Go to anything: R-, D- or P- references say where a review stands and offer to take it; AP- and GR- open the appeal or grievance; an email runs the People search (logged without the address); a name searches listings. Each only for the roles that may.
+  - The desk menu has a Today group. Business pages and the desk share the day bars (business.css, never loaded on public pages).
+  - Not done from the design: approved by rules and held for fraud (no rules approve or hold yet), alerts for review rings and rule accuracy, “Since you last looked” and quiet time, tickets, invoices and error references.
+  - Checks: 864 tests, 556 browser tests (282 desktop, 274 phone), Selenium 421 checks in Firefox and 509 in Chrome. Lighthouse 100 on all 16 runs, public pages unchanged (product page 209.7 KB); Worker 755.9 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -480,6 +487,7 @@ Sources of truth:
 - help imports nothing. desk imports help for Help feedback; discovery imports it for the sitemap.
 - desk imports invites for Review link bursts. invites never imports desk.
 - desk imports identity and reviews for Appeals (O03): appeals against a lock live in identity, review appeals in reviews.
+- desk's home and My work (O01, Z09) read counts and lists from reviews, identity, invites, safety, help, catalog and staff; none of them imports desk.
 - privacy also imports shortlists, to put it in the download and erase it, and commerce for requests to a business.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.

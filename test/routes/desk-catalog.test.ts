@@ -29,7 +29,7 @@ describe('listings', () => {
   it('opens for the Trust lead and admins only', async () => {
     expect((await mod.get('/listings')).status).toBe(403);
     expect((await mod.post('/listings/patang-crm/state', { standing: 'suspended', reason: 'reviews of it were bought' })).status).toBe(403);
-    expect((await admin.get('/')).headers.get('location')).toBe('/listings');
+    expect((await admin.get('/')).status).toBe(200);
     const home = await page(lead, '/listings');
     expect(home).toContain('Every listing is live. Search to change one.');
     expect(home).toContain('href="/needs"');

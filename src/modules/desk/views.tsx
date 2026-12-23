@@ -11,14 +11,14 @@ import { REASON_TEXT } from '../trust';
 
 const HOUR = 3_600_000;
 
-function howLong(ms: number): string {
+export function howLong(ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60_000));
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.round(ms / HOUR);
   return hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} days`;
 }
 
-function why(item: QueueItem): string {
+export function why(item: QueueItem): string {
   if (item.queue.kind === 'appeal') return 'Appeal against a decision';
   if (item.queue.kind === 'edit') return 'An edit to a live review';
   if (item.queue.question) return 'A moderator has a question';

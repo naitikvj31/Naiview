@@ -127,7 +127,10 @@ export async function onboardAt(page: Page, link: string, email: string, home: s
   await page.getByRole('button', { name: 'Add your second passkey' }).click();
   await expect(page.getByText('Your two passkeys are saved.')).toBeVisible();
   await page.getByRole('button', { name: 'Use passkey' }).click();
-  await expect(page).toHaveURL(`${DESK}${home}`);
+  // Every role starts on the desk's home (O01).
+  await expect(page).toHaveURL(`${DESK}/`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Trust desk');
+  if (home !== '/') await page.goto(`${DESK}${home}`);
 }
 
 /**

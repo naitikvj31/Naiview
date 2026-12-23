@@ -13,6 +13,7 @@ import {
 import { namesOf, requireStaff } from '../staff';
 import { scoreReasons } from '../trust';
 import { catalogRoutes } from './catalog-routes';
+import { homeRoutes } from './home-routes';
 import { auditRoutes } from './audit-routes';
 import { peopleRoutes } from './people-routes';
 import { appealRoutes } from './appeal-routes';
@@ -21,7 +22,7 @@ import { helpDeskRoutes } from './help-routes';
 import { grievanceRoutes } from './grievance-routes';
 import { linkBurstRoutes } from './link-routes';
 import { scamRoutes } from './scam-routes';
-import { CATALOG, DECIDERS, decider, shell } from './shell';
+import { DECIDERS, decider, shell } from './shell';
 import { EMPTY_REPORT_FORM, ReportCasePage, type ReportFormValues, ReportsPage } from './report-views';
 import { DecidePage, EditDecidePage, EMPTY_DECISION, QueuePage } from './views';
 
@@ -52,13 +53,6 @@ export function deskRoutes() {
   const r = new Hono<AppEnv>();
   const only = requireStaff(DECIDERS);
   const after = (c: Ctx, what: keyof typeof DONE, id = '') => c.redirect(`/reviews?done=${what}${id ? `&r=${id}` : ''}`, 303);
-
-  // Every role has a home: deciders the queue, admins the catalog, support the scam reports.
-  r.get('/', requireStaff(), (c) => {
-    if (DECIDERS.includes(c.var.staff!.role!)) return c.redirect('/reviews', 303);
-    if (CATALOG.includes(c.var.staff!.role!)) return c.redirect('/listings', 303);
-    return c.redirect('/scam-reports', 303);
-  });
 
   r.get('/reviews', only, async (c) => {
     const deps = c.var.deps;
@@ -291,6 +285,7 @@ export function deskRoutes() {
     return reportsDone(c, result.kind === 'gone' ? 'gone' : result.outcome, id);
   });
 
+  r.route('/', homeRoutes());
   r.route('/', catalogRoutes());
   r.route('/', scamRoutes());
   r.route('/', linkBurstRoutes());

@@ -1,5 +1,5 @@
-/* Business pages only, loaded after app.css. Public pages never download it. */
-/* Visits report (C02). Bars use height classes: inline styles are blocked. */
+/* Signed-in business and desk pages only, loaded after app.css. Public pages never download it. */
+/* Day bars (C02 visits, O01 desk home). Bars use height classes: inline styles are blocked. */
 .vchart { position: relative; padding-top: 20px; }
 .vchart-top { position: absolute; top: 0; left: 0; }
 .vbars, .vbars-x { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 2px; }

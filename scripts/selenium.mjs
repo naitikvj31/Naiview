@@ -371,9 +371,11 @@ async function journeys(name) {
       await button('Add your second passkey'); await see('Your two passkeys are saved.', 'second passkey added');
       await button('Use passkey'); await at(/\/signin\/role/, 'two roles: the desk asks which one');
       await click('label:has(input[name=role][value=moderator])'); await button('Continue');
-      await at(/\/reviews$/, 'the desk opens on the queue'); await see(ref, 'the queue lists the sent review');
-      const row = await d.findElement(By.xpath(`//tr[contains(.,${xq(ref)})]`));
-      await tap(await row.findElement(By.xpath(`.//button[starts-with(normalize-space(),"Take")]`))); await see(`Review ${ref}`, 'the moderator takes the review');
+      await at(/:\d+\/$/, 'the desk opens on its home'); await see('Trust desk', 'the home names the desk'); await see('Decided within 24 h', 'the home shows how fast the desk decides');
+      await see('On the desk now', 'the home shows who is working');
+      await d.get(new URL(await d.getCurrentUrl()).origin + '/my-work'); await see('Next up', 'my work shows the next thing to do');
+      await type('#f-q', ref); await button('Go'); await see(' is in the queue.', 'go to anything finds the sent review');
+      await button('Take it'); await at(/\/reviews\/[0-9a-z]{8}$/, 'the moderator takes the review'); await see(`Review ${ref}`, 'the decide page names the review');
       const file = await (await d.findElement(By.xpath(`//a[contains(normalize-space(),"Open the file")]`))).getAttribute('href');
       check('the proof opens for the holder', (await d.executeAsyncScript('fetch(arguments[0]).then(r => arguments[1](r.status))', file)) === 200);
       await label('Publish'); await label('Yes, an invoice or receipt'); await button('Continue');

@@ -19,3 +19,4 @@ export {
   REPLY_MAX, REPLY_MIN, REPLY_RATE, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportDecisionForm, type ReportOutcome, reviewRef, VENDOR_REASONS,
 } from './domain';
 export { draftProofListingIds } from './proofs';
+export { type DeskPulse, deskPulse, placeOf, PULSE } from './pulse';

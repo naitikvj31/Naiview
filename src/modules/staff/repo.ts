@@ -83,6 +83,17 @@ export async function insertSession(db: Db, row: typeof sessions.$inferInsert): 
   await db.insert(sessions).values(row);
 }
 
+/** Sessions with a role, used since `since` and still live: who is working on the desk now. Newest first. */
+export async function busySessions(db: Db, since: Date, now: Date): Promise<{ memberId: string; name: string; role: SessionRow['role'] }[]> {
+  return db
+    .select({ memberId: sessions.memberId, name: members.name, role: sessions.role })
+    .from(sessions)
+    .innerJoin(members, eq(members.id, sessions.memberId))
+    .where(and(isNull(sessions.revokedAt), gt(sessions.expiresAt, now), gt(sessions.lastSeenAt, since), eq(members.state, 'active'), sql`${sessions.role} is not null`))
+    .orderBy(desc(sessions.lastSeenAt))
+    .limit(50);
+}
+
 export async function findLiveSession(db: Db, tokenHash: string, now: Date): Promise<SessionRow | undefined> {
   const [row] = await db
     .select()

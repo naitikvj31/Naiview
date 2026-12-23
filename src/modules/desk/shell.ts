@@ -62,7 +62,15 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     canSwitch: s.roles.length > 1,
     current,
   };
-  const nav: DeskShell['nav'] = [];
+  const nav: DeskShell['nav'] = [
+    {
+      title: 'Today',
+      items: [
+        { label: 'Home', href: '/', icon: 'home' },
+        { label: 'My work', href: '/my-work', icon: 'check' },
+      ],
+    },
+  ];
   if (DECIDERS.includes(role)) {
     const who = decider(c);
     const now = c.var.deps.now();

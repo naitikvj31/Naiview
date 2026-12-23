@@ -1,0 +1,100 @@
+/** Screen Z09: everything waiting for this person, from the queues their role works in, most urgent first. */
+import type { Deps } from '../../platform/deps';
+import { plural } from '../../platform/text';
+import { draftsWaiting, listingsByIds } from '../catalog';
+import { unreadNoCount } from '../help';
+import { lockAppealList } from '../identity';
+import { burstList } from '../invites';
+import { type Decider, queuePage, REPORT_REASON_SHORT, reportCases, reviewRef } from '../reviews';
+import { ASKS, grievanceList, scamReportList, topicLabel } from '../safety';
+import type { StaffRole } from '../staff';
+import { CATALOG, DECIDERS, LOCK, GRIEVANCES, SAFETY } from './shell';
+import { why } from './views';
+
+export interface WorkItem {
+  title: string;
+  why: string;
+  dueAt: Date | null;
+  since: Date;
+  href: string;
+  /** Taking a review holds it for this person, so it is a form, not a link. */
+  post?: boolean;
+  action: string;
+}
+
+const DAY = 86_400_000;
+const ASKED = new Map(ASKS);
+const EACH = 20;
+
+/** Work without a deadline counts as due a day after it came in, so it doesn't sink below everything with one. */
+const urgency = (w: WorkItem) => (w.dueAt ?? new Date(w.since.getTime() + DAY)).getTime();
+
+export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Date): Promise<WorkItem[]> {
+  const has = (list: readonly StaffRole[]) => list.includes(role);
+  const db = deps.db;
+  const [queue, reports, bursts, locks, grievances, scams, noAnswers, drafts] = await Promise.all([
+    has(DECIDERS) ? queuePage(db, who, EACH) : [],
+    has(DECIDERS) ? reportCases(db, who, 'all', now, EACH) : [],
+    has(DECIDERS) ? burstList(deps) : [],
+    has(LOCK) ? lockAppealList(db, 'open', EACH) : [],
+    has(GRIEVANCES) ? grievanceList(deps, 'open', EACH) : [],
+    has(SAFETY) ? scamReportList(deps, 'open', EACH) : [],
+    has(SAFETY) ? unreadNoCount(db) : 0,
+    has(CATALOG) ? draftsWaiting(db, EACH) : [],
+  ]);
+  const products = new Map((await listingsByIds(db, [...new Set([...queue.map((q) => q.review.listingId), ...reports.map((r) => r.listingId)])])).map((l) => [l.id, l.name]));
+  const product = (id: string) => products.get(id) ?? 'a product';
+  const items: WorkItem[] = [];
+
+  for (const q of queue) {
+    const holder = q.queue.claimedUntil && q.queue.claimedUntil >= now ? q.queue.claimedBy : null;
+    if (holder && holder !== who.id) continue;
+    const ref = reviewRef(q.review.publicId);
+    const what = q.queue.kind === 'appeal' ? `Appeal on ${ref}` : q.queue.kind === 'edit' ? `Edit to ${ref}` : `Review ${ref}`;
+    items.push({
+      title: `${what} for ${product(q.review.listingId)}`,
+      why: `${why(q).replace(/\.$/, '')}.${q.hasProof ? ' Proof attached.' : ''}`,
+      dueAt: q.queue.dueAt,
+      since: q.queue.createdAt,
+      ...(holder ? { href: `/reviews/${q.review.publicId}`, action: 'Carry on deciding' } : { href: `/reviews/${q.review.publicId}/take`, post: true, action: 'Start deciding' }),
+    });
+  }
+  for (const r of reports) {
+    // A removal request waits for the reviewer's answer first.
+    if (r.waitingUntil && r.waitingUntil > now && !r.answered) continue;
+    items.push({
+      title: `Reports on ${reviewRef(r.publicId)} for ${product(r.listingId)}`,
+      why: `${plural(r.reports, 'report')}${r.business ? ' from the business' : ''}: ${REPORT_REASON_SHORT[r.reason]}.`,
+      dueAt: r.dueAt,
+      since: r.dueAt,
+      href: `/reports/${r.publicId}`,
+      action: 'Open the reports',
+    });
+  }
+  for (const b of bursts) {
+    items.push({
+      title: `Review link burst for ${b.listing?.name ?? 'a product'}`,
+      why: `${plural(b.reviews.length, 'review')} came through one shared link in a short time.`,
+      dueAt: null,
+      since: b.link.burstAt ?? now,
+      href: '/review-links',
+      action: 'Check the link',
+    });
+  }
+  for (const a of locks) {
+    items.push({ title: `Appeal ${a.ref} against an account lock`, why: `From ${a.name ?? 'a member'}.`, dueAt: a.dueAt, since: a.createdAt, href: `/appeals/${a.publicId}`, action: 'Open the appeal' });
+  }
+  for (const g of grievances) {
+    items.push({ title: `Grievance ${g.caseId}`, why: `${topicLabel(g.topic)}.`, dueAt: g.dueAt, since: g.createdAt, href: `/grievances/${g.caseId}`, action: 'Open the grievance' });
+  }
+  for (const s of scams) {
+    items.push({ title: `Scam report SC-${s.number}`, why: s.asked.length ? `Asked to: ${s.asked.map((k) => (ASKED.get(k) ?? k).toLowerCase()).join('; ')}.` : 'A message that used our name.', dueAt: null, since: s.createdAt, href: '/scam-reports', action: 'Open scam reports' });
+  }
+  if (noAnswers) {
+    items.push({ title: `${plural(noAnswers, '“No” answer')} on help articles`, why: 'Readers said an article didn’t help.', dueAt: null, since: now, href: '/help-feedback', action: 'Read the feedback' });
+  }
+  for (const d of drafts) {
+    items.push({ title: `New listing: ${d.listing.name}`, why: 'A business asked for it to be listed.', dueAt: null, since: d.request.createdAt, href: `/listings/${d.listing.slug}`, action: 'Check the listing' });
+  }
+  return items.sort((a, b) => urgency(a) - urgency(b));
+}

@@ -224,7 +224,7 @@ describe('staff onboarding and sign-in', () => {
 
     const picked = await b.post('/signin/role', { role: 'senior_moderator', next: '/' });
     expect(picked.headers.get('location')).toBe('/');
-    expect((await b.get('/')).headers.get('location')).toBe('/reviews');
+    expect((await b.get('/')).status).toBe(200);
   });
 
   it('ends the session when the company account changes', async () => {
@@ -241,7 +241,7 @@ describe('staff onboarding and sign-in', () => {
     await passkeySignIn(b, meera);
     await b.post('/signin/role', { role: 'moderator', next: '/' });
     env.clock.advance(29 * MIN);
-    expect((await b.get('/')).headers.get('location')).toBe('/reviews');
+    expect((await b.get('/')).status).toBe(200);
     env.clock.advance(31 * MIN);
     expect((await b.get('/')).headers.get('location')).toBe('/signin?next=%2F');
   });
@@ -249,7 +249,7 @@ describe('staff onboarding and sign-in', () => {
   it('signs out', async () => {
     await passkeySignIn(b, meera);
     await b.post('/signin/role', { role: 'moderator', next: '/' });
-    expect((await b.get('/')).headers.get('location')).toBe('/reviews');
+    expect((await b.get('/')).status).toBe(200);
     const out = await b.post('/signout', {});
     expect(out.headers.get('location')).toBe('/signin');
     expect(await env.deps.db.select().from(staffSessions).where(isNull(staffSessions.revokedAt))).toHaveLength(0);

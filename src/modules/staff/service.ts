@@ -383,6 +383,14 @@ export async function activeStaffByEmail(deps: Pick<Deps, 'db' | 'keys'>, email:
   return m && m.state === 'active' && m.roles[0] ? { name: m.name, role: m.roles[0] } : null;
 }
 
+/** Who is on the desk now: used it in the last STAFF.idleMinutes, one line per person, in the role they work in. */
+export async function onShift(deps: Deps): Promise<{ memberId: string; name: string; role: StaffRole }[]> {
+  const now = deps.now();
+  const rows = await repo.busySessions(deps.db, new Date(now.getTime() - STAFF.idleMinutes * MIN), now);
+  const seen = new Set<string>();
+  return rows.flatMap((r) => (r.role && !seen.has(r.memberId) && seen.add(r.memberId) ? [{ memberId: r.memberId, name: r.name, role: r.role }] : []));
+}
+
 export async function namesOf(deps: Pick<Deps, 'db'>, ids: string[]): Promise<Map<string, string>> {
   return new Map((await repo.namesOf(deps.db, ids)).map((m) => [m.id, m.name]));
 }

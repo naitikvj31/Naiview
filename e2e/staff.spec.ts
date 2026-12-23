@@ -42,7 +42,10 @@ test('a new moderator sets up two passkeys, signs in, picks a role and signs out
   await expect(page.getByRole('heading', { name: 'Pick a role for this session' })).toBeVisible();
   await page.getByLabel(/^Moderator/).check();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(page).toHaveURL(`${DESK}/reviews`);
+  await expect(page).toHaveURL(`${DESK}/`);
+  await expect(page.getByRole('heading', { name: 'Trust desk', level: 1 })).toBeVisible();
+  await checkPage(page);
+  await page.goto(`${DESK}/reviews`);
   await expect(page.getByRole('heading', { name: 'Review queue' })).toBeVisible();
   await checkPage(page);
 });
