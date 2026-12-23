@@ -452,3 +452,36 @@ export async function statusesByIds(db: Db, ids: string[]): Promise<Map<string, 
   const rows = await db.select({ id: reviews.id, status: reviews.status }).from(reviews).where(inArray(reviews.id, ids));
   return new Map(rows.map((r) => [r.id, r.status]));
 }
+
+export interface SourceCount {
+  listingId: string;
+  source: string;
+  n: number;
+  sum: number;
+  /** Of these, published since `recent`. */
+  recent: number;
+}
+
+/** Live reviews per listing and source published since `since` (Z07). */
+export async function sourceCounts(db: Db, since: Date, recent: Date): Promise<SourceCount[]> {
+  return db
+    .select({
+      listingId: reviews.listingId,
+      source: reviews.source,
+      n: sql<number>`count(*)::int`,
+      sum: sql<number>`coalesce(sum(${reviews.rating}), 0)::int`,
+      recent: sql<number>`count(*) filter (where ${reviews.publishedAt} >= ${recent})::int`,
+    })
+    .from(reviews)
+    .where(and(inArray(reviews.status, LIVE), gte(reviews.publishedAt, since)))
+    .groupBy(reviews.listingId, reviews.source);
+}
+
+/** Every live review by source (Z07). */
+export async function sourceTotals(db: Db): Promise<{ source: string; n: number; sum: number }[]> {
+  return db
+    .select({ source: reviews.source, n: sql<number>`count(*)::int`, sum: sql<number>`coalesce(sum(${reviews.rating}), 0)::int` })
+    .from(reviews)
+    .where(inArray(reviews.status, LIVE))
+    .groupBy(reviews.source);
+}

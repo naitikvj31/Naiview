@@ -27,6 +27,7 @@ import { mapQuestionRoutes } from './map-routes';
 import { clusterRoutes } from './cluster-routes';
 import { trustRuleRoutes } from './rule-routes';
 import { securityRoutes } from './security-routes';
+import { sourceRoutes } from './source-routes';
 import { signInRuleRoutes } from './signin-rules';
 import { statusDeskRoutes } from './status-routes';
 import { DECIDERS, decider, shell } from './shell';
@@ -300,6 +301,7 @@ export function deskRoutes() {
   r.route('/', trustRuleRoutes());
   r.route('/', signInRuleRoutes());
   r.route('/', securityRoutes());
+  r.route('/', sourceRoutes());
   r.route('/', statusDeskRoutes());
   r.route('/', linkBurstRoutes());
   r.route('/', grievanceRoutes());

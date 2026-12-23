@@ -57,6 +57,8 @@ export function createEventBus(): EventBus {
     .on('review.edited', purge)
     // An erased account's reviews: deleted ones leave the counts, kept ones change name.
     .on('review.erased', refresh)
+    .on('review.source_changed', refresh)
+    .on('review.source_changed', purge)
     .on('review.erased', purge)
     .on('listing.changed', purge)
     .on('profile.changed', purgeAuthor)

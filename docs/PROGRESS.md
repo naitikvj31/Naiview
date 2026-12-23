@@ -593,6 +593,12 @@ Sources of truth:
   - With a source, star, proof or company-size filter, the product page works out part ratings, the recommend share and feature thumbs again for those reviews, from 5 answers like the rest of the page, under “In these reviews”. Too few answers says so instead of a number.
   - The product's stats and the filtered numbers come from one pure function (`tally`), so they can't drift apart. The plain page loads nothing more; only a filtered view reads the listing's review facts.
   - Checks: 1,020 tests, 584 browser tests (296 desktop, 288 phone; the review filters test hit its 1-minute start limit once on phone and passed on its own), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB, unchanged. Worker 839.1 KiB gzip.
+- [x] Review sources (Z07), 2026-12-23.
+  - Desk › Growth › Review sources, for admins and trust leads: the organic, invited and incentivized share, count and average across NaiView, each category's split over 90 days, and a watch list.
+  - The watch list: more than 50% incentivized in 90 days; incentivized reviews 0.5★ or more above the rest over 30 of them; invited reviews more than 1★ above the rest over 30 of them, which sends a trust lead to the invite lists (section 10, not checked anywhere before); and no organic review in 60 days after 5 others, marked as not a rule break. The limits come from the same code as a business's insights.
+  - A trust lead corrects a review's source to organic or invited, with a reason. It writes the audit log, refreshes the product's numbers and clears its cached pages. Incentivized is never set by hand. Decision 0020.
+  - Not built: the product-page notice and the awards pause for businesses over 50%. They wait for reward campaigns and awards.
+  - Checks: 1,032 tests, 586 browser tests (297 desktop, 289 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB, unchanged. Worker 844.9 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -609,6 +615,7 @@ Sources of truth:
 - commerce imports catalog, vendors and identity: `/go/`, website links (C01) and clicks.
 - invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.
 - insights imports catalog, identity, vendors, reviews and invites: the business's review insights page (K10) and its CSV.
+- desk imports insights for Review sources (Z07): the split and the watch list use the same incentive limits as a business's insights.
 - shortlists imports catalog, identity, discovery and reviews: the member's shortlist (B15) and Suggestions for you (K06), which skips products already reviewed.
 - catalog keeps new listings as drafts with `listing_requests`; vendors asks for one, and desk publishes or turns it down.
 - reviews owns the public reviewer profile (B07) and asks identity whose profile a code is. app.tsx clears product pages on `profile.changed`.

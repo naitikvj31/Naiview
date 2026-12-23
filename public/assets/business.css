@@ -47,3 +47,15 @@
 .team-list { list-style: none; }
 /* Security incidents (X06) */
 .risk-list .chip { align-self: center; flex: none; }
+/* Review sources (Z07). Identity is in the words under each bar too, never colour alone. */
+.src-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--slate); }
+.src-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.src-legend i { width: 10px; height: 10px; border-radius: 3px; }
+.src-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.src-list li { display: flex; flex-direction: column; gap: 4px; }
+.src-head { display: flex; justify-content: space-between; gap: 12px; }
+.src-bar { display: flex; gap: 2px; height: 10px; border-radius: 4px; overflow: hidden; background: var(--gray-bg); }
+.src-bar i { display: block; flex: 0 1 auto; min-width: 2px; }
+.src-organic { background: var(--teal); }
+.src-invited { background: var(--blue); }
+.src-incentivized { background: var(--star); }

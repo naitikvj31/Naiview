@@ -444,7 +444,7 @@ describe('tally (section 52)', () => {
     rating,
     parts: { setup, value: 4 },
     needAnswers: {},
-    featureThumbs: thumb === undefined ? {} : { 'WhatsApp inbox': thumb },
+    featureThumbs: (thumb === undefined ? {} : { 'WhatsApp inbox': thumb }) as Record<string, boolean>,
     recommendScore,
     source: 'organic',
     verificationLevel: 1,
