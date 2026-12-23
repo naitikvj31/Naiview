@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
+import type { Breach, IncidentState, Party, Severity, Told } from './incident-domain';
+
 export const safety = pgSchema('safety');
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -50,4 +52,58 @@ export const scamReports = safety.table(
     doneAt: ts('done_at'),
   },
   (t) => [check('scam_reports_status_ck', sql`${t.status} in ('open','done')`), index('scam_reports_open_idx').on(t.createdAt).where(sql`${t.status} = 'open'`)],
+);
+
+/**
+ * Security incidents (X06): what happened, who does what, and the clocks it starts. Only what the team writes, no
+ * member data. Deleted 3 years after closing.
+ */
+export const securityIncidents = safety.table(
+  'security_incidents',
+  {
+    id: uuid('id').primaryKey(),
+    /** Shown as INC-0042. */
+    number: integer('number').generatedAlwaysAsIdentity({ startWith: 1 }).notNull().unique(),
+    title: text('title').notNull(),
+    summary: text('summary').notNull(),
+    impact: text('impact').notNull().default(''),
+    severity: text('severity').notNull().$type<Severity>(),
+    state: text('state').notNull().default('open').$type<IncidentState>(),
+    breach: text('breach').notNull().$type<Breach>(),
+    noticedAt: ts('noticed_at').notNull(),
+    /** When a personal data breach was found: the 72-hour clocks start here. */
+    breachAt: ts('breach_at'),
+    told: jsonb('told').notNull().$type<Partial<Record<Party, Told>>>().default({}),
+    leadId: uuid('lead_id').notNull(),
+    commsId: uuid('comms_id'),
+    scribeId: uuid('scribe_id'),
+    containedAt: ts('contained_at'),
+    closedAt: ts('closed_at'),
+    review: text('review'),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    check('security_incidents_severity_ck', sql`${t.severity} in ('sev1','sev2','sev3','sev4')`),
+    check('security_incidents_state_ck', sql`${t.state} in ('open','contained','closed')`),
+    check('security_incidents_breach_ck', sql`${t.breach} in ('unknown','no','yes')`),
+    index('security_incidents_closed_idx').on(t.closedAt).where(sql`${t.state} = 'closed'`),
+  ],
+);
+
+/** The incident's timeline, in the order things happened. */
+export const incidentSteps = safety.table(
+  'incident_steps',
+  {
+    id: uuid('id').primaryKey(),
+    incidentId: uuid('incident_id')
+      .notNull()
+      .references(() => securityIncidents.id, { onDelete: 'cascade' }),
+    at: ts('at').notNull(),
+    step: text('step').notNull(),
+    detail: text('detail').notNull().default(''),
+    staffId: uuid('staff_id').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [index('incident_steps_incident_idx').on(t.incidentId, t.at)],
 );

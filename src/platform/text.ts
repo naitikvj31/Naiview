@@ -210,6 +210,9 @@ export const formatDayMonth = (d: Date): string => dates('dayMonth').format(d);
 /** "Dec 2026", in the reader's zone on signed-in pages, else UTC. */
 export const formatMonth = (d: Date): string => dates('month').format(d);
 
+/** “A”, “A and B”, “A, B and C”. */
+export const listText = (names: string[]): string => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${num(n)} ${n === 1 ? one : many}`;
 }

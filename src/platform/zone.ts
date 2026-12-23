@@ -112,6 +112,19 @@ export function lastDays(now: Date, n: number, zone = 'UTC'): { days: string[]; 
   return { days, starts: [...days, shiftDay(today, 1)].map((d) => dayStart(zone, d)) };
 }
 
+const LOCAL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+/** A datetime-local value read in `zone`, or null. */
+export function readLocal(v: string, zone: string): Date | null {
+  const m = LOCAL.exec(v.trim());
+  if (!m) return null;
+  const [, , mo, d, h, mi] = m.map(Number) as number[];
+  if (mo! < 1 || mo! > 12 || d! < 1 || d! > 31 || h! > 23 || mi! > 59) return null;
+  const ymd = `${m[1]}-${m[2]}-${m[3]}`;
+  if (new Date(`${ymd}T00:00:00Z`).toISOString().slice(0, 10) !== ymd) return null;
+  return new Date(dayStart(zone, ymd) + h! * 3_600_000 + mi! * 60_000);
+}
+
 const reading = new AsyncLocalStorage<string>();
 
 /** Runs `fn` with times shown in `zone`. */

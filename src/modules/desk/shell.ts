@@ -3,7 +3,7 @@ import type { Ctx } from '../../platform/http/context';
 import type { DeskShell } from '../../views/desk';
 import { openReviewAppealCount, queueCounts, reportCounts, type Decider } from '../reviews';
 import { unreadNoCount } from '../help';
-import { grievanceCounts, scamReportCounts } from '../safety';
+import { grievanceCounts, incidentCounts, scamReportCounts } from '../safety';
 import { burstCount } from '../invites';
 import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
@@ -25,6 +25,8 @@ export const CLUSTER_CLOSERS: readonly StaffRole[] = ['senior_moderator', 'trust
 
 /** Who reads the audit log (A08). */
 export const AUDIT: readonly StaffRole[] = ['trust_lead', 'admin'];
+/** Security incidents and their legal clocks (X06). */
+export const SECURITY: readonly StaffRole[] = ['trust_lead', 'admin'];
 
 /** Who reads scam reports from the public. */
 export const SAFETY: readonly StaffRole[] = ['support', 'trust_lead', 'admin'];
@@ -144,6 +146,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   const control: DeskShell['nav'][number]['items'] = [];
   if (STATUS_POSTERS.includes(role)) control.push({ label: 'Status page', href: '/incidents', icon: 'alert' });
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
+  if (SECURITY.includes(role)) control.push({ label: 'Security incidents', href: '/security-incidents', icon: 'shield', count: (await incidentCounts(c.var.deps)).active });
   if (AUDIT.includes(role)) control.push({ label: 'Audit log', href: '/audit', icon: 'lock' }, { label: 'Sign-in rules', href: '/sign-in-rules', icon: 'key' });
   if (control.length) nav.push({ title: 'Control', items: control });
   return { ...base, nav };

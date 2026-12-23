@@ -6,7 +6,8 @@ import { audit, emit, hitLimit } from '../../platform/store';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { activeStaffByEmail } from '../staff';
 import { DOMAIN, GRIEVANCE, type Grievance, readPasted, SCAM, topicLabel, type Verdict, verdictOf } from './domain';
-import { grievances, scamReports } from './tables';
+import { INCIDENT } from './incident-domain';
+import { grievances, scamReports, securityIncidents } from './tables';
 
 const DAY = 86_400_000;
 const ipKey = (deps: Deps, ip: string) => deps.keys.hash('ip', ip);
@@ -170,13 +171,17 @@ export const safetyHandlers: Record<string, (deps: Deps, p: Record<string, unkno
   },
 };
 
-/** Daily: scam reports go a year after they were sent; grievances a year after they were decided. Open ones stay. */
-export async function sweepSafety(deps: Deps): Promise<{ scamReports: number; grievances: number }> {
+/** Daily: scam reports go a year after they were sent; grievances a year after they were decided; security incidents 3 years after closing. Open ones stay. */
+export async function sweepSafety(deps: Deps): Promise<{ scamReports: number; grievances: number; securityIncidents: number }> {
   const now = deps.now().getTime();
   const gone = await deps.db.delete(scamReports).where(lt(scamReports.createdAt, new Date(now - SCAM.keepDays * DAY))).returning({ id: scamReports.id });
   const decided = await deps.db
     .delete(grievances)
     .where(and(eq(grievances.status, 'decided'), lt(grievances.decidedAt, new Date(now - GRIEVANCE.keepDays * DAY))))
     .returning({ id: grievances.id });
-  return { scamReports: gone.length, grievances: decided.length };
+  const closed = await deps.db
+    .delete(securityIncidents)
+    .where(and(eq(securityIncidents.state, 'closed'), lt(securityIncidents.closedAt, new Date(now - INCIDENT.keepDays * DAY))))
+    .returning({ id: securityIncidents.id });
+  return { scamReports: gone.length, grievances: decided.length, securityIncidents: closed.length };
 }

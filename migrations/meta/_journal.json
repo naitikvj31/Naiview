@@ -295,6 +295,13 @@
       "when": 1798040200049,
       "tag": "0041_email_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798042998998,
+      "tag": "0042_security_incidents",
+      "breakpoints": true
     }
   ]
 }

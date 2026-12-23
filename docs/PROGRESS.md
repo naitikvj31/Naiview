@@ -582,6 +582,13 @@ Sources of truth:
   - Desk › Control › Sign-in rules, for admins and trust leads. It reads every number from the code that enforces it: email codes, passwords, sessions, the second step, and the address lists. Changing a rule stays a code change with a review and a release, so the page has no forms.
   - The business owners' second step and the Google, LinkedIn, Microsoft and Apple sign-in buttons are marked “Not built”. The design's edit controls and the approval by a second super admin wait for Z05.
   - Checks: 1,005 tests, 582 browser tests (295 desktop, 287 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB. Worker 828.1 KiB gzip.
+- [x] Security incidents (X06), 2026-12-23.
+  - Desk › Control › Security incidents, for admins and trust leads, with the number open in the menu. Each incident has a number (INC-0042), a severity from SEV1 to SEV4, a state (open, contained, closed), a timeline, roles (lead, communications, notes) and its impact.
+  - Clocks: CERT-In 6 hours from when it was noticed; once personal data is found breached, the Data Protection Board and the EU or UK regulator within 72 hours and the people affected without delay; businesses through the status page, optional. Each is settled once: told, with how, or not needed, with why. Late ones show by how much.
+  - It closes only once contained, with the breach question answered and every legal clock settled. SEV1 and SEV2 need a blameless review, due 5 days after containment.
+  - The page drafts the CERT-In report text in India time. It doesn't send it: CERT-In publishes its method and form on cert-in.org.in. Decision 0019.
+  - Records hold only what the team writes, no member data, and are deleted 3 years after closing. Every change writes the audit log.
+  - Checks: 1,018 tests, 584 browser tests (296 desktop, 288 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB. Worker 838.7 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

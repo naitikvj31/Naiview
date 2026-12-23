@@ -1,6 +1,6 @@
 /** The public status page (Q03). Bars are plain SVG, so the page needs no script or stylesheet of its own. */
 import type { Child } from 'hono/jsx';
-import { formatDayMonth, formatMoment, plural } from '../../platform/text';
+import { formatDayMonth, formatMoment, listText, plural } from '../../platform/text';
 import { ZONES, zoneLabel } from '../../platform/zone';
 import { Alert, Card, Chip, SelectField, type Tone } from '../../views/ui';
 import { dayDate, historyOf, type Incident, isState, LEVEL_NAME, type Level, levelOf, PARTS, partName, partsNow, phaseOf, STATUS, stateName, worstLevel } from './domain';
@@ -13,7 +13,6 @@ const FILL: Record<Level, string> = { ok: '#079455', maintenance: '#667085', slo
 export const TONE: Record<Level, Tone> = { ok: 'ok', maintenance: 'blue', slow: 'warn', partial: 'bad', down: 'bad' };
 
 /** "Widgets, Emails and Sign-in and accounts". */
-const listText = (names: string[]): string => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 export const partsText = (x: Incident): string => listText(x.parts.map(partName));
 
 export function updateLabel(state: string): string {

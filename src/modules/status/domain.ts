@@ -1,7 +1,7 @@
 /** NaiView status (screen Q03): the parts of NaiView, what each state means, form checks and how uptime adds up. */
 import type { FieldError } from '../../platform/forms';
 import { charCount, plural, tidyText } from '../../platform/text';
-import { dayStart, lastDays, localDay } from '../../platform/zone';
+import { dayStart, lastDays, localDay, readLocal } from '../../platform/zone';
 
 /** Only parts that exist. Payments and the API join when they are built. */
 export const PARTS = [
@@ -225,19 +225,6 @@ export interface UpdateForm {
 }
 
 type Checked<T> = { ok: true; value: T } | { ok: false; errors: FieldError[] };
-
-const LOCAL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
-
-/** A datetime-local value read in `zone`, or null. */
-export function readLocal(v: string, zone: string): Date | null {
-  const m = LOCAL.exec(v.trim());
-  if (!m) return null;
-  const [, , mo, d, h, mi] = m.map(Number) as number[];
-  if (mo! < 1 || mo! > 12 || d! < 1 || d! > 31 || h! > 23 || mi! > 59) return null;
-  const ymd = `${m[1]}-${m[2]}-${m[3]}`;
-  if (new Date(`${ymd}T00:00:00Z`).toISOString().slice(0, 10) !== ymd) return null;
-  return new Date(dayStart(zone, ymd) + h! * HOUR + mi! * MIN);
-}
 
 function text(field: string, v: string, min: number, max: number, what: string, errors: FieldError[]): string {
   const t = tidyText(v);

@@ -1,6 +1,7 @@
 /** Status page rules (Q03): uptime, days in the reader's zone, and what the team may post. */
+import { readLocal } from '../../src/platform/zone';
 import { describe, expect, it } from 'vitest';
-import { checkIncident, checkMaintenance, durationText, historyOf, type Incident, partsNow, readLocal, spanOf, uptimeText } from '../../src/modules/status/domain';
+import { checkIncident, checkMaintenance, durationText, historyOf, type Incident, partsNow, spanOf, uptimeText } from '../../src/modules/status/domain';
 
 const NOW = new Date('2026-12-21T06:00:00Z');
 const MIN = 60_000;

@@ -45,3 +45,5 @@
 .share-qr { width: 180px; }
 /* Team (S11) */
 .team-list { list-style: none; }
+/* Security incidents (X06) */
+.risk-list .chip { align-self: center; flex: none; }
