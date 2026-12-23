@@ -13,7 +13,8 @@ import { requireViewer, signInWithCode } from '../identity';
 import { canEditListing, provedDomain, roleFor } from '../vendors';
 import { qrSvg } from '../../platform/qr';
 import { currentZone } from '../../platform/zone';
-import { checkEmail, checkWording, cleanFirstName, CODE, INVITE, LINK_ID, MSG, type PrintLang } from './domain';
+import { asForm, checkEmail, checkMessage, checkWording, cleanFirstName, CODE, fillMessage, INVITE, LINK_ID, type MessageForm, MSG, type PrintLang, starterMessage } from './domain';
+import { MessagePage } from './message-views';
 import { type Design, PrintKitPage, PrintSheetPage } from './print-views';
 import * as svc from './service';
 import { isShareCode, shareOpen, shareRoutes, shareStart } from './share-routes';
@@ -136,6 +137,48 @@ export function invitesRoutes() {
     if (!hit.ok) return page(c, t, { refused: MSG.testsDone }, 429);
     if (!(await svc.sendTest(deps, t.owner))) return notFound(c);
     return c.redirect(`${base(t.listing)}?done=test`, 303);
+  });
+
+  // ---- The business's own message (K07) ----
+
+  async function messagePage(c: Ctx, t: Team, o: { form?: MessageForm; errors?: FieldError[]; flash?: string; refused?: string }, status: Status = 200) {
+    const deps = c.var.deps;
+    const saved = await svc.currentMessage(deps.db, t.listing.id);
+    const form = o.form ?? (saved ? asForm(saved) : starterMessage(t.listing.companyName));
+    const filled = fillMessage(form, { firstName: 'Kabir', product: t.listing.name, business: t.listing.companyName });
+    const preview = { ...filled, signOff: form.signOff, link: `${new URL(deps.config.siteUrl).host}/r/k7Qm2xR9vT4bWp8Lz3Nc`, expires: new Date(deps.now().getTime() + INVITE.daysMax * 86_400_000) };
+    return render(
+      c,
+      { ...NOINDEX, title: `Message and reminder for ${t.listing.name} | NaiView`, area: 'business' },
+      <MessagePage listing={t.listing} canEdit={t.canEdit} savedAt={saved?.createdAt ?? null} form={form} errors={o.errors ?? []} preview={preview} flash={o.flash} refused={o.refused} csrf={csrfToken(c)} />,
+      status,
+    );
+  }
+
+  r.get('/business/listings/:slug/invites/message', requireViewer('business'), async (c) => {
+    const t = await loadTeam(c);
+    if (!t) return notFound(c);
+    return messagePage(c, t, { flash: c.req.query('done') === 'saved' ? 'Saved. New links use this message from now. Links already sent keep the message they had.' : undefined });
+  });
+
+  r.post('/business/listings/:slug/invites/message', requireViewer('business'), async (c) => {
+    const t = await loadTeam(c);
+    if (!t?.canEdit) return notFound(c);
+    const deps = c.var.deps;
+    const body = await c.req.parseBody();
+    const form: MessageForm = { subject: str(body, 'subject', 200), body: str(body, 'body', 2000), signOff: str(body, 'sign_off', 100), remind: bool(body, 'remind'), remindDays: str(body, 'remind_days', 3) };
+    const checked = checkMessage(form);
+    if (!checked.ok) return messagePage(c, t, { form, errors: checked.errors }, 422);
+    const act = str(body, 'act', 10);
+    if (act === 'preview') return messagePage(c, t, { form });
+    if (act === 'test') {
+      const hit = await hitLimit(deps.db, `invite-test:${c.var.viewer!.id}`, INVITE.testsPerDay, 86_400, deps.now());
+      if (!hit.ok) return messagePage(c, t, { form, refused: MSG.testsDone }, 429);
+      if (!(await svc.sendTest(deps, t.owner, checked.value))) return notFound(c);
+      return messagePage(c, t, { form, flash: 'Test sent to your email, with the words above. Its link shows what customers see but can’t start a review.' });
+    }
+    await svc.saveMessage(deps, t.owner, checked.value);
+    return c.redirect(`${base(t.listing)}/message?done=saved`, 303);
   });
 
   r.post('/business/listings/:slug/invites/check', requireViewer('business'), async (c) => {

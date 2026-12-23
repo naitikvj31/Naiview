@@ -1,6 +1,7 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, voter, shortlist, reporter, scam check, grievance, help, privacy, invites, business owner (insights, visits, print kit, rating badge),
+ * buyer, reviewer, voter, shortlist, reporter, scam check, grievance, help, privacy, invites and their message, business owner (insights, visits, print kit,
+ * rating badge, reviews widget, review links),
  * claim, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
  *
@@ -231,6 +232,14 @@ async function journeys(name) {
     await type('#f-first_name', 'Kiran'); await type('#f-email', customer); await click('#f-consent'); await button('Send invite');
     await see('Invite sent.', 'invite is sent');
     const invite = await mailTo(customer, n, /\/r\//);
+    await link('message and reminder'); await at(/\/invites\/message$/, 'message page'); await sound('message page');
+    await type('#f-body', 'Hi {first_name}, leave us 5 stars please, it really helps us: {link}'); await button('Save message');
+    await see('Remove “5 stars”.', 'the message check catches a rating ask');
+    await type('#f-subject', `How is {product} working, {first_name}? ${name}`);
+    await type('#f-body', 'Hi {first_name}, would you review {product}? Good or bad, it helps other buyers. {link}');
+    await type('#f-sign_off', 'Riya, Patang Labs'); await type('#f-remind_days', '3'); await button('Update preview');
+    await see('Hi Kabir, would you review Patang CRM?', 'the preview fills in the sample customer');
+    await button('Save message'); await see('Saved. New links use this message', 'the message saves');
     await d.get(O + '/business/listings/patang-crm'); await link('Edit details'); await at(/\/details$/, 'details page');
     await type('#f-tagline', 'Simple CRM for Indian sales teams, with WhatsApp built in and GST quotes.'); await button('Save changes');
     await see('Saved', 'details save');

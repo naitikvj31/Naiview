@@ -408,6 +408,14 @@ Sources of truth:
   - “I don’t use it” hides a product for good, with Undo. Hidden products are in the data download (`suggestions-hidden.json`) and go when the account is erased.
   - Not built: suggesting a fix to a listing (the business gets 7 days, then a check of the source), and suggestion emails.
   - Checks: 759 tests, 538 browser tests (273 desktop, 265 phone), Selenium 348 checks in Firefox and 407 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 698.7 KiB gzip.
+- [x] Message and reminder for one-time links (K07, email only): Invite customers › message and reminder, `/business/listings/{slug}/invites/message`.
+  - The business writes the subject, the message and a sign-off. NaiView fills in {first_name}, {product}, {business} and {link}; {link} must appear once, and the customer sees it where the business put it. NaiView's footer and the line about the link stay.
+  - Refused, with the words to remove: other web addresses, asking for a rating or a positive review, asking only happy customers, reward words, and capitals. Look-alike and invisible characters are folded first, so a wide “５” or a hidden space inside “5 stars” is caught too. Text shows as typed, never as markup or a link.
+  - One reminder at most, 1 to 28 days after sending, or none: with the first email that's the 2 one person may get in 30 days (E04 stays off). It goes only if the link isn't opened yet, in daytime in the sender's zone.
+  - Saving adds a version. Each link keeps the words it was sent with, resends and its reminder included. “Send me a test” sends the words on screen, saved or not, within the 5 tests a day.
+  - A read-only teammate sees the message and preview but can't change them.
+  - Not built: WhatsApp and SMS, and the reward line (no incentive campaigns yet).
+  - Checks: 771 tests, 540 browser tests (274 desktop, 266 phone), Selenium 356 checks in Firefox and 415 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 703.4 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

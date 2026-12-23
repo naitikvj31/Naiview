@@ -1,7 +1,7 @@
 /** Review invites, the rules without a database: names, emails, customer files, months and fair samples. */
 import { describe, expect, it } from 'vitest';
 import {
-  checkEmail, checkShareForm, checkWording, cleanFirstName, codePrefix, daytimeIn, INVITE, monthOf, MSG, parseCsv, randomSample, randomShareChars, readCustomers, readShareCode, SHARE_CODE, SHARE_MSG, shownStatus, sigChars,
+  checkEmail, checkMessage, checkShareForm, fillMessage, starterMessage, type MessageForm, checkWording, cleanFirstName, codePrefix, daytimeIn, INVITE, monthOf, MSG, parseCsv, randomSample, randomShareChars, readCustomers, readShareCode, SHARE_CODE, SHARE_MSG, shownStatus, sigChars,
 } from '../../src/modules/invites/domain';
 
 const D = { own: 'patangcrm.example', staff: 'naiview.com' };
@@ -203,5 +203,67 @@ describe('a new review link', () => {
     const s = checkShareForm(form({ name: 'x'.repeat(41), kind: 'poster', days: '0', max: 'ten' }));
     expect(s.ok ? [] : s.errors.map((e) => e.field)).toEqual(['name', 'kind', 'days', 'max']);
     expect(checkShareForm(form({ days: '366' })).ok).toBe(false);
+  });
+});
+
+describe('a business’s own invite message (K07)', () => {
+  const good: MessageForm = { ...starterMessage('Patang Labs'), remindDays: '3' };
+  const errs = (f: Partial<MessageForm>) => {
+    const r = checkMessage({ ...good, ...f });
+    return r.ok ? {} : Object.fromEntries(r.errors.map((e) => [e.field, e.message]));
+  };
+
+  it('accepts NaiView’s starting words, tidies spaces, and keeps one reminder or none', () => {
+    const r = checkMessage({ ...good, subject: '  How’s   {product}  working for you? ', body: 'Hi {first_name},\r\n\r\n\r\n\r\nwould you review {product}? Good or bad, it helps others. {link}' });
+    expect(r.ok && r.value).toEqual({ subject: 'How’s {product} working for you?', body: 'Hi {first_name},\n\nwould you review {product}? Good or bad, it helps others. {link}', signOff: 'The Patang Labs team', remindDays: 3 });
+    expect(checkMessage({ ...good, remind: false, remindDays: 'x' })).toMatchObject({ ok: true, value: { remindDays: null } });
+    expect(errs({ remindDays: '0' }).remind_days).toBe('Choose 1 to 28 days for the reminder.');
+    expect(errs({ remindDays: '29' }).remind_days).toBeDefined();
+    expect(starterMessage('A company with a really long registered name').signOff).toBe('A company with a really long registered');
+  });
+
+  it('needs the link once, and only fields NaiView can fill', () => {
+    expect(errs({ body: 'Hi {first_name}, please review {product} for other buyers today.' }).body).toBe('Add {link} where the review link should go.');
+    expect(errs({ body: 'Hi {first_name}, please review {product}: {link} or here {link}' }).body).toBe('Use {link} only once.');
+    expect(errs({ body: 'Hi {name}, please review {product} for other buyers: {link}' }).body).toBe('NaiView can’t fill {name}. Use {first_name}, {product}, {business} or {link}.');
+    expect(errs({ body: 'Hi {first_name, please review {product} for other buyers: {link}' }).body).toContain('NaiView can’t fill');
+    expect(errs({ subject: 'Review {product} here: {link}' }).subject).toBe('Keep links out of the subject.');
+    expect(errs({ subject: 'Hi {customer}, quick question' }).subject).toContain('can’t fill {customer}');
+    expect(errs({ body: 'Too short {link}' }).body).toBe('Write at least 40 characters. You have 16.');
+    expect(errs({ body: `${'a '.repeat(520)}{link}` }).body).toMatch(/^Keep it to 1,000 characters/);
+  });
+
+  it('refuses other web addresses, ratings, gating, rewards and capitals, even hidden behind look-alike or invisible characters', () => {
+    const body = (t: string) => errs({ body: `Hi {first_name}, would you review {product}? ${t} {link}` }).body;
+    expect(body('Or go to www.patang.example now.')).toBe('Only the review link can be in the message. Remove “www.patang.example”.');
+    expect(body('Details at patanglabs.com/help today.')).toBe('Only the review link can be in the message. Remove “patanglabs.com/help”.');
+    expect(body('It takes 4 minutes.It helps.')).toContain('Remove “minutes.It”');
+    expect(body('Version 4.5 is out, Rs.500 a month.')).toBeUndefined();
+    expect(body('A 5 star rating would mean a lot.')).toContain('Remove “5 star”');
+    expect(body('A ５ st\u200Bars rating would mean a lot.')).toContain('Remove “5 stars”');
+    expect(body('Leave a positive review please.')).toContain('Remove “positive review”');
+    expect(body('Only if you’re happy, of course.')).toContain('Remove “Only if”');
+    expect(body('You get a free month after.')).toBe('Customers can’t get anything for a review. Remove “free”.');
+    expect(body('We will send a GIFT card.')).toContain('Remove “GIFT card”');
+    expect(errs({ body: 'HI {first_name}, PLEASE REVIEW {product} FOR US, IT REALLY HELPS: {link}' }).body).toBe('Write in normal sentences, not capitals.');
+    expect(errs({ subject: 'Get a coupon for your review' }).subject).toBe('Keep rewards out of the subject. Remove “coupon”.');
+    expect(body('Good or bad, it helps.')).toBeUndefined();
+  });
+
+  it('keeps the sign-off plain: no fields, links, emails or phone numbers', () => {
+    expect(errs({ signOff: 'A' }).sign_off).toBe('Add a sign-off of 2 to 40 characters, like your name and team.');
+    expect(errs({ signOff: '{business} team' }).sign_off).toBe('Write the sign-off as plain text, like your name and team.');
+    expect(errs({ signOff: 'Arjun, arjun@patang.example' }).sign_off).toBe('Keep contact details and links out of the sign-off.');
+    expect(errs({ signOff: 'Arjun 9876543210' }).sign_off).toBe('Keep contact details and links out of the sign-off.');
+    expect(errs({ signOff: 'Arjun, Patang Labs' }).sign_off).toBeUndefined();
+  });
+
+  it('fills names in one pass, so a name can’t add a field, and splits at the link', () => {
+    const v = { firstName: 'Kabir', product: 'Patang {link} CRM', business: 'Patang Labs' };
+    expect(fillMessage({ subject: '{first_name}, how is {product}?', body: 'Hi {first_name}, {business} asks: {link} Thanks!' }, v)).toEqual({
+      subject: 'Kabir, how is Patang {link} CRM?',
+      before: 'Hi Kabir, Patang Labs asks: ',
+      after: ' Thanks!',
+    });
   });
 });

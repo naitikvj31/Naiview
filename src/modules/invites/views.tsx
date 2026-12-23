@@ -83,6 +83,9 @@ export function InvitesPage(props: {
           Meeting customers in person? <a href={`/business/listings/${l.slug}/print`}>Print a QR code</a> for packaging, your counter or invoices, or make a{' '}
           <a href={`/business/listings/${l.slug}/review-links`}>review link</a> that counts opens and reviews.
         </p>
+        <p class="small">
+          Write your own <a href={`${base}/message`}>message and reminder</a> for the emails.
+        </p>
       </div>
       {props.flash ? (
         <Alert tone="ok" role="status">

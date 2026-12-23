@@ -8,7 +8,7 @@ export const DESK = `http://desk.localhost:${PORT}`;
 const DATA = `.data/e2e-${PORT}`;
 const MAIL_LOG = `${DATA}/mail.log`;
 
-function mailLines(): { to: string; kind: string; text: string }[] {
+function mailLines(): { to: string; kind: string; subject: string; text: string }[] {
   if (!existsSync(MAIL_LOG)) return [];
   return readFileSync(MAIL_LOG, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 }

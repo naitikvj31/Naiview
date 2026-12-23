@@ -1,5 +1,5 @@
 import type { Block, EmailContext } from '../layout';
-import { at, define, inventory, md, only } from '../kit';
+import { at, define, inventory, link, md, only } from '../kit';
 
 const row = inventory('E');
 
@@ -12,7 +12,14 @@ const INVITE = {
   reviewPath: '/r/inv_9K3T7Q',
   stopPath: '/invites/stop/sample-token',
 };
-type Invite = typeof INVITE;
+/** The business's own words (K07), names already filled in, split where the link goes. */
+interface Own {
+  subject: string;
+  before: string;
+  after: string;
+  signOff: string;
+}
+type Invite = typeof INVITE & { message?: Own };
 
 const ask = (v: Invite, ctx: EmailContext, reward?: string): Block[] => [
   { kind: 'h', text: `Review ${v.product}` },
@@ -22,16 +29,30 @@ const ask = (v: Invite, ctx: EmailContext, reward?: string): Block[] => [
   { kind: 'small', text: md`The link is yours alone and works until ${v.expires}. ${v.business} can’t see or change your review before it’s published.` },
 ];
 
+/** The business's message, with the link where they put it, then NaiView's fixed line about the link. */
+const own = (v: Invite, m: Own, ctx: EmailContext): Block[] => {
+  const url = at(ctx.siteUrl, v.reviewPath);
+  const pre = m.before.split('\n');
+  const post = m.after.split('\n');
+  const lines = [...pre.slice(0, -1).map((t) => md`${t}`), md`${pre.at(-1) ?? ''}${link(url.replace(/^https?:\/\//, ''), url)}${post[0] ?? ''}`, ...post.slice(1).map((t) => md`${t}`)];
+  return [
+    ...lines.filter((t) => t.trim()).map((text): Block => ({ kind: 'p', text })),
+    { kind: 'p', text: md`${m.signOff}` },
+    { kind: 'small', text: md`The link is yours alone and works until ${v.expires}. ${v.business} can’t see or change your review before it’s published.` },
+  ];
+};
+const glimpse = (m: Own) => `${m.before} ${m.after}`.replace(/\s+/g, ' ').trim().slice(0, 110);
+
 const E01 = define({
   ...row('E01', 'Review invite', 'Now', 'Customer', 'A business invites one customer'),
-  sample: INVITE,
+  sample: INVITE as Invite,
   build: (v, ctx) => ({
     stream: 'invite',
     business: v.business,
     unsubscribeHref: at(ctx.siteUrl, v.stopPath),
-    subject: `How’s ${v.product} working for you?`,
-    preheader: `${v.business} would like your honest review. About 5 minutes.`,
-    blocks: ask(v, ctx),
+    subject: v.message?.subject ?? `How’s ${v.product} working for you?`,
+    preheader: v.message ? glimpse(v.message) : `${v.business} would like your honest review. About 5 minutes.`,
+    blocks: v.message ? own(v, v.message, ctx) : ask(v, ctx),
   }),
 });
 
@@ -49,15 +70,15 @@ const E02 = define({
 });
 
 const E03 = define({
-  ...row('E03', 'Reminder', 'Now', 'Customer', 'Unopened after 4 days'),
-  sample: { ...INVITE, sent: '17 Dec 2026' },
+  ...row('E03', 'Reminder', 'Now', 'Customer', 'Unopened after 4 days, or the days the business chose'),
+  sample: { ...INVITE, sent: '17 Dec 2026' } as Invite & { sent: string },
   build: (v, ctx) => ({
     stream: 'invite',
     business: v.business,
     unsubscribeHref: at(ctx.siteUrl, v.stopPath),
-    subject: `Still time to review ${v.product}`,
+    subject: v.message ? `Reminder: ${v.message.subject}` : `Still time to review ${v.product}`,
     preheader: `Your invite from ${v.business} is open until ${v.expires}.`,
-    blocks: [
+    blocks: v.message ? own(v, v.message, ctx) : [
       { kind: 'h', text: 'Your invite is still open' },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.business} invited you on ${v.sent} to review ${v.product}. If you have 5 minutes, your invite is open until ${v.expires}.` },
       { kind: 'button', label: 'Write your review', href: at(ctx.siteUrl, v.reviewPath) },
@@ -84,16 +105,16 @@ const E04 = define({
 
 const E05 = define({
   ...row('E05', 'Test invite', 'Now', 'The business user', '“Send me a test”; its link can’t start a review'),
-  sample: { ...INVITE, firstName: 'Nikhil', reviewPath: '/r/test_4B8M2C' },
+  sample: { ...INVITE, firstName: 'Nikhil', reviewPath: '/r/test_4B8M2C' } as Invite,
   build: (v, ctx) => ({
     stream: 'invite',
     business: v.business,
-    subject: `Test: How’s ${v.product} working for you?`,
+    subject: `Test: ${v.message?.subject ?? `How’s ${v.product} working for you?`}`,
     preheader: 'This is how your customers will see the invite.',
     why: 'You asked for a test invite from your NaiView business account.',
     blocks: [
       { kind: 'notice', tone: 'warn', text: 'This is a test. The link shows what your customers see, but it can’t start a review.' },
-      ...ask(v, ctx),
+      ...(v.message ? own(v, v.message, ctx) : ask(v, ctx)),
     ],
   }),
 });

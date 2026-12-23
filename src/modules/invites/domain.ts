@@ -1,4 +1,5 @@
 /** Review invites (section 17): the rules, and reading a customer file. No database here. */
+import type { FieldError } from '../../platform/forms';
 import { normalizeEmail } from '../../platform/text';
 import { localHour } from '../../platform/zone';
 import type { LinkStatus } from './tables';
@@ -220,6 +221,156 @@ export function randomSample<T>(items: T[], n: number, random: (max: number) => 
     [a[i], a[j]] = [a[j]!, a[i]!];
   }
   return a.slice(0, n);
+}
+
+// ---- The business's own invite email (K07) ----------------------------------------------------------------
+
+export const MESSAGE = {
+  subject: [10, 80],
+  body: [40, 1000],
+  signOff: [2, 40],
+  /** One reminder only: with the first email that's the 2 one person may get in 30 days. */
+  remindMax: 28,
+} as const;
+
+export interface MessageForm {
+  subject: string;
+  body: string;
+  signOff: string;
+  remind: boolean;
+  remindDays: string;
+}
+
+export interface Message {
+  subject: string;
+  body: string;
+  signOff: string;
+  remindDays: number | null;
+}
+
+/** Where a business starts: NaiView's own invite, in its own words. */
+export function starterMessage(business: string): MessageForm {
+  const team = `The ${business} team`;
+  return {
+    subject: 'How’s {product} working for you?',
+    body: 'Hi {first_name}, {business} asked us to invite you to review {product}. Tell other buyers what works and what doesn’t, good or bad. It takes about 5 minutes: {link}',
+    signOff: [...team].length <= MESSAGE.signOff[1] ? team : [...business].slice(0, MESSAGE.signOff[1]).join('').trim(),
+    remind: true,
+    remindDays: String(INVITE.remindAfterDays),
+  };
+}
+
+export const asForm = (m: Message): MessageForm => ({ subject: m.subject, body: m.body, signOff: m.signOff, remind: m.remindDays !== null, remindDays: String(m.remindDays ?? INVITE.remindAfterDays) });
+
+/** Text as it will be sent: look-alike forms folded and invisible characters dropped, so the checks see what the customer will. */
+const visible = (s: string) => s.normalize('NFKC').replace(/\p{Cf}/gu, '');
+const oneLine = (s: string) => visible(s).replace(/\s+/g, ' ').trim();
+const paragraphs = (s: string) =>
+  visible(s)
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+const FIELD = /\{(first_name|product|business|link)\}/g;
+const RATING = /\b(5|five)[\s-]*stars?\b|5\s*स्टार|\b(positive|good|great|nice|best|5-star)\s+(review|feedback|rating)s?\b/i;
+const GATING = /\bonly if\b|\bif you (liked|loved|enjoyed)\b|\bif (you are |you're |you’re |you were )?(happy|satisfied)\b|\bhappy with\b/i;
+const REWARD = /\b(discount|cash\s?back|coupon|voucher|free|gift cards?|gifts?|rewards?|prizes?|offer|win|paytm|upi)\b|% off|छूट|इनाम/i;
+/** Any web address: a scheme, www, or name.name. A typo like “minutes.It” matches too, and the error quotes it. */
+const WEB = /https?:\/\/\S*|www\.\S*|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b(?:\/\S*)?/i;
+const length = (s: string) => [...s].length;
+const shouting = (s: string) => {
+  const letters = s.replace(FIELD, '').replace(/[^A-Za-z]/g, '');
+  return letters.length > 20 && letters.replace(/[^A-Z]/g, '').length / letters.length > 0.6;
+};
+/** A {field} NaiView can't fill, or a lone brace. */
+const strayBrace = (s: string) => {
+  const rest = s.replace(FIELD, '');
+  if (!/[{}]/.test(rest)) return null;
+  return /\{[^{}]*\}/.exec(rest)?.[0] ?? '{';
+};
+
+/** Steering words the customer would read: a rating, only happy customers, or a reward. */
+function steering(s: string, where: 'message' | 'subject'): string | null {
+  const t = s.replace(FIELD, ' ');
+  const rating = RATING.exec(t) ?? GATING.exec(t);
+  if (rating) return where === 'subject' ? `Ask for an honest review in the subject too. Remove “${rating[0]}”.` : `Ask for an honest review, not a rating or only happy customers. Remove “${rating[0]}”.`;
+  const reward = REWARD.exec(t);
+  if (reward) return where === 'subject' ? `Keep rewards out of the subject. Remove “${reward[0]}”.` : `Customers can’t get anything for a review. Remove “${reward[0]}”.`;
+  return null;
+}
+
+/** Checks the message form. Every refusal names the field and what to change. */
+export function checkMessage(f: MessageForm): { ok: true; value: Message } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const subject = oneLine(f.subject);
+  const body = paragraphs(f.body);
+  const signOff = oneLine(f.signOff);
+
+  const [sMin, sMax] = MESSAGE.subject;
+  const stray = strayBrace(subject);
+  const subjectError =
+    length(subject) < sMin || length(subject) > sMax
+      ? `Write a subject of ${sMin} to ${sMax} characters. You have ${length(subject)}.`
+      : /\{link\}/.test(subject) || WEB.test(subject)
+        ? 'Keep links out of the subject.'
+        : stray
+          ? `NaiView can’t fill ${stray} in the subject. Use {first_name}, {product} or {business}.`
+          : (steering(subject, 'subject') ?? (shouting(subject) ? 'Write the subject in normal sentences, not capitals.' : null));
+  if (subjectError) errors.push({ field: 'subject', message: subjectError });
+
+  const [bMin, bMax] = MESSAGE.body;
+  const links = body.match(/\{link\}/g)?.length ?? 0;
+  const strayB = strayBrace(body);
+  const bodyError =
+    length(body) < bMin
+      ? `Write at least ${bMin} characters. You have ${length(body)}.`
+      : length(body) > bMax
+        ? `Keep it to ${bMax.toLocaleString('en-US')} characters. You have ${length(body).toLocaleString('en-US')}.`
+        : links === 0
+          ? 'Add {link} where the review link should go.'
+          : links > 1
+            ? 'Use {link} only once.'
+            : strayB
+              ? `NaiView can’t fill ${strayB}. Use {first_name}, {product}, {business} or {link}.`
+              : WEB.test(body.replace(FIELD, ' '))
+                ? `Only the review link can be in the message. Remove “${WEB.exec(body.replace(FIELD, ' '))![0]}”.`
+                : (steering(body, 'message') ?? (shouting(body) ? 'Write in normal sentences, not capitals.' : null));
+  if (bodyError) errors.push({ field: 'body', message: bodyError });
+
+  const [gMin, gMax] = MESSAGE.signOff;
+  const signError =
+    length(signOff) < gMin || length(signOff) > gMax
+      ? `Add a sign-off of ${gMin} to ${gMax} characters, like your name and team.`
+      : /[{}]/.test(signOff)
+        ? 'Write the sign-off as plain text, like your name and team.'
+        : WEB.test(signOff) || /@|\d{6,}/.test(signOff)
+          ? 'Keep contact details and links out of the sign-off.'
+          : null;
+  if (signError) errors.push({ field: 'sign_off', message: signError });
+
+  let remindDays: number | null = null;
+  if (f.remind) {
+    remindDays = /^\d{1,2}$/.test(f.remindDays.trim()) ? Number(f.remindDays.trim()) : 0;
+    if (remindDays < 1 || remindDays > MESSAGE.remindMax) errors.push({ field: 'remind_days', message: `Choose 1 to ${MESSAGE.remindMax} days for the reminder.` });
+  }
+  return errors.length ? { ok: false, errors } : { ok: true, value: { subject, body, signOff, remindDays } };
+}
+
+export interface MessageValues {
+  firstName: string;
+  product: string;
+  business: string;
+}
+
+/** The words with names filled in, split where the link goes. Names fill in one pass, so a name can't add a field. */
+export function fillMessage(m: Pick<Message, 'subject' | 'body'>, v: MessageValues): { subject: string; before: string; after: string } {
+  const fill = (t: string) => t.replace(/\{(first_name|product|business)\}/g, (_, k: string) => (k === 'first_name' ? v.firstName : k === 'product' ? v.product : v.business));
+  const at = m.body.indexOf('{link}');
+  if (at < 0) return { subject: fill(m.subject), before: fill(m.body), after: '' };
+  return { subject: fill(m.subject), before: fill(m.body.slice(0, at)), after: fill(m.body.slice(at + '{link}'.length)) };
 }
 
 // ---- Print kit (screen L03) ------------------------------------------------------------------------

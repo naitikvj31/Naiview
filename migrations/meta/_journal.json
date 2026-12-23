@@ -197,6 +197,13 @@
       "when": 1798004103176,
       "tag": "0027_suggestion_hides",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798004946954,
+      "tag": "0028_invite_messages",
+      "breakpoints": true
     }
   ]
 }

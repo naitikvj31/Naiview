@@ -10,9 +10,9 @@ import { emailDate, sendEmail } from '../../views/email/send';
 import { listingById, type ListingRow } from '../catalog';
 import { emailKey, emailKeyOf, recipientOf } from '../identity';
 import { countLive, markInvited } from '../reviews';
-import { type Customer, daytimeIn, INVITE, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
+import { checkMessage, type Customer, daytimeIn, fillMessage, INVITE, type Message, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
 import { attachReview, endShareLinks, shareById } from './share-service';
-import { inviteBatches, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
+import { inviteBatches, inviteMessages, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
 
 const DAY = 86_400_000;
 export type LinkRow = typeof reviewLinks.$inferSelect;
@@ -90,9 +90,30 @@ async function endExpired(db: Db, listingId: string, hashes: string[], now: Date
   }
 }
 
+// ---- The business's own message (K07) -------------------------------------------------------------------
+
+export type MessageRow = typeof inviteMessages.$inferSelect;
+
+/** The message new links get: the newest saved one, or none for NaiView's own invite. */
+export async function currentMessage(db: Db, listingId: string): Promise<MessageRow | null> {
+  const [row] = await db.select().from(inviteMessages).where(eq(inviteMessages.listingId, listingId)).orderBy(desc(inviteMessages.createdAt), desc(inviteMessages.id)).limit(1);
+  return row ?? null;
+}
+
+/** Saves a new version. Links already sent keep the one they had. */
+export async function saveMessage(deps: Deps, o: Owner, m: Message): Promise<void> {
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    await tx.insert(inviteMessages).values({ id: uuidv7(now.getTime()), listingId: o.listing.id, createdBy: o.by, createdAt: now, ...m });
+    await audit(tx, { actorId: o.by, actorKind: 'user', action: 'invites.message_saved', target: `listing:${o.listing.id}`, detail: { remindDays: m.remindDays } }, now);
+  });
+}
+
 /** Writes the links and queues their emails, all or nothing. */
 async function insertLinks(deps: Deps, o: Owner, people: (Customer & { hash: string })[], days: number, batchId: string | null): Promise<string[]> {
   const now = deps.now();
+  const message = await currentMessage(deps.db, o.listing.id);
+  const remindDays = message ? message.remindDays : INVITE.remindAfterDays;
   const rows = await Promise.all(
     people.map(async (p) => {
       const code = await freshCode(deps);
@@ -108,6 +129,8 @@ async function insertLinks(deps: Deps, o: Owner, people: (Customer & { hash: str
           emailEnc: await deps.keys.encrypt(p.email),
           firstNameEnc: await deps.keys.encrypt(p.firstName),
           zone: o.zone,
+          messageId: message?.id ?? null,
+          remindAt: remindDays === null ? null : new Date(now.getTime() + remindDays * DAY),
           createdAt: now,
           expiresAt: new Date(now.getTime() + days * DAY),
         },
@@ -150,13 +173,17 @@ export async function inviteOne(deps: Deps, o: Owner, person: Customer, days: nu
   return { kind: 'sent' };
 }
 
-/** "Send me a test" goes to the person who asked, can't start a review, and doesn't use the plan. */
-export async function sendTest(deps: Deps, o: Owner): Promise<boolean> {
+/**
+ * "Send me a test" goes to the person who asked, can't start a review, and doesn't use the plan. It shows the saved
+ * message, or the words being written when they aren't saved yet.
+ */
+export async function sendTest(deps: Deps, o: Owner, draft?: Message): Promise<boolean> {
   const to = await recipientOf(deps, o.by);
   if (!to) return false;
   const now = deps.now();
   const code = await freshCode(deps);
   const id = uuidv7(now.getTime());
+  const saved = draft ? null : await currentMessage(deps.db, o.listing.id);
   await deps.db.transaction(async (tx) => {
     await tx.insert(reviewLinks).values({
       id,
@@ -169,10 +196,11 @@ export async function sendTest(deps: Deps, o: Owner): Promise<boolean> {
       firstNameEnc: await deps.keys.encrypt(to.firstName),
       test: true,
       zone: o.zone,
+      messageId: saved?.id ?? null,
       createdAt: now,
       expiresAt: new Date(now.getTime() + 7 * DAY),
     });
-    await emit(tx, 'invite.send', { linkId: id, code: code.sealed, kind: 'E05' }, now);
+    await emit(tx, 'invite.send', { linkId: id, code: code.sealed, kind: 'E05', ...(draft ? { message: draft } : {}) }, now);
   });
   return true;
 }
@@ -556,6 +584,18 @@ export async function forgetInvitee(db: Db, emailHash: string, now: Date): Promi
 
 type Handler = (deps: Deps, p: Record<string, unknown>) => Promise<void>;
 
+/** The words an invite email uses: a test's draft, checked again, else the link's saved message, else none. */
+async function messageFor(deps: Deps, link: LinkRow, draft: unknown): Promise<Pick<Message, 'subject' | 'body' | 'signOff'> | null> {
+  if (draft && typeof draft === 'object') {
+    const d = draft as Record<string, unknown>;
+    const checked = checkMessage({ subject: String(d.subject ?? ''), body: String(d.body ?? ''), signOff: String(d.signOff ?? ''), remind: false, remindDays: '' });
+    if (checked.ok) return checked.value;
+  }
+  if (!link.messageId) return null;
+  const [row] = await deps.db.select().from(inviteMessages).where(eq(inviteMessages.id, link.messageId)).limit(1);
+  return row ?? null;
+}
+
 export const invitesHandlers: Record<string, Handler> = {
   'invite.send': async (deps, p) => {
     const [link] = await deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, String(p.linkId))).limit(1);
@@ -571,7 +611,10 @@ export const invitesHandlers: Record<string, Handler> = {
       expires: emailDate(link.expiresAt, link.zone),
       reviewPath: `/r/${code}`,
       stopPath: link.emailHash ? await stopPath(deps, link.emailHash) : '/privacy',
+      message: undefined as { subject: string; before: string; after: string; signOff: string } | undefined,
     };
+    const m = await messageFor(deps, link, p.message);
+    if (m) v.message = { ...fillMessage(m, v), signOff: m.signOff };
     if (p.kind === 'E05') await sendEmail(deps, email, 'E05', v);
     else if (p.kind === 'E03') await sendEmail(deps, email, 'E03', { ...v, sent: emailDate(link.createdAt, link.zone) });
     else await sendEmail(deps, email, 'E01', v);
@@ -630,7 +673,7 @@ export async function sweepInvites(deps: Deps): Promise<Record<string, number>> 
     eq(reviewLinks.test, false),
     isNull(reviewLinks.openedAt),
     isNull(reviewLinks.remindedAt),
-    lte(reviewLinks.createdAt, new Date(now.getTime() - INVITE.remindAfterDays * DAY)),
+    lte(reviewLinks.remindAt, now),
     gt(reviewLinks.expiresAt, new Date(now.getTime() + DAY)),
   );
   // Only where it's daytime now. A link has at least a day left, so its zone's daytime comes round before it ends.

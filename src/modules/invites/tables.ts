@@ -37,6 +37,10 @@ export const reviewLinks = invites.table(
     remindedAt: ts('reminded_at'),
     /** The sender's time zone: the reminder goes in daytime there, where the customer most likely is too. */
     zone: text('zone').notNull().default('UTC'),
+    /** The business's own message when the link was made. Null: NaiView's invite. A later edit doesn't change it. */
+    messageId: uuid('message_id'),
+    /** When the one reminder is due if the link is still unopened. Null: no reminder. */
+    remindAt: ts('remind_at'),
     usedAt: ts('used_at'),
     usedReviewId: uuid('used_review_id'),
     cancelledBy: text('cancelled_by'),
@@ -52,6 +56,29 @@ export const reviewLinks = invites.table(
     index('review_links_vendor_idx').on(t.vendorId, t.createdAt),
     index('review_links_open_idx').on(t.expiresAt).where(sql`${t.status} = 'open'`),
     index('review_links_email_open_idx').on(t.emailHash).where(sql`${t.status} = 'open'`),
+  ],
+);
+
+/**
+ * A business's own invite email for one product (K07). Saving adds a row, so each link keeps the words it was sent
+ * with. Business words, no customer data.
+ */
+export const inviteMessages = invites.table(
+  'messages',
+  {
+    id: uuid('id').primaryKey(),
+    listingId: uuid('listing_id').notNull(),
+    createdBy: uuid('created_by').notNull(),
+    createdAt: ts('created_at').notNull(),
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    signOff: text('sign_off').notNull(),
+    /** Days after the link is sent. Null: no reminder. */
+    remindDays: smallint('remind_days'),
+  },
+  (t) => [
+    check('invite_messages_remind_ck', sql`${t.remindDays} is null or ${t.remindDays} between 1 and 28`),
+    index('invite_messages_listing_idx').on(t.listingId, t.createdAt),
   ],
 );
 

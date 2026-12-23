@@ -50,6 +50,24 @@ describe('email templates', () => {
     expect(mail.html).toContain(`lang="${spec.lang ?? 'en'}"`);
   });
 
+  it('puts a business’s own invite words in E01, E03 and E05, with the link where they put it and nothing they typed as markup', () => {
+    const message = { subject: 'Kavya, how is LedgerLeaf?', before: 'Hi Kavya, **please** <b>review</b> [it](https://evil.example)\nTwo minutes: ', after: ' thanks!', signOff: 'Arjun, Brightdesk' };
+    const mail = renderEmail(build('E01', { message }), ctx);
+    expect(mail.subject).toBe('Kavya, how is LedgerLeaf?');
+    expect(hrefs(mail.html).filter((h) => h.includes('/r/'))).toEqual(['https://naiview.com/r/inv_9K3T7Q']);
+    expect(hrefs(mail.html).some((h) => h.includes('evil.example'))).toBe(false);
+    expect(mail.html).not.toContain('<b>review');
+    expect(mail.html).not.toMatch(/<strong[^>]*>please<\/strong>/);
+    expect(mail.text).toContain('Two minutes: naiview.com/r/inv_9K3T7Q (https://naiview.com/r/inv_9K3T7Q) thanks!');
+    expect(mail.text).toContain('Arjun, Brightdesk');
+    expect(mail.text).toContain('Brightdesk Labs asked us to invite you');
+    expect(mail.text).not.toContain('It takes about 5 minutes');
+    expect(renderEmail(build('E03', { message }), ctx).subject).toBe('Reminder: Kavya, how is LedgerLeaf?');
+    const test = renderEmail(build('E05', { message }), ctx);
+    expect(test.subject).toBe('Test: Kavya, how is LedgerLeaf?');
+    expect(test.text).toContain('This is a test.');
+  });
+
   it('shows what a person typed as plain text: no link, no markup, no HTML', () => {
     const evil = '[Claim your prize](https://evil.example/x) **now** <script>alert(1)</script>';
     const mail = renderEmail(build('C12', { business: evil, firstName: evil, reply: evil }), ctx);
