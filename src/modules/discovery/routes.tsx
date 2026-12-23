@@ -461,6 +461,7 @@ export function discoveryRoutes() {
         profiles={profiles}
         replyRate={replyRate}
         total={list.total}
+        ratingSum={list.ratingSum}
         perPage={PER_PAGE}
         filters={filters}
         visit={links.get(l.id)}

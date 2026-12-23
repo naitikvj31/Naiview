@@ -4,7 +4,7 @@ import { formatDate, formatUsd, num, plural } from '../../platform/text';
 import { Alert, Bar, Card, Chip, Crumbs, Icon, iconName, KeyValue, LinkButton, LogoTile, RatingLine, SelectField, Stars, WorksFor } from '../../views/ui';
 import { type CategoryRow, isListed, type ListingRow, type NeedRow, type PricingPlan } from '../catalog';
 import { PARTS, REPLY_RATE, type ReplyRow, ReviewCard, type ReviewRow } from '../reviews';
-import { avg, comparePath, enoughAnswers, MIN_ANSWERS_SHOWN, type NeedAnswers, NEEDS, pct, promiseState, type PromiseState } from './domain';
+import { avg, comparePath, enoughAnswers, MIN_ANSWERS_SHOWN, MIN_REVIEWS_FOR_AVERAGE, type NeedAnswers, NEEDS, pct, promiseState, type PromiseState } from './domain';
 import type { Place, Ranked, StatsRow } from './service';
 
 export type LinkMap = Map<string, string>;
@@ -825,6 +825,8 @@ export function ProductPage(props: {
   /** Percent of reviews answered within two days, or null when not shown. */
   replyRate: number | null;
   total: number;
+  /** Stars of the reviews these filters match, added up. */
+  ratingSum: number;
   perPage: number;
   filters: ReviewFilters;
   visit: string | undefined;
@@ -843,6 +845,8 @@ export function ProductPage(props: {
   const attrs = l.attributes;
   const f = props.filters;
   const pages = Math.max(1, Math.ceil(props.total / props.perPage));
+  // Section 52: a filtered list gives its own average, from 3 reviews like any average. A star filter needs none.
+  const fa = a !== null && props.total !== count && !f.rating && props.total >= MIN_REVIEWS_FOR_AVERAGE ? avg(props.ratingSum, props.total) : null;
   const qs = (page: number) => {
     const p = new URLSearchParams();
     if (f.sort !== 'recent') p.set('sort', f.sort);
@@ -999,6 +1003,11 @@ export function ProductPage(props: {
               Reviews ({num(props.total)}
               {props.total !== count ? ` of ${num(count)}` : ''})
             </h2>
+            {fa !== null ? (
+              <p class="small">
+                These {num(props.total)} reviews average {fa.toFixed(1)}★, against {a!.toFixed(1)}★ for all {num(count)}.
+              </p>
+            ) : null}
             <form method="get" action={`/products/${l.slug}/reviews#reviews`} class="filterbar filterbar-fill">
               <SelectField
                 id="sort"

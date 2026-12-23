@@ -1,5 +1,5 @@
 /** Reviews' database access. Only this module touches the reviews schema. */
-import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, notInArray, or, type SQLWrapper, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, notInArray, or, type SQLWrapper, sql, sum } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import { isPublicId } from './domain';
 import type { Db } from '../../platform/db/client';
@@ -243,7 +243,8 @@ export interface ListOpts {
   sizeBands?: readonly string[];
 }
 
-export async function listPublished(db: Db, listingId: string, o: ListOpts): Promise<{ items: ReviewRow[]; total: number }> {
+/** One page of live reviews, with how many match and their star total, so a filtered list can give its own average. */
+export async function listPublished(db: Db, listingId: string, o: ListOpts): Promise<{ items: ReviewRow[]; total: number; ratingSum: number }> {
   const where = and(
     eq(reviews.listingId, listingId),
     inArray(reviews.status, LIVE),
@@ -267,9 +268,9 @@ export async function listPublished(db: Db, listingId: string, o: ListOpts): Pro
   // Two queries sent together. A window count would drag every review of the product through memory to show ten.
   const [items, [n]] = await Promise.all([
     db.select().from(reviews).where(where).orderBy(...order).limit(o.perPage).offset((o.page - 1) * o.perPage),
-    db.select({ total: count() }).from(reviews).where(where),
+    db.select({ total: count(), ratingSum: sum(reviews.rating) }).from(reviews).where(where),
   ]);
-  return { items, total: n?.total ?? 0 };
+  return { items, total: n?.total ?? 0, ratingSum: Number(n?.ratingSum ?? 0) };
 }
 
 /** The public notes left where this listing's reviews were removed, newest first. */

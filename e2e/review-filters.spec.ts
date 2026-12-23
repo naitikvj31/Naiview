@@ -12,6 +12,7 @@ test('a buyer narrows reviews to verified ones from small companies', async ({ p
   await expect(chips.first()).toBeVisible();
   for (const t of await chips.allTextContents()) expect(t).toMatch(/^(Verified|Proof of use) · /);
   await expect(page.locator('#reviews-h')).toContainText(' of ');
+  await expect(page.locator('#reviews')).toContainText(/These \d+ reviews average \d\.\d★, against \d\.\d★ for all \d+\./);
 
   await page.locator('#f-size').selectOption('small');
   await expect(page).toHaveURL(/verified=1&size=small|size=small.*verified=1/);

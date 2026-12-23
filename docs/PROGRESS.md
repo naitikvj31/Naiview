@@ -561,6 +561,11 @@ Sources of truth:
   - With incentivized reviews on a product, “How this rating is made” adds the average without them, once 3 others exist: “Without incentivized reviews: 4.5★ from 13 reviews.”
   - Still not built from section 52: every number recalculated for the filtered set.
   - Checks: 989 tests, 578 browser tests (293 desktop, 285 phone), Selenium 507 checks in Firefox and 632 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB. Worker 821.8 KiB gzip.
+- [x] A filtered review list gives its own average (section 52), 2026-12-23: “These N reviews average X★, against Y★ for all M.”
+  - Shown for the source, proof and size filters from 3 matching reviews, like any average; a star filter needs none.
+  - No extra query: the count the list already runs now adds up the stars too.
+  - Not built: parts, the recommend share and thumbs for the filtered set.
+  - Checks: 990 tests, 578 browser tests (293 desktop, 285 phone), Selenium 507 checks in Firefox and 632 in Chrome. Lighthouse 100 on all 22 runs; product page 209.3 KB. Worker 822.0 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

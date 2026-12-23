@@ -1,5 +1,5 @@
 /** Review summary filters on a product page (K08): verified only and company size, with the counts the database holds. */
-import { and, eq, gte, inArray } from 'drizzle-orm';
+import { and, eq, gte, inArray, sum } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listings } from '../../src/modules/catalog/tables';
 import { listingStats } from '../../src/modules/discovery/tables';
@@ -89,5 +89,26 @@ describe('review filters', () => {
     const avg = rest.reduce((a, x) => a + x.sum, 0) / n;
     const html = await (await new Browser(env).get(PATH)).text();
     expect(html).toContain(`Without incentivized reviews: ${avg.toFixed(1)}★ from ${n} reviews.`);
+  });
+
+  it('a filtered list gives its own average from 3 reviews, next to the average of all', async () => {
+    const where = (...more: ReturnType<typeof eq>[]) => and(eq(reviews.listingId, listingId), eq(reviews.status, 'published'), ...more);
+    const avgOf = async (...more: ReturnType<typeof eq>[]) => {
+      const [r] = await env.deps.db.select({ s: sum(reviews.rating) }).from(reviews).where(where(...more));
+      const n = await live(...more);
+      return { n, avg: (Math.round((Number(r!.s) / n) * 10) / 10).toFixed(1) };
+    };
+    const all = await avgOf();
+    const ver = await avgOf(gte(reviews.verificationLevel, 2));
+    const html = await (await new Browser(env).get(`${PATH}?verified=1`)).text();
+    expect(html).toContain(`These ${ver.n} reviews average ${ver.avg}★, against ${all.avg}★ for all ${all.n}.`);
+    expect(await (await new Browser(env).get(PATH)).text()).not.toContain('reviews average');
+    expect(await (await new Browser(env).get(`${PATH}?rating=5`)).text()).not.toContain('reviews average');
+    for (const [key, , bands] of REVIEW_SIZES) {
+      const n = await live(inArray(reviews.companySizeBand, [...bands]));
+      const page = await (await new Browser(env).get(`${PATH}?size=${key}`)).text();
+      if (n < 3) expect(page, key).not.toContain('reviews average');
+      else expect(page, key).toContain(`These ${n} reviews average`);
+    }
   });
 });
