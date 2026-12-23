@@ -2,7 +2,7 @@
 import { and, asc, count, eq, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
-import { type ListingDetails, MAX_NEEDS, type NeedInput, type NewListing, needSlug } from './domain';
+import { type CategoryInput, type ListingDetails, MAX_NEEDS, type NeedInput, type NewListing, needSlug } from './domain';
 import { categories, listingRequests, listings, MAX_PROMISES, needs, slugHistory } from './tables';
 
 export type CategoryRow = typeof categories.$inferSelect;
@@ -457,4 +457,25 @@ export async function sweepDeclinedDrafts(db: Db, before: Date): Promise<number>
 /** Listings buyers can see at this website, to spot a product listed twice. */
 export async function listedAt(db: Db, domain: string): Promise<ListingRow[]> {
   return db.select().from(listings).where(and(eq(listings.websiteDomain, domain), inArray(listings.state, OPEN_STATES))).orderBy(asc(listings.name)).limit(20);
+}
+
+// ---- Categories (Z08) ----
+
+export type CategoryChange = { kind: 'ok'; category: CategoryRow } | { kind: 'taken' } | { kind: 'gone' };
+
+/** Adds a category at the end of the list. Two staff choosing one address at once: the second is told it's taken. */
+export async function addCategory(db: Db, input: CategoryInput, now: Date): Promise<CategoryChange> {
+  const [{ top } = { top: 0 }] = await db.select({ top: sql<number>`coalesce(max(${categories.sort}), 0)::int` }).from(categories);
+  const [row] = await db
+    .insert(categories)
+    .values({ id: uuidv7(now.getTime()), slug: input.slug, name: input.name, listName: input.listName, description: input.description, sort: Math.min(top + 10, 32_000), createdAt: now })
+    .onConflictDoNothing({ target: categories.slug })
+    .returning();
+  return row ? { kind: 'ok', category: row } : { kind: 'taken' };
+}
+
+/** Renames a category or changes its words. Its address stays. */
+export async function changeCategory(db: Db, id: string, input: Omit<CategoryInput, 'slug'>): Promise<CategoryChange> {
+  const [row] = await db.update(categories).set({ name: input.name, listName: input.listName, description: input.description }).where(eq(categories.id, id)).returning();
+  return row ? { kind: 'ok', category: row } : { kind: 'gone' };
 }

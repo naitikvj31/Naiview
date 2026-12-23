@@ -458,3 +458,19 @@ describe('tally (section 52)', () => {
     expect(t.sources.organic).toEqual({ sum: 12, count: 3 });
   });
 });
+
+describe('checkCategory (Z08)', () => {
+  it('keeps acronyms in titles and makes the rest read like a phrase', async () => {
+    const { titleWords } = await import('../../src/modules/catalog/domain');
+    expect(titleWords('CRM software')).toBe('CRM software');
+    expect(titleWords('HR and payroll software')).toBe('HR and payroll software');
+    expect(titleWords('Fleet software')).toBe('fleet software');
+  });
+  it('checks the address only when adding, and refuses contact details', async () => {
+    const { checkCategory } = await import('../../src/modules/catalog/domain');
+    const description = 'Tools to track vehicles, drivers and fuel.';
+    expect(checkCategory({ name: 'Fleet software', slug: 'Fleet!', listName: '', description }, false)).toMatchObject({ ok: true });
+    const r = checkCategory({ name: 'Fleet software', slug: 'Fleet!', listName: '', description: 'Call 9876543210 for the best fleet tools.' }, true);
+    expect(r.ok ? [] : r.errors.map((e) => e.field)).toEqual(['slug', 'description']);
+  });
+});

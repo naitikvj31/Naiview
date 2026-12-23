@@ -62,7 +62,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Decide high-risk reviews, appeals and questions from moderators', DECIDERS.filter((r) => r !== 'moderator')],
   ['Mark a fraud-signal cluster normal', CLUSTER_CLOSERS],
   ['See proof files while deciding', DECIDERS],
-  ['Suspend a listing, edit a category’s needs', CATALOG],
+  ['Suspend a listing, add or edit a category and its needs', CATALOG],
   ['Answer Trust Map questions and fix a map', RESEARCH],
   ['Read scam reports and help feedback', SAFETY],
   ['Answer support cases', SUPPORT_DESK],
@@ -128,6 +128,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
       title: 'Catalog',
       items: [
         { label: 'Listings', href: '/listings', icon: 'shop' },
+        { label: 'Categories', href: '/categories', icon: 'list' },
         { label: 'Needs', href: '/needs', icon: 'grid' },
         ...(maps ? [{ label: 'Trust Map questions', href: '/map-questions', icon: 'chart' as const, count: maps.open }] : []),
       ],

@@ -28,6 +28,7 @@ import { clusterRoutes } from './cluster-routes';
 import { trustRuleRoutes } from './rule-routes';
 import { securityRoutes } from './security-routes';
 import { sourceRoutes } from './source-routes';
+import { categoryRoutes } from './category-routes';
 import { signInRuleRoutes } from './signin-rules';
 import { statusDeskRoutes } from './status-routes';
 import { DECIDERS, decider, shell } from './shell';
@@ -302,6 +303,7 @@ export function deskRoutes() {
   r.route('/', signInRuleRoutes());
   r.route('/', securityRoutes());
   r.route('/', sourceRoutes());
+  r.route('/', categoryRoutes());
   r.route('/', statusDeskRoutes());
   r.route('/', linkBurstRoutes());
   r.route('/', grievanceRoutes());

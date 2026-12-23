@@ -261,3 +261,49 @@ export function changedParts(before: ListingDetails, after: ListingDetails): str
   ];
   return parts.filter(([, changed]) => changed).map(([name]) => name);
 }
+
+// ---- Categories (Z08) ----
+
+export const CATEGORY = { nameMin: 3, nameMax: 40, slugMax: 40, titleMax: 60, descMin: 20, descMax: 200 };
+
+export interface CategoryForm {
+  name: string;
+  slug: string;
+  listName: string;
+  description: string;
+}
+
+export interface CategoryInput {
+  name: string;
+  slug: string;
+  listName: string;
+  description: string;
+}
+
+/** How titles say it, as in "Best fleet software in India": acronyms like CRM keep their capitals. */
+export function titleWords(name: string): string {
+  const first = name.split(' ')[0] ?? '';
+  return /^[A-Z0-9]{2,}$/.test(first) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+}
+
+/**
+ * A new category, or changes to one. The address is set once: links, sitemaps and search results keep working. Title
+ * words left blank come from the name.
+ */
+export function checkCategory(f: CategoryForm, adding: boolean): { ok: true; value: CategoryInput } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const name = tidyText(f.name).replace(/\n/g, ' ');
+  const n = charCount(name);
+  if (n < CATEGORY.nameMin || n > CATEGORY.nameMax) errors.push({ field: 'name', message: `Name it in ${CATEGORY.nameMin} to ${CATEGORY.nameMax} characters, as buyers would search for it.` });
+  const slug = f.slug.trim().toLowerCase();
+  if (adding && !(slug.length >= 2 && slug.length <= CATEGORY.slugMax && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug))) {
+    errors.push({ field: 'slug', message: 'Use lowercase letters, numbers and dashes, like fleet-software.' });
+  }
+  const listName = tidyText(f.listName).replace(/\n/g, ' ') || (n ? titleWords(name) : '');
+  if (charCount(listName) > CATEGORY.titleMax) errors.push({ field: 'list_name', message: `Keep it to ${CATEGORY.titleMax} characters.` });
+  const description = tidyText(f.description).replace(/\n/g, ' ');
+  const d = charCount(description);
+  if (d < CATEGORY.descMin || d > CATEGORY.descMax) errors.push({ field: 'description', message: `Describe it in ${CATEGORY.descMin} to ${CATEGORY.descMax} characters.` });
+  else if (hasContact(description)) errors.push({ field: 'description', message: 'Remove phone numbers, emails and links.' });
+  return errors.length ? { ok: false, errors } : { ok: true, value: { name, slug, listName, description } };
+}

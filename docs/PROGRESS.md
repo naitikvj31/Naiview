@@ -423,7 +423,7 @@ Sources of truth:
   - 10 places, open invites included: the Growth plan's number, until billing exists. 20 invites a day.
   - The business home says when people are asking to join. Someone removed may ask again, and the owner decides again.
   - Ended invites are deleted after 30 days, and an erased account's invites at once.
-  - Not built: handing over ownership (F11, F12), emails when someone asks to join and to the person let in, access to some products only, and the billing half of S11.
+  - Not built: emails when someone asks to join and to the person let in, access to some products only, and the billing half of S11.
   - Checks: 789 tests, 542 browser tests (275 desktop, 267 phone), Selenium 378 checks in Firefox and 437 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 712.1 KiB gzip.
 - [x] Passwords (P01, P04 and the password part of P05), 2026-12-23: Sign in › Sign in with a password instead (`/signin/password`), `/signin/forgot`, `/signin/reset/{code}`, and Your account › Password (`/account/password`).
   - Any account may add a password next to email codes. 15 to 128 characters, spaces and any characters, no mixing rules. Refused: the person's name, email, company or “NaiView” inside it, and passwords in a known leak (Have I Been Pwned range query; if it can't answer, the password waits).
@@ -604,6 +604,13 @@ Sources of truth:
   - Only an owner hands over, and only to an admin. Both places are read again under a lock when the code is used, so a role changed or a person removed in between stops it.
   - Before this, an only owner couldn't delete their account: the privacy page asked them to hand over, with no way to. It now points to the team page.
   - Checks: 1,036 tests, 588 browser tests (298 desktop, 290 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: no public page changed. Worker 846.5 KiB gzip.
+- [x] Categories on the desk (Z08), 2026-12-23.
+  - Desk › Catalog › Categories lists every category with its products and reviews. An admin or Trust lead adds one (name, web address, the words used in page titles, a short description) or edits one. The web address can't change after it's added, so links keep working.
+  - A new category's page stays out of search until products in it have reviews, as before. Saving clears the cached category page at once and product pages within 15 minutes.
+  - Descriptions with phone numbers, emails or links are refused. Every add and edit goes in the audit log.
+  - Before this, adding a category needed a script run by an engineer.
+  - Not built: parent groups and merging two categories (merging needs a second admin to agree).
+  - Checks: 1,041 tests, 590 browser tests (299 desktop, 291 phone), Selenium 516 checks in Firefox and 641 in Chrome. Lighthouse not run: only desk pages changed. Worker 848.9 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
