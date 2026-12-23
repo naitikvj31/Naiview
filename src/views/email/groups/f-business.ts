@@ -91,7 +91,7 @@ const F05 = define({
 });
 
 const F06 = define({
-  ...row('F06', 'Join {business} on NaiView', 'Later', 'Invitee', 'A teammate is invited; the link lasts 7 days'),
+  ...row('F06', 'Join {business} on NaiView', 'Now', 'Invitee', 'A teammate is invited; the link lasts 7 days'),
   sample: { firstName: 'Priya', inviter: 'Nikhil Rao', business: 'Brightdesk Labs', role: 'Editor', expires: '28 Dec 2026', path: '/business/join/T5W9' },
   build: (v, ctx) => ({
     stream: 'business',
@@ -126,8 +126,8 @@ const F07 = define({
 });
 
 const F08 = define({
-  ...row('F08', '{name} joined your team', 'Later', 'Owner and admins', 'An invite is accepted'),
-  sample: { ...OWNER, name: 'Priya Menon', inviter: 'Arjun Das', role: 'Editor' },
+  ...row('F08', '{name} joined your team', 'Now', 'Owner and admins', 'An invite is accepted'),
+  sample: { firstName: OWNER.firstName, business: OWNER.business, name: 'Priya Menon', inviter: 'Arjun Das', role: 'Editor' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.name} joined ${v.business} on NaiView`,
@@ -142,7 +142,7 @@ const F08 = define({
 });
 
 const F09 = define({
-  ...row('F09', 'You were removed from {business}', 'Later', 'Former teammate', 'Access is removed'),
+  ...row('F09', 'You were removed from {business}', 'Now', 'Former teammate', 'Access is removed'),
   sample: { firstName: 'Priya', business: 'Brightdesk Labs', by: 'Nikhil Rao', date: '21 Dec 2026' },
   build: (v) => ({
     stream: 'business',
@@ -157,7 +157,7 @@ const F09 = define({
 });
 
 const F10 = define({
-  ...row('F10', 'Your role changed', 'Later', 'Teammate', 'A role changes'),
+  ...row('F10', 'Your role changed', 'Now', 'Teammate', 'A role changes'),
   sample: { firstName: 'Priya', business: 'Brightdesk Labs', by: 'Nikhil Rao', from: 'Editor', to: 'Admin' },
   build: (v, ctx) => ({
     stream: 'business',

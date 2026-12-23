@@ -2,7 +2,7 @@
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
  * buyer, reviewer, voter, shortlist, reporter, scam check, grievance, help, privacy, invites and their message, business owner (insights, visits, print kit,
  * rating badge, reviews widget, review links),
- * claim, invited customer,
+ * claim, business team, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review.
  *
  *   npm run test:selenium              Firefox and Chrome
@@ -293,6 +293,24 @@ async function journeys(name) {
     await d.get(`${O}/business/listings/${T.claim}/promises`);
     await button('Promise this (Usable in Hindi)');
     await see('Promise made', 'promise is made');
+
+    part = 'team';
+    await d.get(O + '/business'); await link('Team'); await at(/\/business\/team\/[0-9a-f-]{36}$/, 'team page'); await sound('team page');
+    const teamUrl = await d.getCurrentUrl(), mate = `dev.${tag}@${T.owner.split('@')[1]}`;
+    n = mails().length;
+    await type('#f-first_name', 'Dev'); await type('#f-email', mate); await pick('role', 'editor'); await button('Send invite');
+    await see('Invite sent.', 'a teammate is invited');
+    const joinPath = /\/business\/join\/[A-Za-z0-9_-]{20}/.exec((await mailTo(mate, n, /\/business\/join\//)).text)[0];
+    await signOut();
+    await d.get(O + joinPath); await see(`Join ${T.company}`, 'the invite link opens'); await sound('join page');
+    await link('Sign in to accept'); await signIn(mate, 'business', { name: 'Dev Mehta', company: T.company });
+    await at(/\/business\/join\//, 'back to the invite'); await button(`Join ${T.company}`);
+    await at(/joined=1$/, 'the teammate joins'); await see('You’re on the team now.', 'the dashboard says so');
+    await signOut();
+    await signIn(T.owner, 'business'); await d.get(teamUrl);
+    await link('Manage Dev Mehta'); await sound('team person page');
+    await pick('role', 'admin'); await button('Change role'); await see('Role changed.', 'a role changes');
+    await link('Manage Dev Mehta'); await button('Remove Dev Mehta'); await see('Removed. They lost access at once', 'a teammate is removed');
     await signOut();
 
     part = 'new listing';

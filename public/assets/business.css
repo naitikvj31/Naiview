@@ -38,3 +38,5 @@
   .print-insert, .print-standee { break-inside: avoid; }
 }
 .share-qr { width: 180px; }
+/* Team (S11) */
+.team-list { list-style: none; }

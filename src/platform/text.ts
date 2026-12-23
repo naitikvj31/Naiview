@@ -216,3 +216,6 @@ export function toCsv(rows: (string | number)[][]): string {
   };
   return `${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 }
+
+/** A first name for "Hi Riya": letters, marks, spaces, dots, apostrophes and hyphens, so no digits or links ride along into an email. */
+export const FIRST_NAME = /^[\p{L}\p{M}][\p{L}\p{M}' .’-]*$/u;

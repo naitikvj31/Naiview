@@ -12,6 +12,7 @@ import { recipientOf } from '../identity';
 import { noteTeamNetwork } from '../trust';
 import { canEditListing, checkClaimEmail, type VendorRole } from './domain';
 import * as repo from './repo';
+import { teamEmailHandlers } from './team';
 
 export type ClaimResult =
   | { kind: 'claimed' }
@@ -30,10 +31,12 @@ export async function claimListing(deps: Deps, viewer: Viewer, listing: ListingR
   if (listing.state === 'claimed' && listing.vendorId) {
     const m = await repo.membership(deps.db, listing.vendorId, viewer.id);
     if (m && m.status === 'active') return { kind: 'already_member' };
-    if (m) return { kind: 'requested' };
-    // A second person from the same domain becomes a join request the owner approves (section 7).
+    if (m?.status === 'requested') return { kind: 'requested' };
+    // A second person from the same domain becomes a join request the owner approves (section 7). Someone removed or
+    // turned down may ask again: the owner decides again.
     await deps.db.transaction(async (tx) => {
-      await repo.addMember(tx, { vendorId: listing.vendorId!, userId: viewer.id, role: 'editor', status: 'requested', createdAt: now });
+      if (m) await repo.askAgain(tx, listing.vendorId!, viewer.id, now);
+      else await repo.addMember(tx, { vendorId: listing.vendorId!, userId: viewer.id, role: 'editor', status: 'requested', createdAt: now });
       await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'vendor.join_requested', target: `listing:${listing.id}` }, now);
       await emit(tx, 'vendor.join_requested', { vendorId: listing.vendorId, userId: viewer.id }, now);
     });
@@ -76,6 +79,7 @@ export async function provedDomain(deps: Deps, vendorId: string | null): Promise
 export async function myListings(deps: Deps, userId: string) {
   const out: { listing: ListingRow; role: VendorRole; status: string }[] = [];
   for (const m of await repo.membershipsOf(deps.db, userId)) {
+    if (m.status === 'removed') continue;
     for (const l of await listingsOfVendor(deps.db, m.vendorId)) out.push({ listing: l, role: m.role as VendorRole, status: m.status });
   }
   return out;
@@ -162,6 +166,7 @@ export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, 
       if (to) await sendEmail(deps, to.email, 'G19', { firstName: to.firstName, product: listing.name, reason: String(p.reason), caseId: String(p.caseId) });
     }
   },
+  ...teamEmailHandlers,
 };
 
 

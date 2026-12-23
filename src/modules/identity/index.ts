@@ -4,6 +4,6 @@ export { identityRoutes, requireViewer, signInWithCode, takeFlash, withViewer } 
 export {
   accountExport, accountFacts, clearDeletion, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, identityEmailHandlers, lockAccount,
   markDeletion, markReminded, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
-  sweepIdentity, unlockAccount, useConfirmation,
+  sweepIdentity, teammates, unlockAccount, useConfirmation,
 } from './service';
 export { ConfirmPage, DeleteWaiting } from './views';

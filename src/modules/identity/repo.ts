@@ -272,6 +272,16 @@ export async function sessionStats(db: Db, userId: string, now: Date): Promise<{
   return { live: row?.live ?? 0, lastSeenAt: row?.last ? new Date(row.last) : null };
 }
 
+/** People by id, with when each last used NaiView. */
+export async function usersSeen(db: Db, ids: string[]): Promise<{ user: UserRow; lastSeenAt: Date | null }[]> {
+  if (!ids.length) return [];
+  const rows = await db
+    .select({ user: users, last: sql<Date | null>`(select max(${sessions.lastSeenAt}) from ${sessions} where ${sessions.userId} = ${users.id})` })
+    .from(users)
+    .where(inArray(users.id, ids));
+  return rows.map((r) => ({ user: r.user, lastSeenAt: r.last ? new Date(r.last) : null }));
+}
+
 export async function findUserByProfileHandle(db: Db, handle: string): Promise<UserRow | undefined> {
   const [row] = await db.select().from(users).where(eq(users.profileHandle, handle)).limit(1);
   return row;

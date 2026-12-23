@@ -1,6 +1,6 @@
 /** Review invites (section 17): the rules, and reading a customer file. No database here. */
 import type { FieldError } from '../../platform/forms';
-import { normalizeEmail } from '../../platform/text';
+import { FIRST_NAME, normalizeEmail } from '../../platform/text';
 import { localHour } from '../../platform/zone';
 import type { LinkStatus } from './tables';
 
@@ -63,7 +63,7 @@ export const MSG = {
 export function cleanFirstName(raw: string): { ok: true; value: string } | { ok: false; message: string } {
   const v = raw.replace(/\s+/g, ' ').trim();
   if (!v) return { ok: false, message: MSG.nameEmpty };
-  if (v.length > 40 || !/^[\p{L}\p{M}][\p{L}\p{M}' .’-]*$/u.test(v)) return { ok: false, message: MSG.nameBad };
+  if (v.length > 40 || !FIRST_NAME.test(v)) return { ok: false, message: MSG.nameBad };
   return { ok: true, value: v };
 }
 

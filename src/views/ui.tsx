@@ -370,12 +370,14 @@ export function SelectField(props: {
   optional?: boolean; placeholder?: string;
   /** Submits its form on change (filters). Pair it with a data-js-hide Apply button for no-JS users. */
   autosubmit?: boolean;
+  /** Field name, when several forms on one page need different ids for the same field. */
+  name?: string;
 }) {
   return (
     <FieldShell id={props.id} label={props.label} hint={props.hint} error={props.error} optional={props.optional}>
       <select
         id={`f-${props.id}`}
-        name={props.id}
+        name={props.name ?? props.id}
         class="input"
         data-autosubmit={props.autosubmit ? '' : undefined}
         aria-invalid={props.error ? 'true' : undefined}

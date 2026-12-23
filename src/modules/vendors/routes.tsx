@@ -13,6 +13,8 @@ import { requireViewer, takeFlash } from '../identity';
 import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesFor, replyCounts, REPLY_MAX, ReportPage, ReportSentPage, reportOf, saveReply, STATUS_LABEL, statusCounts, VENDOR_REASONS } from '../reviews';
 import { canEditListing, checkClaimEmail } from './domain';
 import { draftNote, newListingRoutes } from './new-listing';
+import { requestsWaiting } from './team';
+import { teamRoutes } from './team-routes';
 import { vendorById } from './repo';
 import * as svc from './service';
 import { type DetailsValues, ForBusinessesPage, type InboxTab, ListingDetailsPage, type PlanValues, ReviewsInboxPage } from './views';
@@ -32,6 +34,7 @@ export function vendorRoutes() {
   r.use('/business', noteTeamNetwork);
   r.use('/business/*', noteTeamNetwork);
   newListingRoutes(r);
+  teamRoutes(r);
 
   // Public and cacheable, so it lives apart from /business, which is private to each signed-in person.
   r.get('/for-businesses', (c) => {
@@ -50,15 +53,22 @@ export function vendorRoutes() {
   });
 
   r.get('/business', requireViewer('business'), async (c) => {
-    const [mine, asked] = await Promise.all([svc.myListings(c.var.deps, c.var.viewer!.id), requestsBy(c.var.deps.db, c.var.viewer!.id)]);
+    const [mine, asked, waiting] = await Promise.all([svc.myListings(c.var.deps, c.var.viewer!.id), requestsBy(c.var.deps.db, c.var.viewer!.id), requestsWaiting(c.var.deps, c.var.viewer!.id)]);
     const requests = new Map(asked.map((a) => [a.listing.id, a.request]));
     const sent = asked.find((a) => a.listing.slug === c.req.query('sent') && !a.request.declinedAt)?.listing;
-    const flash = sent ? `Thanks. A person checks ${sent.name} before it goes live, and we email you when it does.` : takeFlash(c);
+    const joined = c.req.query('joined') === '1' && mine.some((m) => m.status === 'active');
+    const flash = sent ? `Thanks. A person checks ${sent.name} before it goes live, and we email you when it does.` : joined ? 'You’re on the team now. Its listings are below.' : takeFlash(c);
+    const onTeam = mine.some((m) => m.status === 'active');
     return render(
       c,
       { ...META, title: 'Your business listings | NaiView' },
       <div class="wrap">
         {flash ? <Alert tone="ok" role="status">{flash}</Alert> : null}
+        {waiting.map((w) => (
+          <Alert tone="info" title={`${w.n === 1 ? '1 person is' : `${w.n} people are`} asking to join ${w.name}`}>
+            <a href={`/business/team/${w.vendorId}`}>Let them in or turn them down</a>
+          </Alert>
+        ))}
         <div class="row row-between">
           <div class="stack stack-sm">
             <h1 class="h1">Your business listings</h1>
@@ -71,6 +81,11 @@ export function vendorRoutes() {
             <LinkButton href="/business/new" kind="secondary">
               List a new product
             </LinkButton>
+            {onTeam ? (
+              <LinkButton href="/business/team" kind="secondary" icon="users">
+                Team
+              </LinkButton>
+            ) : null}
           </div>
         </div>
         {mine.length === 0 ? (

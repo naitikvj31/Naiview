@@ -416,6 +416,15 @@ Sources of truth:
   - A read-only teammate sees the message and preview but can't change them.
   - Not built: WhatsApp and SMS, and the reward line (no incentive campaigns yet).
   - Checks: 771 tests, 540 browser tests (274 desktop, 266 phone), Selenium 356 checks in Firefox and 415 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 703.4 KiB gzip.
+- [x] Business team (S11, team part): Business home › Team, `/business/team/{business}`.
+  - Owners and admins let in people who asked to join, each with a role; invite a teammate by work email at the business's own domain; change a role; and remove someone at once. Each change goes in the audit log and sends an email: F06 the invite, F08 to owners and admins when someone joins, F10 a new role, F09 removed.
+  - Roles Admin, Editor, Analyst and Billing, with a table of what each can do. Nobody changes their own place, and the owner's place can't be changed here. Everyone else sees the team but can't change it.
+  - An invite link works once, for 7 days, only for the invited address, and only after a press of Join: opening it changes nothing. It is stored as a keyed hash. A wrong link gets a 404, and 10 wrong links in 15 minutes from one network get a 429.
+  - 10 places, open invites included: the Growth plan's number, until billing exists. 20 invites a day.
+  - The business home says when people are asking to join. Someone removed may ask again, and the owner decides again.
+  - Ended invites are deleted after 30 days, and an erased account's invites at once.
+  - Not built: handing over ownership (F11, F12), emails when someone asks to join and to the person let in, access to some products only, and the billing half of S11.
+  - Checks: 789 tests, 542 browser tests (275 desktop, 267 phone), Selenium 378 checks in Firefox and 437 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged; Worker 712.1 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
@@ -427,7 +436,7 @@ Sources of truth:
 - discovery imports catalog, reviews and commerce. It owns `listing_stats` and the adjusted score, plus every buyer page:
   - home, `/categories`, category, product reviews, alternatives, compare and search
   - SEO title and description templates, JSON-LD, `sitemap.xml`, `robots.txt`, `llms.txt`
-- vendors imports catalog and identity: claim and the business dashboard.
+- vendors imports catalog and identity: claim, the business dashboard and the business team (identity's `teammates` gives names and last active).
 - privacy imports identity, reviews, vendors and trust: the download, the delete and the erasure that runs 30 days later.
 - commerce imports catalog, vendors and identity: `/go/`, website links (C01) and clicks.
 - invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.
@@ -441,7 +450,7 @@ Sources of truth:
 - privacy also imports shortlists, to put it in the download and erase it.
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.
-- Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
+- Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepTeam`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
 
 ## Next
 

@@ -23,7 +23,7 @@ import { privacyHandlers, privacyRoutes, sweepPrivacy } from './modules/privacy'
 import { promiseRoutes } from './modules/promises';
 import { liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
 import { accessGate, staffRoutes, sweepStaff } from './modules/staff';
-import { vendorEmailHandlers, vendorRoutes } from './modules/vendors';
+import { sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
@@ -84,6 +84,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepTrust(deps)),
     ...(await sweepSafety(deps)),
     ...(await sweepHelp(deps)),
+    ...(await sweepTeam(deps)),
     declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)),
     rateLimits: await sweepRateLimits(deps.db, now),
     auditChecks: await dailyAuditCheck(deps.db, now),

@@ -27,6 +27,14 @@ export async function addMember(db: Db, row: typeof vendorMembers.$inferInsert):
   await db.insert(vendorMembers).values(row).onConflictDoNothing();
 }
 
+/** A removed or turned-down person asks to join again. */
+export async function askAgain(db: Db, vendorId: string, userId: string, now: Date): Promise<void> {
+  await db
+    .update(vendorMembers)
+    .set({ status: 'requested', role: 'editor', createdAt: now })
+    .where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.userId, userId), eq(vendorMembers.status, 'removed')));
+}
+
 export async function membershipsOf(db: Db, userId: string): Promise<(MemberRow & { vendor: VendorRow })[]> {
   const rows = await db
     .select({ m: vendorMembers, v: vendors })

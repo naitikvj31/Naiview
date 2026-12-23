@@ -607,6 +607,22 @@ export async function findPeople(deps: Deps, q: string): Promise<PersonLine[]> {
   return Promise.all((await repo.usersByName(deps.db, t, 20)).map((u) => lineOf(deps, u)));
 }
 
+export interface Teammate {
+  id: string;
+  name: string | null;
+  /** The part before the @: everyone on a team shares the domain. */
+  local: string;
+  lastSeenAt: Date | null;
+}
+
+/** How a business's team page names its people. */
+export async function teammates(deps: Pick<Deps, 'db' | 'keys'>, ids: string[]): Promise<Map<string, Teammate>> {
+  const rows = await repo.usersSeen(deps.db, ids);
+  const out = new Map<string, Teammate>();
+  for (const { user: u, lastSeenAt } of rows) out.set(u.id, { id: u.id, name: u.displayName, local: (await deps.keys.decrypt(u.emailEnc)).split('@')[0]!, lastSeenAt });
+  return out;
+}
+
 export async function personFor(deps: Deps, id: string): Promise<PersonView | null> {
   const u = await repo.findUserById(deps.db, id);
   if (!u) return null;

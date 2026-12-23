@@ -19,7 +19,7 @@ import { eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, reportsExport,
 import { forgetInvitee, invitesExport } from '../invites';
 import { forgetShortlist, hiddenSuggestionsExport, shortlistExport } from '../shortlists';
 import { forgetUser } from '../trust';
-import { leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
+import { forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
 import { DAY_MS, DELETION, EXPORT, type ExportPart, fileSize, partsOf } from './domain';
 import { dataExports } from './tables';
 
@@ -282,6 +282,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     const teams = await leaveAllTeams(tx, user.id);
     await forgetUser(tx, user.id);
     await forgetInvitee(tx, user.emailHash, now);
+    await forgetTeamInvites(tx, user.emailHash);
     const copies = await tx.delete(dataExports).where(eq(dataExports.userId, user.id)).returning({ storeKey: dataExports.storeKey });
     for (const { storeKey } of copies) if (storeKey) await emit(tx, 'privacy.copy_dropped', { storeKey }, now);
     await eraseAccount(tx, user, { keptReviews: reviews.kept, deletedReviews: reviews.deleted, leftTeams: teams }, now);
