@@ -66,7 +66,8 @@ export function supportRoutes() {
   });
 
   r.post('/support/new', signedIn, async (c) => {
-    const b = await c.req.parseBody();
+    const b = await c.req.parseBody({ all: true });
+    const picked = [b.files ?? []].flat().filter((f): f is File => f instanceof File && f.size > 0);
     const as: As = str(b, 'as', 20) === 'business' ? 'business' : 'reviewer';
     const vendorId = as === 'business' ? str(b, 'b', 40) || null : null;
     const form: NewForm = {
@@ -78,8 +79,12 @@ export function supportRoutes() {
     };
     const result = await svc.openCase(c.var.deps, c.var.viewer!.id, {
       as, vendorId, topic: form.topic, productId: form.product || null, subject: form.subject, body: form.body, urgent: form.urgent || null,
-    });
-    if (result.kind === 'invalid') return newPage(c, { as, vendorId, form, errors: result.errors }, 422);
+    }, picked);
+    if (result.kind === 'invalid') {
+      // A browser never puts files back into a form that comes back, so the page says so instead of hiding it.
+      const again = picked.length && !result.errors.some((e) => e.field === 'files') ? [{ field: 'files', message: 'Attach the files again. Browsers clear them when a form comes back.' }] : [];
+      return newPage(c, { as, vendorId, form, errors: [...result.errors, ...again] }, 422);
+    }
     if (result.kind === 'limited') return newPage(c, { as, vendorId, form, limited: true }, 429);
     return c.redirect(`/support/cases/${result.ref}?sent=1`, 303);
   });
@@ -106,6 +111,12 @@ export function supportRoutes() {
   };
 
   r.get('/support/cases/:ref', signedIn, (c) => casePage(c));
+
+  r.get('/support/cases/:ref/files/:id', signedIn, async (c) => {
+    const file = await svc.myFile(c.var.deps, c.var.viewer!.id, c.req.param('ref'), c.req.param('id'));
+    if (!file) return notFound(c);
+    return c.body(file.bytes, 200, { 'Content-Type': file.contentType, 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store' });
+  });
 
   // J07's two buttons: a link only opens the rating form; the form itself makes the change.
   r.get('/support/cases/:ref/rate', signedIn, (c) => c.redirect(`/support/cases/${encodeURIComponent(c.req.param('ref'))}#rate`, 303));

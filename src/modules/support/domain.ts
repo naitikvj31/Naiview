@@ -35,6 +35,36 @@ export const SUPPORT = {
   keepClosedDays: 730,
 } as const;
 
+/** Files sent with a new case (H02). */
+export const FILES = { max: 3, maxBytes: 10 * 1024 * 1024, keepDays: 90 } as const;
+export const FILE_ACCEPT = '.pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain';
+export type FileKind = 'pdf' | 'png' | 'jpg' | 'txt';
+/** The type each file is sent with: always the one found in its bytes, never the one the sender claimed. */
+export const FILE_MIME: Record<FileKind, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', txt: 'text/plain; charset=utf-8' };
+
+/** What a file really is, from its bytes: a name or a declared type can say anything. Text must be UTF-8 with no zero bytes. */
+export function fileKindOf(b: Uint8Array): FileKind | null {
+  const starts = (sig: number[]) => sig.every((v, i) => b[i] === v);
+  if (starts([0x25, 0x50, 0x44, 0x46, 0x2d])) return 'pdf';
+  if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'png';
+  if (starts([0xff, 0xd8, 0xff])) return 'jpg';
+  if (!b.length || b.includes(0)) return null;
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(b);
+    return 'txt';
+  } catch {
+    return null;
+  }
+}
+
+const FILE_WORDS: Record<FileKind, string> = { pdf: 'PDF', png: 'PNG picture', jpg: 'JPG picture', txt: 'Text file' };
+
+/** "PDF, 210 KB": all anyone sees of a file. Its name is never kept, because names often hold personal details. */
+export function describeFile(f: { kind: FileKind; size: number }): string {
+  const size = f.size >= 1_000_000 ? `${(f.size / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1000))} KB`;
+  return `${FILE_WORDS[f.kind]}, ${size}`;
+}
+
 export type Status = 'open' | 'waiting' | 'solved' | 'closed';
 export type As = 'business' | 'reviewer';
 

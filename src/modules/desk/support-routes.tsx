@@ -11,7 +11,7 @@ import { isListed, listingsOfVendor } from '../catalog';
 import { widgetCode } from '../promises';
 import { publishedFacts } from '../reviews';
 import { ROLE_NAMES, teamPeople } from '../vendors';
-import { accessForCase, ACCESS_AREA_LABEL, type AccessArea, askAccess, openAccess, addNote, type After, assignCase, asksForSecret, checkText, deskCase, deskCounts, deskList, type DeskShow, DESK_SHOWS, deskStats, escalate, moveCases, revealContact, SAVED, staffReply, SUPPORT, TEAM_LABEL } from '../support';
+import { accessForCase, ACCESS_AREA_LABEL, type AccessArea, askAccess, openAccess, addNote, type After, assignCase, asksForSecret, checkText, deskCase, deskCounts, deskFile, deskList, type DeskShow, DESK_SHOWS, deskStats, escalate, moveCases, revealContact, SAVED, staffReply, SUPPORT, TEAM_LABEL } from '../support';
 import { shell, SUPPORT_DESK } from './shell';
 import { AccessViewPage } from './access-views';
 import { SupportCasePage, SupportQueuePage } from './support-views';
@@ -96,6 +96,13 @@ export function supportDeskRoutes() {
   r.get('/support/cases/:ref', only, (c) => {
     const saved = SAVED.find(([k]) => k === c.req.query('saved'));
     return casePage(c, { values: saved ? { saved: saved[0], body: saved[2] } : {} });
+  });
+
+  r.get('/support/cases/:ref/files/:id', only, async (c) => {
+    const file = await deskFile(c.var.deps, c.var.staff!.memberId, c.req.param('ref'), c.req.param('id'));
+    if (!file) return notFound(c);
+    // Shown, never saved: no download name, no cache, and the type we found in the bytes, not the one the sender claimed.
+    return c.body(file.bytes, 200, { 'Content-Type': file.contentType, 'Content-Disposition': 'inline', 'Cache-Control': 'private, no-store' });
   });
 
   r.post('/support/cases/:ref/reply', only, async (c) => {

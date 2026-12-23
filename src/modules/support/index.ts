@@ -6,7 +6,7 @@ import { caseHandlers, sweepCases } from './service';
 export { supportRoutes } from './routes';
 export { accessForCase, askAccess, openAccess } from './access';
 export {
-  addNote, type After, assignCase, type CaseLine, casesForExport, casesHeldBy, deskCase, deskCounts, deskList, type DeskCase, type DeskLine, type DeskShow, DESK_SHOWS, deskStats, escalate,
+  addNote, type After, assignCase, type CaseLine, casesForExport, casesHeldBy, deskCase, deskCounts, deskFile, deskList, type DeskCase, type DeskLine, type DeskShow, DESK_SHOWS, deskStats, escalate,
   forgetRequester, moveCases, revealContact, staffReply,
 } from './service';
 export { Body } from './views';

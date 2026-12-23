@@ -149,7 +149,7 @@ export function pageRoutes() {
           <li>Only if you turn on a public profile: a page with your name as you show it, when you joined, and the reviews you wrote under that name. Search engines are asked not to list it, and turning it off takes it down at once.</li>
           <li>If you report a scam: what you wrote, and your email if you give it. Stored encrypted; only NaiView staff read it.</li>
           <li>If you ask about a Trust Map: the product, what you wrote and your work email. The email is stored encrypted; only NaiView staff read it, to reply to you.</li>
-          <li>If you contact support: what you write on the case, the business and product it’s about, and your rating of our reply. Only NaiView staff read it.</li>
+          <li>If you contact support: what you write on the case, any files you attach, the business and product it’s about, and your rating of our reply. Only NaiView staff read it.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
         <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found, unless you send them a request for a demo or a pricing call. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
@@ -160,6 +160,7 @@ export function pageRoutes() {
           <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day. Passkey requests: about an hour after they expire.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
           <li>Support cases: 2 years after they close.</li>
+          <li>Files you attach to a support case: until the case closes, 90 days at most. We keep only the file, never its name.</li>
           <li>Support access to a business, and the pages support opened: 1 year.</li>
           <li>Records of signed-in devices: 30 days after the session ends.</li>
           <li>A business team’s networks: 30 days after the team last used them.</li>

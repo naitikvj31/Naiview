@@ -1,9 +1,9 @@
 /** Contact support (H02) and My tickets (H03). */
 import type { FieldError } from '../../platform/forms';
 import { formatMoment, num } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, SelectField, TextArea, TextField } from '../../views/ui';
+import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, FileField, KeyValue, LinkButton, RadioList, SelectField, TextArea, TextField } from '../../views/ui';
 import { ARTICLES } from '../help';
-import { ANSWERS, type As, type Business, statusLabel, SUPPORT, TEAM_LABEL, TOPIC_LABEL, TOPICS, URGENT, URGENT_LABEL } from './domain';
+import { ANSWERS, type As, type Business, FILE_ACCEPT, FILES, statusLabel, SUPPORT, TEAM_LABEL, TOPIC_LABEL, TOPICS, URGENT, URGENT_LABEL } from './domain';
 import type { CaseLine, CaseView } from './service';
 
 export interface NewForm {
@@ -115,7 +115,7 @@ export function NewCasePage(props: {
               </Alert>
             ) : null}
             <ErrorSummary errors={props.errors} />
-            <form method="post" action="/support/new" class="stack" novalidate>
+            <form method="post" action="/support/new" class="stack" enctype="multipart/form-data" novalidate>
               <CsrfField token={props.csrf} />
               <input type="hidden" name="as" value={props.as} />
               {biz ? <input type="hidden" name="b" value={biz.vendorId} /> : null}
@@ -154,6 +154,15 @@ export function NewCasePage(props: {
                 options={[['', 'No, it can wait for a normal reply'], ...URGENT.filter(([, , bizOnly]) => !bizOnly || props.as === 'business').map(([k, l]): [string, string] => [k, `Urgent: ${l}`])]}
                 value={f.urgent}
                 error={errFor(props.errors, 'urgent')}
+              />
+              <FileField
+                id="files"
+                label="Attach files"
+                optional
+                multiple
+                accept={FILE_ACCEPT}
+                hint={`Up to ${FILES.max}. PDF, PNG, JPG or TXT, 10 MB each. Hide anything private first.`}
+                error={errFor(props.errors, 'files')}
               />
               <p class="small">We reply by email to {props.maskedEmail}, and you can follow the case in My tickets.</p>
               <div>
@@ -309,6 +318,22 @@ export function CasePage(props: { c: CaseView; now: Date; sent?: boolean; done?:
               ))}
             </ol>
           </Card>
+          {c.files.length ? (
+            <Card label="Files you sent">
+              <h2 class="h2">Files you sent</h2>
+              <ul class="small-list">
+                {c.files.map((f, i) => (
+                  <li>
+                    <a href={`/support/cases/${c.ref}/files/${f.id}`} target="_blank" rel="noopener">
+                      Open file {i + 1}
+                    </a>{' '}
+                    · {f.label}
+                  </li>
+                ))}
+              </ul>
+              <p class="small muted">Only NaiView Support opens them. We delete them when the case closes.</p>
+            </Card>
+          ) : null}
           {open ? (
             <Card label="Reply" id="reply">
               <h2 class="h2">Reply</h2>

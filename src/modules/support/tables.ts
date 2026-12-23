@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { check, index, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, index, integer, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { FileKind } from './domain';
 
 export const support = pgSchema('support');
 
@@ -73,6 +74,31 @@ export const messages = support.table(
     createdAt: ts('created_at').notNull(),
   },
   (t) => [check('messages_author_ck', sql`${t.author} in ('requester','staff','note')`), index('messages_case_idx').on(t.caseId, t.createdAt)],
+);
+
+/**
+ * Files sent with a new case (H02). Each is encrypted with its own key, kept in its row, so once the row is gone nobody
+ * can read the file. No file name is kept. They go when the case closes, after 90 days at most, or with the account.
+ */
+export const caseFiles = support.table(
+  'files',
+  {
+    id: uuid('id').primaryKey(),
+    caseId: uuid('case_id')
+      .notNull()
+      .references(() => cases.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull().$type<FileKind>(),
+    size: integer('size').notNull(),
+    storeKey: text('store_key').notNull(),
+    keyBox: text('key_box').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    check('files_kind_ck', sql`${t.kind} in ('pdf','png','jpg','txt')`),
+    check('files_size_ck', sql`${t.size} between 1 and 10485760`),
+    index('files_case_idx').on(t.caseId),
+    index('files_created_idx').on(t.createdAt),
+  ],
 );
 
 /**

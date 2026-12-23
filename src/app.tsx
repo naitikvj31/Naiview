@@ -141,6 +141,20 @@ const fileBodies = bodyLimit({
 });
 const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/(fix|respond)|appeals\/new)$/;
 
+/** A support case: up to 3 files of 10 MB each, and room for the text around them. */
+const supportBodies = bodyLimit({
+  maxSize: 31 * 1024 * 1024,
+  onError: (c) =>
+    render(
+      c as Ctx,
+      { title: 'Those files are too big | NaiView', robots: 'noindex, nofollow' },
+      <StatusPage icon="alert" tone="warn" title="Those files are too big">
+        <p class="sub">Go back and attach up to 3 files, each under 10 MB. What you wrote is still in the form.</p>
+      </StatusPage>,
+      413,
+    ),
+});
+
 /** A customer list: up to 500 KB of CSV, and room for the form around it. */
 const csvBodies = bodyLimit({
   maxSize: 600 * 1024,
@@ -160,6 +174,7 @@ const CSV_FORMS = /^\/business\/listings\/[^/]+\/invites\/check$/;
 const bodyLimits: MiddlewareHandler<AppEnv> = (c, next) => {
   if (!c.var.viewer) return smallBodies(c, next);
   if (FILE_FORMS.test(c.req.path)) return fileBodies(c, next);
+  if (c.req.path === '/support/new') return supportBodies(c, next);
   return (CSV_FORMS.test(c.req.path) ? csvBodies : smallBodies)(c, next);
 };
 

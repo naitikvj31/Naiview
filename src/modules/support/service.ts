@@ -1,6 +1,6 @@
 /** Support cases (H02 to H04): opening one, the conversation both ways, the desk's work, emails and housekeeping. */
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, type SQL, sql } from 'drizzle-orm';
-import { randomId, uuidv7 } from '../../platform/crypto';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, or, type SQL, sql } from 'drizzle-orm';
+import { randomId, randomToken, uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import type { FieldError } from '../../platform/forms';
 import { audit, emit, hitLimit } from '../../platform/store';
@@ -9,8 +9,8 @@ import { emailDate, emailMoment, sendEmail } from '../../views/email/send';
 import { personFor, recipientOf } from '../identity';
 import { contactOf, namesOf } from '../staff';
 import { businessesOf } from '../vendors';
-import { type Business, checkNewCase, dueFrom, NEEDS_PRODUCT, type NewCase, type Status, SUPPORT, TEAM_LABEL } from './domain';
-import { cases, messages } from './tables';
+import { type Business, checkNewCase, describeFile, dueFrom, FILE_MIME, FILES, type FileKind, fileKindOf, NEEDS_PRODUCT, type NewCase, type Status, SUPPORT, TEAM_LABEL } from './domain';
+import { caseFiles, cases, messages } from './tables';
 
 type Row = typeof cases.$inferSelect;
 const DAY = 86_400_000;
@@ -20,34 +20,66 @@ export const businessesFor = (deps: Pick<Deps, 'db'>, userId: string): Promise<B
 
 export type Opened = { kind: 'opened'; ref: string; dueAt: Date } | { kind: 'invalid'; errors: FieldError[] } | { kind: 'limited' };
 
-export async function openCase(deps: Deps, userId: string, c: NewCase): Promise<Opened> {
+type Checked = { bytes: Uint8Array<ArrayBuffer>; kind: FileKind };
+
+/** Reads and checks the files. Returns what is wrong with them, or the files to store. */
+async function checkFiles(picked: File[]): Promise<string | Checked[]> {
+  if (picked.length > FILES.max) return `Attach up to ${FILES.max} files.`;
+  if (picked.some((f) => f.size > FILES.maxBytes)) return 'Each file must be under 10 MB.';
+  const out: Checked[] = [];
+  for (const f of picked) {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const kind = fileKindOf(bytes);
+    if (!kind) return 'We can open only PDF, PNG, JPG and TXT files.';
+    if (kind === 'pdf' && new TextDecoder('latin1').decode(bytes).includes('/Encrypt')) return 'A PDF asks for a password, so we can’t open it. Attach a screenshot of it instead.';
+    out.push({ bytes, kind });
+  }
+  return out;
+}
+
+export async function openCase(deps: Deps, userId: string, c: NewCase, picked: File[] = []): Promise<Opened> {
   const now = deps.now();
   const businesses = c.as === 'business' ? await businessesOf(deps, userId) : [];
   const errors = checkNewCase(c, businesses);
-  if (errors.length) return { kind: 'invalid', errors };
+  const checked = await checkFiles(picked);
+  if (typeof checked === 'string') errors.push({ field: 'files', message: checked });
+  if (errors.length || typeof checked === 'string') return { kind: 'invalid', errors };
   if (!(await hitLimit(deps.db, `support-open:${userId}`, SUPPORT.perDay, 86_400, now)).ok) return { kind: 'limited' };
   const biz = c.as === 'business' ? (businesses.find((b) => b.vendorId === c.vendorId) ?? null) : null;
   const product = biz && NEEDS_PRODUCT.has(c.topic) ? (biz.products.find((p) => p.id === c.productId)?.name ?? null) : null;
   const dueAt = dueFrom(now, c.urgent !== null);
-  return deps.db.transaction(async (tx) => {
-    for (;;) {
-      const id = uuidv7(now.getTime());
-      const ref = `C-${randomId(6, '0123456789')}`;
-      const [row] = await tx
-        .insert(cases)
-        .values({
-          id, ref, userId, vendorId: biz?.vendorId ?? null, business: biz?.name ?? null, product, topic: c.topic, subject: c.subject, urgent: c.urgent,
-          status: 'open', statusAt: now, dueAt, zone: currentZone(), createdAt: now,
-        })
-        .onConflictDoNothing({ target: cases.ref })
-        .returning({ id: cases.id });
-      if (!row) continue;
-      await tx.insert(messages).values({ id: uuidv7(now.getTime()), caseId: id, author: 'requester', body: c.body, createdAt: now });
-      await audit(tx, { actorKind: 'user', actorId: userId, action: 'support.opened', target: ref, detail: { topic: c.topic, urgent: c.urgent } }, now);
-      await emit(tx, 'support.opened', { id }, now);
-      return { kind: 'opened', ref, dueAt };
+  const sealed: { kind: FileKind; size: number; storeKey: string; keyBox: string }[] = [];
+  try {
+    for (const f of checked) {
+      const box = await deps.keys.sealFile(f.bytes);
+      const storeKey = randomToken(24);
+      sealed.push({ kind: f.kind, size: f.bytes.length, storeKey, keyBox: box.keyBox });
+      await deps.files.put(storeKey, box.sealed);
     }
-  });
+    return await deps.db.transaction(async (tx) => {
+      for (;;) {
+        const id = uuidv7(now.getTime());
+        const ref = `C-${randomId(6, '0123456789')}`;
+        const [row] = await tx
+          .insert(cases)
+          .values({
+            id, ref, userId, vendorId: biz?.vendorId ?? null, business: biz?.name ?? null, product, topic: c.topic, subject: c.subject, urgent: c.urgent,
+            status: 'open', statusAt: now, dueAt, zone: currentZone(), createdAt: now,
+          })
+          .onConflictDoNothing({ target: cases.ref })
+          .returning({ id: cases.id });
+        if (!row) continue;
+        await tx.insert(messages).values({ id: uuidv7(now.getTime()), caseId: id, author: 'requester', body: c.body, createdAt: now });
+        if (sealed.length) await tx.insert(caseFiles).values(sealed.map((f) => ({ id: uuidv7(now.getTime()), caseId: id, ...f, createdAt: now })));
+        await audit(tx, { actorKind: 'user', actorId: userId, action: 'support.opened', target: ref, detail: { topic: c.topic, urgent: c.urgent, files: sealed.length } }, now);
+        await emit(tx, 'support.opened', { id }, now);
+        return { kind: 'opened', ref, dueAt };
+      }
+    });
+  } catch (err) {
+    for (const f of sealed) await deps.files.delete(f.storeKey).catch(() => undefined);
+    throw err;
+  }
 }
 
 const isLate = (r: Pick<Row, 'status' | 'dueAt'>, now: Date) => r.status === 'open' && !!r.dueAt && r.dueAt < now;
@@ -89,14 +121,22 @@ export interface CaseView extends CaseLine {
   managerWhy: string | null;
   reopenUntil: Date | null;
   messages: Message[];
+  /** What the person attached when they wrote in, as "PDF, 210 KB". */
+  files: { id: string; label: string }[];
 }
 
 async function viewOf(deps: Deps, r: Row, requester: string, notes: boolean): Promise<CaseView> {
   const now = deps.now();
   const rows = (await deps.db.select().from(messages).where(eq(messages.caseId, r.id)).orderBy(asc(messages.createdAt), asc(messages.id))).filter((m) => notes || m.author !== 'note');
   const names = await namesOf(deps, [...new Set(rows.flatMap((m) => (m.staffId ? [m.staffId] : [])))]);
+  const files = await deps.db
+    .select({ id: caseFiles.id, kind: caseFiles.kind, size: caseFiles.size })
+    .from(caseFiles)
+    .where(eq(caseFiles.caseId, r.id))
+    .orderBy(asc(caseFiles.createdAt), asc(caseFiles.id));
   return {
     ...lineOf(r, now),
+    files: files.map((f) => ({ id: f.id, label: describeFile(f) })),
     product: r.product,
     rating: r.rating,
     ratingText: r.ratingText,
@@ -392,6 +432,7 @@ async function toRequester(deps: Deps, id: string) {
 }
 
 export const caseHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  'support.file_dropped': (deps, p) => deps.files.delete(String(p.storeKey)),
   'support.opened': async (deps, p) => {
     const c = await toRequester(deps, String(p.id));
     if (c?.r.dueAt) await sendEmail(deps, c.to.email, 'J01', { ...c.base, due: emailMoment(c.r.dueAt, c.r.zone) });
@@ -448,7 +489,7 @@ export const caseHandlers: Record<string, (deps: Deps, p: Record<string, unknown
  * Hourly. Waiting on the person: J04 after 3 days, closed after 10. Solved: J07 a day later, closed after 7. Open with
  * an agent: J13 an hour before the reply is due. Closed cases go after 2 years.
  */
-export async function sweepCases(deps: Deps): Promise<{ supportReminders: number; supportClosed: number; supportWarned: number; supportDeleted: number }> {
+export async function sweepCases(deps: Deps): Promise<{ supportReminders: number; supportClosed: number; supportWarned: number; supportDeleted: number; supportFilesDeleted: number }> {
   const now = deps.now();
   const t = now.getTime();
   let reminders = 0;
@@ -504,11 +545,51 @@ export async function sweepCases(deps: Deps): Promise<{ supportReminders: number
       sql`(${cases.status} = 'waiting' and ${cases.statusAt} <= ${new Date(t - SUPPORT.closeWaitingDays * DAY)}) or (${cases.status} = 'solved' and ${cases.statusAt} <= ${new Date(t - SUPPORT.reopenDays * DAY)})`,
     )
     .returning({ id: cases.id });
+  const filesGone = await deps.db.transaction((tx) =>
+    dropFiles(tx, or(lt(caseFiles.createdAt, new Date(t - FILES.keepDays * DAY)), inArray(caseFiles.caseId, tx.select({ id: cases.id }).from(cases).where(eq(cases.status, 'closed')))), now),
+  );
   const gone = await deps.db
     .delete(cases)
     .where(and(eq(cases.status, 'closed'), lt(cases.statusAt, new Date(t - SUPPORT.keepClosedDays * DAY))))
     .returning({ id: cases.id });
-  return { supportReminders: reminders, supportClosed: closed.length, supportWarned: warned, supportDeleted: gone.length };
+  return { supportReminders: reminders, supportClosed: closed.length, supportWarned: warned, supportDeleted: gone.length, supportFilesDeleted: filesGone };
+}
+
+// ---- Files -------------------------------------------------------------------------------------------
+
+export interface OpenedFile {
+  bytes: Uint8Array<ArrayBuffer>;
+  contentType: string;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+async function readFile(deps: Deps, caseId: string, fileId: string): Promise<OpenedFile | null> {
+  if (!UUID.test(fileId)) return null;
+  const f = (await deps.db.select().from(caseFiles).where(and(eq(caseFiles.id, fileId), eq(caseFiles.caseId, caseId))).limit(1))[0];
+  const sealed = f ? await deps.files.get(f.storeKey) : null;
+  return f && sealed ? { bytes: await deps.keys.openFile(sealed, f.keyBox), contentType: FILE_MIME[f.kind] } : null;
+}
+
+/** The person opens a file they sent. */
+export async function myFile(deps: Deps, userId: string, ref: string, fileId: string): Promise<OpenedFile | null> {
+  const r = await mine(deps, userId, ref);
+  return r ? readFile(deps, r.id, fileId) : null;
+}
+
+/** Support opens a file the person sent. Every opening goes in the audit log. */
+export async function deskFile(deps: Deps, staffId: string, ref: string, fileId: string): Promise<OpenedFile | null> {
+  const r = await byRef(deps, ref);
+  const file = r ? await readFile(deps, r.id, fileId) : null;
+  if (r && file) await deps.db.transaction((tx) => audit(tx, { actorKind: 'staff', actorId: staffId, action: 'support.file_opened', target: r.ref }, deps.now()));
+  return file;
+}
+
+/** Deletes the rows, and with them the keys; the stored files follow through `support.file_dropped`. */
+async function dropFiles(tx: Deps['db'], where: SQL | undefined, now: Date): Promise<number> {
+  const gone = await tx.delete(caseFiles).where(where).returning({ storeKey: caseFiles.storeKey });
+  for (const { storeKey } of gone) await emit(tx, 'support.file_dropped', { storeKey }, now);
+  return gone.length;
 }
 
 // ---- Privacy -----------------------------------------------------------------------------------------
@@ -518,6 +599,10 @@ export async function casesForExport(deps: Deps, userId: string) {
   const rows = await deps.db.select().from(cases).where(eq(cases.userId, userId)).orderBy(asc(cases.createdAt));
   if (!rows.length) return [];
   const all = await deps.db.select().from(messages).where(inArray(messages.caseId, rows.map((r) => r.id))).orderBy(asc(messages.createdAt));
+  const sent = await deps.db
+    .select({ caseId: caseFiles.caseId, kind: caseFiles.kind, size: caseFiles.size })
+    .from(caseFiles)
+    .where(inArray(caseFiles.caseId, rows.map((r) => r.id)));
   return rows.map((r) => ({
     case: r.ref,
     about: r.subject,
@@ -527,10 +612,12 @@ export async function casesForExport(deps: Deps, userId: string) {
     messages: all
       .filter((m) => m.caseId === r.id)
       .map((m) => ({ from: m.author === 'requester' ? 'You' : m.author === 'note' ? 'NaiView Support, internal note' : 'NaiView Support', text: m.body, at: m.createdAt.toISOString() })),
+    files: sent.filter((f) => f.caseId === r.id).map((f) => describeFile(f)),
   }));
 }
 
-/** When the account is erased. Messages go with their cases. */
-export async function forgetRequester(tx: Deps['db'], userId: string): Promise<number> {
+/** When the account is erased. Messages go with their cases; files go first, so their stored copies are deleted too. */
+export async function forgetRequester(tx: Deps['db'], userId: string, now: Date): Promise<number> {
+  await dropFiles(tx, inArray(caseFiles.caseId, tx.select({ id: cases.id }).from(cases).where(eq(cases.userId, userId))), now);
   return (await tx.delete(cases).where(eq(cases.userId, userId)).returning({ id: cases.id })).length;
 }

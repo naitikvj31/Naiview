@@ -352,7 +352,7 @@ describe('privacy', () => {
     expect(data.flatMap((d) => d.messages).some((m) => m.from === 'NaiView Support, internal note')).toBe(false);
     expect(first.rating).toBe(4);
     const ids = (await env.deps.db.select({ id: cases.id }).from(cases).where(eq(cases.userId, me!.id))).map((r) => r.id);
-    const gone = await env.deps.db.transaction((tx) => forgetRequester(tx, me!.id));
+    const gone = await env.deps.db.transaction((tx) => forgetRequester(tx, me!.id, env.deps.now()));
     expect(gone).toBe(data.length);
     expect(await env.deps.db.select().from(cases).where(eq(cases.userId, me!.id))).toEqual([]);
     expect(await env.deps.db.select().from(messages).where(inArray(messages.caseId, ids))).toEqual([]);

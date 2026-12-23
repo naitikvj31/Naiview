@@ -391,6 +391,25 @@ export function TextField(props: {
   );
 }
 
+/** A file picker. Browsers never put files back into a form that comes back, so a page with errors asks again. */
+export function FileField(props: { id: string; label: string; accept: string; hint?: string; error?: string; multiple?: boolean; optional?: boolean }) {
+  return (
+    <FieldShell id={props.id} label={props.label} hint={props.hint} error={props.error} optional={props.optional}>
+      <span class={`proof-pick ${props.error ? 'bad' : ''}`}>
+        <input
+          type="file"
+          id={`f-${props.id}`}
+          name={props.id}
+          accept={props.accept}
+          multiple={props.multiple}
+          aria-invalid={props.error ? 'true' : undefined}
+          aria-describedby={describedBy(props.id, props.hint, props.error)}
+        />
+      </span>
+    </FieldShell>
+  );
+}
+
 export function TextArea(props: {
   id: string; label: string; value?: string; hint?: string; error?: string; rows?: number; maxlength?: number;
   minChars?: number; placeholder?: string; optional?: boolean;

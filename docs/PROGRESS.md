@@ -661,6 +661,14 @@ Sources of truth:
   - The audit log records that the name changed and the style, not the name. 5 changes a day.
   - Not built from K05: job title, company and company size on the profile (each review asks for role and company size), and LinkedIn checks.
   - Checks: 1,078 tests, 608 browser tests (308 desktop, 300 phone), Selenium Firefox 516 and Chrome 641. Lighthouse not run: only account pages changed. Worker 864.2 KiB gzip.
+- [x] Files on a support case (H02), 2026-12-24.
+  - Contact support takes up to 3 files: PDF, PNG, JPG or TXT, 10 MB each. A screenshot often explains a problem faster than words.
+  - Each file is checked by its bytes, not its name: a ZIP renamed to .txt, or a PDF that needs a password, is refused.
+  - Files are stored encrypted, each with its own key, and without their names. The person sees “PNG picture, 2 KB” on their case; support sees the same on the desk.
+  - Only the person and support can open them. Each time support opens one, it goes in the audit log. Files open in the browser and are never cached.
+  - Files are deleted when the case closes, after 90 days at most, or with the account. The data download lists the kind and size of each file.
+  - If the form comes back with an error, it says to attach the files again: browsers clear file fields.
+  - Checks: 1,082 tests, 610 browser tests (309 desktop, 301 phone), Selenium Firefox 516 and Chrome 641, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB. Worker 866.9 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

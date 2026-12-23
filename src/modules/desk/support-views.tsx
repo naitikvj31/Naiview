@@ -222,6 +222,22 @@ export function SupportCasePage(props: {
               ))}
             </ol>
           </Card>
+          {c.files.length ? (
+            <Card label="Files the customer sent">
+              <h2 class="h2">Files the customer sent</h2>
+              <ul class="small-list">
+                {c.files.map((f, i) => (
+                  <li>
+                    <a href={`/support/cases/${c.ref}/files/${f.id}`} target="_blank" rel="noopener">
+                      Open file {i + 1}
+                    </a>{' '}
+                    · {f.label}
+                  </li>
+                ))}
+              </ul>
+              <p class="small muted">Each opening goes in the audit log. The files are deleted when the case closes.</p>
+            </Card>
+          ) : null}
           {open ? (
             <Card label="Reply" id="reply">
               <h2 class="h2">Reply</h2>
