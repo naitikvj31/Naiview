@@ -3,7 +3,7 @@
  * page, for any site to read. It reads no cookie, and dates go out as ISO days so each visitor sees them in their own way.
  */
 import type { Hono } from 'hono';
-import { type AppEnv, cachePublic, EDGE_TAG } from '../../platform/http/context';
+import { type AppEnv, cachePublic, clientNetwork, EDGE_TAG } from '../../platform/http/context';
 import { notFound } from '../../views/errors';
 import { isListed, listingBySlug } from '../catalog';
 import { listPublished } from '../reviews';
@@ -31,11 +31,15 @@ export function widgetRoutes(r: Hono<AppEnv>) {
     const min = WIDGET.mins.find((m) => String(m) === c.req.query('min')) ?? 0;
     const [ranked, list] = await Promise.all([
       statsFor(db, [l.id]).then((s) => toRanked(l, s.get(l.id))),
-      listPublished(db, l.id, { page: 1, perPage: WIDGET.reviews, sort: 'recent', minRating: min || undefined }),
+      listPublished(db, l.id, { page: 1, perPage: WIDGET.reviews, sort: 'recent', minRating: min || undefined, country: clientNetwork(c).country }),
     ]);
     const page = `${config.siteUrl}/products/${l.slug}/reviews`;
-    cachePublic(c, 3600, [EDGE_TAG.listing(l.id)]);
-    c.header('Cache-Control', 'public, max-age=300');
+    // A review hidden in one country makes the answer differ by country, so only the visitor's browser keeps it.
+    if (list.withheld) c.header('Cache-Control', 'private, max-age=300');
+    else {
+      cachePublic(c, 3600, [EDGE_TAG.listing(l.id)]);
+      c.header('Cache-Control', 'public, max-age=300');
+    }
     c.header('Access-Control-Allow-Origin', '*');
     return c.json({
       product: l.name,

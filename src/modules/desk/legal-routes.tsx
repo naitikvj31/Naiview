@@ -7,7 +7,7 @@ import { csrfToken } from '../../platform/http/middleware';
 import { currentZone } from '../../platform/zone';
 import { renderDesk } from '../../views/desk';
 import { notFound } from '../../views/errors';
-import { byPublicIds, removeByOrder, reviewRef } from '../reviews';
+import { byPublicIds, removeByOrder, reviewRef, withholdByOrder } from '../reviews';
 import { approveLegal, checkDecide, checkLog, type DecideForm, decideLegal, legalByNumber, legalCounts, legalList, legalQuarter, legalRef, type LogForm, logLegal, sendBackLegal } from '../safety';
 import { requireStaff } from '../staff';
 import { LegalFilePage, LegalRequestsPage, LogLegalPage } from './legal-views';
@@ -18,6 +18,7 @@ const DONE: Record<string, string> = {
   waiting: 'Saved. Someone else on the legal desk approves it. Nothing changes until they do.',
   answered: 'Saved. It’s answered.',
   removed: 'Approved. The reviews it names are down, with a note in their place.',
+  hidden: 'Approved. The reviews it names are hidden from visitors in India.',
   recorded: 'Approved and recorded.',
   'sent-back': 'Sent back. It’s open again.',
   same: 'You decided this one, so someone else approves it.',
@@ -95,8 +96,14 @@ export function legalRoutes() {
 
   r.post('/legal-requests/:n{[0-9]{1,9}}/approve', only, async (c) => {
     const me = c.var.staff!.memberId;
-    const res = await approveLegal(c.var.deps, me, num(c), (tx, x) => (x.decision === 'remove' ? removeByOrder(tx, me, x.reviewIds, { ref: x.ref, tell: x.tell }, x.now) : Promise.resolve(0)));
-    const done = res.kind === 'ok' ? (res.decision === 'remove' ? 'removed' : 'recorded') : res.kind === 'same-person' ? 'same' : 'gone';
+    const res = await approveLegal(c.var.deps, me, num(c), (tx, x) =>
+      x.decision === 'remove'
+        ? removeByOrder(tx, me, x.reviewIds, { ref: x.ref, tell: x.tell }, x.now)
+        : x.decision === 'hide_in'
+          ? withholdByOrder(tx, me, x.reviewIds, { ref: x.ref, tell: x.tell, country: 'IN', authority: x.sender, received: x.receivedAt }, x.now)
+          : Promise.resolve(0),
+    );
+    const done = res.kind === 'ok' ? (res.decision === 'remove' ? 'removed' : res.decision === 'hide_in' ? 'hidden' : 'recorded') : res.kind === 'same-person' ? 'same' : 'gone';
     return c.redirect(back(num(c), done), 303);
   });
 

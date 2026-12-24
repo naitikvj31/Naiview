@@ -16,6 +16,7 @@ import { closeOpenEdit } from './edits';
 import * as repo from './repo';
 import { reviewDecisions, reviews } from './tables';
 
+const COUNTRY_NAME: Record<string, string> = { IN: 'India' };
 const orderNote = (date: string) => `A review was removed here on ${date} because of a court or government order.`;
 
 /** Takes down each live review named. Returns how many came down; ones already gone are skipped. */
@@ -39,6 +40,32 @@ export async function removeByOrder(tx: Db, staffId: string, publicIds: string[]
   return removed;
 }
 
+/**
+ * Hides each live review named in one country, for a government notice, which applies only there. The review stays
+ * live everywhere else, so its status and scores don't change. Returns how many were newly hidden.
+ */
+export async function withholdByOrder(
+  tx: Db,
+  staffId: string,
+  publicIds: string[],
+  o: { ref: string; tell: boolean; country: string; authority: string; received: Date },
+  now: Date,
+): Promise<number> {
+  if (!publicIds.length) return 0;
+  const rows = await tx.select().from(reviews).where(inArray(reviews.publicId, publicIds)).for('update');
+  let hidden = 0;
+  for (const r of rows) {
+    if ((r.status !== 'published' && r.status !== 'flagged') || r.withheldIn === o.country) continue;
+    await repo.updateReview(tx, r.id, { withheldIn: o.country, updatedAt: now });
+    await audit(tx, { actorId: staffId, actorKind: 'staff', action: 'review.withheld_by_order', target: `review:${r.id}`, detail: { request: o.ref, country: o.country, told: o.tell } }, now);
+    // Clears the cached product pages, which must now differ by country.
+    await emit(tx, 'review.status_changed', { reviewId: r.id, listingId: r.listingId }, now);
+    if (o.tell) await emit(tx, 'review.withheld_by_order', { reviewId: r.id, country: o.country, authority: o.authority, received: o.received.toISOString() }, now);
+    hidden++;
+  }
+  return hidden;
+}
+
 export const orderHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
   'review.removed_by_order': async (deps, p) => {
     const [d] = await deps.db.select().from(reviewDecisions).where(eq(reviewDecisions.id, String(p.decisionId))).limit(1);
@@ -57,6 +84,24 @@ export const orderHandlers: Record<string, (deps: Deps, p: Record<string, unknow
       appealPath: '',
       reviewId: reviewRef(review.publicId),
       decisionId: decisionRef(d.publicId),
+    });
+  },
+  'review.withheld_by_order': async (deps, p) => {
+    const review = await repo.findById(deps.db, String(p.reviewId));
+    const country = String(p.country);
+    if (!review || review.withheldIn !== country) return;
+    const [to, listing] = await Promise.all([recipientOf(deps, review.authorId), listingById(deps.db, review.listingId)]);
+    if (!listing) return;
+    const where = COUNTRY_NAME[country] ?? country;
+    await notify(deps.db, review.authorId, { key: `withheld:${review.id}:${country}`, kind: 'reviews', text: `Your ${listing.name} review is hidden in ${where} because of a government order.`, href: '/account/reviews' }, deps.now());
+    if (!to) return;
+    await sendEmail(deps, to.email, 'L01', {
+      firstName: to.firstName,
+      product: listing.name,
+      authority: String(p.authority),
+      orderDate: emailDate(new Date(String(p.received))),
+      where,
+      reviewId: reviewRef(review.publicId),
     });
   },
 };

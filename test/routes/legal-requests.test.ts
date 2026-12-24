@@ -1,6 +1,7 @@
 /** Legal requests (Y07): logged with a deadline, decided by the rules, and a second person approves any removal. */
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { listings } from '../../src/modules/catalog/tables';
 import { notifications, users } from '../../src/modules/identity/tables';
 import { sweepSafety } from '../../src/modules/safety';
 import { legalRequests } from '../../src/modules/safety/tables';
@@ -44,7 +45,7 @@ beforeAll(async () => {
   const all = await env.deps.db.select({ id: reviews.id, publicId: reviews.publicId, listingId: reviews.listingId }).from(reviews).where(eq(reviews.status, 'published')).limit(80);
   const live = all.filter((r, i) => all.findIndex((x) => x.listingId === r.listingId) === i).slice(0, 4);
   ids = live.map((r) => r.publicId);
-  await env.deps.db.update(reviews).set({ authorId: me!.id }).where(inArray(reviews.id, live.slice(0, 2).map((r) => r.id)));
+  await env.deps.db.update(reviews).set({ authorId: me!.id }).where(inArray(reviews.id, live.slice(0, 3).map((r) => r.id)));
 });
 afterAll(() => env.close());
 
@@ -137,13 +138,48 @@ describe('legal requests', () => {
     expect(await (await ana.get(`/legal-requests/${n}`)).text()).toContain('Not told. The order says: “The respondent shall not be informed of this order.”');
   });
 
-  it('hides a government notice in India only, and says what isn’t built', async () => {
+  it('hides a government notice from visitors in India only', async () => {
     const n = await log(vikram, { kind: 'gov', from: 'Notice under section 69A, IT Act', about: '1 review of a loan app', ask: 'Block in India', reviews: refOf(ids[2]!) });
     expect(await (await decide(vikram, n, { decision: 'remove' })).text()).toContain('Choose “Hide in India only”.');
     expect(done(await decide(vikram, n, { decision: 'hide_in' }))).toBe('waiting');
-    expect(await (await ana.get(`/legal-requests/${n}`)).text()).toContain('Hiding in one country isn’t built yet.');
-    expect(done(await ana.post(`/legal-requests/${n}/approve`, {}))).toBe('recorded');
-    expect((await statusOf(ids[2]!)).s).toBe('published');
+    expect(await (await ana.get(`/legal-requests/${n}`)).text()).toContain('Approving hides 1 review from visitors in India now.');
+    expect(done(await ana.post(`/legal-requests/${n}/approve`, {}))).toBe('hidden');
+    const [r] = await env.deps.db.select({ id: reviews.id, s: reviews.status, w: reviews.withheldIn, slug: listings.slug }).from(reviews).innerJoin(listings, eq(listings.id, reviews.listingId)).where(eq(reviews.publicId, ids[2]!));
+    expect(r).toMatchObject({ s: 'published', w: 'IN' });
+
+    const reader = new Browser(env);
+    const india = await reader.get(`/products/${r!.slug}/reviews`, { 'x-test-country': 'IN' });
+    const here = await india.text();
+    expect(here).not.toContain(`id="r-${ids[2]}"`);
+    expect(here).toContain('A review is hidden in your country');
+    // The page now differs by country, so no shared copy may be kept.
+    expect(india.headers.get('cloudflare-cdn-cache-control')).toBeNull();
+    expect(india.headers.get('cache-control')).toBe('private, no-store');
+    const abroad = await (await reader.get(`/products/${r!.slug}/reviews`, { 'x-test-country': 'US' })).text();
+    expect(abroad).toContain(`id="r-${ids[2]}"`);
+    expect(abroad).toContain('Hidden in India by a government order');
+    expect(abroad).not.toContain('A review is hidden in your country');
+    // The widget shows the newest few, so this one is made the newest.
+    await env.deps.db.update(reviews).set({ publishedAt: env.deps.now() }).where(eq(reviews.id, r!.id));
+    const widget = await reader.get(`/widget/${r!.slug}.json`, { 'x-test-country': 'IN' });
+    expect(widget.headers.get('cache-control')).toBe('private, max-age=300');
+    expect(JSON.stringify(await widget.json())).not.toContain(`#r-${ids[2]}`);
+    expect(JSON.stringify(await (await reader.get(`/widget/${r!.slug}.json`, { 'x-test-country': 'US' })).json())).toContain(`#r-${ids[2]}`);
+    // Another product's page is still shared.
+    const [other] = await env.deps.db.select({ slug: listings.slug }).from(reviews).innerJoin(listings, eq(listings.id, reviews.listingId)).where(eq(reviews.publicId, ids[3]!));
+    expect((await reader.get(`/products/${other!.slug}/reviews`, { 'x-test-country': 'IN' })).headers.get('cloudflare-cdn-cache-control')).toContain('public');
+
+    const mail = env.mailer.lastTo(WRITER, 'L01');
+    expect(mail?.subject).toMatch(/^Your review of .+ is hidden in India by a legal order$/);
+    expect(mail!.text).toContain('we received an order from Notice under section 69A, IT Act');
+    expect(mail!.text).toContain('People elsewhere still see it.');
+    expect(mail!.text).toContain('Grievance Officer');
+    expect(mail!.text).not.toContain('appeal once');
+    const notes = await env.deps.db.select().from(notifications).where(eq(notifications.key, `withheld:${r!.id}:IN`));
+    expect(notes[0]?.text).toMatch(/review is hidden in India because of a government order\.$/);
+    expect(await (await writer.get('/account/reviews')).text()).toContain('Hidden in India by a government order');
+    expect(await (await writer.get(`/reviews/sent/${ids[2]}`)).text()).toContain('A government order told us to hide it from visitors in India.');
+    expect(await (await ana.get(`/legal-requests/${n}`)).text()).toContain('<dt>Reviews hidden in India</dt><dd>1</dd>');
   });
 
   it('sends a decision back, and answers a business claim at once', async () => {
@@ -164,9 +200,10 @@ describe('legal requests', () => {
     const list = await (await vikram.get('/legal-requests')).text();
     expect(list).toContain('<dt>Requests</dt><dd>6</dd>');
     expect(list).toContain('<dt>Reviews removed</dt><dd>2</dd>');
+    expect(list).toContain('<dt>Reviews hidden in India</dt><dd>1</dd>');
     expect(list).toContain('<dt>Answered: Remove everywhere</dt><dd>2</dd>');
     const actions = (await env.deps.db.select({ a: auditLog.action }).from(auditLog)).map((r) => r.a);
-    for (const a of ['legal.logged', 'legal.decided', 'legal.approved', 'legal.sent_back', 'review.removed_by_order']) expect(actions).toContain(a);
+    for (const a of ['legal.logged', 'legal.decided', 'legal.approved', 'legal.sent_back', 'review.removed_by_order', 'review.withheld_by_order']) expect(actions).toContain(a);
     expect(await verifyAuditChain(env.deps.db)).toBeNull();
   });
 

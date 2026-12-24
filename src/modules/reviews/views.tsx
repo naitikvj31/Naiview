@@ -528,6 +528,7 @@ export function SentPage(props: { review: ReviewRow; listing: { name: string; sl
   } else if (r.status === 'published' && r.proofMethod) {
     copy.text = `It shows “Proof of use · ${proofOf(r)}” and counts in the product’s rating. The file you added is deleted.`;
   }
+  if (r.status === 'published' && r.withheldIn === 'IN') copy.text = 'A government order told us to hide it from visitors in India. People in other countries still see it.';
   return (
     <div class="status">
       <span class={`status-ic ${copy.tone === 'bad' ? 'bad' : copy.tone === 'warn' ? 'warn' : ''}`}>
@@ -806,6 +807,7 @@ export function MyReviewsPage(props: {
                       </td>
                       <td>
                         <Chip tone={tone}>{label}</Chip>
+                        {r.withheldIn === 'IN' && r.status === 'published' ? <div class="small">Hidden in India by a government order</div> : null}
                         {r.status === 'published' && helpfulLine(r) ? <div class="small">{helpfulLine(r)}</div> : null}
                         <span class="row small">
                           {r.status === 'published' ? (
@@ -1167,6 +1169,7 @@ export function ReviewCard(props: {
           {r.source === 'invited' ? <Chip tone="blue">Invited by the business</Chip> : null}
           {r.source === 'incentivized' ? <Chip tone="warn">Incentivized</Chip> : null}
           {r.editAskedBy ? <Chip tone="neutral">Updated after {r.editAskedBy} asked</Chip> : null}
+          {r.withheldIn === 'IN' ? <Chip tone="neutral">Hidden in India by a government order</Chip> : null}
         </div>
       </div>
       <div class="row row-sm">

@@ -173,6 +173,7 @@ export function ReportCasePage(props: {
           <h1 class="h1">Review {reviewRef(r.publicId)}</h1>
           <p class="sub">
             {product} · {what} · decide by {formatDate(found.dueAt)}
+            {r.withheldIn === 'IN' ? ' · hidden in India by a government order' : ''}
           </p>
         </div>
         <a href="/reports" class="btn btn-secondary">

@@ -864,6 +864,8 @@ export function ProductPage(props: {
   altLinks: LinkMap;
   /** Public notes left where reviews were removed, newest first: shown on the first page when nothing is filtered. */
   removed?: string[];
+  /** Reviews a government order hides in the visitor's country. */
+  hiddenHere?: number;
   /** The filtered reviews added up, when a filter narrows the set. */
   subset?: Tally;
   /** NaiView's notes where a buyer showed the page was wrong (K06), until the business updates its details. */
@@ -1096,6 +1098,18 @@ export function ProductPage(props: {
             ) : (
               props.reviews.map((r) => <ReviewCard review={r} needs={props.needs} reply={props.replies.get(r.id)} profile={props.profiles.get(r.id)} />)
             )}
+            {props.hiddenHere ? (
+              <article class="removed-note">
+                <Icon name="flag" size={20} />
+                <div>
+                  <p class="strong">{props.hiddenHere === 1 ? 'A review is hidden in your country' : `${props.hiddenHere} reviews are hidden in your country`}</p>
+                  <p class="p">A government order told us to hide {props.hiddenHere === 1 ? 'it' : 'them'} here. People in other countries still see {props.hiddenHere === 1 ? 'it' : 'them'}.</p>
+                  <p class="small">
+                    <a href="/trust/grievance">Legal requests and our Grievance Officer</a>
+                  </p>
+                </div>
+              </article>
+            ) : null}
             {(props.removed ?? []).map((note) => (
               <article class="removed-note">
                 <Icon name="flag" size={20} />

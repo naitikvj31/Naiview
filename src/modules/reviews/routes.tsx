@@ -148,7 +148,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
   // Public reviewer profiles (B07). Kept out of search engines, and never cached: turning one off takes it down at once.
   r.get('/reviewers/:handle', withViewer, async (c) => {
     const handle = c.req.param('handle');
-    const profile = await reviewerProfile(c.var.deps, handle);
+    const profile = await reviewerProfile(c.var.deps, handle, clientNetwork(c).country);
     if (!profile) return notFound(c);
     const mine = c.var.viewer?.profileHandle === handle;
     return render(

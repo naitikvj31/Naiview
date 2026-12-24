@@ -40,10 +40,11 @@ export interface ProfileView {
   badges: BadgeView[];
 }
 
-export async function reviewerProfile(deps: Pick<Deps, 'db'>, handle: string): Promise<ProfileView | null> {
+/** `country` is the visitor's: reviews a government order hides there are left out. */
+export async function reviewerProfile(deps: Pick<Deps, 'db'>, handle: string, country: string | null): Promise<ProfileView | null> {
   const who = await profileByHandle(deps, handle);
   if (!who) return null;
-  const rows = await liveUnderName(deps.db, who.userId, who.name, PROFILE_MAX);
+  const rows = await liveUnderName(deps.db, who.userId, who.name, PROFILE_MAX, country);
   const [listings, cats, badges] = await Promise.all([listingsByIds(deps.db, [...new Set(rows.map((r) => r.listingId))]), allCategories(deps.db), badgesOf(deps.db, who.userId)]);
   const listingOf = new Map(listings.map((l) => [l.id, l]));
   const catName = new Map(cats.map((c) => [c.id, c.name]));

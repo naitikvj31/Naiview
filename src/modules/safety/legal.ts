@@ -81,7 +81,8 @@ export async function decideLegal(deps: Deps, staffId: string, n: number, v: Dec
 }
 
 /** What approving does to the site, run inside the same transaction: it returns how many reviews came down. */
-export type LegalAct = (tx: Db, x: { decision: LegalDecision; reviewIds: string[]; tell: boolean; ref: string; now: Date }) => Promise<number>;
+/** Carries out an approved decision on the reviews named. Returns how many reviews it changed. */
+export type LegalAct = (tx: Db, x: { decision: LegalDecision; reviewIds: string[]; tell: boolean; ref: string; sender: string; receivedAt: Date; now: Date }) => Promise<number>;
 
 export type ApproveResult = { kind: 'ok'; decision: LegalDecision; removed: number } | { kind: 'gone' } | { kind: 'same-person' };
 
@@ -92,7 +93,7 @@ export async function approveLegal(deps: Deps, staffId: string, n: number, act: 
     const row = await lock(tx, n);
     if (row?.status !== 'waiting' || !row.decision) return { kind: 'gone' };
     if (row.decidedBy === staffId) return { kind: 'same-person' };
-    const removed = await act(tx, { decision: row.decision, reviewIds: row.reviewIds, tell: row.tell, ref: legalRef(n), now });
+    const removed = await act(tx, { decision: row.decision, reviewIds: row.reviewIds, tell: row.tell, ref: legalRef(n), sender: row.sender, receivedAt: row.receivedAt, now });
     await tx.update(legalRequests).set({ status: 'answered', approvedBy: staffId, answeredAt: now, removed }).where(eq(legalRequests.id, row.id));
     await log(tx, staffId, n, 'approved', now, { decision: row.decision, removed });
     return { kind: 'ok', decision: row.decision, removed };
@@ -120,6 +121,7 @@ export interface LegalQuarter {
   kinds: [string, number][];
   decisions: [string, number][];
   removed: number;
+  hidden: number;
   late: number;
 }
 
@@ -137,7 +139,9 @@ export async function legalQuarter(deps: Deps): Promise<LegalQuarter> {
     total: rows.length,
     kinds: LEGAL_KINDS.map(([k, name]): [string, number] => [name, rows.filter((r) => r.kind === (k as LegalKind)).length]).filter(([, n]) => n > 0),
     decisions: DECISIONS.map(([d, name]): [string, number] => [name, rows.filter((r) => r.status === 'answered' && r.decision === d).length]).filter(([, n]) => n > 0),
-    removed: rows.reduce((a, r) => a + r.removed, 0),
+    // One column holds how many reviews a decision changed: taken down for a removal, hidden for a hide.
+    removed: rows.reduce((a, r) => a + (r.decision === 'remove' ? r.removed : 0), 0),
+    hidden: rows.reduce((a, r) => a + (r.decision === 'hide_in' ? r.removed : 0), 0),
     late,
   };
 }

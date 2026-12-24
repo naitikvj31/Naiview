@@ -1,4 +1,4 @@
-/** Legal requests (Y07): a trust lead logs a court order and decides it; an admin approves, and the review comes down. */
+/** Legal requests (Y07): a trust lead logs an order and decides it; an admin approves. A court order takes the review down, a government notice hides it in India. */
 import { expect, test } from '@playwright/test';
 import { checkPage, joinDesk, watch } from './helpers';
 
@@ -64,4 +64,44 @@ test('a court order is logged, decided, and approved by a second person', async 
 
   const after = await (await page.request.get('/products/patang-crm/reviews')).text();
   expect(after).not.toContain(`id="r-${id}"`);
+
+  // A government notice hides a review only for visitors in India.
+  const id2 = /id="r-([0-9a-z]{8})"/.exec(after)![1]!;
+  const ref2 = `R-${id2.toUpperCase()}`;
+  await page.goto(new URL('/legal-requests/new', page.url()).toString());
+  await page.getByLabel(/^Government notice:/).check();
+  await page.getByLabel('Who sent it').fill('Notice under section 69A, IT Act');
+  await page.getByLabel('What it’s about').fill('1 review of Patang CRM');
+  await page.getByLabel('What they ask for').fill('Block in India');
+  await page.getByLabel(/^Reviews it names/).fill(ref2);
+  await page.getByRole('button', { name: 'Log request' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^LR-\d{3}: Government notice$/);
+  await page.getByLabel('We confirmed it came through an official channel').check();
+  await page.getByLabel('We checked the order or notice number with the court or department').check();
+  await page.getByLabel('Hide in India only').check();
+  await page.getByLabel('Note on why').fill('Blocking notice from the ministry, checked with the department by phone.');
+  await page.getByRole('button', { name: 'Save decision' }).click();
+  await expect(page.getByRole('status')).toContainText('Nothing changes until they do.');
+  const path2 = new URL(page.url()).pathname;
+  w.expectClean();
+
+  await second.goto(new URL(path2, second.url()).toString());
+  await expect(second.getByText('Approving hides 1 review from visitors in India now.')).toBeVisible();
+  await second.getByRole('button', { name: 'Approve: hide in India only' }).click();
+  await expect(second.getByRole('status')).toContainText('hidden from visitors in India');
+  await expect(second.getByText('Reviews hidden in India')).toBeVisible();
+  await checkPage(second);
+  s.expectClean();
+
+  for (const [country, hidden] of [['IN', true], ['US', false]] as const) {
+    const visitor = await (await browser.newContext({ viewport: page.viewportSize(), isMobile: info.project.name === 'phone', extraHTTPHeaders: { 'x-test-country': country } })).newPage();
+    const v = watch(visitor);
+    await visitor.goto('/products/patang-crm/reviews');
+    await expect(visitor.locator(`#r-${id2}`)).toHaveCount(hidden ? 0 : 1);
+    await expect(visitor.getByText('A review is hidden in your country')).toHaveCount(hidden ? 1 : 0);
+    if (!hidden) await expect(visitor.locator(`#r-${id2}`).getByText('Hidden in India by a government order')).toBeVisible();
+    await checkPage(visitor);
+    v.expectClean();
+    await visitor.context().close();
+  }
 });

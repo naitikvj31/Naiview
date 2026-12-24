@@ -691,8 +691,16 @@ Sources of truth:
   - Removing, hiding or sharing waits for a second person on the legal desk; the decider can't approve their own, and the database refuses it too. The second person can send it back.
   - Approving a removal takes the named reviews down in the same transaction, with a note in their place. The writer gets C19 with how to contest it (the Grievance Officer), unless the order forbids telling them; then the quote is saved. Moderators can't put such a review back: no appeal is offered.
   - The list shows this quarter's transparency numbers. Answered requests are deleted after 3 years. The privacy notice says when we share data with police or a court.
-  - Not built from Y07: hiding in one country (approving "Hide in India only" records it and changes nothing on the site, and the page says so), sending data to police from NaiView (done by hand through the official channel), and the order-number check with the court (staff tick that they did it).
+  - Not built from Y07: sending data to police from NaiView (done by hand through the official channel), and the order-number check with the court (staff tick that they did it).
   - Checks: 1,105 tests, 614 browser tests (311 desktop, 303 phone), Selenium Firefox 516 and Chrome 641, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB. Worker 878.9 KiB gzip.
+- [x] Hide a review in India only (Y07), 2026-12-24.
+  - Approving "Hide in India only" on a government notice hides the named reviews from visitors in India (Cloudflare's country) in the same transaction. The review stays live elsewhere, so status, rating and counts don't change.
+  - Visitors in India see "A review is hidden in your country" where it was, with a link to the Grievance Officer page. Elsewhere the review shows "Hidden in India by a government order". The reviews widget and public reviewer profiles leave it out in India too.
+  - Speed: the country filter and the counts ride on the queries the page already sends. Only a product page or widget answer that has a hidden review skips the shared cache, as it differs by country; every other page is cached as before.
+  - The writer gets L01 (from the authority, and how to contest it: the authority or the Grievance Officer) and a notification, unless the order forbids telling. Their reviews list and review page say it's hidden in India; so do the business's reviews and the desk report page.
+  - The transparency report counts reviews hidden in India apart from ones removed. The privacy notice says a notice from India's government hides a review only in India.
+  - Not built: lifting a hide when an order ends (do it with a new legal request and a developer for now), and hiding in a country other than India.
+  - Checks: 1,105 tests, 614 browser tests (311 desktop, 303 phone; the notifications test timed out on the phone under load and passed when run again), Selenium Firefox 516 and Chrome 641, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB. Worker 880.0 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

@@ -2,7 +2,7 @@
 import { Hono } from 'hono';
 import type { Db } from '../../platform/db/client';
 import { str } from '../../platform/forms';
-import { type AppEnv, type Ctx, cachePublic, clientIp, EDGE_TAG, tagEdge } from '../../platform/http/context';
+import { type AppEnv, type Ctx, cachePublic, clientIp, clientNetwork, EDGE_TAG, tagEdge } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { formatMonth, plural } from '../../platform/text';
 import { notFound } from '../../views/errors';
@@ -376,6 +376,7 @@ export function discoveryRoutes() {
         rating: filters.rating || undefined,
         verified: filters.verified || undefined,
         sizeBands: REVIEW_SIZES.find(([k]) => k === filters.size)?.[2],
+        country: clientNetwork(c).country,
       }),
       places(deps.db, category.id),
       needsOf(deps.db, category.id),
@@ -416,7 +417,8 @@ export function discoveryRoutes() {
     const site = deps.config.siteUrl;
     const year = titleYear(deps.now());
     const pageNote = page > 1 ? ` (page ${page})` : '';
-    cachePublic(c, 300, [EDGE_TAG.listing(l.id), EDGE_TAG.category(category.id)]);
+    // A review hidden in one country makes the page differ by country, so no shared copy is kept.
+    if (!list.withheld) cachePublic(c, 300, [EDGE_TAG.listing(l.id), EDGE_TAG.category(category.id)]);
     return render(
       c,
       {
@@ -486,6 +488,7 @@ export function discoveryRoutes() {
         alternatives={alternatives}
         altLinks={links}
         removed={removed}
+        hiddenHere={list.hiddenHere}
         checked={checked.flatMap((x) => (x.note ? [x.note] : []))}
         subset={subset}
       />,

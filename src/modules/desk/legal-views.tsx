@@ -18,7 +18,6 @@ import {
   type LegalRequest,
   legalRef,
   type LogForm,
-  needsSecond,
 } from '../safety';
 
 const HOUR = 3_600_000;
@@ -107,6 +106,7 @@ export function LegalRequestsPage(props: { items: LegalRequest[]; counts: { acti
             ...q.kinds.map(([k, n]): [string, string] => [k, num(n)]),
             ...q.decisions.map(([d, n]): [string, string] => [`Answered: ${d}`, num(n)]),
             ['Reviews removed', num(q.removed)],
+            ['Reviews hidden in India', num(q.hidden)],
             ['Answered late or late now', num(q.late)],
           ]}
         />
@@ -175,7 +175,7 @@ const RULES = [
 /** What approving will do, in plain words, so the second person knows before they press it. */
 function approveText(x: LegalRequest, live: number): string {
   if (x.decision === 'remove') return live ? `Approving takes down ${plural(live, 'review')} now and adds a note in their place.` : 'The reviews it names are already gone, so approving only records it.';
-  if (x.decision === 'hide_in') return 'Hiding in one country isn’t built yet. Approving records the decision but changes nothing on the site, so ask the lawyer about the next step.';
+  if (x.decision === 'hide_in') return live ? `Approving hides ${plural(live, 'review')} from visitors in India now. People elsewhere still see ${live === 1 ? 'it' : 'them'}.` : 'The reviews it names are already gone, so approving only records it.';
   return 'Approving records it. Send only the data asked for, through the official channel. NaiView doesn’t send it for you.';
 }
 
@@ -213,6 +213,7 @@ export function LegalFilePage(props: {
         ...(x.approvedBy ? [['Approved by', who(x.approvedBy)] as [string, string]] : []),
         ...(x.answeredAt ? [['Answered', formatMoment(x.answeredAt)] as [string, string]] : []),
         ...(x.decision === 'remove' && x.status === 'answered' ? [['Reviews removed', num(x.removed)] as [string, string]] : []),
+        ...(x.decision === 'hide_in' && x.status === 'answered' ? [['Reviews hidden in India', num(x.removed)] as [string, string]] : []),
         ['Order number checked', x.numberChecked ? 'Yes' : 'No'],
         ['Reviewer', x.tell ? 'Told, with how to contest it' : `Not told. The order says: “${x.gag}”`],
         ['Note', x.note],
@@ -305,7 +306,7 @@ export function LegalFilePage(props: {
             {x.decidedBy === props.me ? null : (
               <form method="post" action={`/legal-requests/${x.number}/approve`}>
                 <CsrfField token={props.csrf} />
-                <Button>Approve: {decisionName(x.decision!).toLowerCase()}</Button>
+                <Button>Approve: {decisionName(x.decision!).replace(/^./, (ch) => ch.toLowerCase())}</Button>
               </form>
             )}
             <form method="post" action={`/legal-requests/${x.number}/send-back`}>
@@ -319,7 +320,7 @@ export function LegalFilePage(props: {
         <Card label="Answered">
           <h2 class="h2">Answered</h2>
           {decided}
-          {x.decision && needsSecond(x.decision) && x.decision !== 'remove' ? <p class="small">{x.decision === 'hide_in' ? 'Hiding in one country isn’t built yet, so nothing on the site changed.' : 'The data went out by hand, through the official channel.'}</p> : null}
+          {x.decision === 'share' ? <p class="small">The data went out by hand, through the official channel.</p> : null}
         </Card>
       ) : null}
     </div>

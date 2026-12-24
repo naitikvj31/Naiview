@@ -1,0 +1,2 @@
+ALTER TABLE "reviews"."reviews" ADD COLUMN "withheld_in" text;--> statement-breakpoint
+ALTER TABLE "reviews"."reviews" ADD CONSTRAINT "reviews_withheld_ck" CHECK ("reviews"."reviews"."withheld_in" ~ '^[A-Z]{2}$');

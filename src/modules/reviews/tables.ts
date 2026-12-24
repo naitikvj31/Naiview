@@ -67,6 +67,8 @@ export const reviews = reviewsSchema.table(
     notHelpfulCount: integer('not_helpful_count').notNull().default(0),
     /** Shown in a removed review's place: "A review was removed here on … because …". Set only while it is removed. */
     publicNote: text('public_note'),
+    /** A country where a government order hides it (Y07), as a two-letter code. Visitors elsewhere still see it. */
+    withheldIn: text('withheld_in'),
     publishedAt: ts('published_at'),
     editedAt: ts('edited_at'),
     /** The company that asked for the live edit, shown as “Updated after … asked” (section 53). Null otherwise. */
@@ -80,6 +82,7 @@ export const reviews = reviewsSchema.table(
     check('reviews_rating_ck', sql`${t.rating} between 1 and 5`),
     check('reviews_recommend_ck', sql`${t.recommendScore} between 0 and 10`),
     check('reviews_level_ck', sql`${t.verificationLevel} between 0 and 3`),
+    check('reviews_withheld_ck', sql`${t.withheldIn} ~ '^[A-Z]{2}$'`),
     // Exactly the public rule (repo LIVE): with any other predicate the planner leaves this index for a slower one.
     index('reviews_listing_published_idx').on(t.listingId, t.publishedAt).where(sql`${t.status} = 'published'`),
     index('reviews_author_idx').on(t.authorId, t.createdAt),

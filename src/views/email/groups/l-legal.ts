@@ -1,20 +1,20 @@
-import { appeal, at, define, inventory, md, sign } from '../kit';
+import { at, define, inventory, link, md, sign } from '../kit';
 
 const row = inventory('L');
 
 const L01 = define({
-  ...row('L01', 'Content disabled by a legal order', 'Later', 'Reviewer', 'A court or government order, unless the order forbids telling'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', authority: 'a district court in India', orderDate: '18 Dec 2026', where: 'India', appealPath: '/appeals/new?d=D-1L7G', decisionId: 'D-1L7G' },
+  ...row('L01', 'Content disabled by a legal order', 'Desk', 'Reviewer', 'A court or government order, unless the order forbids telling'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', authority: 'a ministry of India’s government', orderDate: '18 Dec 2026', where: 'India', reviewId: 'R-8F2K' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `Your review of ${v.product} is hidden in ${v.where} by a legal order`,
     preheader: `An order from ${v.authority}.`,
     blocks: [
       { kind: 'h', text: 'A legal order hid your review' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we received an order dated ${v.orderDate} from ${v.authority}, and we must follow it. Your review of ${v.product} is hidden in ${v.where}.` },
-      { kind: 'p', text: 'You can challenge the order before the authority that issued it.' },
-      appeal(ctx, v.appealPath),
-      sign(`Decision ${v.decisionId}`),
+      { kind: 'p', text: md`Hi ${v.firstName}, on ${v.orderDate} we received an order from ${v.authority}, and we must follow it. Your review of ${v.product} is hidden in ${v.where}. People elsewhere still see it.` },
+      // An order isn't ours to undo, so there is no appeal: the authority, or our Grievance Officer, hears it instead.
+      { kind: 'p', text: md`You can challenge the order before the authority that issued it, or write to our ${link('Grievance Officer', at(ctx.siteUrl, '/trust/grievance'))}.` },
+      sign(`Review ${v.reviewId}`),
     ],
   }),
 });
