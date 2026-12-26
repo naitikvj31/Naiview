@@ -2,7 +2,7 @@
 import { formatDate, num, plural } from '../../platform/text';
 import { Button, Card, Chip, Crumbs, Icon, LinkButton } from '../../views/ui';
 import type { CategoryRow } from '../catalog';
-import { AWARD_KINDS, AWARD_RULES, AWARDS, type AwardKind, lastCountedDay, type Season } from './awards-domain';
+import { AWARD_KINDS, AWARD_RULES, AWARDS, type AwardKind, lastCountedDay, lastDayBefore, type Season } from './awards-domain';
 import type { BadgeCheck, PublicWinner } from './awards';
 
 /** "4.6 from 128 verified reviews", in the words of each award. */
@@ -173,7 +173,7 @@ const CHECKING = ['Real badges open a page on naiview.com', 'Check the product a
 export function BadgeCheckPage(props: { code: string; found: BadgeCheck | null; now: Date }) {
   const f = props.found;
   const w = f?.win;
-  const state = !f ? 'none' : w!.removedAt ? 'removed' : props.now > w!.shownUntil ? 'ended' : props.now < w!.announceAt ? 'none' : 'current';
+  const state = !f ? 'none' : w!.removedAt ? 'removed' : props.now >= w!.shownUntil ? 'ended' : props.now < w!.announceAt ? 'none' : 'current';
   return (
     <div class="wrap wrap-narrow stack-lg">
       <Crumbs items={[{ name: 'Home', href: '/' }, { name: 'Awards', href: '/awards' }, { name: 'Badge check' }]} />
@@ -204,7 +204,7 @@ export function BadgeCheckPage(props: { code: string; found: BadgeCheck | null; 
             </div>
             <div>
               <dt>Shown until</dt>
-              <dd>{formatDate(w!.shownUntil)}</dd>
+              <dd>{formatDate(lastDayBefore(w!.shownUntil))}</dd>
             </div>
             <div>
               <dt>Badge code</dt>
@@ -222,7 +222,7 @@ export function BadgeCheckPage(props: { code: string; found: BadgeCheck | null; 
             Season ended
           </Chip>
           <h2 class="h2">{`${AWARDS[w!.kind].name} · ${f!.category} · ${f!.season.label}`}</h2>
-          <p class="p">{`${f!.product.name} won this award for ${f!.season.label}. It showed until ${formatDate(w!.shownUntil)}, so it isn’t a current award.`}</p>
+          <p class="p">{`${f!.product.name} won this award for ${f!.season.label}. It showed until ${formatDate(lastDayBefore(w!.shownUntil))}, so it isn’t a current award.`}</p>
           <LinkButton href="/awards" kind="secondary">
             See current awards
           </LinkButton>

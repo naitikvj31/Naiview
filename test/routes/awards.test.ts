@@ -103,7 +103,14 @@ describe('awards', () => {
     const top = wins.find((w) => w.kind === 'top_rated')!;
     expect(top.code).toMatch(/^b_[2-9A-HJ-NP-Z]{6}$/);
     expect((await new Browser(env).get(`/badge/${top.code}`)).status).toBe(404);
+    expect(await (await new Browser(env).get(`/badge/${top.code}.svg`)).text()).toContain('width="1"');
     expect(await (await new Browser(env).get('/awards')).text()).toContain('No winners yet');
+    const owner = new Browser(env);
+    await owner.signIn('riya@patangcrm.example', 'business');
+    const kit = await (await owner.get('/business/listings/patang-crm/awards')).text();
+    expect(kit).toContain('No awards yet');
+    expect(kit).toMatch(/Top rated:<\/strong> meets the minimum, \d+ verified reviews\./);
+    expect(kit).toContain('Customers’ choice:</strong> ');
 
     env.clock.now = new Date('2027-01-01T01:00:00Z');
     const page = await (await new Browser(env).get('/awards')).text();
@@ -119,6 +126,37 @@ describe('awards', () => {
     expect(html).toContain('31 Dec 2027');
     expect(html).toContain('<meta name="robots" content="noindex, nofollow"');
     expect(check.headers.get('cache-control')).toContain('no-store');
+  });
+
+  it('gives the business its badge picture, in two styles and two shapes, and the code for its website', async () => {
+    const [top] = await env.deps.db.select().from(awardWins).where(and(eq(awardWins.listingId, listingId), eq(awardWins.kind, 'top_rated')));
+    const owner = new Browser(env);
+    await owner.signIn('riya@patangcrm.example', 'business');
+    expect(await (await owner.get('/business/listings/patang-crm')).text()).toContain('href="/business/listings/patang-crm/awards"');
+    const kit = await (await owner.get(`/business/listings/patang-crm/awards?award=${top!.code}`)).text();
+    expect(kit).toContain('<h1 class="h1">Award badges</h1>');
+    expect(kit).toContain(`/badge/${top!.code}.svg?style=dark&amp;shape=tall`);
+    expect(kit).toContain('>Top rated, Q1 2027</option>');
+    expect(kit).toContain(`href="/badge/${top!.code}"`);
+    expect(kit).toContain('it shows until 31 Dec 2027');
+    expect(kit).not.toContain('Top rated:</strong>');
+    const pill = await (await owner.get(`/business/listings/patang-crm/awards?award=${top!.code}&style=light&shape=pill`)).text();
+    expect(pill).toContain(`/badge/${top!.code}.svg?style=light&amp;shape=pill`);
+    expect(pill).toContain('width="264" height="64"');
+    expect((await owner.get('/business/listings/saral-sales/awards')).status).toBe(404);
+
+    const res = await new Browser(env).get(`/badge/${top!.code}.svg?style=light&shape=pill`);
+    expect(res.headers.get('content-type')).toContain('image/svg+xml');
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=300');
+    const svg = await res.text();
+    expect(svg).toContain('>TOP RATED<');
+    expect(svg).toContain('CRM software · Q1 2027 · NaiView');
+    const tall = await (await new Browser(env).get(`/badge/${top!.code}.svg`)).text();
+    expect(tall).toContain('NAIVIEW · Q1 2027');
+    expect(tall).toContain('>Patang CRM<');
+    expect(tall).toContain('aria-label="Top rated, CRM software, Patang CRM, Q1 2027. A NaiView award."');
+    expect(await (await new Browser(env).get('/badge/b_77ZZ22.svg')).text()).toContain('width="1"');
   });
 
   it('takes an award away at once, after the announcement too, with the reason on its check page', async () => {
@@ -142,6 +180,8 @@ describe('awards', () => {
     expect(html).toContain('Removed');
     expect(html).toContain('Review gating found in its invite lists. Copies of this badge aren’t valid.');
     expect(await (await new Browser(env).get('/awards')).text()).not.toContain(`href="/badge/${top!.code}"`);
+    expect(await (await new Browser(env).get(`/badge/${top!.code}.svg`)).text()).toContain('width="1"');
+    expect(env.edge.purged.flat()).toContain('awards');
     const actions = (await env.deps.db.select({ action: auditLog.action }).from(auditLog)).map((a) => a.action);
     for (const a of ['awards.draft_built', 'awards.held', 'awards.released', 'awards.approved', 'awards.removed']) expect(actions).toContain(a);
   });

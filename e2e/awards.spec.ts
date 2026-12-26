@@ -1,6 +1,6 @@
-/** W02, W05 and W07 in a real browser: buyers read the rules, one admin builds the season's draft, a trust lead approves it. */
+/** W02, W04, W05 and W07 in a real browser: buyers read the rules, a business sees where it stands, one admin builds the draft, a trust lead approves it. */
 import { expect, test } from '@playwright/test';
-import { checkPage, DESK, joinDesk, watch } from './helpers';
+import { checkPage, DESK, joinDesk, signIn, watch } from './helpers';
 
 test('awards: the public rules, a badge check, and a draft approved by a second person', async ({ page, browser }, info) => {
   const w = watch(page);
@@ -11,6 +11,14 @@ test('awards: the public rules, a badge check, and a draft approved by a second 
   await checkPage(page);
   await page.goto('/badge/b_77ZZ22');
   await expect(page.getByRole('heading', { name: 'No NaiView award has this code' })).toBeVisible();
+  await checkPage(page);
+
+  await signIn(page, 'riya@patangcrm.example', { as: 'business' });
+  await page.goto('/business/listings/patang-crm');
+  await page.getByRole('link', { name: 'Award badges' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Award badges');
+  await expect(page.getByRole('heading', { name: 'Where you stand today' })).toBeVisible();
+  await expect(page.getByText(/^Top rated:/)).toBeVisible();
   await checkPage(page);
 
   await joinDesk(page, 'Kunal Batra', 'kunal@naiview.com', '/');

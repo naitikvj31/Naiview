@@ -86,7 +86,11 @@ export function seasonAfter(s: Season): Season {
 /** The last day that counts, for "reviews counted until 15 Dec". */
 export const lastCountedDay = (s: Season): Date => new Date(s.cutoff.getTime() - 86_400_000);
 
-export const shownUntil = (s: Season): Date => new Date(Date.UTC(s.announceAt.getUTCFullYear(), s.announceAt.getUTCMonth() + R.shownMonths, 0));
+/** The moment a won badge stops showing: a year after its announcement. */
+export const shownUntil = (s: Season): Date => new Date(Date.UTC(s.announceAt.getUTCFullYear(), s.announceAt.getUTCMonth() + R.shownMonths, 1));
+
+/** The last day something still shows, for "shown until 31 Dec 2027" when it stops at midnight. */
+export const lastDayBefore = (end: Date): Date => new Date(end.getTime() - 86_400_000);
 
 /** A live review as the awards read it: verified only, so `level` is 2 or more. */
 export interface AwardFact {
@@ -234,6 +238,40 @@ export function judge(entrants: Entrant[], facts: AwardFact[], listed: Map<strin
     }
   }
   return lines;
+}
+
+/** Each award's minimum, and what it counts, for a business to see how close it is. */
+export const MINIMUM: Record<AwardKind, { min: number; counts: string }> = {
+  top_rated: { min: R.topMin, counts: 'verified reviews' },
+  customers_choice: { min: R.choice.min, counts: 'verified reviews' },
+  rising_star: { min: R.rising.min, counts: `verified reviews in the ${R.rising.months} months before the last ${R.rising.months}` },
+  best_support: { min: R.partMin, counts: 'verified reviews that rate support' },
+  easiest: { min: R.partMin, counts: 'verified reviews that rate everyday use' },
+  fast_responder: { min: R.reply.min, counts: `verified reviews in the last ${R.reply.window} days` },
+  high_trust: { min: R.trust.min, counts: 'verified reviews' },
+};
+
+/** How many of a product's reviews count toward each award's minimum, as if the cut-off were `at`. */
+export function countsToward(kind: AwardKind, facts: AwardFact[], at: Date): number {
+  const day = 86_400_000;
+  const live = facts.filter((f) => f.level >= 2 && f.publishedAt < at);
+  switch (kind) {
+    case 'rising_star': {
+      const mid = at.getTime() - R.rising.months * 30.44 * day;
+      return live.filter((f) => f.publishedAt.getTime() < mid).length;
+    }
+    case 'best_support':
+      return live.filter((f) => (f.parts.support ?? 0) > 0).length;
+    case 'easiest':
+      return live.filter((f) => (f.parts.ease_of_use ?? 0) > 0).length;
+    case 'fast_responder': {
+      const from = at.getTime() - R.reply.window * day;
+      const to = at.getTime() - R.reply.days * day;
+      return live.filter((f) => f.publishedAt.getTime() >= from && f.publishedAt.getTime() < to).length;
+    }
+    default:
+      return live.length;
+  }
 }
 
 /** Badge codes: short enough to read out, from letters and digits that can't be mistaken for each other. */

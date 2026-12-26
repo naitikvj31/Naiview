@@ -392,7 +392,7 @@ export async function replyTimes(db: Db, listingId: string, since: Date): Promis
 }
 
 /** Verified live reviews published in [from, to), with their first published reply, for the awards (W07). */
-export async function awardFacts(db: Db, from: Date, to: Date) {
+export async function awardFacts(db: Db, from: Date, to: Date, listingId?: string) {
   const rows = await db
     .select({
       listingId: reviews.listingId,
@@ -405,7 +405,9 @@ export async function awardFacts(db: Db, from: Date, to: Date) {
     })
     .from(reviews)
     .leftJoin(vendorReplies, and(eq(vendorReplies.reviewId, reviews.id), eq(vendorReplies.status, 'published')))
-    .where(and(inArray(reviews.status, LIVE), gte(reviews.verificationLevel, 2), gte(reviews.publishedAt, from), lt(reviews.publishedAt, to)));
+    .where(
+      and(listingId ? eq(reviews.listingId, listingId) : undefined, inArray(reviews.status, LIVE), gte(reviews.verificationLevel, 2), gte(reviews.publishedAt, from), lt(reviews.publishedAt, to)),
+    );
   return rows.map((r) => ({ ...r, parts: r.parts as unknown as Record<string, number>, publishedAt: r.publishedAt! }));
 }
 

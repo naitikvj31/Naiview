@@ -383,8 +383,8 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
             </div>
           </Card>
           <Card>
-            <h2 class="h2">Promises, badge and widget</h2>
-            <p class="p">Say what {l.name} does best. When reviewers agree, your page says so. Show your rating and reviews on your own website.</p>
+            <h2 class="h2">Promises, badges and widget</h2>
+            <p class="p">Say what {l.name} does best. When reviewers agree, your page says so. Show your rating, reviews and awards on your own website.</p>
             <div class="row">
               <LinkButton href={`/business/listings/${l.slug}/promises`} icon="check">
                 {l.promises.length ? 'See your promises' : 'Make a promise'}
@@ -394,6 +394,9 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
               </LinkButton>
               <LinkButton href={`/business/listings/${l.slug}/widget`} kind="secondary" icon="grid">
                 Reviews widget
+              </LinkButton>
+              <LinkButton href={`/business/listings/${l.slug}/awards`} kind="secondary" icon="star">
+                Award badges
               </LinkButton>
             </div>
           </Card>

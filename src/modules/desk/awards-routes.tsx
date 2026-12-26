@@ -1,7 +1,7 @@
 /** Award season (W07) on the desk: build the draft, hold a product, a second person approves, take an award away. */
 import { Hono } from 'hono';
 import { str } from '../../platform/forms';
-import type { AppEnv, Ctx } from '../../platform/http/context';
+import { type AppEnv, type Ctx, EDGE_TAG } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { charCount } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
@@ -72,6 +72,7 @@ export function awardRoutes() {
 
   r.post('/awards/approve', run, async (c) => {
     const res = await approveDraft(c.var.deps, c.var.staff!.memberId);
+    if (res === 'approved') await c.var.deps.edge.purge([EDGE_TAG.awards]);
     return c.redirect(res === 'approved' ? '/awards?done=approved' : `/awards?refused=${res === 'already' ? 'approved' : res}`, 303);
   });
 
@@ -100,6 +101,8 @@ export function awardRoutes() {
     if (!checked.ok || !checked.reason) return page(c, { ...forms, field: 'reason', error: checked.ok ? 'Write a reason.' : checked.error }, 422);
     const done = await removeWin(c.var.deps, c.var.staff!.memberId, { code: normal, reason: checked.reason });
     if (!done) return page(c, { ...forms, field: 'code', error: 'No live award has this code.' }, 422);
+    // Every cached copy of the awards page and of the badge picture goes now, not when it would have expired.
+    await c.var.deps.edge.purge([EDGE_TAG.awards]);
     return c.redirect('/awards?done=removed', 303);
   });
 

@@ -1,9 +1,10 @@
 /** Public award pages: /awards (W02) and each award's check page, /badge/b_… (W05). */
 import type { Hono } from 'hono';
-import { type AppEnv, cachePublic } from '../../platform/http/context';
+import { type AppEnv, cachePublic, EDGE_TAG } from '../../platform/http/context';
 import { absUrl, render } from '../../views/render';
 import { allCategories } from '../catalog';
 import { announcedSeason, badgeCheck, winnersIn } from './awards';
+import { awardBadgeSvg, BADGE_SHAPES, BADGE_STYLES, NO_BADGE } from './awards-badge';
 import { BADGE_CODE, nextSeason, seasonAfter } from './awards-domain';
 import { AwardsPage, BadgeCheckPage } from './awards-views';
 
@@ -19,7 +20,7 @@ export function awardRoutes(r: Hono<AppEnv>): void {
     const winners = announced && category ? await winnersIn(deps.db, announced.season.id, category.id) : [];
     const first = nextSeason(now);
     const coming = [first, seasonAfter(first), seasonAfter(seasonAfter(first))];
-    cachePublic(c, 300);
+    cachePublic(c, 300, [EDGE_TAG.awards]);
     return render(
       c,
       {
@@ -34,6 +35,24 @@ export function awardRoutes(r: Hono<AppEnv>): void {
 
   // The address the M02 email links to: the rules are on the awards page.
   r.get('/awards/rules', (c) => c.redirect('/awards#rules', 301));
+
+  // The picture on business websites (W04). It reads no cookie and names no visitor. An award that ended, was taken
+  // away or isn't announced yet draws nothing, so a copied badge can't outlive its award.
+  r.get('/badge/:file{b_[0-9A-Za-z]+\\.svg}', async (c) => {
+    const deps = c.var.deps;
+    const code = `b_${c.req.param('file').slice(2, -4).toUpperCase()}`;
+    const found = BADGE_CODE.test(code) ? await badgeCheck(deps.db, code) : null;
+    const now = deps.now();
+    const w = found?.win;
+    const shows = w && !w.removedAt && w.announceAt <= now && now < w.shownUntil;
+    const style = BADGE_STYLES.find(([k]) => k === c.req.query('style'))?.[0] ?? 'dark';
+    const shape = BADGE_SHAPES.find(([k]) => k === c.req.query('shape'))?.[0] ?? 'tall';
+    cachePublic(c, 3600, [EDGE_TAG.awards]);
+    // Short in browsers: a taken-away award must leave visitors' screens within minutes, not hours.
+    c.header('Cache-Control', 'public, max-age=300');
+    c.header('Content-Type', 'image/svg+xml; charset=utf-8');
+    return c.body(shows ? awardBadgeSvg({ kind: w.kind, category: found.category, product: found.product.name, season: found.season.label, style, shape }) : NO_BADGE);
+  });
 
   // Not cached: when an award is taken away, its check page must say so at once.
   r.get('/badge/:code{b_[0-9A-Za-z]+}', async (c) => {

@@ -7,10 +7,11 @@ import { formatMonth } from '../../platform/text';
 import { notFound } from '../../views/errors';
 import { render } from '../../views/render';
 import { categoryById, isListed, listingBySlug, MAX_PROMISES, needsOf, slugRedirect } from '../catalog';
-import { promiseState, statsFor, toRanked } from '../discovery';
+import { awardProgress, BADGE_SHAPES, BADGE_STYLES, liveAwardsOf, promiseState, statsFor, toRanked } from '../discovery';
 import { requireViewer } from '../identity';
 import { canEditListing, roleFor } from '../vendors';
 import { badgePath, WIDGET_LAYOUTS, WIDGET_MINS, type WidgetLayout, type WidgetMin } from './domain';
+import { AwardKitPage } from './awards-kit';
 import * as svc from './service';
 import { Badge, PromisesPage, RatingBadge, RatingBadgePage, WidgetPage } from './views';
 
@@ -69,6 +70,23 @@ export function promiseRoutes() {
     if (!found) return notFound(c);
     const l = found.listing;
     return render(c, { title: `${l.name} rating badge | NaiView`, robots: 'noindex, nofollow', area: 'business' }, <RatingBadgePage listing={l} site={c.var.deps.config.siteUrl} />);
+  });
+
+  r.get('/business/listings/:slug/awards', requireViewer('business'), async (c) => {
+    const found = await mine(c);
+    if (!found) return notFound(c);
+    const l = found.listing;
+    const deps = c.var.deps;
+    const now = deps.now();
+    const [awards, progress] = await Promise.all([liveAwardsOf(deps.db, l.id, now), awardProgress(deps.db, l.id, now)]);
+    const picked = awards.find((a) => a.code === c.req.query('award')) ?? awards[0] ?? null;
+    const style = BADGE_STYLES.find(([k]) => k === c.req.query('style'))?.[0] ?? 'dark';
+    const shape = BADGE_SHAPES.find(([k]) => k === c.req.query('shape'))?.[0] ?? 'tall';
+    return render(
+      c,
+      { title: `${l.name} award badges | NaiView`, robots: 'noindex, nofollow', area: 'business' },
+      <AwardKitPage listing={l} site={deps.config.siteUrl} awards={awards} picked={picked} style={style} shape={shape} progress={progress} />,
+    );
   });
 
   r.get('/business/listings/:slug/widget', requireViewer('business'), async (c) => {

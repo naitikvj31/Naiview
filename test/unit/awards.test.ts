@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type AwardFact, BADGE_CODE, badgeCode, type Entrant, judge, lastCountedDay, nextSeason, placesFor, seasonAfter, seasonById, shownUntil } from '../../src/modules/discovery/awards-domain';
+import { type AwardFact, BADGE_CODE, badgeCode, type Entrant, judge, lastCountedDay, lastDayBefore, nextSeason, placesFor, seasonAfter, seasonById, shownUntil } from '../../src/modules/discovery/awards-domain';
 
 const DAY = 86_400_000;
 const cutoff = new Date('2026-12-16T00:00:00Z');
@@ -27,7 +27,8 @@ describe('award seasons', () => {
     expect(s.cutoff.toISOString()).toBe('2026-12-16T00:00:00.000Z');
     expect(lastCountedDay(s).toISOString().slice(0, 10)).toBe('2026-12-15');
     expect(s.announceAt.toISOString()).toBe('2027-01-01T00:00:00.000Z');
-    expect(shownUntil(s).toISOString().slice(0, 10)).toBe('2027-12-31');
+    expect(shownUntil(s).toISOString()).toBe('2028-01-01T00:00:00.000Z');
+    expect(lastDayBefore(shownUntil(s)).toISOString().slice(0, 10)).toBe('2027-12-31');
     expect(seasonAfter(s).id).toBe('2027-q2');
     expect(seasonById('2027-q2')!.cutoff.toISOString()).toBe('2027-03-16T00:00:00.000Z');
     expect(seasonById('2027-q5')).toBeNull();

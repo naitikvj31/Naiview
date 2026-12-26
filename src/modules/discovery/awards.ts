@@ -6,7 +6,7 @@ import type { Deps } from '../../platform/deps';
 import { audit } from '../../platform/store';
 import { allCategories, type CategoryRow, listingBriefs, listingBySlug, listingCounts, listingsByIds } from '../catalog';
 import { awardFacts } from '../reviews';
-import { AWARD_RULES, type AwardKind, badgeCode, type Entrant, judge, type Line, nextSeason, type Season, seasonById, shownUntil } from './awards-domain';
+import { AWARD_KINDS, AWARD_RULES, type AwardKind, badgeCode, countsToward, type Entrant, judge, type Line, MINIMUM, nextSeason, type Season, seasonById, shownUntil } from './awards-domain';
 import { awardHolds, awardSeasons, awardWins } from './tables';
 
 type SeasonRow = typeof awardSeasons.$inferSelect;
@@ -195,3 +195,44 @@ export async function badgeCheck(db: Db, code: string): Promise<BadgeCheck | nul
   return { win, season, product: { name: listing.name, slug: listing.slug }, category: categories.find((c) => c.id === win.categoryId)?.listName ?? 'its category' };
 }
 
+
+export interface LiveAward {
+  code: string;
+  kind: AwardKind;
+  category: string;
+  season: Season;
+  value: number;
+  count: number;
+  shownUntil: Date;
+}
+
+/** A product's awards that show today: announced, not taken away, within their year. */
+export async function liveAwardsOf(db: Db, listingId: string, now: Date): Promise<LiveAward[]> {
+  const [wins, categories] = await Promise.all([
+    db
+      .select()
+      .from(awardWins)
+      .where(and(eq(awardWins.listingId, listingId), isNull(awardWins.removedAt), gt(awardWins.shownUntil, now)))
+      .orderBy(desc(awardWins.seasonId), asc(awardWins.kind)),
+    allCategories(db),
+  ]);
+  const names = new Map(categories.map((c) => [c.id, c.listName]));
+  return wins.flatMap((w) => {
+    const season = seasonById(w.seasonId);
+    if (!season || w.announceAt > now) return [];
+    return [{ code: w.code, kind: w.kind, category: names.get(w.categoryId) ?? 'its category', season, value: w.value, count: w.count, shownUntil: w.shownUntil }];
+  });
+}
+
+export interface AwardProgress {
+  kind: AwardKind;
+  count: number;
+  min: number;
+  counts: string;
+}
+
+/** Where a product stands against each award's minimum today. The cut-off, and the rest of the rule, decide. */
+export async function awardProgress(db: Db, listingId: string, now: Date): Promise<AwardProgress[]> {
+  const facts = await awardFacts(db, monthsBefore(now, AWARD_RULES.months), now, listingId);
+  return AWARD_KINDS.map((kind) => ({ kind, count: countsToward(kind, facts, now), ...MINIMUM[kind] }));
+}
