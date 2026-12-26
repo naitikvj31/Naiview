@@ -1,8 +1,10 @@
-/** Acting on a review ring (O04): asking, the second trust lead's approval, sending back, and what approving does. */
+/** Acting on a review ring (O04): asking, the second trust lead's approval, sending back, and what approving does, invites paused included (G16). */
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { users } from '../../src/modules/identity/tables';
 import { listings } from '../../src/modules/catalog/tables';
+import { sweepInvites } from '../../src/modules/invites';
+import { invitePauses, reviewLinks } from '../../src/modules/invites/tables';
 import { reviewDecisions, reviewQueue, reviews } from '../../src/modules/reviews/tables';
 import { ringCases } from '../../src/modules/trust/tables';
 import { uuidv7 } from '../../src/platform/crypto';
@@ -22,6 +24,8 @@ let lead2: Browser;
 let admin: Browser;
 const people: { email: string; id: string; b: Browser }[] = [];
 const written: Record<string, string> = {};
+const OWNER = 'riya@patangcrm.example';
+let patang: typeof listings.$inferSelect;
 
 async function addReview(key: string, authorId: string, slug: string, status: 'published' | 'in_review' | 'needs_info') {
   const [l] = await env.deps.db.select({ id: listings.id }).from(listings).where(eq(listings.slug, slug));
@@ -29,7 +33,9 @@ async function addReview(key: string, authorId: string, slug: string, status: 'p
   const id = uuidv7();
   const publicId = id.replace(/-/g, '').slice(-8);
   const at = new Date(env.clock.now.getTime() - DAY);
-  await env.deps.db.insert(reviews).values({ ...base!, id, publicId, authorId, status, ipPrefixHash: NET, deviceHash: null, createdAt: at, publishedAt: status === 'published' ? at : null, publicNote: null });
+  await env.deps.db
+    .insert(reviews)
+    .values({ ...base!, id, publicId, authorId, status, rating: 5, ipPrefixHash: NET, deviceHash: null, createdAt: at, publishedAt: status === 'published' ? at : null, publicNote: null });
   written[key] = publicId;
   return id;
 }
@@ -39,6 +45,7 @@ const ask = (b: Browser, form: Record<string, string> = { lock: 'yes', takeDown:
 
 beforeAll(async () => {
   env = await makeEnv();
+  patang = (await env.deps.db.select().from(listings).where(eq(listings.slug, 'patang-crm')))[0]!;
   for (const [i, name] of ['Ring One', 'Ring Two', 'Ring Three'].entries()) {
     const email = `ring${i}@ringtest.example`;
     const b = new Browser(env);
@@ -67,6 +74,9 @@ describe('acting on a review ring', () => {
     expect(page).toContain('Lock 3 accounts');
     expect(page).toContain('Take down 3 reviews');
     expect(page).toContain('1 waiting won’t be published; 2 published come down with a note on the page; 1 with an appeal waiting is left to the appeal.');
+    // The ring praised Patang CRM, which has a business: its invites can pause, and the asker sees the email's subject.
+    expect(page).toContain(`Pause ${patang.companyName}’s review invites for 30 days`);
+    expect(page).toContain(`“Review invites for ${patang.companyName} are paused until 20 Jan 2027”`);
     const bad = await ask(senior, { ringNote: 'Looks bad.' });
     expect(bad.status).toBe(422);
     const html = await bad.text();
@@ -91,7 +101,7 @@ describe('acting on a review ring', () => {
   });
 
   it('never lets the asker approve, on screen or in the database', async () => {
-    expect((await ask(lead2)).headers.get('location')).toBe(`${PAGE}?done=asked`);
+    expect((await ask(lead2, { lock: 'yes', takeDown: 'yes', pause: 'yes', ringNote: NOTE })).headers.get('location')).toBe(`${PAGE}?done=asked`);
     const page = await (await lead2.get(PAGE)).text();
     expect(page).toContain('You asked, so a trust lead other than you approves it.');
     expect(page).not.toContain('Approve: ');
@@ -107,7 +117,7 @@ describe('acting on a review ring', () => {
     const list = await (await lead.get('/approvals')).text();
     expect(list).toContain('Review ring');
     expect(list).toContain('Cluster N-EEEEEE');
-    expect(list).toContain('Lock 3 accounts and take down their reviews');
+    expect(list).toContain('Lock 3 accounts, take down their reviews and pause a business’s review invites');
     expect(list).toContain(`href="${PAGE}"`);
     expect(list).toMatch(/Approvals<\/span>\s*<span[^>]*>1</);
     expect(await (await admin.get('/approvals')).text()).not.toContain('Review ring');
@@ -118,7 +128,7 @@ describe('acting on a review ring', () => {
     const page = await (await lead.get(PAGE)).text();
     expect(page).toContain('Waiting for a second approver');
     expect(page).toContain(NOTE);
-    expect(page).toContain('Approve: lock 3 accounts and take down 3 reviews</button>');
+    expect(page).toContain(`Approve: lock 3 accounts, take down 3 reviews and pause ${patang.companyName}’s review invites for 30 days</button>`);
     expect((await lead.post(`${PAGE}/ring/approve`, {})).headers.get('location')).toBe(`${PAGE}?done=approved`);
 
     expect(await statusOf('held')).toMatchObject({ status: 'rejected', publicNote: null });
@@ -143,19 +153,49 @@ describe('acting on a review ring', () => {
     expect(removed.text).toContain('/appeals/new?d=D-');
 
     const [c] = await env.deps.db.select().from(ringCases).where(eq(ringCases.state, 'approved'));
-    expect(c!.result).toEqual({ locked: 3, rejected: 1, removed: 2, left: 1 });
+    expect(c!.result).toEqual({ locked: 3, rejected: 1, removed: 2, left: 1, pausedUntil: '2027-01-20T06:00:00.000Z' });
+    const [pause] = await env.deps.db.select().from(invitePauses).where(eq(invitePauses.vendorId, patang.vendorId!));
+    expect(pause).toMatchObject({ listingId: patang.id, until: new Date('2027-01-20T06:00:00.000Z') });
+    expect(pause!.caseId).toMatch(/^S-[0-9A-Z]{6}$/);
+    const g16 = env.mailer.lastTo(OWNER, 'G16')!;
+    expect(g16.subject).toBe(`Review invites for ${patang.companyName} are paused until 20 Jan 2027`);
+    expect(g16.text).toContain(`Reply to this email within 30 days with case ${pause!.caseId}`);
     const trail = await env.deps.db.select().from(auditLog).where(and(eq(auditLog.action, 'trust.ring_approved'), eq(auditLog.target, 'N-EEEEEE')));
     expect(trail).toHaveLength(1);
 
     const after = await (await lead.get(`${PAGE}?done=approved`)).text();
     expect(after).toContain('Approved and done. Each person is told by email and can appeal.');
     expect(after).toContain('Ring acted on');
-    expect(after).toContain('3 accounts locked; 1 waiting review not published; 2 published reviews removed, with a note on the page; 1 review left to its appeal.');
+    expect(after).toContain(
+      `3 accounts locked; 1 waiting review not published; 2 published reviews removed, with a note on the page; 1 review left to its appeal; review invites for ${patang.companyName} paused until 20 Jan 2027.`,
+    );
     expect(after).not.toContain('Act on this ring');
     expect(after).not.toContain('Mark normal</button>');
     expect(await (await lead.get('/clusters')).text()).toContain('No open clusters.');
     expect(await (await lead.get('/clusters?show=ring')).text()).toContain('Ring: acted on');
     expect((await lead.post(`${PAGE}/ring/approve`, {})).headers.get('location')).toBe(`${PAGE}?done=none`);
     expect(await (await lead.get('/approvals')).text()).toContain('Nothing waits for a second person.');
+  });
+
+  it('holds the business’s invites, resends and reminders until the pause ends', async () => {
+    const owner = new Browser(env);
+    await owner.signIn(OWNER, 'business');
+    const base = '/business/listings/patang-crm/invites';
+    expect(await (await owner.get(base)).text()).toContain('Review invites are paused until 20 Jan 2027: our checks linked a group of fake accounts');
+    const refused = await owner.post(base, { first_name: 'Asha', email: 'asha@buyer.example', days: '14', consent: 'yes' });
+    expect(refused.status).toBe(422);
+    expect(await refused.text()).toContain('Review invites are paused until 20 Jan 2027');
+    // A reminder that falls due while paused is dropped.
+    const id = uuidv7();
+    await env.deps.db.insert(reviewLinks).values({
+      id, listingId: patang.id, vendorId: patang.vendorId!, createdBy: uuidv7(), codeHash: `h-${id}`, emailHash: `e-${id}`, emailEnc: await env.deps.keys.encrypt('old@buyer.example'),
+      firstNameEnc: await env.deps.keys.encrypt('Old'), zone: 'Asia/Kolkata', createdAt: new Date(env.clock.now.getTime() - 5 * DAY), expiresAt: new Date(env.clock.now.getTime() + 9 * DAY), remindAt: new Date(env.clock.now.getTime() - 60_000),
+    });
+    const before = env.mailer.sent.length;
+    await sweepInvites(env.deps);
+    expect(env.mailer.sent.slice(before).filter((m) => m.kind === 'E03')).toEqual([]);
+    expect((await env.deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, id)))[0]!.remindedAt).not.toBeNull();
+    env.clock.advance(31 * DAY);
+    expect(await (await owner.get(base)).text()).not.toContain('Review invites are paused');
   });
 });

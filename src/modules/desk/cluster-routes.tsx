@@ -3,17 +3,21 @@
  * leads mark one normal or ask to act on it; a second trust lead approves the action.
  */
 import { Hono } from 'hono';
+import { randomId } from '../../platform/crypto';
 import type { FieldError } from '../../platform/forms';
 import { bool, str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { renderDesk } from '../../views/desk';
+import { emailDate, previewEmail } from '../../views/email/send';
+import { listingById } from '../catalog';
 import { lockAccounts } from '../identity';
+import { INVITE, pauseInvites } from '../invites';
 import { takeDownRing } from '../reviews';
 import { namesOf, requireStaff } from '../staff';
 import { approveRing, askRing, checkClusterNote, checkRingAsk, type ClusterKind, markClusterNormal, RING, sendBackRing } from '../trust';
 import { ClusterPage, type ClusterForm, ClustersPage, RING_DONE } from './cluster-views';
-import { loadClusters, productNames } from './clusters';
+import { helpedBusiness, loadClusters, productNames } from './clusters';
 import { CLUSTER_CLOSERS, DECIDERS, LOCK, shell } from './shell';
 
 const HASH = /^[0-9a-f]{64}$/;
@@ -35,9 +39,17 @@ async function one(c: Ctx, errors?: FieldError[], form?: ClusterForm) {
   if (!key) return c.notFound();
   const found = (await loadClusters(c.var.deps)).find((x) => x.kind === key.kind && x.hash === key.hash);
   if (!found) return c.redirect('/clusters?done=gone', 303);
+  const deps = c.var.deps;
   const role = c.var.staff!.role!;
   const ring = found.ring;
-  const staff = await namesOf(c.var.deps, ring ? [ring.askedBy, ...(ring.decidedBy ? [ring.decidedBy] : [])] : []);
+  const [staff, helped, paused] = await Promise.all([
+    namesOf(deps, ring ? [ring.askedBy, ...(ring.decidedBy ? [ring.decidedBy] : [])] : []),
+    helpedBusiness(deps, found),
+    ring?.pauseFor ? listingById(deps.db, ring.pauseFor) : null,
+  ]);
+  // The subject its owners would get (G16), so the asker sees it before asking.
+  const until = emailDate(new Date(deps.now().getTime() + INVITE.pauseDays * 86_400_000));
+  const pause = helped ? { business: helped.business, subject: previewEmail(deps, { key: 'G16', values: { firstName: 'there', business: helped.business, until, caseId: 'S-XXXXXX' } }).subject } : null;
   const done = c.req.query('done');
   return renderDesk(
     c,
@@ -46,6 +58,8 @@ async function one(c: Ctx, errors?: FieldError[], form?: ClusterForm) {
       c={found}
       names={await productNames(c.var.deps, [found])}
       staff={staff}
+      pause={pause}
+      pausedBusiness={paused?.companyName ?? null}
       me={c.var.staff!.memberId}
       siteUrl={c.var.deps.config.siteUrl}
       canClose={CLUSTER_CLOSERS.includes(role)}
@@ -93,12 +107,12 @@ export function clusterRoutes() {
     const key = keyOf(c);
     if (!key) return c.notFound();
     const body = await c.req.parseBody();
-    const form = { lock: bool(body, 'lock'), takeDown: bool(body, 'takeDown'), ringNote: str(body, 'ringNote', RING.noteMax * 2) };
-    const checked = checkRingAsk({ lock: form.lock, takeDown: form.takeDown, note: form.ringNote });
-    if (!checked.ok) return one(c, checked.errors, form);
+    const form = { lock: bool(body, 'lock'), takeDown: bool(body, 'takeDown'), pause: bool(body, 'pause'), ringNote: str(body, 'ringNote', RING.noteMax * 2) };
     const found = (await loadClusters(c.var.deps)).find((x) => x.kind === key.kind && x.hash === key.hash);
     if (!found) return c.redirect('/clusters?done=gone', 303);
     if (found.state === 'normal' || found.state === 'ring') return c.redirect(key.href, 303);
+    const checked = checkRingAsk({ ...form, note: form.ringNote }, (await helpedBusiness(c.var.deps, found))?.listingId ?? null);
+    if (!checked.ok) return one(c, checked.errors, form);
     const asked = await askRing(c.var.deps, c.var.staff!.memberId, found, checked.value);
     return c.redirect(`${key.href}?done=${asked ? 'asked' : 'waiting'}`, 303);
   });
@@ -110,7 +124,10 @@ export function clusterRoutes() {
     const res = await approveRing(c.var.deps, me, key.kind, key.hash, async (tx, x, now) => {
       const taken = x.takeDown ? await takeDownRing(tx, me, x.reviewIds, x.ref, now) : { rejected: 0, removed: 0, left: 0 };
       const locked = x.lockAccounts ? await lockAccounts(tx, me, x.userIds, LOCK_REASON[key.kind], now) : 0;
-      return { locked, ...taken };
+      // The business as it is now: a product given up since the ask has no one to tell.
+      const l = x.pauseFor ? await listingById(tx, x.pauseFor) : undefined;
+      const until = l?.vendorId ? await pauseInvites(tx, { vendorId: l.vendorId, listingId: l.id, caseId: `S-${randomId(6).toUpperCase()}`, by: me }, now) : null;
+      return { locked, ...taken, ...(until ? { pausedUntil: until.toISOString() } : {}) };
     });
     const done = res.kind === 'done' ? 'approved' : res.kind === 'same-person' ? 'own' : 'none';
     return c.redirect(`${key.href}?done=${done}`, 303);

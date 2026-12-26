@@ -82,6 +82,8 @@ export interface RingResult {
   removed: number;
   /** Reviews with an appeal waiting: the appeal decides them. */
   left: number;
+  /** Until when the helped business's review invites are paused, as an ISO date, when the case asked for it. */
+  pausedUntil?: string;
 }
 
 /**
@@ -96,6 +98,8 @@ export const ringCases = trust.table(
     hash: text('hash').notNull(),
     lockAccounts: boolean('lock_accounts').notNull(),
     takeDown: boolean('take_down').notNull(),
+    /** Pause review invites for the business of this product, the one the ring helped (G16). */
+    pauseFor: uuid('pause_for'),
     note: text('note').notNull(),
     userIds: jsonb('user_ids').notNull().$type<string[]>(),
     reviewIds: jsonb('review_ids').notNull().$type<string[]>(),
@@ -109,7 +113,7 @@ export const ringCases = trust.table(
   (t) => [
     check('ring_cases_kind_ck', sql`${t.kind} in ('network','device')`),
     check('ring_cases_state_ck', sql`${t.state} in ('waiting','approved','sent_back')`),
-    check('ring_cases_act_ck', sql`${t.lockAccounts} or ${t.takeDown}`),
+    check('ring_cases_act_ck', sql`${t.lockAccounts} or ${t.takeDown} or ${t.pauseFor} is not null`),
     check('ring_cases_decided_ck', sql`(${t.state} = 'waiting') = (${t.decidedBy} is null)`),
     // Kept by the database too, so no screen can let the asker approve their own.
     check('ring_cases_two_people_ck', sql`${t.state} <> 'approved' or ${t.decidedBy} <> ${t.askedBy}`),

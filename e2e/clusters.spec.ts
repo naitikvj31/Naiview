@@ -94,6 +94,10 @@ test('a review ring is acted on only after a second trust lead approves (O04)', 
   await row.getByRole('link', { name: ref }).click();
   const act = page.getByRole('region', { name: 'Act on this ring' });
   await expect(act).toContainText('3 waiting won’t be published');
+  // The ring praised Saral Books, which has a business: pausing its invites is offered, with the email its owners would get.
+  // Not chosen here: other tests send that business's invites.
+  await expect(act).toContainText(/Pause .+’s review invites for 30 days/);
+  await expect(act).toContainText(/“Review invites for .+ are paused until \d{1,2} [A-Z][a-z]{2} \d{4}”/);
   await checkPage(page);
   await act.getByRole('button', { name: 'Ask for approval' }).click();
   await expect(page.getByText('Choose at least one action.')).toBeVisible();

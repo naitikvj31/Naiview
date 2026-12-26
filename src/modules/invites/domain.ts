@@ -26,6 +26,8 @@ export const INVITE = {
   remindHours: [10, 19] as const,
   /** Open invites listed on the person's reviews page. More than this is rare: each business sends one per person. */
   waitingShown: 10,
+  /** A review ring helped the business: no invites for this long (O04, G16). */
+  pauseDays: 30,
 } as const;
 
 /** 15 random bytes, base64url: 20 characters. */
@@ -45,6 +47,7 @@ export const MSG = {
   stopped: 'This person asked not to get review invites from NaiView, so we won’t send one.',
   tooMany: 'This person can’t get another invite this month. Nobody gets more than 2 in 30 days.',
   none: (until: string) => `You’ve used this month’s invites. More on ${until}.`,
+  paused: (until: string) => `Review invites are paused until ${until}: our checks linked a group of fake accounts to reviews of your products. Your page and reviews stay up.`,
   fileEmpty: 'Choose a CSV file.',
   fileBig: 'The file is over 500 KB. Split it and check each part.',
   fileType: 'Choose a CSV file. To use an Excel file, save it as CSV first.',

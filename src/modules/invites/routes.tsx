@@ -15,6 +15,7 @@ import { qrSvg } from '../../platform/qr';
 import { currentZone } from '../../platform/zone';
 import { asForm, checkEmail, checkMessage, checkWording, cleanFirstName, CODE, fillMessage, INVITE, LINK_ID, type MessageForm, MSG, type PrintLang, starterMessage } from './domain';
 import { MessagePage } from './message-views';
+import { invitesPausedUntil } from './pauses';
 import { type Design, PrintKitPage, PrintSheetPage } from './print-views';
 import * as svc from './service';
 import { isShareCode, shareOpen, shareRoutes, shareStart } from './share-routes';
@@ -70,7 +71,12 @@ export function invitesRoutes() {
   async function page(c: Ctx, t: Team, o: { form?: OneForm; errors?: FieldError[]; refused?: string; fileError?: string; flash?: string }, status: Status = 200) {
     const deps = c.var.deps;
     const now = deps.now();
-    const [links, stats, use] = await Promise.all([svc.linksOf(deps, t.listing.id), svc.statsOf(deps.db, t.listing.id, now), svc.monthUse(deps.db, t.owner.vendorId, now)]);
+    const [links, stats, use, paused] = await Promise.all([
+      svc.linksOf(deps, t.listing.id),
+      svc.statsOf(deps.db, t.listing.id, now),
+      svc.monthUse(deps.db, t.owner.vendorId, now),
+      invitesPausedUntil(deps.db, t.owner.vendorId, now),
+    ]);
     return render(
       c,
       { ...NOINDEX, title: `Invite customers to review ${t.listing.name} | NaiView`, area: 'business' },
@@ -80,6 +86,7 @@ export function invitesRoutes() {
         links={links}
         stats={stats}
         use={use}
+        paused={paused}
         form={o.form ?? BLANK}
         errors={o.errors ?? []}
         refused={o.refused}

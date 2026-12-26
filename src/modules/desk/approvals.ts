@@ -11,8 +11,16 @@ import { LOCK } from './shell';
 /** `only`: the roles that can approve it, when not every approver can. */
 type Waiting = Omit<Approval, 'by' | 'mine'> & { by: string; only?: readonly StaffRole[] };
 
-const ringWhat = (lock: boolean, takeDown: boolean, accounts: number, reviews: number) =>
-  lock && takeDown ? `Lock ${plural(accounts, 'account')} and take down their reviews` : lock ? `Lock ${plural(accounts, 'account')}` : `Take down ${plural(reviews, 'review')}`;
+const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+const ringWhat = (g: { lockAccounts: boolean; takeDown: boolean; pauseFor: string | null; userIds: string[]; reviewIds: string[] }) => {
+  const parts = [
+    g.lockAccounts ? `lock ${plural(g.userIds.length, 'account')}` : null,
+    g.takeDown ? (g.lockAccounts ? 'take down their reviews' : `take down ${plural(g.reviewIds.length, 'review')}`) : null,
+    g.pauseFor ? 'pause a business’s review invites' : null,
+  ].filter((p): p is string => !!p);
+  const s = LIST.format(parts);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 
 async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting[]> {
   const [draft, legal, rings] = await Promise.all([awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db)]);
@@ -26,7 +34,7 @@ async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting
   }));
   if (draft) items.push({ ref: `Awards ${draft.season.label}`, kind: 'Award season', what: `The winners list for ${draft.season.label}`, by: draft.builtBy, at: draft.builtAt, href: '/awards' });
   for (const g of rings) {
-    const what = ringWhat(g.lockAccounts, g.takeDown, g.userIds.length, g.reviewIds.length);
+    const what = ringWhat(g);
     items.push({ ref: `Cluster ${clusterRef(g.kind, g.hash)}`, kind: 'Review ring', what, by: g.askedBy, at: g.askedAt, href: `/clusters/${g.kind}/${g.hash}`, only: LOCK });
   }
   return items.filter((a) => !a.only || a.only.includes(role));

@@ -180,3 +180,17 @@ export const shareLinkReviews = invites.table(
   },
   (t) => [index('share_link_reviews_link_idx').on(t.linkId, t.at)],
 );
+
+/**
+ * A business whose review invites are paused, because a review ring helped one of its products (O04, G16). New invites,
+ * resends and reminders wait until then; links already sent still open, and review links and QR codes keep working.
+ */
+export const invitePauses = invites.table('pauses', {
+  vendorId: uuid('vendor_id').primaryKey(),
+  /** The product the ring helped: its company name is the one the owners read. */
+  listingId: uuid('listing_id').notNull(),
+  until: ts('until').notNull(),
+  caseId: text('case_id').notNull(),
+  createdBy: uuid('created_by').notNull(),
+  createdAt: ts('created_at').notNull(),
+});

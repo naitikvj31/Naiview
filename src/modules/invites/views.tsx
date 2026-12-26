@@ -5,7 +5,7 @@ import { formatDate, num, plural } from '../../platform/text';
 import { StatusPage } from '../../views/errors';
 import { Alert, Button, Card, Checkbox, Chip, CsrfField, errFor, ErrorSummary, Icon, type IconName, LinkButton, LogoTile, SelectField, Stat, TextField, type Tone } from '../../views/ui';
 import type { ListingRow } from '../catalog';
-import { INVITE } from './domain';
+import { INVITE, MSG } from './domain';
 import type { Check, LinkView } from './service';
 
 const STATUS: Record<LinkView['status'], [string, Tone]> = {
@@ -54,6 +54,8 @@ export function InvitesPage(props: {
   links: LinkView[];
   stats: { sent: number; opened: number; used: number; ended: number };
   use: { left: number; next: Date };
+  /** Until when a review ring's pause stops new invites (O04). */
+  paused: Date | null;
   form: OneForm;
   errors: FieldError[];
   refused?: string;
@@ -85,6 +87,10 @@ export function InvitesPage(props: {
       {props.refused ? (
         <Alert tone="bad" role="alert">
           {props.refused}
+        </Alert>
+      ) : props.paused ? (
+        <Alert tone="warn" title="Review invites are paused">
+          {MSG.paused(formatDate(props.paused))}
         </Alert>
       ) : null}
       <Alert tone="info">

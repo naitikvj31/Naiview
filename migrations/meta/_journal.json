@@ -407,6 +407,13 @@
       "when": 1798312623396,
       "tag": "0057_ring_cases",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798313746061,
+      "tag": "0058_invite_pauses",
+      "breakpoints": true
     }
   ]
 }

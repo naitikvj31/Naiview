@@ -301,16 +301,17 @@ const G15 = define({
 
 const G16 = define({
   ...sanction('G16', 'Invites paused for 30 days', 'A fraud ring helped the business'),
-  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', until: '20 Jan 2027', appealPath: '/appeals/new?c=S-7H3Q', caseId: 'S-7H3Q' },
-  build: (v, ctx) => ({
+  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', until: '20 Jan 2027', caseId: 'S-7H3Q' },
+  build: (v) => ({
     stream: 'trust',
     subject: `Review invites for ${v.business} are paused until ${v.until}`,
     preheader: 'Your page and reviews stay up.',
     blocks: [
       { kind: 'h', text: 'Your review invites are paused' },
       { kind: 'p', text: md`Hi ${v.firstName}, our checks linked a group of fake accounts to reviews of ${v.business}, so we’ve paused your review invites until ${v.until}.` },
-      { kind: 'p', text: 'Your page and published reviews stay up, and you can still reply.' },
-      appeal(ctx, v.appealPath),
+      { kind: 'p', text: 'Your page and published reviews stay up, and you can still reply. Review links and QR codes keep working.' },
+      // Like G19: no appeal page for a business case yet, so a reply carries it.
+      { kind: 'p', text: md`Think we got this wrong? Reply to this email within 30 days with case ${v.caseId}. Someone who wasn’t involved will decide within 5 working days.` },
       sign(`Case ${v.caseId}`),
     ],
   }),

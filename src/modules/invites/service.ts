@@ -11,8 +11,9 @@ import { isListed, listingById, type ListingRow, listingsByIds } from '../catalo
 import { emailKey, emailKeyOf, recipientOf } from '../identity';
 import { countLive, markInvited } from '../reviews';
 import { checkMessage, type Customer, daytimeIn, fillMessage, INVITE, type Message, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
+import { invitesPausedUntil, pauseHandlers } from './pauses';
 import { attachReview, endShareLinks, shareById } from './share-service';
-import { inviteBatches, inviteMessages, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
+import { inviteBatches, inviteMessages, invitePauses, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
 
 const DAY = 86_400_000;
 export type LinkRow = typeof reviewLinks.$inferSelect;
@@ -160,6 +161,8 @@ export type InviteResult = { kind: 'sent' } | { kind: 'refused'; message: string
 /** One customer, from the form. */
 export async function inviteOne(deps: Deps, o: Owner, person: Customer, days: number): Promise<InviteResult> {
   const now = deps.now();
+  const paused = await invitesPausedUntil(deps.db, o.vendorId, now);
+  if (paused) return { kind: 'refused', message: MSG.paused(emailDate(paused)) };
   const hash = await emailKey(deps, person.email);
   const use = await monthUse(deps.db, o.vendorId, now);
   if (use.left < 1) return { kind: 'refused', message: MSG.none(emailDate(use.next)) };
@@ -307,6 +310,8 @@ export async function draftCheck(deps: Deps, o: Owner, id: string): Promise<Chec
 export async function sendDraft(deps: Deps, o: Owner, id: string): Promise<{ kind: 'sent'; count: number } | { kind: 'gone' } | { kind: 'refused'; message: string }> {
   const d = await openDraft(deps, o, id);
   if (!d) return (await sentBefore(deps, o, id)) ? { kind: 'sent', count: 0 } : { kind: 'gone' };
+  const paused = await invitesPausedUntil(deps.db, o.vendorId, deps.now());
+  if (paused) return { kind: 'refused', message: MSG.paused(emailDate(paused)) };
   const s = await sortOut(deps, o, d.customers);
   if (s.use.left < 1) return { kind: 'refused', message: MSG.none(emailDate(s.use.next)) };
   if (!s.ready.length) return { kind: 'refused', message: MSG.fileNothing };
@@ -429,6 +434,8 @@ export async function resend(deps: Deps, o: Owner, id: string): Promise<InviteRe
   const link = await linkOfListing(deps.db, o.listing.id, id);
   if (!link || shownStatus(link, now) === 'ended' || link.status !== 'open' || !link.emailHash) return null;
   if (link.resends >= INVITE.resendsMax) return { kind: 'refused', message: 'This invite has been sent twice, the most it can be.' };
+  const paused = await invitesPausedUntil(deps.db, o.vendorId, now);
+  if (paused) return { kind: 'refused', message: MSG.paused(emailDate(paused)) };
   const { stopped, full } = await blocked(deps.db, [link.emailHash], now);
   if (stopped.has(link.emailHash)) return { kind: 'refused', message: MSG.stopped };
   if (full.has(link.emailHash)) return { kind: 'refused', message: MSG.tooMany };
@@ -628,6 +635,7 @@ async function messageFor(deps: Deps, link: LinkRow, draft: unknown): Promise<Pi
 }
 
 export const invitesHandlers: Record<string, Handler> = {
+  ...pauseHandlers,
   'invite.send': async (deps, p) => {
     const [link] = await deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, String(p.linkId))).limit(1);
     if (!link || !link.emailEnc || !link.firstNameEnc || (link.status !== 'open' && !link.test)) return;
@@ -716,9 +724,11 @@ export async function sweepInvites(deps: Deps): Promise<Record<string, number>> 
       .where(and(dueNow, inArray(reviewLinks.zone, zones)))
       .limit(500);
     const { stopped, full } = await blocked(db, due.map((l) => l.emailHash!).filter(Boolean), now);
+    const paused = new Set((await db.select({ v: invitePauses.vendorId }).from(invitePauses).where(gt(invitePauses.until, now))).map((r) => r.v));
     for (const link of due) {
       const h = link.emailHash;
-      if (!h || stopped.has(h) || full.has(h)) {
+      // A paused business's reminder is dropped, not kept for later: the invite was sent before the ring was found.
+      if (!h || stopped.has(h) || full.has(h) || paused.has(link.vendorId)) {
         await db.update(reviewLinks).set({ remindedAt: now }).where(eq(reviewLinks.id, link.id));
         continue;
       }

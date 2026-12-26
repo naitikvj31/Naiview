@@ -18,16 +18,20 @@ export type RingCase = typeof ringCases.$inferSelect;
 export interface RingAsk {
   lock: boolean;
   takeDown: boolean;
+  /** The product whose business's invites pause, or null. */
+  pauseFor: string | null;
   note: string;
 }
 
-export function checkRingAsk(f: { lock: boolean; takeDown: boolean; note: string }): { ok: true; value: RingAsk } | { ok: false; errors: FieldError[] } {
+/** `helped`: the product the ring helped, when it has a business whose invites can pause. */
+export function checkRingAsk(f: { lock: boolean; takeDown: boolean; pause: boolean; note: string }, helped: string | null): { ok: true; value: RingAsk } | { ok: false; errors: FieldError[] } {
   const errors: FieldError[] = [];
-  if (!f.lock && !f.takeDown) errors.push({ field: 'act', message: 'Choose at least one action.' });
+  const pauseFor = f.pause ? helped : null;
+  if (!f.lock && !f.takeDown && !pauseFor) errors.push({ field: 'act', message: 'Choose at least one action.' });
   const note = f.note.trim();
   const n = charCount(note);
   if (n < RING.noteMin || n > RING.noteMax) errors.push({ field: 'ringNote', message: `Write ${RING.noteMin} to ${num(RING.noteMax)} characters on why this is a ring. You have ${num(n)}.` });
-  return errors.length ? { ok: false, errors } : { ok: true, value: { lock: f.lock, takeDown: f.takeDown, note } };
+  return errors.length ? { ok: false, errors } : { ok: true, value: { lock: f.lock, takeDown: f.takeDown, pauseFor, note } };
 }
 
 /** False when a case already waits for this cluster: one at a time. */
@@ -37,11 +41,11 @@ export async function askRing(deps: Pick<Deps, 'db' | 'now'>, staffId: string, c
   return deps.db.transaction(async (tx) => {
     const [row] = await tx
       .insert(ringCases)
-      .values({ id: uuidv7(now.getTime()), kind: c.kind, hash: c.hash, lockAccounts: a.lock, takeDown: a.takeDown, note: a.note, userIds, reviewIds: c.reviews.map((r) => r.publicId), askedBy: staffId, askedAt: now })
+      .values({ id: uuidv7(now.getTime()), kind: c.kind, hash: c.hash, lockAccounts: a.lock, takeDown: a.takeDown, pauseFor: a.pauseFor, note: a.note, userIds, reviewIds: c.reviews.map((r) => r.publicId), askedBy: staffId, askedAt: now })
       .onConflictDoNothing()
       .returning({ id: ringCases.id });
     if (!row) return false;
-    await audit(tx, { actorKind: 'staff', actorId: staffId, action: 'trust.ring_asked', target: c.ref, detail: { lock: a.lock, takeDown: a.takeDown, accounts: userIds.length, reviews: c.reviews.length } }, now);
+    await audit(tx, { actorKind: 'staff', actorId: staffId, action: 'trust.ring_asked', target: c.ref, detail: { lock: a.lock, takeDown: a.takeDown, pause: !!a.pauseFor, accounts: userIds.length, reviews: c.reviews.length } }, now);
     return true;
   });
 }

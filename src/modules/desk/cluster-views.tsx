@@ -11,8 +11,14 @@ export interface ClusterForm {
   note?: string;
   lock?: boolean;
   takeDown?: boolean;
+  pause?: boolean;
   ringNote?: string;
 }
+
+/** The business a ring helped, and the subject of the email its owners would get (G16). */
+type Pause = { business: string; subject: string } | null;
+
+const and = (parts: (string | null)[]) => new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(parts.filter((p): p is string => !!p));
 
 /** After a ring action, by the `done` in the address. */
 export const RING_DONE = {
@@ -36,18 +42,22 @@ function canTakeDown(c: Cluster, only?: string[]) {
   return { waiting: free.filter((r) => WAITING.has(r.status)).length, shown: free.filter((r) => SHOWN.has(r.status)).length, appealing: open.length - free.length };
 }
 
-function askText(lock: boolean, takeDown: boolean, accounts: number, reviews: number): string {
-  const parts = [lock ? `lock ${plural(accounts, 'account')}` : null, takeDown ? `take down ${plural(reviews, 'review')}` : null].filter(Boolean);
-  return parts.join(' and ');
+function askText(ring: { lockAccounts: boolean; takeDown: boolean; pauseFor: string | null }, accounts: number, reviews: number, business: string | null): string {
+  return and([
+    ring.lockAccounts ? `lock ${plural(accounts, 'account')}` : null,
+    ring.takeDown ? `take down ${plural(reviews, 'review')}` : null,
+    ring.pauseFor ? `pause ${business ?? 'the business'}’s review invites for 30 days` : null,
+  ]);
 }
 
-function resultText(r: RingResult | null): string {
+function resultText(r: RingResult | null, business: string | null): string {
   if (!r) return '';
   const parts = [
     r.locked ? `${plural(r.locked, 'account')} locked` : null,
     r.rejected ? `${plural(r.rejected, 'waiting review')} not published` : null,
     r.removed ? `${plural(r.removed, 'published review')} removed, with a note on the page` : null,
     r.left ? `${plural(r.left, 'review')} left to its appeal` : null,
+    r.pausedUntil ? `review invites for ${business ?? 'the business'} paused until ${formatDate(new Date(r.pausedUntil))}` : null,
   ].filter(Boolean);
   return parts.length ? `${parts.join('; ')}.` : 'Nothing was left to change: the accounts and reviews were already dealt with.';
 }
@@ -230,7 +240,7 @@ export function ClustersPage(props: { clusters: Cluster[]; names: Names; show: '
   );
 }
 
-function ActedOn(props: { ring: RingCase; who: (id: string | null) => string; kind: string }) {
+function ActedOn(props: { ring: RingCase; who: (id: string | null) => string; kind: string; business: string | null }) {
   const { ring, who } = props;
   return (
     <Card label="Ring acted on">
@@ -240,7 +250,7 @@ function ActedOn(props: { ring: RingCase; who: (id: string | null) => string; ki
           ['Asked by', `${who(ring.askedBy)}, ${formatMoment(ring.askedAt)}`],
           ['Approved by', `${who(ring.decidedBy)}, ${formatMoment(ring.decidedAt!)}`],
           ['Why', ring.note],
-          ['Done', resultText(ring.result)],
+          ['Done', resultText(ring.result, props.business)],
         ]}
       />
       <p class="small">Each person was told by email and can appeal. A review from this {props.kind} after now opens the cluster again.</p>
@@ -248,10 +258,10 @@ function ActedOn(props: { ring: RingCase; who: (id: string | null) => string; ki
   );
 }
 
-function Waiting(props: { c: Cluster; ring: RingCase; who: (id: string | null) => string; mine: boolean; canApprove: boolean; csrf: string; now: Date }) {
+function Waiting(props: { c: Cluster; ring: RingCase; who: (id: string | null) => string; mine: boolean; canApprove: boolean; csrf: string; now: Date; business: string | null }) {
   const { c, ring } = props;
   const n = canTakeDown(c, ring.reviewIds);
-  const what = askText(ring.lockAccounts, ring.takeDown, ring.userIds.length, n.waiting + n.shown);
+  const what = askText(ring, ring.userIds.length, n.waiting + n.shown, props.business);
   const href = `/clusters/${c.kind}/${c.hash}/ring`;
   return (
     <Card label="Waiting for a second approver">
@@ -288,7 +298,7 @@ function Waiting(props: { c: Cluster; ring: RingCase; who: (id: string | null) =
   );
 }
 
-function AskRing(props: { c: Cluster; who: (id: string | null) => string; csrf: string; form?: ClusterForm; err: (f: string) => string | undefined }) {
+function AskRing(props: { c: Cluster; who: (id: string | null) => string; csrf: string; form?: ClusterForm; err: (f: string) => string | undefined; pause: Pause }) {
   const { c, form, err } = props;
   const n = canTakeDown(c);
   const sentBack = c.ring?.state === 'sent_back' ? c.ring : null;
@@ -328,6 +338,16 @@ function AskRing(props: { c: Cluster; who: (id: string | null) => string; csrf: 
               </span>
             </label>
           ) : null}
+          {props.pause ? (
+            <label class="check">
+              <input type="checkbox" name="pause" value="yes" checked={form?.pause} />
+              <span>
+                <span class="strong">Pause {props.pause.business}’s review invites for 30 days</span>
+                <br />
+                <span class="small">The ring helped its product. Its owners get an email: “{props.pause.subject}”. Review links and QR codes keep working.</span>
+              </span>
+            </label>
+          ) : null}
           {err('act') ? (
             <span class="err" id="e-act">
               <Icon name="alert" size={14} />
@@ -348,6 +368,9 @@ export function ClusterPage(props: {
   c: Cluster;
   names: Names;
   staff: Map<string, string>;
+  pause: Pause;
+  /** The business a ring case pauses, or paused, by its company name. */
+  pausedBusiness: string | null;
   me: string;
   siteUrl: string;
   canClose: boolean;
@@ -441,9 +464,11 @@ export function ClusterPage(props: {
           </table>
         </div>
       </Card>
-      {c.state === 'ring' && c.ring ? <ActedOn ring={c.ring} who={who} kind={c.kind} /> : null}
-      {open && waiting ? <Waiting c={c} ring={waiting} who={who} mine={waiting.askedBy === props.me} canApprove={props.canApprove} csrf={props.csrf} now={props.now} /> : null}
-      {open && !waiting && props.canClose ? <AskRing c={c} who={who} csrf={props.csrf} form={props.form} err={err} /> : null}
+      {c.state === 'ring' && c.ring ? <ActedOn ring={c.ring} who={who} kind={c.kind} business={props.pausedBusiness} /> : null}
+      {open && waiting ? (
+        <Waiting c={c} ring={waiting} who={who} mine={waiting.askedBy === props.me} canApprove={props.canApprove} csrf={props.csrf} now={props.now} business={props.pausedBusiness} />
+      ) : null}
+      {open && !waiting && props.canClose ? <AskRing c={c} who={who} csrf={props.csrf} form={props.form} err={err} pause={props.pause} /> : null}
       {!open || waiting ? null : props.canClose ? (
         <Card label="Mark as normal">
           <h2 class="h2">Mark as normal</h2>

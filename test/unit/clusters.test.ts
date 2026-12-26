@@ -68,7 +68,7 @@ describe('clusters', () => {
   it('closes as acted on once a ring case is approved, until a newer review; the newer of a note and an approval wins (O04)', () => {
     const rows = [r({ author: 'a', listing: 'x', day: 1 }), r({ author: 'b', listing: 'x', day: 2 }), r({ author: 'c', listing: 'y', day: 3 })];
     const ring = (o: Partial<RingCase>): RingCase => ({
-      id: 'r1', kind: 'network', hash: NET, lockAccounts: true, takeDown: true, note: 'n', userIds: [], reviewIds: [], state: 'waiting',
+      id: 'r1', kind: 'network', hash: NET, lockAccounts: true, takeDown: true, pauseFor: null, note: 'n', userIds: [], reviewIds: [], state: 'waiting',
       askedBy: 's1', askedAt: new Date(T0), decidedBy: null, decidedAt: null, result: null, ...o,
     });
     expect(findClusters(rows, [], [ring({})])[0]).toMatchObject({ state: 'look', ring: { state: 'waiting' } });
@@ -82,15 +82,17 @@ describe('clusters', () => {
   });
 
   it('asks a ring action for at least one action and a reason of 20 to 1,000 characters', () => {
-    expect(checkRingAsk({ lock: false, takeDown: false, note: 'short' })).toEqual({
+    expect(checkRingAsk({ lock: false, takeDown: false, pause: true, note: 'short' }, null)).toEqual({
       ok: false,
       errors: [
         { field: 'act', message: 'Choose at least one action.' },
         { field: 'ringNote', message: 'Write 20 to 1,000 characters on why this is a ring. You have 5.' },
       ],
     });
-    expect(checkRingAsk({ lock: false, takeDown: true, note: `  ${'x'.repeat(20)}  ` })).toEqual({ ok: true, value: { lock: false, takeDown: true, note: 'x'.repeat(20) } });
-    expect(checkRingAsk({ lock: true, takeDown: false, note: 'x'.repeat(1001) }).ok).toBe(false);
+    expect(checkRingAsk({ lock: false, takeDown: true, pause: false, note: `  ${'x'.repeat(20)}  ` }, 'l1')).toEqual({ ok: true, value: { lock: false, takeDown: true, pauseFor: null, note: 'x'.repeat(20) } });
+    // Pausing alone is an action, but only when the ring helped a product with a business.
+    expect(checkRingAsk({ lock: false, takeDown: false, pause: true, note: 'x'.repeat(20) }, 'l1')).toMatchObject({ ok: true, value: { pauseFor: 'l1' } });
+    expect(checkRingAsk({ lock: true, takeDown: false, pause: false, note: 'x'.repeat(1001) }, null).ok).toBe(false);
   });
 
   it('puts the ones to look at first, then the most accounts', () => {
