@@ -32,21 +32,21 @@ describe('who runs the team', () => {
 
 describe('checkTeamInvite', () => {
   it('tidies the name and address', () => {
-    expect(checkTeamInvite(form, 'patangcrm.example')).toEqual({ ok: true, value: { firstName: 'Priya Menon', email: 'priya@patangcrm.example', role: 'editor' } });
-    expect(checkTeamInvite({ ...form, firstName: 'José' }, 'patangcrm.example').ok).toBe(true);
-    expect(checkTeamInvite({ ...form, firstName: 'प्रिया' }, 'patangcrm.example').ok).toBe(true);
+    expect(checkTeamInvite(form, ['patangcrm.example'])).toEqual({ ok: true, value: { firstName: 'Priya Menon', email: 'priya@patangcrm.example', role: 'editor' } });
+    expect(checkTeamInvite({ ...form, firstName: 'José' }, ['patangcrm.example']).ok).toBe(true);
+    expect(checkTeamInvite({ ...form, firstName: 'प्रिया' }, ['patangcrm.example']).ok).toBe(true);
   });
 
   it('refuses personal, other and look-alike addresses', () => {
     for (const email of ['priya@gmail.com', 'priya@other.example', 'priya@patangcrm.example.evil.example', 'priya', '']) {
-      const r = checkTeamInvite({ ...form, email }, 'patangcrm.example');
+      const r = checkTeamInvite({ ...form, email }, ['patangcrm.example']);
       expect(r.ok, email).toBe(false);
     }
   });
 
   it('refuses the owner role, unknown roles, and names with links or digits', () => {
-    for (const role of ['owner', 'boss', '']) expect(checkTeamInvite({ ...form, role }, 'patangcrm.example').ok, role).toBe(false);
-    for (const firstName of ['', 'P1', 'priya.example/x', '<b>', 'a'.repeat(41)]) expect(checkTeamInvite({ ...form, firstName }, 'patangcrm.example').ok, firstName).toBe(false);
+    for (const role of ['owner', 'boss', '']) expect(checkTeamInvite({ ...form, role }, ['patangcrm.example']).ok, role).toBe(false);
+    for (const firstName of ['', 'P1', 'priya.example/x', '<b>', 'a'.repeat(41)]) expect(checkTeamInvite({ ...form, firstName }, ['patangcrm.example']).ok, firstName).toBe(false);
   });
 });
 

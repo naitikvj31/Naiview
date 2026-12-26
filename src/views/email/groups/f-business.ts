@@ -203,24 +203,24 @@ const F12 = define({
 });
 
 const F13 = define({
-  ...row('F13', 'Domain check failing', 'Later', 'Owner', 'The DNS record is not found for 72 hours'),
-  sample: { ...OWNER, domain: 'brightdesk.example', record: 'naiview-verify=7c21e9a4b0' },
+  ...row('F13', 'Domain check failing', 'Now', 'Owners', 'The DNS record is not found for 72 hours'),
+  sample: { firstName: OWNER.firstName, business: OWNER.business, domain: 'brightdesk.example', record: 'naiview-verify=7c21e9a4b05d3f18e620' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `We can’t find the NaiView record on ${v.domain}`,
-    preheader: 'Put it back to keep your domain verified.',
+    preheader: 'Add it, then check again.',
     blocks: [
       { kind: 'h', text: 'Your domain check is failing' },
-      { kind: 'p', text: md`Hi ${v.firstName}, for 72 hours our checks haven’t found the DNS record that proves ${v.business} owns ${v.domain}. Put it back to keep the domain verified.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, for 72 hours our checks haven’t found the DNS record that proves ${v.business} owns ${v.domain}. Until it’s there, people at ${v.domain} can’t ask to join or be invited.` },
       { kind: 'facts', rows: [['Type', 'TXT'], ['Name', v.domain], ['Value', v.record]] },
-      { kind: 'button', label: 'Check again', href: at(ctx.siteUrl, '/business/domain') },
+      { kind: 'button', label: 'Check again', href: at(ctx.siteUrl, '/business/security') },
     ],
   }),
 });
 
 const F14 = define({
-  ...row('F14', 'Security settings changed', 'Later', 'Both owners', 'Single sign-on, network or two-step rules saved'),
-  sample: { ...OWNER, by: 'Priya Menon', when: '21 Dec 2026, 11:20 am IST', change: 'Two-step sign-in is now required for everyone' },
+  ...row('F14', 'Security settings changed', 'Now', 'Owners', 'Company domains, two-step or session rules saved'),
+  sample: { firstName: OWNER.firstName, business: OWNER.business, by: 'Priya Menon', when: '21 Dec 2026, 11:20 am IST', change: 'Two-step sign-in is now required for everyone' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: `Security settings changed for ${v.business}`,

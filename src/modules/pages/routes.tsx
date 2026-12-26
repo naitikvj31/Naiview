@@ -111,6 +111,7 @@ export function pageRoutes() {
           <li>Downloading your data, deleting your account, adding a first password or adding a passkey needs a fresh code from your inbox, even when you’re signed in.</li>
           <li>When someone signs in to your account from a new browser, we email you, with a link that signs out every device.</li>
           <li>You can turn on two-step sign-in, with a passkey or an authenticator app, plus 10 backup codes. A new browser then needs it after the email code or password, and turning it off or removing a passkey asks for it again.</li>
+          <li>A business’s owner can ask everyone on its team for two-step sign-in and limit how long they stay signed in. Business domains are proved with a DNS record. Each change needs the owner’s second step and is emailed to the owners.</li>
           <li>Emails and proof files are stored encrypted; session tokens are stored only as secure hashes.</li>
           <li>All traffic uses HTTPS. Pages block inline scripts with a strict content policy.</li>
           <li>Certifications such as ISO 27001 and SOC 2 are planned, not yet held.</li>

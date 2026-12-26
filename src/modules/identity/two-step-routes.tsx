@@ -70,6 +70,8 @@ export async function businessSecondStep(c: Ctx, graceFrom: Date, back: string):
   return now.getTime() < businessGraceEnds(graceFrom).getTime() ? null : c.redirect('/account/two-step?need=business', 303);
 }
 
+const NEEDS = ['business', 'company'] as const;
+
 export const businessGraceEnds = (graceFrom: Date) => new Date(graceFrom.getTime() + TWO_STEP.graceDays * DAY);
 /** Sends the person to give their second step for one change. */
 export const askSecondStep = (c: Ctx, act: Act) => c.redirect(`/account/two-step/check?do=${encodeURIComponent(act)}`, 303);
@@ -95,7 +97,7 @@ export function twoStepRoutes() {
 
   const mainPage = async (c: Ctx, error?: string) => {
     const view = await twoStepView(c.var.deps, c.var.viewer!.id);
-    return render(c, META, <TwoStepPage view={view} flash={DONE[c.req.query('done') ?? '']} needed={c.req.query('need') === 'business'} error={error} csrf={csrfToken(c)} />, error ? 422 : 200);
+    return render(c, META, <TwoStepPage view={view} flash={DONE[c.req.query('done') ?? '']} needed={NEEDS.find((n) => n === c.req.query('need'))} error={error} csrf={csrfToken(c)} />, error ? 422 : 200);
   };
 
   r.get('/account/two-step', requireViewer(), (c) => mainPage(c));

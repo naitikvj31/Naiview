@@ -30,7 +30,9 @@ describe('sign-in rules', () => {
     expect(page).toContain(`${EMAIL_DOMAIN_LISTS.free.length} free email services`);
     for (const d of ['gmail.com', 'rediffmail.com', 'mailinator.com']) expect(page).toContain(d);
     // What isn't built says so, instead of a switch that does nothing.
-    expect(page.match(/Not built/g)?.length).toBe(2);
+    expect(page.match(/Not built/g)?.length).toBe(1);
+    expect(page).toContain('Optional: a passkey or an authenticator app, with 10 backup codes');
+    expect(page).toContain('An owner can set 1 to 30 days, and a sign-out after 15 to 240 minutes without activity');
     expect(page).not.toMatch(/<form[^>]*sign-in-rules/);
     const lead = await deskBrowser(env, 'ravi', 'Ravi Iyer', 'trust_lead');
     expect((await lead.get('/sign-in-rules')).status).toBe(200);

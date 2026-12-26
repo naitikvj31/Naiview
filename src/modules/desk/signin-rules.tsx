@@ -8,7 +8,8 @@ import { HUMAN } from '../../platform/human';
 import { EMAIL_DOMAIN_LISTS, plural } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
 import { Card, Chip, KeyValue } from '../../views/ui';
-import { CONFIRM, EMAIL_CHANGE, OTP, PASSWORD, SESSION_DAYS } from '../identity';
+import { CONFIRM, EMAIL_CHANGE, OTP, PASSWORD, SESSION_DAYS, TWO_STEP } from '../identity';
+import { SECURITY } from '../vendors';
 import { requireStaff, STAFF } from '../staff';
 import { AUDIT, shell } from './shell';
 
@@ -55,6 +56,7 @@ function SignInRulesPage(props: { staffDomain: string }) {
         <KeyValue
           rows={[
             ['Members and businesses', `Signed in for ${SESSION_DAYS} days after their last visit`],
+            ['Business teams', `An owner can set ${SECURITY.days.min} to ${SECURITY.days.max} days, and a sign-out after ${SECURITY.idle.min} to ${SECURITY.idle.max} minutes without activity`],
             ['A new browser', 'The person gets an email with “Secure my account”, which signs out every device and removes the password and passkeys'],
             ['Confirm it’s you', `A fresh ${CONFIRM.digits}-digit code before a data download, a delete, a first password, a new passkey or a new email`],
             ['New email', `Waits ${EMAIL_CHANGE.waitHours} hours, or ${EMAIL_CHANGE.newDeviceWaitHours} from a new browser; the old address can cancel`],
@@ -67,8 +69,8 @@ function SignInRulesPage(props: { staffDomain: string }) {
         <KeyValue
           rows={[
             ['NaiView team', 'Always: passkeys only'],
-            ['Business owners', NOT_BUILT],
-            ['Members', 'A passkey is optional; no authenticator app yet'],
+            ['Business teams', `Two-step sign-in within ${TWO_STEP.graceDays} days of joining; then team changes, security settings and removal requests need a second step from the last ${TWO_STEP.businessHours} hours. An owner can ask it of everyone.`],
+            ['Members', `Optional: a passkey or an authenticator app, with ${TWO_STEP.backupCodes} backup codes`],
             ['Google, LinkedIn, Microsoft, Apple', NOT_BUILT],
           ]}
         />

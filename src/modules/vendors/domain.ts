@@ -69,7 +69,7 @@ export interface TeamInviteForm {
 }
 
 /** Checks an invite: a first name, a work email at the business's own domain, and a role the page can give. */
-export function checkTeamInvite(f: TeamInviteForm, domain: string): { ok: true; value: { firstName: string; email: string; role: GivenRole } } | { ok: false; errors: FieldError[] } {
+export function checkTeamInvite(f: TeamInviteForm, domains: string[]): { ok: true; value: { firstName: string; email: string; role: GivenRole } } | { ok: false; errors: FieldError[] } {
   const errors: FieldError[] = [];
   const firstName = f.firstName.replace(/\s+/g, ' ').trim();
   if (!firstName) errors.push({ field: 'first_name', message: 'Enter their first name.' });
@@ -77,7 +77,7 @@ export function checkTeamInvite(f: TeamInviteForm, domain: string): { ok: true; 
   const email = normalizeEmail(f.email);
   if (!f.email.trim()) errors.push({ field: 'email', message: 'Enter their work email.' });
   else if (!email) errors.push({ field: 'email', message: 'Check the email. It should look like name@company.com.' });
-  else if (checkClaimEmail(email.split('@')[1]!, domain) !== 'ok') errors.push({ field: 'email', message: `Use a work email at ${domain}. Everyone on the team signs in with one.` });
+  else if (!domains.some((d) => checkClaimEmail(email.split('@')[1]!, d) === 'ok')) errors.push({ field: 'email', message: `Use a work email at ${domains.join(' or ')}. Everyone on the team signs in with one.` });
   if (!isGivenRole(f.role)) errors.push({ field: 'role', message: 'Choose a role.' });
   return errors.length || !email || !isGivenRole(f.role) ? { ok: false, errors } : { ok: true, value: { firstName, email, role: f.role } };
 }

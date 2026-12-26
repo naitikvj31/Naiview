@@ -184,14 +184,23 @@ export async function endSession(deps: Deps, token: string): Promise<void> {
   await repo.revokeSessionByHash(deps.db, await deps.keys.hash('session', token), deps.now());
 }
 
-/** Looks up the viewer for a session token; slides the 30-day idle timeout at most once an hour. */
+/**
+ * Looks up the viewer for a session token; slides the 30-day idle timeout at most once an hour. A business team's
+ * limits (Y04) end it sooner, and then activity is noted every minute so the idle limit is right.
+ */
 export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer | null> {
   const now = deps.now();
   const found = await repo.findLiveSession(deps.db, await deps.keys.hash('session', token), now);
   if (!found) return null;
   const { session, user } = found;
-  if (now.getTime() - session.lastSeenAt.getTime() > 60 * MIN) {
-    await repo.touchSession(deps.db, session.id, now, new Date(now.getTime() + SESSION_DAYS * DAY));
+  const idle = now.getTime() - session.lastSeenAt.getTime();
+  if ((user.idleMinutes && idle > user.idleMinutes * MIN) || (user.sessionDays && now.getTime() - session.createdAt.getTime() > user.sessionDays * DAY)) {
+    await repo.revokeSessionById(deps.db, user.id, session.id, now);
+    return null;
+  }
+  if (idle > (user.idleMinutes ? MIN : 60 * MIN)) {
+    const slide = now.getTime() + SESSION_DAYS * DAY;
+    await repo.touchSession(deps.db, session.id, now, new Date(user.sessionDays ? Math.min(slide, session.createdAt.getTime() + user.sessionDays * DAY) : slide));
   }
   const email = await deps.keys.decrypt(user.emailEnc);
   return {

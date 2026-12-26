@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /** Businesses and who may act for them. One PostgreSQL schema per module (section 13). */
 export const vendorSchema = pgSchema('vendors');
@@ -26,6 +26,8 @@ export const vendorMembers = vendorSchema.table(
     role: text('role').notNull(),
     status: text('status').notNull().default('active'),
     createdAt: ts('created_at').notNull().defaultNow(),
+    /** While the team asks everyone for a second step (Y04): this person's deadline, set on their first visit after. */
+    stepDueAt: ts('step_due_at'),
   },
   (t) => [
     primaryKey({ columns: [t.vendorId, t.userId] }),
@@ -62,5 +64,46 @@ export const teamInvites = vendorSchema.table(
     // One open invite per person per business.
     uniqueIndex('team_invites_open_uq').on(t.vendorId, t.emailHash).where(sql`${t.usedAt} is null and ${t.cancelledAt} is null`),
     index('team_invites_vendor_idx').on(t.vendorId, t.createdAt),
+  ],
+);
+
+/** Domains a business proved with a DNS record after claiming (Y04). The one it claimed with stays on vendors. */
+export const vendorDomains = vendorSchema.table(
+  'vendor_domains',
+  {
+    id: uuid('id').primaryKey(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    domain: text('domain').notNull().unique(),
+    /** The TXT record's value: naiview-verify= and 20 random hex characters. */
+    record: text('record').notNull(),
+    state: text('state').notNull().default('waiting'),
+    addedBy: uuid('added_by').notNull(),
+    addedAt: ts('added_at').notNull(),
+    checkedAt: ts('checked_at'),
+    provedAt: ts('proved_at'),
+    /** A proved domain whose record went missing: when it was first missed. */
+    missingSince: ts('missing_since'),
+  },
+  (t) => [check('vendor_domains_state_ck', sql`${t.state} in ('waiting','proved','not_found')`), index('vendor_domains_vendor_idx').on(t.vendorId)],
+);
+
+/** What an owner set for the whole team (Y04). No row: NaiView's usual. */
+export const vendorSecurity = vendorSchema.table(
+  'vendor_security',
+  {
+    vendorId: uuid('vendor_id')
+      .primaryKey()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    everyoneStep: boolean('everyone_step').notNull().default(false),
+    stayDays: smallint('stay_days'),
+    idleMinutes: smallint('idle_minutes'),
+    updatedBy: uuid('updated_by').notNull(),
+    updatedAt: ts('updated_at').notNull(),
+  },
+  (t) => [
+    check('vendor_security_days_ck', sql`${t.stayDays} is null or ${t.stayDays} between 1 and 30`),
+    check('vendor_security_idle_ck', sql`${t.idleMinutes} is null or ${t.idleMinutes} between 15 and 240`),
   ],
 );

@@ -28,7 +28,7 @@ function Page(props: { title: string; sub?: Child; children: Child }) {
 }
 
 /** Status when it's on, or the choice of second step when it's off. */
-export function TwoStepPage(props: { view: TwoStepView; flash?: string; needed?: boolean; error?: string; csrf: string }) {
+export function TwoStepPage(props: { view: TwoStepView; flash?: string; needed?: 'business' | 'company'; error?: string; csrf: string }) {
   const v = props.view;
   if (v.on) {
     const low = v.codesLeft <= TWO_STEP.lowCodes;
@@ -68,7 +68,9 @@ export function TwoStepPage(props: { view: TwoStepView; flash?: string; needed?:
       ) : null}
       {props.needed ? (
         <Alert tone="warn" title="Your business needs it">
-          Team changes and removal requests need two-step sign-in. Turn it on here, then try again.
+          {props.needed === 'company'
+            ? 'Your business team asks everyone for two-step sign-in. Turn it on here to open the business pages again.'
+            : 'Team changes, security settings and removal requests need two-step sign-in. Turn it on here, then try again.'}
         </Alert>
       ) : null}
       {v.setup ? (

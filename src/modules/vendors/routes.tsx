@@ -14,11 +14,13 @@ import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesF
 import { healthOf } from './dashboard';
 import { type Buyers, type DashboardData, HealthCard, KpiTiles, NeedsYou, WeeklyReviews } from './dashboard-views';
 import type { Db } from '../../platform/db/client';
-import { canEditListing, checkClaimEmail } from './domain';
+import { canEditListing } from './domain';
 import { fixRoutes } from './fixes';
 import { draftNote, newListingRoutes } from './new-listing';
 import { stepFirst } from './step-up';
 import { requestsWaiting } from './team';
+import { companyStepDue } from './security';
+import { companyStepGate, securityRoutes } from './security-routes';
 import { teamRoutes } from './team-routes';
 import { firstJoinedAt, vendorById } from './repo';
 import * as svc from './service';
@@ -40,21 +42,23 @@ export interface VendorFeeds {
 }
 
 /** J08: business team members turn on two-step sign-in within 7 days of joining; after that, team changes and removal requests need it. */
-function TwoStepDue(props: { by: Date; now: Date }) {
+function TwoStepDue(props: { by: Date; now: Date; team?: string }) {
   const late = props.now >= props.by;
+  const after = props.team ? `${props.team} asks everyone for it. After that, the business pages wait until it’s on.` : 'After that, team changes and removal requests need it.';
   return (
     <Alert tone={late ? 'warn' : 'info'} title={late ? 'Turn on two-step sign-in' : `Turn on two-step sign-in by ${formatDate(props.by)}`}>
-      {late ? 'Team changes and removal requests need it now.' : 'After that, team changes and removal requests need it.'} <a href="/account/two-step">Turn it on</a>, it takes two minutes.
+      {late ? 'Team changes and removal requests need it now.' : after} <a href="/account/two-step">Turn it on</a>, it takes two minutes.
     </Alert>
   );
 }
 
 export function vendorRoutes(feeds: VendorFeeds = {}) {
   const r = new Hono<AppEnv>();
-  r.use('/business', noteTeamNetwork);
-  r.use('/business/*', noteTeamNetwork);
+  r.use('/business', noteTeamNetwork, companyStepGate);
+  r.use('/business/*', noteTeamNetwork, companyStepGate);
   newListingRoutes(r);
   teamRoutes(r);
+  securityRoutes(r);
   fixRoutes(r);
 
   // Public and cacheable, so it lives apart from /business, which is private to each signed-in person.
@@ -75,13 +79,15 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
 
   r.get('/business', requireViewer('business'), async (c) => {
     const id = c.var.viewer!.id;
-    const [mine, asked, waiting, twoStepOn, joinedAt] = await Promise.all([
+    const [mine, asked, waiting, twoStepOn, joinedAt, companyDue] = await Promise.all([
       svc.myListings(c.var.deps, id),
       requestsBy(c.var.deps.db, id),
       requestsWaiting(c.var.deps, id),
       twoStepSince(c.var.deps.db, id),
       firstJoinedAt(c.var.deps.db, id),
+      companyStepDue(c.var.deps.db, id, c.var.deps.now()),
     ]);
+    const firstDue = [...companyDue].sort((a, b) => a.due.getTime() - b.due.getTime())[0];
     const requests = new Map(asked.map((a) => [a.listing.id, a.request]));
     const sent = asked.find((a) => a.listing.slug === c.req.query('sent') && !a.request.declinedAt)?.listing;
     const joined = c.req.query('joined') === '1' && mine.some((m) => m.status === 'active');
@@ -92,7 +98,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
       { ...META, title: 'Your business listings | NaiView' },
       <div class="wrap">
         {flash ? <Alert tone="ok" role="status">{flash}</Alert> : null}
-        {onTeam && !twoStepOn && joinedAt ? <TwoStepDue by={businessGraceEnds(joinedAt)} now={c.var.deps.now()} /> : null}
+        {onTeam && !twoStepOn && firstDue ? (
+          <TwoStepDue by={firstDue.due} now={c.var.deps.now()} team={firstDue.name} />
+        ) : onTeam && !twoStepOn && joinedAt ? (
+          <TwoStepDue by={businessGraceEnds(joinedAt)} now={c.var.deps.now()} />
+        ) : null}
         {waiting.map((w) => (
           <Alert tone="info" title={`${w.n === 1 ? '1 person is' : `${w.n} people are`} asking to join ${w.name}`}>
             <a href={`/business/team/${w.vendorId}`}>Let them in or turn them down</a>
@@ -232,7 +242,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
     if (!l || (l.state !== 'unclaimed' && l.state !== 'claimed')) return notFound(c);
     const v = c.var.viewer!;
-    const check = checkClaimEmail(v.emailDomain, l.websiteDomain);
+    const check = await svc.claimCheck(c.var.deps, v.emailDomain, l);
     const role = await svc.roleFor(c.var.deps, v.id, l);
     if (role) return c.redirect(`/business/listings/${l.slug}`, 303);
     return render(

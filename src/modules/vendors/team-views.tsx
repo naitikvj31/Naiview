@@ -175,6 +175,15 @@ export function TeamPage(props: {
           </ul>
         </Card>
       ) : null}
+      <Card label="Company security">
+        <h2 class="h2">Company security</h2>
+        <p class="p">Company domains, a second step for everyone and how long people stay signed in.</p>
+        <div>
+          <LinkButton href={`/business/security/${v.id}`} kind="secondary" icon="lock">
+            Company security
+          </LinkButton>
+        </div>
+      </Card>
       <Card label="Support access">
         <h2 class="h2">Support access</h2>
         <p class="p">NaiView support can’t see {v.name}’s account unless an owner allows it, for a set time, and every page they open is listed.</p>
@@ -187,9 +196,7 @@ export function TeamPage(props: {
       <section class="stack stack-sm" aria-label="What each role can do">
         <h2 class="h2">What each role can do</h2>
         <RoleTable />
-        <p class="small">
-          Handing the business to a new owner isn’t on this page yet. <a href={`/support/new?as=business&b=${v.id}`}>Contact support</a> if you need it.
-        </p>
+        <p class="small">To hand {v.name} to a new owner, open an admin’s name and choose Make them the owner.</p>
       </section>
     </div>
   );
@@ -271,17 +278,18 @@ export function TeamPersonPage(props: {
 }
 
 /** More than one business: pick which team. */
-export function TeamChooser(props: { teams: { id: string; name: string; domain: string }[] }) {
+export function TeamChooser(props: { teams: { id: string; name: string; domain: string }[]; security?: boolean }) {
   return (
     <div class="wrap">
-      <h1 class="h1">Your teams</h1>
+      <h1 class="h1">{props.security ? 'Company security' : 'Your teams'}</h1>
       <div class="cards">
         {props.teams.map((t) => (
           <Card>
             <span class="strong">{t.name}</span>
             <span class="small">{t.domain}</span>
-            <LinkButton href={`/business/team/${t.id}`} size="sm">
-              Open team<span class="visually-hidden"> {t.name}</span>
+            <LinkButton href={`/business/${props.security ? 'security' : 'team'}/${t.id}`} size="sm">
+              {props.security ? 'Open security' : 'Open team'}
+              <span class="visually-hidden"> {t.name}</span>
             </LinkButton>
           </Card>
         ))}

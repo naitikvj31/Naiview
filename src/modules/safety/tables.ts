@@ -140,6 +140,14 @@ export const legalRequests = safety.table(
     answeredAt: ts('answered_at'),
     /** Reviews taken down when it was approved. */
     removed: integer('removed').notNull().default(0),
+    /** Lifting an India-only hide when the order ends: asked by one person, approved by another. */
+    liftNote: text('lift_note').notNull().default(''),
+    liftAskedBy: uuid('lift_asked_by'),
+    liftAskedAt: ts('lift_asked_at'),
+    liftedBy: uuid('lifted_by'),
+    liftedAt: ts('lifted_at'),
+    /** Reviews shown in India again. */
+    lifted: integer('lifted').notNull().default(0),
     createdBy: uuid('created_by').notNull(),
     createdAt: ts('created_at').notNull(),
   },
@@ -148,6 +156,7 @@ export const legalRequests = safety.table(
     check('legal_requests_status_ck', sql`${t.status} in ('open','waiting','answered')`),
     check('legal_requests_decision_ck', sql`${t.decision} in ('remove','hide_in','keep','more','share')`),
     check('legal_requests_second_ck', sql`${t.approvedBy} is null or ${t.approvedBy} <> ${t.decidedBy}`),
+    check('legal_requests_lift_ck', sql`${t.liftedBy} is null or ${t.liftedBy} <> ${t.liftAskedBy}`),
     index('legal_requests_open_idx').on(t.dueAt).where(sql`${t.status} <> 'answered'`),
     index('legal_requests_received_idx').on(t.receivedAt),
   ],

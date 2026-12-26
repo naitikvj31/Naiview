@@ -49,7 +49,7 @@ describe('before two-step sign-in is on', () => {
     expect((await invite('dev2@patangcrm.example')).headers.get('location')).toBe('/account/two-step?need=business');
     expect((await owner.post(REPORT, { reason: 'fake', details: 'x' })).headers.get('location')).toBe('/account/two-step?need=business');
     const page = await (await owner.get('/account/two-step?need=business')).text();
-    expect(page).toContain('Team changes and removal requests need two-step sign-in. Turn it on here, then try again.');
+    expect(page).toContain('Team changes, security settings and removal requests need two-step sign-in. Turn it on here, then try again.');
   });
 });
 

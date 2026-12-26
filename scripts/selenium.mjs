@@ -464,6 +464,12 @@ async function journeys(name) {
     await type('#f-tagline', 'Sales ledger and follow-ups for small distributors.'); await button('Send for checking');
     await at(/\/business\?sent=/, 'the new listing is sent'); await see('Being checked', 'it waits for the desk');
     check('nobody else can open it yet', (await fetch(`${O}/products/${NEW.slug}/reviews`)).status === 404);
+
+    part = 'company security';
+    await d.get(O + '/business/security'); await at(/\/business\/security\/[0-9a-f-]{36}$/, 'company security opens for the new business'); await sound('company security page');
+    await see(NEW.domain, 'it lists the domain the business signed up with'); await see('Scale plan', 'single sign-on waits for the Scale plan');
+    await button('Save security settings'); await at(/\/account\/two-step\?need=business$/, 'saving asks for two-step sign-in first');
+    await see('security settings', 'and says why');
     await signOut();
 
     part = 'invited customer';

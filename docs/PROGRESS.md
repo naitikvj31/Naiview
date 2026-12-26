@@ -699,7 +699,7 @@ Sources of truth:
   - Speed: the country filter and the counts ride on the queries the page already sends. Only a product page or widget answer that has a hidden review skips the shared cache, as it differs by country; every other page is cached as before.
   - The writer gets L01 (from the authority, and how to contest it: the authority or the Grievance Officer) and a notification, unless the order forbids telling. Their reviews list and review page say it's hidden in India; so do the business's reviews and the desk report page.
   - The transparency report counts reviews hidden in India apart from ones removed. The privacy notice says a notice from India's government hides a review only in India.
-  - Not built: lifting a hide when an order ends (do it with a new legal request and a developer for now), and hiding in a country other than India.
+  - Not built: hiding in a country other than India. (Lifting a hide when the order ends came later, below.)
   - Checks: 1,105 tests, 614 browser tests (311 desktop, 303 phone; the notifications test timed out on the phone under load and passed when run again), Selenium Firefox 516 and Chrome 641, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB. Worker 880.0 KiB gzip.
 - [x] Two-step sign-in for every account (J08, part 1), 2026-12-26.
   - Account → Two-step sign-in: a passkey (recommended) or an authenticator app (QR code or typed key, proved with one code), then 10 backup codes to save (shown as K7Q2-9TMB, downloadable as a text file). No text messages: a SIM swap can redirect them.
@@ -714,6 +714,20 @@ Sources of truth:
   - Team changes (invite, cancel an invite, let someone in, change a role, remove someone, hand over the owner's place) and removal requests: with two-step on, they need a second step from the last 12 hours on this device, then the person comes back to the page they were on. Without it after the 7 days, they go to turn it on first. Someone not allowed to make the change still gets "not found" first.
   - Not built: billing and live API keys (blueprint lists them too) wait for those features.
   - Checks: 1,137 tests (107 files), 618 browser tests (313 desktop, 305 phone), Selenium Firefox 547 and Chrome 672, Lighthouse 22 of 22 at 100 (a first run under load missed on 4 phone pages and passed when run again) with the product page at 209.4 KB and script 16.3 KB. Worker 892.2 KiB gzip.
+- [x] Company security (Y04), 2026-12-26: Team › Company security, `/business/security/{business}`.
+  - Company domains: the domain a business claimed with, plus up to 10 more, each proved with a TXT record (`naiview-verify=` and 20 random hex characters). Waiting domains are looked up every hour for 72 hours, or at once with Check now (10 an hour); proved ones once a day, and a domain whose record is gone for 72 hours stops counting. Not found after 72 hours: F13 to the owners. Public email services, a domain already on NaiView and anything that isn't a domain are turned down. People at a proved domain can be invited and can ask to join.
+  - Second step for everyone: each teammate without two-step sign-in gets 7 days from their next visit; the business home says by when, and after it the business pages send them to turn it on.
+  - Sessions: stay signed in 1 to 30 days, sign out after 15 to 240 minutes without activity, for everyone on the team and on every page. A person on more than one team gets the strictest. Joining, being let in or being removed updates their limits.
+  - Only an owner changes these, with two-step sign-in on and a second step from the last 12 hours (no 7 days' grace here). Teammates see the rules. Every change is in the audit log and emailed to the owners (F14).
+  - Single sign-on and allowed networks show as part of the Scale plan; paid plans aren't open yet, so they aren't built.
+  - Lookups go through DNS over HTTPS (Cloudflare) in production; locally and in tests nothing goes out.
+  - Also fixed: the team page said handing a business over wasn't there yet; it is, from an admin's page. The desk's sign-in rules page (Z04) still said the business second step and authenticator apps weren't built; it now shows them and the team session limits.
+  - Checks (with the entry below): 1,156 tests (109 files), 620 browser tests (314 desktop, 306 phone; the legal requests test run again on both after lifting was added), Selenium Firefox 556 and Chrome 681 (company security added to both), Lighthouse 22 of 22 at 100 with the product page at 209.4 KB and script 16.3 KB. Worker 901.4 KiB gzip.
+- [x] Lifting a hide when the order ends (Y07), 2026-12-26.
+  - On an approved "Hide in India only" request, the legal desk can ask to lift it: they confirm through the official channel that the order ended or was withdrawn, and write a note of 20 to 500 characters.
+  - A second person approves, or keeps it hidden. Nobody approves their own ask, and the database refuses it too. Approving shows the reviews in India again in the same transaction, and the product pages are refreshed.
+  - The writer gets a notification that it shows again, unless the order said not to tell them. The request page shows who asked, who approved and how many reviews came back. Each step is in the audit log.
+  - Checks: shared with the entry above.
 
 ## Module wiring plan (no import cycles)
 

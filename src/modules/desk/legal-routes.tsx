@@ -7,8 +7,8 @@ import { csrfToken } from '../../platform/http/middleware';
 import { currentZone } from '../../platform/zone';
 import { renderDesk } from '../../views/desk';
 import { notFound } from '../../views/errors';
-import { byPublicIds, removeByOrder, reviewRef, withholdByOrder } from '../reviews';
-import { approveLegal, checkDecide, checkLog, type DecideForm, decideLegal, legalByNumber, legalCounts, legalList, legalQuarter, legalRef, type LogForm, logLegal, sendBackLegal } from '../safety';
+import { byPublicIds, releaseByOrder, removeByOrder, reviewRef, withholdByOrder } from '../reviews';
+import { approveLegal, approveLift, askLift, checkDecide, checkLift, checkLog, type DecideForm, decideLegal, dropLift, type LiftForm, legalByNumber, legalCounts, legalList, legalQuarter, legalRef, type LogForm, logLegal, sendBackLegal } from '../safety';
 import { requireStaff } from '../staff';
 import { LegalFilePage, LegalRequestsPage, LogLegalPage } from './legal-views';
 import { LEGAL_DESK, shell } from './shell';
@@ -21,6 +21,9 @@ const DONE: Record<string, string> = {
   hidden: 'Approved. The reviews it names are hidden from visitors in India.',
   recorded: 'Approved and recorded.',
   'sent-back': 'Sent back. It’s open again.',
+  'lift-asked': 'Saved. Someone else on the legal desk approves lifting the hide. The reviews stay hidden until they do.',
+  lifted: 'Lifted. The reviews show in India again.',
+  'lift-dropped': 'Sent back. The reviews stay hidden in India.',
   same: 'You decided this one, so someone else approves it.',
   gone: 'Someone already changed that request.',
 };
@@ -60,7 +63,7 @@ export function legalRoutes() {
 
   const num = (c: Ctx) => Number(c.req.param('n'));
 
-  const filePage = async (c: Ctx, o: { form?: DecideForm; errors?: FieldError[] } = {}) => {
+  const filePage = async (c: Ctx, o: { form?: DecideForm; lift?: LiftForm; errors?: FieldError[] } = {}) => {
     const file = await legalByNumber(c.var.deps, num(c));
     if (!file) return notFound(c);
     const reviews = await byPublicIds(c.var.deps.db, file.x.reviewIds);
@@ -74,6 +77,7 @@ export function legalRoutes() {
         now={c.var.deps.now()}
         csrf={csrfToken(c)}
         form={o.form ?? EMPTY_DECIDE}
+        lift={o.lift ?? { source: false, note: '' }}
         errors={o.errors ?? []}
         done={DONE[c.req.query('done') ?? '']}
       />,
@@ -105,6 +109,26 @@ export function legalRoutes() {
     );
     const done = res.kind === 'ok' ? (res.decision === 'remove' ? 'removed' : res.decision === 'hide_in' ? 'hidden' : 'recorded') : res.kind === 'same-person' ? 'same' : 'gone';
     return c.redirect(back(num(c), done), 303);
+  });
+
+  r.post('/legal-requests/:n{[0-9]{1,9}}/lift', only, async (c) => {
+    const b = await c.req.parseBody();
+    const lift: LiftForm = { source: !!str(b, 'lift_source', 5), note: str(b, 'lift_note', 2500) };
+    const v = checkLift(lift);
+    if (!v.ok) return filePage(c, { lift, errors: v.errors });
+    const ok = await askLift(c.var.deps, c.var.staff!.memberId, num(c), v.value.note);
+    return c.redirect(back(num(c), ok ? 'lift-asked' : 'gone'), 303);
+  });
+
+  r.post('/legal-requests/:n{[0-9]{1,9}}/lift/approve', only, async (c) => {
+    const me = c.var.staff!.memberId;
+    const res = await approveLift(c.var.deps, me, num(c), (tx, x) => releaseByOrder(tx, me, x.reviewIds, { ref: x.ref, tell: x.tell, country: 'IN' }, x.now));
+    return c.redirect(back(num(c), res.kind === 'ok' ? 'lifted' : res.kind === 'same-person' ? 'same' : 'gone'), 303);
+  });
+
+  r.post('/legal-requests/:n{[0-9]{1,9}}/lift/send-back', only, async (c) => {
+    const ok = await dropLift(c.var.deps, c.var.staff!.memberId, num(c));
+    return c.redirect(back(num(c), ok ? 'lift-dropped' : 'gone'), 303);
   });
 
   r.post('/legal-requests/:n{[0-9]{1,9}}/send-back', only, async (c) => {

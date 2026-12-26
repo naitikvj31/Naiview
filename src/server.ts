@@ -14,6 +14,7 @@ import { ConsoleMailer, type Deps, type FileStore, jsonLogger, type Mailer, noEd
 import { mailerFor } from './platform/mail';
 import type { AppEnv } from './platform/http/context';
 import { humanCheckFor } from './platform/human';
+import { dnsFor } from './platform/dns';
 import { leakCheckFor } from './platform/password';
 
 // The asset version follows the file contents, so a changed stylesheet is never served from a stale cache.
@@ -63,6 +64,7 @@ const deps: Deps = {
   edge: noEdgeCache,
   human: humanCheckFor(config),
   leaks: leakCheckFor(config),
+  dns: dnsFor(config),
   now: () => new Date(),
   log,
 };

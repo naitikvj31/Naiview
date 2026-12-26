@@ -2,6 +2,7 @@ import type { JWTVerifyGetKey } from 'jose';
 import type { AppConfig } from './config';
 import type { Keyring } from './crypto';
 import type { Db } from './db/client';
+import type { TxtLookup } from './dns';
 import type { HumanCheck } from './human';
 import type { LeakCheck } from './password';
 
@@ -70,6 +71,8 @@ export interface Deps {
   human?: HumanCheck;
   /** Known-leak check for new passwords: the real list in production, a stand-in elsewhere (src/platform/password.ts). */
   leaks: LeakCheck;
+  /** TXT lookups for businesses proving a domain (src/platform/dns.ts). Absent: domains wait. */
+  dns?: TxtLookup;
 }
 
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;

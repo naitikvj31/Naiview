@@ -10,7 +10,8 @@ import {
 } from '../catalog';
 import { recipientOf } from '../identity';
 import { noteTeamNetwork } from '../trust';
-import { canEditListing, checkClaimEmail, type VendorRole } from './domain';
+import { canEditListing, type ClaimCheck, checkClaimEmail, type VendorRole } from './domain';
+import { provedFor, securityEmailHandlers } from './security';
 import * as repo from './repo';
 import { fixEmailHandlers } from './fix-mail';
 import { teamEmailHandlers } from './team';
@@ -23,8 +24,15 @@ export type ClaimResult =
   | { kind: 'wrong_domain' }
   | { kind: 'not_claimable' };
 
+/** A work email at the listing's domain, or at a domain its business proved since (Y04). */
+export async function claimCheck(deps: Pick<Deps, 'db'>, emailDomain: string, listing: ListingRow): Promise<ClaimCheck> {
+  const check = checkClaimEmail(emailDomain, listing.websiteDomain);
+  if (check !== 'wrong_domain' || listing.state !== 'claimed' || !listing.vendorId) return check;
+  return (await provedFor(deps.db, listing.vendorId, emailDomain)) ? 'ok' : check;
+}
+
 export async function claimListing(deps: Deps, viewer: Viewer, listing: ListingRow): Promise<ClaimResult> {
-  const check = checkClaimEmail(viewer.emailDomain, listing.websiteDomain);
+  const check = await claimCheck(deps, viewer.emailDomain, listing);
   if (check !== 'ok') return { kind: check };
   if (listing.state !== 'unclaimed' && listing.state !== 'claimed') return { kind: 'not_claimable' };
   const now = deps.now();
@@ -179,6 +187,7 @@ export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, 
     }
   },
   ...teamEmailHandlers,
+  ...securityEmailHandlers,
   ...fixEmailHandlers,
 };
 

@@ -134,6 +134,11 @@ export async function touchSession(db: Db, id: string, now: Date, expiresAt: Dat
   await db.update(sessions).set({ lastSeenAt: now, expiresAt }).where(eq(sessions.id, id));
 }
 
+/** A business team's session limits for its people (Y04), already the strictest of each person's teams. */
+export async function setSessionRules(db: Db, rules: { userId: string; days: number | null; idle: number | null }[]): Promise<void> {
+  for (const r of rules) await db.update(users).set({ sessionDays: r.days, idleMinutes: r.idle }).where(eq(users.id, r.userId));
+}
+
 export async function revokeSessionByHash(db: Db, tokenHash: string, now: Date): Promise<void> {
   await db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.tokenHash, tokenHash), isNull(sessions.revokedAt)));
 }

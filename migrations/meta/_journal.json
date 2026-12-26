@@ -365,6 +365,20 @@
       "when": 1798074086200,
       "tag": "0051_two_step",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798290734331,
+      "tag": "0052_company_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1798291788360,
+      "tag": "0053_lift_hide",
+      "breakpoints": true
     }
   ]
 }

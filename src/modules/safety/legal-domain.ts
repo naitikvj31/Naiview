@@ -170,6 +170,23 @@ export function checkDecide(f: DecideForm, kind: LegalKind, reviews: number): Ch
   return errors.length ? { ok: false, errors } : { ok: true, value: { decision: decision!, numberChecked: f.number, tell: f.tell, gag, note } };
 }
 
+export interface LiftForm {
+  source: boolean;
+  note: string;
+}
+
+/** Lifting a hide: the order ended or was withdrawn, confirmed the same way the order came in. */
+export function checkLift(f: LiftForm): Checked<{ note: string }> {
+  const errors: FieldError[] = [];
+  if (!f.source) errors.push({ field: 'lift_source', message: 'Confirm through the official channel that the order ended or was withdrawn.' });
+  const note = text('lift_note', f.note, LEGAL.noteMin, LEGAL.noteMax, 'a note on why', errors);
+  return errors.length ? { ok: false, errors } : { ok: true, value: { note } };
+}
+
+/** Only an approved India-only hide that hid something can be lifted, once. */
+export const canLift = (x: { decision: LegalDecision | null; status: LegalStatus; removed: number; liftedAt: Date | null }) =>
+  x.decision === 'hide_in' && x.status === 'answered' && x.removed > 0 && !x.liftedAt;
+
 /** The start and name of the quarter a moment falls in, for the transparency report. India time, as the report is filed there. */
 export function reportQuarter(now: Date): { from: Date; to: Date; name: string } {
   const ist = new Date(now.getTime() + 5.5 * HOUR);

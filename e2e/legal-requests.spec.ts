@@ -104,4 +104,24 @@ test('a court order is logged, decided, and approved by a second person', async 
     v.expectClean();
     await visitor.context().close();
   }
+
+  // The ministry withdraws the notice: one person asks to lift the hide, the other approves.
+  await page.goto(new URL(path2, page.url()).toString());
+  await page.getByLabel('We confirmed through the official channel that the order ended or was withdrawn').check();
+  await page.getByLabel('Note on why').fill('The ministry withdrew the notice by letter, checked by phone.');
+  await page.getByRole('button', { name: 'Ask to lift the hide' }).click();
+  await expect(page.getByRole('status')).toContainText('The reviews stay hidden until they do.');
+  await checkPage(page);
+  await second.goto(new URL(path2, second.url()).toString());
+  await second.getByRole('button', { name: 'Approve: lift the hide' }).click();
+  await expect(second.getByRole('status')).toHaveText('Lifted. The reviews show in India again.');
+  await expect(second.getByText('Reviews shown in India again')).toBeVisible();
+  await checkPage(second);
+  const india = await (await browser.newContext({ viewport: page.viewportSize(), isMobile: info.project.name === 'phone', extraHTTPHeaders: { 'x-test-country': 'IN' } })).newPage();
+  await india.goto('/products/patang-crm/reviews');
+  await expect(india.locator(`#r-${id2}`)).toHaveCount(1);
+  await expect(india.getByText('A review is hidden in your country')).toHaveCount(0);
+  await india.context().close();
+  w.expectClean();
+  s.expectClean();
 });

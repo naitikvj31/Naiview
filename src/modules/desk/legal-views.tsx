@@ -5,6 +5,7 @@ import { currentZone, zoneLabel } from '../../platform/zone';
 import { Alert, Button, Card, Checkbox, Chip, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, TextArea, TextField, type Tone } from '../../views/ui';
 import { reviewRef, STATUS_LABEL } from '../reviews';
 import {
+  canLift,
   type DecideForm,
   decisionName,
   DECISIONS,
@@ -17,6 +18,7 @@ import {
   type LegalQuarter,
   type LegalRequest,
   legalRef,
+  type LiftForm,
   type LogForm,
 } from '../safety';
 
@@ -186,6 +188,7 @@ export function LegalFilePage(props: {
   now: Date;
   csrf: string;
   form: DecideForm;
+  lift: LiftForm;
   errors: FieldError[];
   done?: string;
 }) {
@@ -321,6 +324,64 @@ export function LegalFilePage(props: {
           <h2 class="h2">Answered</h2>
           {decided}
           {x.decision === 'share' ? <p class="small">The data went out by hand, through the official channel.</p> : null}
+        </Card>
+      ) : null}
+      {x.liftedAt ? (
+        <Card label="Hide lifted">
+          <h2 class="h2">Hide lifted</h2>
+          <KeyValue
+            rows={[
+              ['Asked by', `${who(x.liftAskedBy)}, ${x.liftAskedAt ? formatMoment(x.liftAskedAt) : ''}`],
+              ['Approved by', `${who(x.liftedBy)}, ${formatMoment(x.liftedAt)}`],
+              ['Reviews shown in India again', num(x.lifted)],
+              ['Note', x.liftNote],
+            ]}
+          />
+        </Card>
+      ) : canLift(x) && x.liftAskedBy ? (
+        <Card label="Waiting to lift the hide">
+          <h2 class="h2">Waiting to lift the hide</h2>
+          <KeyValue
+            rows={[
+              ['Asked by', `${who(x.liftAskedBy)}, ${x.liftAskedAt ? formatMoment(x.liftAskedAt) : ''}`],
+              ['Note', x.liftNote],
+            ]}
+          />
+          {x.liftAskedBy === props.me ? <p class="p">You asked, so someone else on the legal desk approves it. The reviews stay hidden until they do.</p> : <p class="p">Approving shows the reviews it hid to visitors in India again.</p>}
+          <div class="row">
+            {x.liftAskedBy === props.me ? null : (
+              <form method="post" action={`/legal-requests/${x.number}/lift/approve`}>
+                <CsrfField token={props.csrf} />
+                <Button>Approve: lift the hide</Button>
+              </form>
+            )}
+            <form method="post" action={`/legal-requests/${x.number}/lift/send-back`}>
+              <CsrfField token={props.csrf} />
+              <Button kind="secondary">Keep it hidden</Button>
+            </form>
+          </div>
+        </Card>
+      ) : canLift(x) ? (
+        <Card label="Lift the hide">
+          <h2 class="h2">Lift the hide</h2>
+          <p class="p">When the order ends or the authority withdraws it, the reviews it hid can show in India again. A second person approves.</p>
+          <form method="post" action={`/legal-requests/${x.number}/lift`} class="stack">
+            <CsrfField token={props.csrf} />
+            <Checkbox id="lift_source" label="We confirmed through the official channel that the order ended or was withdrawn" checked={props.lift.source} error={errFor(e, 'lift_source')} />
+            <TextArea
+              id="lift_note"
+              label="Note on why"
+              hint={`Seen by the team only. ${LEGAL.noteMin} to ${LEGAL.noteMax} characters.`}
+              value={props.lift.note}
+              error={errFor(e, 'lift_note')}
+              rows={3}
+              maxlength={LEGAL.noteMax}
+              minChars={LEGAL.noteMin}
+            />
+            <div>
+              <Button kind="secondary">Ask to lift the hide</Button>
+            </div>
+          </form>
         </Card>
       ) : null}
     </div>

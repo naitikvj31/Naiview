@@ -5,6 +5,7 @@ import { loadConfig } from '../src/platform/config';
 import { Keyring } from '../src/platform/crypto';
 import { createPgliteDb } from '../src/platform/db/node';
 import { type Deps, type LogLevel, MemoryEdge, MemoryFiles, MemoryMailer } from '../src/platform/deps';
+import { LocalDns } from '../src/platform/dns';
 import { localLeaks } from '../src/platform/password';
 
 export const ORIGIN = 'http://localhost';
@@ -43,6 +44,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
     files,
     edge,
     leaks: localLeaks,
+    dns: new LocalDns(),
     now: () => clock.now,
     log: (level, msg, fields) => void logs.push({ level, msg, fields }),
   };

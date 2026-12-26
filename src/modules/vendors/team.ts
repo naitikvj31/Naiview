@@ -10,6 +10,7 @@ import { emailDate, sendEmail } from '../../views/email/send';
 import { type ConfirmResult, emailKey, emailKeyOf, findPeople, recipientOf, startConfirmation, teammates, useConfirmation } from '../identity';
 import { canChangeMember, canManageTeam, checkTeamInvite, type GivenRole, inviteState, type InviteState, ROLE_NAMES, TEAM, type TeamInviteForm, type VendorRole } from './domain';
 import * as repo from './repo';
+import { domainsOf, syncSessionRules } from './security';
 import { teamInvites, vendorMembers } from './tables';
 
 const DAY = 86_400_000;
@@ -101,7 +102,7 @@ const full = (): TeamResult => ({ kind: 'refused', message: `Your team has ${TEA
 /** Invites one person by email. The link works once, for 7 days, and only for that address. */
 export async function inviteTeammate(deps: Deps, t: Team, form: TeamInviteForm): Promise<TeamResult> {
   if (!canManageTeam(t.me.role)) return { kind: 'refused', message: 'Only the owner and admins can add people.' };
-  const checked = checkTeamInvite(form, t.vendor.domain);
+  const checked = checkTeamInvite(form, await domainsOf(deps.db, t.vendor));
   if (!checked.ok) return { kind: 'invalid', errors: checked.errors };
   const { firstName, email, role } = checked.value;
   const now = deps.now();
@@ -168,6 +169,7 @@ export async function decideRequest(deps: Deps, t: Team, userId: string, approve
       .update(vendorMembers)
       .set(approve ? { status: 'active', role } : { status: 'removed' })
       .where(and(eq(vendorMembers.vendorId, t.vendor.id), eq(vendorMembers.userId, userId), eq(vendorMembers.status, 'requested')));
+    if (approve) await syncSessionRules(tx, [userId]);
     await audit(tx, { actorId: t.me.id, actorKind: 'user', action: approve ? 'vendor.request_approved' : 'vendor.request_declined', target: `vendor:${t.vendor.id}`, detail: { userId, ...(approve ? { role } : {}) } }, now);
   });
   return { kind: 'ok' };
@@ -199,6 +201,7 @@ export async function removeMember(deps: Deps, t: Team, userId: string): Promise
   const now = deps.now();
   await deps.db.transaction(async (tx) => {
     await tx.update(vendorMembers).set({ status: 'removed' }).where(and(eq(vendorMembers.vendorId, t.vendor.id), eq(vendorMembers.userId, userId), eq(vendorMembers.status, 'active')));
+    await syncSessionRules(tx, [userId]);
     await audit(tx, { actorId: t.me.id, actorKind: 'user', action: 'vendor.member_removed', target: `vendor:${t.vendor.id}`, detail: { userId, role: m.role } }, now);
     await emit(tx, 'team.removed', { vendorId: t.vendor.id, userId, by: t.me.id }, now);
   });
@@ -321,6 +324,7 @@ export async function acceptInvite(deps: Deps, userId: string, token: string): P
     const m = await repo.membership(tx, i!.vendorId, userId);
     if (!m) await repo.addMember(tx, { vendorId: i!.vendorId, userId, role: i!.role, status: 'active', createdAt: now });
     else if (m.status !== 'active') await tx.update(vendorMembers).set({ status: 'active', role: i!.role }).where(and(eq(vendorMembers.vendorId, i!.vendorId), eq(vendorMembers.userId, userId)));
+    await syncSessionRules(tx, [userId]);
     await audit(tx, { actorId: userId, actorKind: 'user', action: 'vendor.member_joined', target: `vendor:${i!.vendorId}`, detail: { role: m?.status === 'active' ? m.role : i!.role, inviteId: i!.id } }, now);
     if (m?.status !== 'active') await emit(tx, 'team.joined', { vendorId: i!.vendorId, userId, inviteId: i!.id }, now);
     return { kind: 'joined', business: invite.business } as AcceptResult;

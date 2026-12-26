@@ -5,7 +5,7 @@ import type { Deps } from '../../platform/deps';
 import type { Db } from '../../platform/db/client';
 import { audit } from '../../platform/store';
 import { namesOf } from '../staff';
-import { type DecideValues, DECISIONS, dueOf, type LegalDecision, type LegalKind, LEGAL_KINDS, legalRef, type LogValues, needsSecond, reportQuarter } from './legal-domain';
+import { canLift, type DecideValues, DECISIONS, dueOf, type LegalDecision, type LegalKind, LEGAL_KINDS, legalRef, type LogValues, needsSecond, reportQuarter } from './legal-domain';
 import { legalRequests } from './tables';
 
 type Row = typeof legalRequests.$inferSelect;
@@ -54,7 +54,7 @@ export async function legalByNumber(deps: Deps, n: number): Promise<LegalFile | 
   if (!Number.isSafeInteger(n) || n < 1) return null;
   const [row] = await deps.db.select().from(legalRequests).where(eq(legalRequests.number, n)).limit(1);
   if (!row) return null;
-  const ids = [row.createdBy, row.decidedBy, row.approvedBy].filter((v): v is string => !!v);
+  const ids = [row.createdBy, row.decidedBy, row.approvedBy, row.liftAskedBy, row.liftedBy].filter((v): v is string => !!v);
   return { x: viewOf(row), createdBy: row.createdBy, names: await namesOf(deps, [...new Set(ids)]) };
 }
 
@@ -111,6 +111,46 @@ export async function sendBackLegal(deps: Deps, staffId: string, n: number): Pro
       .set({ status: 'open', decision: null, numberChecked: false, tell: true, gag: '', note: '', decidedBy: null, decidedAt: null })
       .where(eq(legalRequests.id, row.id));
     await log(tx, staffId, n, 'sent_back', now, { decision: row.decision });
+    return true;
+  });
+}
+
+/** Asks to lift an approved India-only hide. Nothing changes until a second person approves. */
+export async function askLift(deps: Deps, staffId: string, n: number, note: string): Promise<boolean> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const row = await lock(tx, n);
+    if (!row || !canLift(row) || row.liftAskedBy) return false;
+    await tx.update(legalRequests).set({ liftNote: note, liftAskedBy: staffId, liftAskedAt: now }).where(eq(legalRequests.id, row.id));
+    await log(tx, staffId, n, 'lift_asked', now);
+    return true;
+  });
+}
+
+export type LiftAct = (tx: Db, x: { reviewIds: string[]; tell: boolean; ref: string; now: Date }) => Promise<number>;
+
+/** The second person lifts it: the reviews show in India again, in the same transaction. */
+export async function approveLift(deps: Deps, staffId: string, n: number, act: LiftAct): Promise<{ kind: 'ok'; lifted: number } | { kind: 'gone' } | { kind: 'same-person' }> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const row = await lock(tx, n);
+    if (!row || !canLift(row) || !row.liftAskedBy) return { kind: 'gone' } as const;
+    if (row.liftAskedBy === staffId) return { kind: 'same-person' } as const;
+    const lifted = await act(tx, { reviewIds: row.reviewIds, tell: row.tell, ref: legalRef(n), now });
+    await tx.update(legalRequests).set({ liftedBy: staffId, liftedAt: now, lifted }).where(eq(legalRequests.id, row.id));
+    await log(tx, staffId, n, 'lifted', now, { lifted });
+    return { kind: 'ok', lifted } as const;
+  });
+}
+
+/** The second person disagrees: the ask goes, and the hide stays. */
+export async function dropLift(deps: Deps, staffId: string, n: number): Promise<boolean> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    const row = await lock(tx, n);
+    if (!row || !canLift(row) || !row.liftAskedBy) return false;
+    await tx.update(legalRequests).set({ liftNote: '', liftAskedBy: null, liftAskedAt: null }).where(eq(legalRequests.id, row.id));
+    await log(tx, staffId, n, 'lift_sent_back', now);
     return true;
   });
 }

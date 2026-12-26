@@ -182,6 +182,37 @@ describe('legal requests', () => {
     expect(await (await ana.get(`/legal-requests/${n}`)).text()).toContain('<dt>Reviews hidden in India</dt><dd>1</dd>');
   });
 
+  it('lifts the hide when the order ends, once, with a second person', async () => {
+    const [x] = await env.deps.db.select({ n: legalRequests.number }).from(legalRequests).where(eq(legalRequests.decision, 'hide_in'));
+    const n = x!.n;
+    expect(await (await vikram.get(`/legal-requests/${n}`)).text()).toContain('Ask to lift the hide');
+    const bad = await vikram.post(`/legal-requests/${n}/lift`, { lift_note: 'short' });
+    expect(bad.status).toBe(422);
+    const html = await bad.text();
+    expect(html).toContain('Confirm through the official channel that the order ended or was withdrawn.');
+    expect((await mod.post(`/legal-requests/${n}/lift`, { lift_source: 'yes', lift_note: NOTE })).status).toBe(403);
+    expect(done(await vikram.post(`/legal-requests/${n}/lift`, { lift_source: 'yes', lift_note: 'The ministry withdrew the notice by letter, checked by phone.' }))).toBe('lift-asked');
+    expect(done(await vikram.post(`/legal-requests/${n}/lift/approve`, {}))).toBe('same');
+    expect(await (await env.deps.db.select({ w: reviews.withheldIn }).from(reviews).where(eq(reviews.publicId, ids[2]!)))[0]!.w).toBe('IN');
+    // Sent back, the hide stays and the ask can be made again.
+    expect(done(await ana.post(`/legal-requests/${n}/lift/send-back`, {}))).toBe('lift-dropped');
+    expect(done(await vikram.post(`/legal-requests/${n}/lift`, { lift_source: 'yes', lift_note: 'The ministry withdrew the notice by letter, checked by phone.' }))).toBe('lift-asked');
+    expect(await (await ana.get(`/legal-requests/${n}`)).text()).toContain('Approving shows the reviews it hid to visitors in India again.');
+    expect(done(await ana.post(`/legal-requests/${n}/lift/approve`, {}))).toBe('lifted');
+    expect(done(await ana.post(`/legal-requests/${n}/lift/approve`, {}))).toBe('gone');
+    const [r] = await env.deps.db.select({ id: reviews.id, w: reviews.withheldIn, slug: listings.slug }).from(reviews).innerJoin(listings, eq(listings.id, reviews.listingId)).where(eq(reviews.publicId, ids[2]!));
+    expect(r!.w).toBeNull();
+    expect(await (await new Browser(env).get(`/products/${r!.slug}/reviews`, { 'x-test-country': 'IN' })).text()).toContain(`id="r-${ids[2]}"`);
+    const page = await (await ana.get(`/legal-requests/${n}`)).text();
+    expect(page).toContain('Hide lifted');
+    expect(page).toContain('<dt>Reviews shown in India again</dt><dd>1</dd>');
+    expect(page).not.toContain('Ask to lift the hide');
+    const notes = await env.deps.db.select().from(notifications).where(eq(notifications.key, `released:${r!.id}:IN`));
+    expect(notes[0]?.text).toMatch(/review shows in India again: the order to hide it ended\.$/);
+    const trail = await env.deps.db.select({ a: auditLog.action }).from(auditLog).where(eq(auditLog.target, `review:${r!.id}`));
+    expect(trail.map((t) => t.a)).toContain('review.released_by_order');
+  });
+
   it('sends a decision back, and answers a business claim at once', async () => {
     const p = await log(vikram, { kind: 'police', from: 'Cyber police, notice under BNSS section 94', about: 'Who wrote 1 review', ask: 'Name, email and sign-in IPs' });
     expect(await (await decide(vikram, p, { decision: 'hide_in' })).text()).toContain('A police request asks for data, not removal.');

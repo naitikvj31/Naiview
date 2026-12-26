@@ -2,7 +2,7 @@
  * Two-step sign-in (J08): a passkey or an authenticator app, asked after an email code or a password on a browser the
  * account hasn't used, plus 10 backup codes. Signing in with a passkey is already two steps, so it isn't asked again.
  */
-import { and, count, eq, gt, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { randomBytes, randomToken, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -70,6 +70,13 @@ export async function twoStepView(deps: Pick<Deps, 'db'>, userId: string): Promi
 /** When two-step sign-in was turned on, or null when it's off. */
 export async function twoStepSince(db: Db, userId: string): Promise<Date | null> {
   return (await rowOf(db, userId))?.onAt ?? null;
+}
+
+/** Which of these people have two-step sign-in on. */
+export async function twoStepUsers(db: Db, userIds: string[]): Promise<Set<string>> {
+  if (!userIds.length) return new Set();
+  const rows = await db.select({ id: twoStep.userId }).from(twoStep).where(and(inArray(twoStep.userId, userIds), isNotNull(twoStep.onAt)));
+  return new Set(rows.map((r) => r.id));
 }
 
 /**
