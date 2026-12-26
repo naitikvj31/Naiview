@@ -59,3 +59,4 @@
 .src-organic { background: var(--teal); }
 .src-invited { background: var(--blue); }
 .src-incentivized { background: var(--star); }
+.run-tile { align-items: flex-start; font-size: 14px; font-weight: 400; color: var(--slate); }

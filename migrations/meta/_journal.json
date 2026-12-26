@@ -393,6 +393,13 @@
       "when": 1798299936242,
       "tag": "0055_awards",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798307089562,
+      "tag": "0056_audit_append_only",
+      "breakpoints": true
     }
   ]
 }

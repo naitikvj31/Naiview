@@ -189,3 +189,9 @@ export async function lastAuditSeq(db: Db): Promise<number> {
   const [top] = await db.select({ seq: sql<string>`coalesce(max(${auditLog.seq}), 0)` }).from(auditLog);
   return Number(top?.seq ?? 0);
 }
+
+/** Staff who can sign in to the desk today, for the admin home (Z01). */
+export async function activeStaffCount(db: Db): Promise<number> {
+  const [row] = await db.select({ n: sql<number>`count(*)` }).from(members).where(eq(members.state, 'active'));
+  return Number(row?.n ?? 0);
+}

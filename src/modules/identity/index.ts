@@ -20,7 +20,7 @@ export {
   markDeletion, markReminded, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
   sweepIdentity, teammates, unlockAccount, useConfirmation, type ConfirmResult,
 } from './service';
-export { setSessionRules } from './repo';
+export { memberCounts, setSessionRules } from './repo';
 export { twoStepSince, twoStepUsers } from './two-step';
 export { businessGraceEnds, businessSecondStep, dropPendingSignIn, pendingSignIn, twoStepRoutes } from './two-step-routes';
 export { ConfirmPage, DeleteWaiting } from './views';

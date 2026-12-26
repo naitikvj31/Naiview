@@ -539,3 +539,13 @@ export async function sourceTotals(db: Db): Promise<{ source: string; n: number;
     .where(inArray(reviews.status, LIVE))
     .groupBy(reviews.source);
 }
+
+/** The month so far, for the admin home (Z01): published, waiting for a decision now, and not published. */
+export async function monthReviews(db: Db, from: Date): Promise<{ published: number; waiting: number; notPublished: number }> {
+  const [p, w, n] = await Promise.all([
+    db.select({ n: count() }).from(reviews).where(and(eq(reviews.status, 'published'), gte(reviews.publishedAt, from))),
+    db.select({ n: count() }).from(reviews).where(and(inArray(reviews.status, ['submitted', 'screening', 'in_review', 'needs_info', 'flagged']), gte(reviews.createdAt, from))),
+    db.select({ n: countDistinct(reviewStatusHistory.reviewId) }).from(reviewStatusHistory).where(and(eq(reviewStatusHistory.toStatus, 'rejected'), gte(reviewStatusHistory.at, from))),
+  ]);
+  return { published: Number(p[0]?.n ?? 0), waiting: Number(w[0]?.n ?? 0), notPublished: Number(n[0]?.n ?? 0) };
+}

@@ -81,3 +81,9 @@ export async function leaveAllTeams(db: Db, userId: string): Promise<number> {
   const gone = await db.delete(vendorMembers).where(eq(vendorMembers.userId, userId)).returning({ v: vendorMembers.vendorId });
   return gone.length;
 }
+
+/** Everyone on an active business team, once each, for the admin home (Z01). */
+export async function businessUserIds(db: Db): Promise<string[]> {
+  const rows = await db.selectDistinct({ id: vendorMembers.userId }).from(vendorMembers).where(eq(vendorMembers.status, 'active'));
+  return rows.map((r) => r.id);
+}

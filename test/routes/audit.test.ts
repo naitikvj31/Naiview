@@ -107,13 +107,31 @@ describe('the chain', () => {
   // Staff sessions are short, so these move the check's clock, not the desk's.
   const later = (hours: number) => new Date(env.deps.now().getTime() + hours * 3_600_000);
 
+  it('refuses to change or delete an entry', async () => {
+    const [entry] = await env.deps.db.select().from(auditLog).limit(1);
+    await expect(env.deps.db.update(auditLog).set({ detail: {} }).where(eq(auditLog.seq, entry!.seq))).rejects.toThrow();
+    await expect(env.deps.db.delete(auditLog).where(eq(auditLog.seq, entry!.seq))).rejects.toThrow();
+    await expect(env.deps.db.execute(sql`truncate platform.audit_log`)).rejects.toThrow();
+    expect((await env.deps.db.select().from(auditLog).where(eq(auditLog.seq, entry!.seq)))[0]).toEqual(entry);
+  });
+
+  // Whoever owns the tables can turn the rule off. The chain still shows what they did.
+  const asOwner = async (work: () => Promise<unknown>) => {
+    await env.deps.db.execute(sql`alter table platform.audit_log disable trigger audit_log_append_only`);
+    try {
+      await work();
+    } finally {
+      await env.deps.db.execute(sql`alter table platform.audit_log enable trigger audit_log_append_only`);
+    }
+  };
+
   it('catches an entry changed in the database', async () => {
     const [victim] = await env.deps.db.select().from(auditLog).where(eq(auditLog.action, 'account.created')).limit(1);
-    await env.deps.db.update(auditLog).set({ detail: { changed: true } }).where(eq(auditLog.seq, victim!.seq));
+    await asOwner(() => env.deps.db.update(auditLog).set({ detail: { changed: true } }).where(eq(auditLog.seq, victim!.seq)));
     expect(await dailyAuditCheck(env.deps.db, later(72))).toBe(1);
     const { html } = await page();
     expect(html).toContain(`Chain broken at entry ${victim!.seq.toLocaleString('en-US')}`);
-    await env.deps.db.update(auditLog).set({ detail: victim!.detail }).where(eq(auditLog.seq, victim!.seq));
+    await asOwner(() => env.deps.db.update(auditLog).set({ detail: victim!.detail }).where(eq(auditLog.seq, victim!.seq)));
   });
 
   it('catches entries cut off the end after a check', async () => {
@@ -121,7 +139,7 @@ describe('the chain', () => {
     expect((await page()).html).toContain('Chain intact');
     const [newest] = await env.deps.db.select().from(auditLog).orderBy(desc(auditLog.seq)).limit(1);
     // Someone with database access removes the newest entries.
-    await env.deps.db.execute(sql`delete from platform.audit_log where seq >= ${newest!.seq - 1}`);
+    await asOwner(() => env.deps.db.execute(sql`delete from platform.audit_log where seq >= ${newest!.seq - 1}`));
     expect(await dailyAuditCheck(env.deps.db, later(120))).toBe(1);
     expect((await page()).html).toContain(`Chain broken at entry ${newest!.seq.toLocaleString('en-US')}`);
   });

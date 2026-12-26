@@ -498,3 +498,13 @@ export async function twoStepOf(db: Db, userId: string): Promise<{ onAt: Date; m
   const [n] = await db.select({ n: count() }).from(backupCodes).where(and(eq(backupCodes.userId, userId), isNull(backupCodes.usedAt)));
   return { onAt: row.onAt, method: row.method, codesLeft: n?.n ?? 0 };
 }
+
+/** Members (banned accounts aside), and how many have two-step sign-in on, for the admin home (Z01). */
+export async function memberCounts(db: Db): Promise<{ members: number; twoStep: number }> {
+  const live = and(eq(users.kind, 'member'), ne(users.state, 'banned'));
+  const [[m], [t]] = await Promise.all([
+    db.select({ n: count() }).from(users).where(live),
+    db.select({ n: count() }).from(twoStep).innerJoin(users, eq(users.id, twoStep.userId)).where(and(live, isNotNull(twoStep.onAt))),
+  ]);
+  return { members: Number(m?.n ?? 0), twoStep: Number(t?.n ?? 0) };
+}

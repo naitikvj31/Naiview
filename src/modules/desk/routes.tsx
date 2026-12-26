@@ -28,6 +28,8 @@ import { mapQuestionRoutes } from './map-routes';
 import { clusterRoutes } from './cluster-routes';
 import { trustRuleRoutes } from './rule-routes';
 import { securityRoutes } from './security-routes';
+import { adminRoutes } from './admin-routes';
+import { approvalRoutes } from './approvals-routes';
 import { awardRoutes } from './awards-routes';
 import { emailRoutes } from './email-routes';
 import { seoRoutes } from './seo-routes';
@@ -311,6 +313,8 @@ export function deskRoutes() {
   r.route('/', seoRoutes());
   r.route('/', emailRoutes());
   r.route('/', awardRoutes());
+  r.route('/', approvalRoutes());
+  r.route('/', adminRoutes());
   r.route('/', categoryRoutes());
   r.route('/', fixDeskRoutes());
   r.route('/', statusDeskRoutes());

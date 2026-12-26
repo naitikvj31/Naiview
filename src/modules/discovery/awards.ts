@@ -236,3 +236,15 @@ export async function awardProgress(db: Db, listingId: string, now: Date): Promi
   const facts = await awardFacts(db, monthsBefore(now, AWARD_RULES.months), now, listingId);
   return AWARD_KINDS.map((kind) => ({ kind, count: countsToward(kind, facts, now), ...MINIMUM[kind] }));
 }
+
+/** A built draft that waits for a second person (Z05), or null. */
+export async function awardDraftWaiting(db: Db): Promise<{ season: Season; builtBy: string; builtAt: Date } | null> {
+  const [row] = await db
+    .select({ id: awardSeasons.id, builtBy: awardSeasons.builtBy, builtAt: awardSeasons.builtAt })
+    .from(awardSeasons)
+    .where(eq(awardSeasons.state, 'draft'))
+    .orderBy(asc(awardSeasons.id))
+    .limit(1);
+  const season = row ? seasonById(row.id) : null;
+  return row && season ? { season, builtBy: row.builtBy, builtAt: row.builtAt } : null;
+}

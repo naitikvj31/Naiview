@@ -10,6 +10,7 @@ import { mapQuestionCounts } from '../discovery';
 import { fixesToCheckCount } from '../catalog';
 import { openLockAppealCount } from '../identity';
 import { ROLE_NAME, type StaffRole } from '../staff';
+import { approvalCount } from './approvals';
 import { loadClusters } from './clusters';
 
 /** Support and admins sign in to the same desk but don't decide reviews. */
@@ -36,6 +37,10 @@ export const EMAIL_VIEW: readonly StaffRole[] = ['trust_lead', 'admin', 'support
 export const SEO: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Who runs award seasons (W07): builds the draft, holds a product, approves another person's draft, takes an award away. */
 export const AWARDS_RUN: readonly StaffRole[] = ['trust_lead', 'admin'];
+/** The platform admin home (Z01). */
+export const ADMIN_HOME: readonly StaffRole[] = ['admin'];
+/** Who sees Approvals (Z05): the people who can approve an award list or a legal decision. */
+export const APPROVERS: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Correcting a review's source changes its business's numbers, so it stays with the people who decide fraud. */
 export const SOURCE_FIXERS: readonly StaffRole[] = ['trust_lead'];
 
@@ -109,6 +114,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
       items: [
         { label: 'Home', href: '/', icon: 'home' },
         { label: 'My work', href: '/my-work', icon: 'check' },
+        ...(ADMIN_HOME.includes(role) ? [{ label: 'Platform admin', href: '/admin', icon: 'grid' as const }] : []),
       ],
     },
   ];
@@ -173,6 +179,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (LEGAL_DESK.includes(role)) legal.push({ label: 'Legal requests', href: '/legal-requests', icon: 'file', count: (await legalCounts(c.var.deps)).active });
   if (legal.length) nav.push({ title: 'Legal and policy', items: legal });
   const control: DeskShell['nav'][number]['items'] = [];
+  if (APPROVERS.includes(role)) control.push({ label: 'Approvals', href: '/approvals', icon: 'check', count: await approvalCount(c.var.deps, c.var.staff!.memberId) });
   if (STATUS_POSTERS.includes(role)) control.push({ label: 'Status page', href: '/incidents', icon: 'alert' });
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
   if (SECURITY.includes(role)) control.push({ label: 'Security incidents', href: '/security-incidents', icon: 'shield', count: (await incidentCounts(c.var.deps)).active });

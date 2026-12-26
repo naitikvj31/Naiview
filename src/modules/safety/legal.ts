@@ -1,5 +1,5 @@
 /** Legal requests (Y07): logged, decided, approved by a second person, and counted for the transparency report. */
-import { and, asc, count, desc, eq, gte, lt, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import type { Db } from '../../platform/db/client';
@@ -184,4 +184,25 @@ export async function legalQuarter(deps: Deps): Promise<LegalQuarter> {
     hidden: rows.reduce((a, r) => a + (r.decision === 'hide_in' ? r.removed : 0), 0),
     late,
   };
+}
+
+/** What waits for a second person (Z05): decisions to approve, and asks to show hidden reviews in India again. */
+interface LegalWaiting {
+  number: number;
+  what: LegalDecision | 'lift';
+  by: string;
+  at: Date;
+}
+
+export async function legalWaiting(db: Db): Promise<LegalWaiting[]> {
+  const rows = await db
+    .select({ number: legalRequests.number, status: legalRequests.status, decision: legalRequests.decision, decidedBy: legalRequests.decidedBy, decidedAt: legalRequests.decidedAt, liftAskedBy: legalRequests.liftAskedBy, liftAskedAt: legalRequests.liftAskedAt })
+    .from(legalRequests)
+    .where(or(eq(legalRequests.status, 'waiting'), and(isNotNull(legalRequests.liftAskedBy), isNull(legalRequests.liftedBy))))
+    .orderBy(asc(legalRequests.number));
+  return rows.flatMap((r): LegalWaiting[] => {
+    if (r.status === 'waiting' && r.decision && r.decidedBy && r.decidedAt) return [{ number: r.number, what: r.decision, by: r.decidedBy, at: r.decidedAt }];
+    if (r.liftAskedBy && r.liftAskedAt) return [{ number: r.number, what: 'lift', by: r.liftAskedBy, at: r.liftAskedAt }];
+    return [];
+  });
 }

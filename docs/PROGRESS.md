@@ -342,6 +342,7 @@ Sources of truth:
   - Filters: person (one staff member, all staff, members or system), kind of action, and period. The CSV holds up to 10,000 entries of the same filter, and downloading it is itself logged.
   - The chain is checked once a day in housekeeping, and on Check now (6 an hour). The check reads 5,000 entries at a time, and also confirms that the newest entry of the last good check is still there, so cutting entries off the end shows as a break. Results are kept in `platform.audit_checks`.
   - Not built: a copy of the latest hash kept outside NaiView. Someone who can change both the log and its checks could still hide a cut; that copy needs the Cloudflare account.
+  - Append-only, 2026-12-26 (migration 0056): the database refuses any change, delete or truncate of an entry, from any screen or script. Only the database owner could switch that off, and the chain check would still show what changed.
   - Checks: 673 tests, 522 browser tests (265 desktop, 257 phone), Selenium 286 checks in Firefox and 311 in Chrome. Lighthouse 100 on all 16 runs, pages unchanged (135.1 to 209.6 KB, script 16.2 KB); Worker 663.2 KiB gzip.
 - [x] Team (A05, O05): `/team` on the desk, for platform admins (Control › Team).
   - Everyone on the team with roles, passkeys, last sign-in and state; people who left are listed by name.
@@ -750,6 +751,15 @@ Sources of truth:
   - Badge guidelines (W03), 2026-12-26: `/awards/badge-guidelines` shows the anatomy, the three styles, the two shapes, each award's main and accent colour, the do and don't lists and the wording for press. Its pictures come from `/awards/example/{award}.svg`, drawn for "Example product" and same-origin, so no other site can show one as an award.
   - Share kit (W06, part): the badge page also gives the words for a post (the award, category, season and review count, a thank-you and the check link) with a copy button and three rules before posting. Not built: post images, PNG, email signature and the footer strip.
   - Not built: PNG and PDF downloads, the G10 winner email and M02 rules email (Later), Export on the desk.
+- [x] Approvals (Z05), partly, 2026-12-26: `/approvals` on the desk, for trust leads and admins (Control › Approvals, with a count).
+  - Lists everything waiting for a second person, oldest first: legal decisions, showing reviews in India again, and an award season's winners list. Each says who asked and when, and opens the page where it's decided. The count leaves out what you asked for yourself.
+  - Approving stays on each page, next to the full request, and the database refuses an approval by the person who asked.
+  - Not built: approve and reject on this page, ending after 72 hours, and the design's other two-person changes (sign-in rules, staff roles, refunds, removing a second step, full IP addresses, locking an owner or staff account, merging categories).
+- [x] Platform admin home (Z01), partly, 2026-12-26: `/admin` on the desk, for admins (Today › Platform admin).
+  - People (reviewers, business users, staff), reviews this month (published, waiting, not published) and what waits for you, with an Approvals button.
+  - Everything you run: a tile for each page the admin's menu offers, in the design's order. Second step at sign-in: the share of business team members and of reviewers with it on; staff always use a passkey.
+  - What no admin can do: see or set a password, sign in as someone else, change a review's words or stars, change their own roles, approve their own change, edit or delete the audit log, turn off the leak check or the audit log. Each is refused in code; approvals and the audit log by database rules too.
+  - Not built: monthly revenue (no billing), how people signed in (the sign-in method isn't recorded), leaked passwords blocked (not counted), and tiles for pages admins don't run (review queue, trust rules, fraud signals, people).
 
 ## Module wiring plan (no import cycles)
 

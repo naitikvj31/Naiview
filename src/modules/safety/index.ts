@@ -3,7 +3,7 @@ export { safetyRoutes } from './routes';
 export { closeScamReport, decideGrievance, grievanceByCase, grievanceCounts, grievanceList, type GrievanceView, safetyHandlers, scamReportCounts, type ScamReportView, scamReportList, sweepSafety } from './service';
 export { ASKS, GRIEVANCE, reportNumber, topicLabel } from './domain';
 export { addStep, assessIncident, closeIncident, containIncident, type IncidentFile, type IncidentLine, incidentByNumber, incidentCounts, incidentList, openIncident, recordNotice, reopenIncident, setRoles } from './incidents';
-export { approveLegal, approveLift, askLift, decideLegal, dropLift, legalByNumber, legalCounts, type LegalFile, legalList, type LegalQuarter, legalQuarter, type LegalRequest, logLegal, sendBackLegal } from './legal';
+export { approveLegal, approveLift, askLift, decideLegal, dropLift, legalByNumber, legalCounts, type LegalFile, legalList, type LegalQuarter, legalQuarter, type LegalRequest, legalWaiting, logLegal, sendBackLegal } from './legal';
 export { canLift, checkDecide, checkLift, checkLog, type LiftForm, type DecideForm, decisionName, DECISIONS, isOfficial, kindName, LEGAL, LEGAL_KINDS, legalRef, type LogForm, STATUS_NAME as LEGAL_STATUS } from './legal-domain';
 export {
   type AssessForm,

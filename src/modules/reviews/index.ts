@@ -1,7 +1,7 @@
 export { reviewRoutes } from './routes';
 export { forgetVoter, votesExport } from './votes';
 export { eraseAuthor, liveReviewCount, proofFilesOf, reportsExport, reviewsExport } from './privacy';
-export { awardFacts, byPublicIds, countLive, findByPublicId, isLive, latestReviewedListing, listPublished, liveAmong, liveListingIdsOf, publicIdsOf, reviewedListingIds, liveSince, type MapFact, mapFacts, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, type SourceCount, sourceCounts, sourceTotals, reviewPulse, type ReviewPulse, sharedPlaceReviews, statusCounts, statusesByIds, type ReplyRow, type ReviewRow, type SortKey } from './repo';
+export { awardFacts, byPublicIds, monthReviews, countLive, findByPublicId, isLive, latestReviewedListing, listPublished, liveAmong, liveListingIdsOf, publicIdsOf, reviewedListingIds, liveSince, type MapFact, mapFacts, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, type SourceCount, sourceCounts, sourceTotals, reviewPulse, type ReviewPulse, sharedPlaceReviews, statusCounts, statusesByIds, type ReplyRow, type ReviewRow, type SortKey } from './repo';
 export { fileReport, markInvited, replyRateFor, reportOf, reviewHandlers, saveReply, sweepReviews } from './service';
 export {
   decidedToday, decideReview, type Decider, type HeldReview, heldReview, openProof, previewDecision, putBack, type QueueCounts, queueCounts, type QueueItem, queuePage, takeNext,

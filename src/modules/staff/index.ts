@@ -1,4 +1,5 @@
 /** Staff module: NaiView team accounts, passkeys and desk sessions. Imports nothing from other modules. */
 export { accessGate, requireStaff, staffRoutes } from './routes';
+export { activeStaffCount } from './repo';
 export { activeStaffByEmail, activeWith, ALREADY_STAFF, changeRoles, confirmAccess, contactOf, freshLink, inviteMember, lookAtWork, namesOf, onShift, removeAccess, sweepStaff, type TeamLine, teamOf } from './service';
 export { checkInvite, type InviteErrors, type InviteForm, quarterDue, quarterOf, ROLE_NAME, ROLES, STAFF, type StaffRole } from './domain';
