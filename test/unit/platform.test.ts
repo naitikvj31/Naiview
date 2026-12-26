@@ -99,11 +99,19 @@ describe('audit log and rate limits', async () => {
   const db = handle.db;
   const now = new Date('2026-12-21T06:00:00Z');
 
-  it('chains entries so any change is detected', async () => {
+  it('refuses changes, and chains entries so a change made anyway is detected', async () => {
     await audit(db, { actorId: null, actorKind: 'system', action: 'a.one', target: 't:1', detail: { b: 2, a: 1 } }, now);
     await audit(db, { actorId: null, actorKind: 'system', action: 'a.two', target: 't:2' }, now);
     expect(await verifyAuditChain(db)).toBeNull();
-    await db.execute(sql`update ${auditLog} set target = 't:9' where action = 'a.one'`);
+    const tamper = () => db.execute(sql`update ${auditLog} set target = 't:9' where action = 'a.one'`);
+    await expect(tamper()).rejects.toThrow();
+    // Only the database owner can switch the rule off, and the chain still shows the change.
+    await db.execute(sql`alter table platform.audit_log disable trigger audit_log_append_only`);
+    try {
+      await tamper();
+    } finally {
+      await db.execute(sql`alter table platform.audit_log enable trigger audit_log_append_only`);
+    }
     expect(await verifyAuditChain(db)).not.toBeNull();
   });
 
