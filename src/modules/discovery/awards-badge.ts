@@ -120,6 +120,75 @@ export function awardBadgeSvg(a: { kind: AwardKind; category: string; product: s
   );
 }
 
+/** Post pictures (W06): for a link post, and square for feeds that crop. */
+export const POST_SIZE = { wide: { width: 1200, height: 627 }, square: { width: 1080, height: 1080 } } as const;
+export type PostSize = keyof typeof POST_SIZE;
+export const awardPostPath = (code: string, size: PostSize) => `/badge/${code.toLowerCase()}-${size}.svg`;
+
+const MARK =
+  '<rect width="32" height="32" rx="9" fill="#FFFFFF"/><path d="M4.5 16C8 10.2 11.8 7.6 16 7.6S24 10.2 27.5 16C24 21.8 20.2 24.4 16 24.4S8 21.8 4.5 16Z" fill="none" stroke="#0F5F5C" stroke-width="2.3" stroke-linejoin="round"/><path d="M16 10.2Q16.7 15.3 21.8 16Q16.7 16.7 16 21.8Q15.3 16.7 10.2 16Q15.3 15.3 16 10.2Z" fill="#F6C453"/>';
+
+/** A size that fits the text in the width, at most the size given; below the smallest, the text is cut instead. */
+function fit(text: string, width: number, size: number, least: number, bold = true): { text: string; size: number } {
+  const em = bold ? 0.6 : 0.55;
+  const fits = Math.min(size, width / (Math.max(1, [...text].length) * em));
+  return fits >= least ? { text, size: Math.floor(fits) } : { text: cut(text, Math.floor(width / (least * em))), size: least };
+}
+
+/** One line if it fits, else two split between words, both at one size; past two lines the text is cut. */
+function wrap(text: string, width: number, size: number, least: number): { lines: string[]; size: number } {
+  const one = fit(text, width, size, least);
+  const words = text.split(' ');
+  if (one.text === text || words.length < 2) return { lines: [one.text], size: one.size };
+  let at = 1;
+  for (let i = 2; i < words.length; i++) {
+    const longest = (k: number) => Math.max(words.slice(0, k).join(' ').length, words.slice(k).join(' ').length);
+    if (longest(i) < longest(at)) at = i;
+  }
+  const parts = [words.slice(0, at).join(' '), words.slice(at).join(' ')];
+  const f = fit(parts[0]!.length >= parts[1]!.length ? parts[0]! : parts[1]!, width, size, least);
+  return { lines: parts.map((t) => fit(t, width, f.size, f.size).text), size: f.size };
+}
+
+/** The picture a winner posts (W06). Only the award's own facts and its check link, all escaped. */
+export function awardPostSvg(a: { kind: AwardKind; category: string; product: string; season: string; count: number; check: string; size: PostSize }): string {
+  const { main, accent } = AWARD_COLOURS[a.kind];
+  const { width, height } = POST_SIZE[a.size];
+  const wide = a.size === 'wide';
+  const name = AWARDS[a.kind].name;
+  const label = esc(`${a.product} is ${name} in ${a.category} on NaiView, ${a.season}, from ${a.count} verified reviews.`);
+  const badge = awardBadgeSvg({ kind: a.kind, category: a.category, product: a.product, season: a.season, style: 'light', shape: 'arch' }).replace(/^<svg[^>]*>/, '');
+  const [bx, by, scale] = wide ? [812, 110, 2.02] : [380, 150, 2];
+  const x = wide ? 80 : width / 2;
+  const room = wide ? 660 : 920;
+  const anchor = wide ? '' : ' text-anchor="middle"';
+  const product = wrap(a.product, room, 64, 40);
+  const award = wrap(`is ${name} in ${a.category}`, room, 40, 28);
+  const line = `${a.season} · ${a.count.toLocaleString('en-US')} verified ${a.count === 1 ? 'review' : 'reviews'}`;
+  // Baselines from the top of the text block down: the product, the award, then the season line.
+  let y = (wide ? 200 : 610) + product.size * 0.95;
+  const productAt = product.lines.map((_, i) => (i ? (y += product.size * 1.1) : y));
+  y += award.size * 1.5;
+  const awardAt = award.lines.map((_, i) => (i ? (y += award.size * 1.2) : y));
+  const lineAt = y + 80;
+  const text = (t: string, at: number, size: number, weight: number, fill: string) =>
+    `<text x="${x}" y="${Math.round(at)}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(t)}</text>`;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}"><title>${label}</title>` +
+    `<defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${main}"/><stop offset="1" stop-color="${deep(main)}"/></linearGradient></defs>` +
+    `<rect width="${width}" height="${height}" fill="url(#pg)"/>` +
+    `<circle cx="${wide ? 970 : 540}" cy="${wide ? 300 : 350}" r="${wide ? 330 : 300}" fill="#FFFFFF" opacity="0.05"/>` +
+    `<svg x="${bx}" y="${by}" width="${Math.round(160 * scale)}" height="${Math.round(200 * scale)}" viewBox="0 0 160 200">${badge}` +
+    `<g transform="translate(${wide ? 80 : (width - 236) / 2} 70)"><svg width="48" height="48" viewBox="0 0 32 32">${MARK}</svg>` +
+    `<text x="62" y="36" font-family="${FONT}" font-size="34" font-weight="800" fill="#FFFFFF">NaiView</text></g>` +
+    `<g font-family="${FONT}"${anchor}>` +
+    product.lines.map((t, i) => text(t, productAt[i]!, product.size, 800, '#FFFFFF')).join('') +
+    award.lines.map((t, i) => text(t, awardAt[i]!, award.size, 700, accent)).join('') +
+    text(line, lineAt, 30, 600, '#FFFFFF') +
+    `<text x="${x}" y="${wide ? 552 : 990}" font-size="24" font-weight="500" fill="#FFFFFF" opacity="0.82">${esc(`Check it: ${a.check}`)}</text></g></svg>`
+  );
+}
+
 /** What a page shows where an award has ended or was taken away: nothing. */
 export const NO_BADGE = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"/>';
 

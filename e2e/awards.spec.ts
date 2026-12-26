@@ -1,4 +1,5 @@
 /** W02 to W07, Z01 and Z05 in a real browser: buyers read the rules, a business sees where it stands, an admin builds the draft from the admin home, a trust lead finds it in Approvals. */
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { checkPage, DESK, joinDesk, signIn, watch } from './helpers';
 
@@ -25,6 +26,17 @@ test('awards: the public rules, a badge check, and a draft approved by a second 
   await expect(page.getByRole('heading', { name: 'Where you stand today' })).toBeVisible();
   await expect(page.getByText(/^Top rated:/)).toBeVisible();
   await checkPage(page);
+  // Post pictures turn into PNG here in the browser. No award is live before the announcement, so an example badge stands in.
+  await page.evaluate(() => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Save the example as PNG' });
+    Object.assign(b.dataset, { png: '/awards/example/top_rated.svg', w: '320', h: '400', name: 'example.png' });
+    document.querySelector('main')!.append(b);
+  });
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save the example as PNG' }).click()]);
+  expect(download.suggestedFilename()).toBe('example.png');
+  const png = readFileSync((await download.path())!);
+  expect(png.subarray(1, 4).toString()).toBe('PNG');
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([320, 400]);
 
   await joinDesk(page, 'Kunal Batra', 'kunal@naiview.com', '/');
   if (info.project.name === 'phone') await page.getByLabel('Desk menu').click();

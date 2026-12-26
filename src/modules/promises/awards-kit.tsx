@@ -6,6 +6,7 @@ import {
   type AwardProgress,
   awardBadgeCode,
   awardBadgePath,
+  awardPostPath,
   AWARDS,
   awardWording,
   BADGE_SHAPES,
@@ -15,6 +16,7 @@ import {
   type BadgeStyle,
   lastDayBefore,
   type LiveAward,
+  POST_SIZE,
 } from '../discovery';
 
 export function AwardKitPage(props: {
@@ -72,31 +74,83 @@ export function AwardKitPage(props: {
         </Card>
       ) : null}
       {a ? (
-        <Card class="stack stack-sm">
-          <h2 class="h2">Words for posts</h2>
-          <label class="label" for="award-words">
-            Suggested post
-          </label>
-          <textarea class="input" id="award-words" rows={3} readonly>
-            {`${awardWording({ kind: a.kind, category: a.category, product: l.name, season: a.season.label, count: a.count })} Thank you to every customer who took the time to write an honest review. ${props.site}/badge/${a.code}`}
-          </textarea>
-          <div>
-            <button type="button" class="btn btn-secondary btn-sm" data-copy="award-words" hidden>
-              Copy the words
-            </button>
-          </div>
-          <ul class="checklist">
-            <li>
-              <Icon name="check" /> Say the award, the category and the season
-            </li>
-            <li>
-              <Icon name="check" /> Link to your NaiView page or the badge’s check page
-            </li>
-            <li>
-              <Icon name="check" /> Don’t say “#1” or “best” unless NaiView ranked you first
-            </li>
-          </ul>
-        </Card>
+        <>
+          <Card class="stack stack-sm">
+            <h2 class="h2">Post image</h2>
+            <img
+              class="post-img"
+              src={awardPostPath(a.code, 'wide')}
+              width={600}
+              height={314}
+              loading="lazy"
+              alt={`${l.name} is ${AWARDS[a.kind].name} in ${a.category} on NaiView, ${a.season.label}, from ${num(a.count)} verified reviews`}
+            />
+            <div class="row">
+              {(['wide', 'square'] as const).map((size) => {
+                const { width, height } = POST_SIZE[size];
+                return (
+                  <button type="button" class="btn btn-secondary btn-sm" data-png={awardPostPath(a.code, size)} data-w={width} data-h={height} data-name={`naiview-${a.code.toLowerCase()}-${width}x${height}.png`} hidden>
+                    <Icon name="download" size={17} /> Download {width} × {height}
+                  </button>
+                );
+              })}
+            </div>
+            <p class="small">PNG for LinkedIn, X, Facebook or Instagram. It shows only the award, the season, the review count and the check link.</p>
+          </Card>
+          <Card class="stack stack-sm">
+            <h2 class="h2">
+              <label for="award-words">Suggested post</label>
+            </h2>
+            <textarea class="input" id="award-words" rows={3} readonly>
+              {`${awardWording({ kind: a.kind, category: a.category, product: l.name, season: a.season.label, count: a.count })} Thank you to every customer who took the time to write an honest review. ${props.site}/badge/${a.code}`}
+            </textarea>
+            <div>
+              <button type="button" class="btn btn-secondary btn-sm" data-copy="award-words" hidden>
+                Copy the words
+              </button>
+            </div>
+          </Card>
+          <Card class="stack stack-sm">
+            <h2 class="h2">
+              <label for="award-signature">Email signature</label>
+            </h2>
+            <textarea class="input" id="award-signature" rows={2} readonly>
+              {`${AWARDS[a.kind].name} in ${a.category} on NaiView, ${a.season.label}. Check it: ${props.site}/badge/${a.code}`}
+            </textarea>
+            <div>
+              <button type="button" class="btn btn-secondary btn-sm" data-copy="award-signature" hidden>
+                Copy the line
+              </button>
+            </div>
+            <p class="small">Add it under your name. It’s text, so every email app shows it.</p>
+          </Card>
+          <Card class="stack stack-sm">
+            <h2 class="h2">Website footer strip</h2>
+            <p class="p">For the footer of every page, use the rating badge: your stars and verified review count, linked to your reviews.</p>
+            <div>
+              <LinkButton href={`/business/listings/${l.slug}/badge`} kind="secondary" size="sm">
+                Get the rating badge
+              </LinkButton>
+            </div>
+          </Card>
+          <Card class="stack stack-sm">
+            <h2 class="h2">Before you post</h2>
+            <ul class="checklist">
+              <li>
+                <Icon name="check" /> Say the award, the category and the season
+              </li>
+              <li>
+                <Icon name="check" /> Link to your NaiView page or the badge’s check page
+              </li>
+              <li>
+                <Icon name="check" /> Don’t say “#1” or “best” unless NaiView ranked you first
+              </li>
+              <li>
+                <Icon name="check" /> Don’t show the badge for a product that didn’t win
+              </li>
+            </ul>
+          </Card>
+        </>
       ) : (
         <Card class="stack stack-sm">
           <h2 class="h2">No awards yet</h2>

@@ -161,7 +161,12 @@ describe('awards', () => {
     expect(kit).toContain(`href="/badge/${top!.code}"`);
     expect(kit).toContain('it shows until 31 Dec 2027');
     expect(kit).not.toContain('Top rated:</strong>');
-    expect(kit).toContain('Words for posts');
+    expect(kit).toContain('<label for="award-words">Suggested post</label>');
+    expect(kit).toContain(`data-png="/badge/${top!.code.toLowerCase()}-wide.svg" data-w="1200" data-h="627"`);
+    expect(kit).toContain('Download 1080 × 1080');
+    expect(kit).toContain(`Top rated in CRM software on NaiView, Q1 2027. Check it: http://localhost/badge/${top!.code}`);
+    expect(kit).toContain('href="/business/listings/patang-crm/badge"');
+    expect(kit).toContain('Don’t show the badge for a product that didn’t win');
     expect(kit).toMatch(/Patang CRM is Top rated in CRM software on NaiView for Q1 2027, based on \d+ verified reviews\./);
     const pill = await (await owner.get(`/business/listings/patang-crm/awards?award=${top!.code}&style=light&shape=pill`)).text();
     expect(pill).toContain(`/badge/${top!.code}.svg?style=light&amp;shape=pill`);
@@ -180,6 +185,23 @@ describe('awards', () => {
     expect(tall).toContain('>Patang CRM<');
     expect(tall).toContain('aria-label="Top rated, CRM software, Patang CRM, Q1 2027. A NaiView award."');
     expect(await (await new Browser(env).get('/badge/b_77ZZ22.svg')).text()).toContain('width="1"');
+  });
+
+  it('draws the post pictures of a live award only, with its facts and check link', async () => {
+    const [top] = await env.deps.db.select().from(awardWins).where(and(eq(awardWins.listingId, listingId), eq(awardWins.kind, 'top_rated')));
+    const visitor = new Browser(env);
+    const wide = await visitor.get(`/badge/${top!.code.toLowerCase()}-wide.svg`);
+    expect(wide.status).toBe(200);
+    expect(wide.headers.get('content-type')).toContain('image/svg+xml');
+    const svg = await wide.text();
+    expect(svg).toContain('width="1200" height="627"');
+    expect(svg).toContain('>Patang CRM<');
+    expect(svg).toContain('>is Top rated in CRM software<');
+    expect(svg).toMatch(/>Q1 2027 · \d+ verified reviews</);
+    expect(svg).toContain(`>Check it: localhost/badge/${top!.code}<`);
+    expect(await (await visitor.get(`/badge/${top!.code.toLowerCase()}-square.svg`)).text()).toContain('width="1080" height="1080"');
+    expect((await visitor.get(`/badge/${top!.code.toLowerCase()}-tall.svg`)).status).toBe(404);
+    expect((await visitor.get('/badge/b_77zz22-wide.svg')).status).toBe(404);
   });
 
   it('takes an award away at once, after the announcement too, with the reason on its check page', async () => {

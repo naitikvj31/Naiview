@@ -8,6 +8,6 @@ export { seoConsole, type SeoConsole, type SeoIssue } from './crawl';
 export { robotsTxt } from './seo';
 export { approveDraft,
   awardDraftWaiting, type AwardProgress, awardProgress, buildDraft, type DeskSeason, deskSeason, holdProduct, type LiveAward, liveAwardsOf, removeWin } from './awards';
-export { awardBadgeCode, awardBadgePath, awardWording, BADGE_SHAPES, BADGE_SIZE, BADGE_STYLES, type BadgeShape, type BadgeStyle } from './awards-badge';
+export { awardBadgeCode, awardBadgePath, awardPostPath, awardWording, BADGE_SHAPES, BADGE_SIZE, BADGE_STYLES, type BadgeShape, type BadgeStyle, POST_SIZE } from './awards-badge';
 export { AWARD_KINDS, AWARDS, type AwardKind, lastCountedDay, lastDayBefore, type Line } from './awards-domain';
 export { whyItWon } from './awards-views';

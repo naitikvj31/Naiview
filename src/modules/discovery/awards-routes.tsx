@@ -4,7 +4,7 @@ import { type AppEnv, cachePublic, EDGE_TAG } from '../../platform/http/context'
 import { absUrl, render } from '../../views/render';
 import { allCategories } from '../catalog';
 import { announcedSeason, badgeCheck, winnersIn } from './awards';
-import { awardBadgeSvg, BADGE_SHAPES, BADGE_STYLES, NO_BADGE } from './awards-badge';
+import { awardBadgeSvg, awardPostSvg, BADGE_SHAPES, BADGE_STYLES, NO_BADGE } from './awards-badge';
 import { AWARD_KINDS, BADGE_CODE, nextSeason, seasonAfter } from './awards-domain';
 import { AwardsPage, BadgeCheckPage, BadgeGuidelinesPage } from './awards-views';
 
@@ -77,6 +77,23 @@ export function awardRoutes(r: Hono<AppEnv>): void {
     c.header('Cache-Control', 'public, max-age=300');
     c.header('Content-Type', 'image/svg+xml; charset=utf-8');
     return c.body(shows ? awardBadgeSvg({ kind: w.kind, category: found.category, product: found.product.name, season: found.season.label, style, shape }) : NO_BADGE);
+  });
+
+  // The pictures a winner posts (W06): only a live award has one.
+  r.get('/badge/:file{b_[0-9A-Za-z]+-[a-z]+\\.svg}', async (c) => {
+    const deps = c.var.deps;
+    const [raw, size] = c.req.param('file').slice(0, -4).split('-') as [string, string];
+    const code = `b_${raw.slice(2).toUpperCase()}`;
+    if (size !== 'wide' && size !== 'square') return c.notFound();
+    const found = BADGE_CODE.test(code) ? await badgeCheck(deps.db, code) : null;
+    const now = deps.now();
+    const w = found?.win;
+    if (!w || w.removedAt || w.announceAt > now || now >= w.shownUntil) return c.notFound();
+    cachePublic(c, 3600, [EDGE_TAG.awards]);
+    c.header('Cache-Control', 'public, max-age=300');
+    c.header('Content-Type', 'image/svg+xml; charset=utf-8');
+    const check = `${deps.config.siteUrl.replace(/^https?:\/\//, '')}/badge/${code}`;
+    return c.body(awardPostSvg({ kind: w.kind, category: found.category, product: found.product.name, season: found.season.label, count: w.count, check, size }));
   });
 
   // Not cached: when an award is taken away, its check page must say so at once.
