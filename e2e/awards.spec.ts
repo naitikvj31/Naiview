@@ -1,0 +1,44 @@
+/** W02, W05 and W07 in a real browser: buyers read the rules, one admin builds the season's draft, a trust lead approves it. */
+import { expect, test } from '@playwright/test';
+import { checkPage, DESK, joinDesk, watch } from './helpers';
+
+test('awards: the public rules, a badge check, and a draft approved by a second person', async ({ page, browser }, info) => {
+  const w = watch(page);
+  await page.goto('/awards');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Earned from verified reviews. Never sold.');
+  await expect(page.getByRole('heading', { name: 'Top rated' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'How awards stay honest' })).toBeVisible();
+  await checkPage(page);
+  await page.goto('/badge/b_77ZZ22');
+  await expect(page.getByRole('heading', { name: 'No NaiView award has this code' })).toBeVisible();
+  await checkPage(page);
+
+  await joinDesk(page, 'Kunal Batra', 'kunal@naiview.com', '/');
+  if (info.project.name === 'phone') await page.getByLabel('Desk menu').click();
+  await page.getByRole('link', { name: 'Award season' }).filter({ visible: true }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Award season');
+  await checkPage(page);
+  const build = page.getByRole('button', { name: 'Build the draft list' });
+  // Between a season's announcement and its next cut-off there's nothing to build yet.
+  if (!(await build.isVisible())) {
+    await expect(page.getByText(/Reviews count until/)).toBeVisible();
+    w.expectClean();
+    return;
+  }
+  await build.click();
+  await expect(page.getByRole('status')).toContainText('Draft built.');
+  await expect(page.getByRole('button', { name: 'Approve winners list' })).toBeDisabled();
+  await expect(page.getByText('You built this list, so a second person approves it.')).toBeVisible();
+  await checkPage(page);
+
+  const lead = await (await browser.newContext({ ...info.project.use, baseURL: info.project.use.baseURL })).newPage();
+  const w2 = watch(lead);
+  await joinDesk(lead, 'Gaurav Sethi', 'gaurav@naiview.com', '/awards');
+  await expect(lead).toHaveURL(`${DESK}/awards`);
+  await lead.getByRole('button', { name: 'Approve winners list' }).click();
+  await expect(lead.getByRole('status')).toContainText('Winners list approved.');
+  await expect(lead.getByText(/Approved by Gaurav Sethi/)).toBeVisible();
+  await checkPage(lead);
+  w.expectClean();
+  w2.expectClean();
+});

@@ -6,3 +6,6 @@ export { priceFrom, PromiseChip } from './views';
 export { buildTrustMap, closeMapQuestion, checkFix, MAP, mapQuestionCounts, mapQuestionList, type MapQuestionView, questionNumber, sweepTrustMaps } from './trust-map';
 export { seoConsole, type SeoConsole, type SeoIssue } from './crawl';
 export { robotsTxt } from './seo';
+export { approveDraft, buildDraft, type DeskSeason, deskSeason, holdProduct, removeWin } from './awards';
+export { AWARD_KINDS, AWARDS, type AwardKind, lastCountedDay, type Line } from './awards-domain';
+export { whyItWon } from './awards-views';

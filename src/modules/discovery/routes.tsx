@@ -20,6 +20,7 @@ import { categoryOf, loadRanked, needCounts, places, statsFor, topRated, toRanke
 import { askAboutMap, checkQuestion, latestMap, latestPeriod, type MapSize, periodLabel, type QuestionForm, SIZES } from './trust-map';
 import { mapPath, MapQuestionPage, type OffMap, type OnMap, TrustMapPage } from './trust-map-views';
 import { byCategory, lastReview, needPages, pricingFresh, sitemapNames, sitemapUrls, withReviews } from './crawl';
+import { awardRoutes } from './awards-routes';
 import { widgetRoutes } from './widget';
 import { AlternativesPage, CategoriesPage, type CategoryFilters, CategoryPage, ComparePage, ComparePicker, HomePage, NeedPage, priceFrom, PricingPage, ProductPage, type ReviewFilters, REVIEW_SIZES, SearchPage } from './views';
 
@@ -753,6 +754,7 @@ export function discoveryRoutes() {
     );
   });
 
+  awardRoutes(r);
   widgetRoutes(r);
 
   return r;

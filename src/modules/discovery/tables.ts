@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, numeric, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { check, index, integer, jsonb, numeric, pgSchema, primaryKey, real, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { AwardKind, Line } from './awards-domain';
 
 export const discovery = pgSchema('discovery');
 
@@ -103,5 +104,64 @@ export const mapQuestions = discovery.table(
     check('map_questions_status_ck', sql`${t.status} in ('open','done')`),
     check('map_questions_outcome_ck', sql`${t.outcome} is null or ${t.outcome} in ('fixed','no_change')`),
     index('map_questions_open_idx').on(t.createdAt).where(sql`${t.status} = 'open'`),
+  ],
+);
+
+/**
+ * One award season (W07). A person builds the draft list, a second person approves it; the list can't change after
+ * that. `lines` holds the draft as built, winners and near misses.
+ */
+export const awardSeasons = discovery.table(
+  'award_seasons',
+  {
+    id: text('id').primaryKey(),
+    state: text('state').notNull().$type<'draft' | 'approved'>(),
+    lines: jsonb('lines').notNull().$type<Line[]>(),
+    checked: integer('checked').notNull(),
+    builtBy: uuid('built_by').notNull(),
+    builtAt: ts('built_at').notNull(),
+    approvedBy: uuid('approved_by'),
+    approvedAt: ts('approved_at'),
+  },
+  (t) => [
+    check('award_seasons_state_ck', sql`${t.state} in ('draft','approved')`),
+    check('award_seasons_two_people_ck', sql`${t.approvedBy} is null or ${t.approvedBy} <> ${t.builtBy}`),
+  ],
+);
+
+/** A product kept out of one season by a person, with the reason, such as an open case. */
+export const awardHolds = discovery.table(
+  'award_holds',
+  {
+    seasonId: text('season_id').notNull(),
+    listingId: uuid('listing_id').notNull(),
+    reason: text('reason').notNull(),
+    by: uuid('by').notNull(),
+    at: ts('at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.seasonId, t.listingId] })],
+);
+
+/** A won award, with the code its badge check page opens by. Removed ones stay, so a copied badge says so. */
+export const awardWins = discovery.table(
+  'award_wins',
+  {
+    code: text('code').primaryKey(),
+    seasonId: text('season_id').notNull(),
+    kind: text('kind').notNull().$type<AwardKind>(),
+    categoryId: uuid('category_id').notNull(),
+    listingId: uuid('listing_id').notNull(),
+    value: real('value').notNull(),
+    count: integer('count').notNull(),
+    announceAt: ts('announce_at').notNull(),
+    shownUntil: ts('shown_until').notNull(),
+    removedAt: ts('removed_at'),
+    removedBy: uuid('removed_by'),
+    removedReason: text('removed_reason'),
+  },
+  (t) => [
+    uniqueIndex('award_wins_uq').on(t.seasonId, t.kind, t.categoryId, t.listingId),
+    index('award_wins_season_idx').on(t.seasonId, t.categoryId),
+    index('award_wins_listing_idx').on(t.listingId, t.removedAt),
   ],
 );

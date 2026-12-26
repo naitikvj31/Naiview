@@ -1,5 +1,5 @@
 /** Reviews' database access. Only this module touches the reviews schema. */
-import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notExists, notInArray, or, type SQLWrapper, sql } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, notExists, notInArray, or, type SQLWrapper, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import { isPublicId } from './domain';
 import type { Db } from '../../platform/db/client';
@@ -389,6 +389,24 @@ export async function replyTimes(db: Db, listingId: string, since: Date): Promis
     .leftJoin(vendorReplies, and(eq(vendorReplies.reviewId, reviews.id), eq(vendorReplies.status, 'published')))
     .where(and(eq(reviews.listingId, listingId), inArray(reviews.status, LIVE), gt(reviews.publishedAt, since)));
   return rows.flatMap((r) => (r.publishedAt ? [{ publishedAt: r.publishedAt, repliedAt: r.repliedAt }] : []));
+}
+
+/** Verified live reviews published in [from, to), with their first published reply, for the awards (W07). */
+export async function awardFacts(db: Db, from: Date, to: Date) {
+  const rows = await db
+    .select({
+      listingId: reviews.listingId,
+      rating: reviews.rating,
+      parts: reviews.parts,
+      recommendScore: reviews.recommendScore,
+      level: reviews.verificationLevel,
+      publishedAt: reviews.publishedAt,
+      repliedAt: vendorReplies.createdAt,
+    })
+    .from(reviews)
+    .leftJoin(vendorReplies, and(eq(vendorReplies.reviewId, reviews.id), eq(vendorReplies.status, 'published')))
+    .where(and(inArray(reviews.status, LIVE), gte(reviews.verificationLevel, 2), gte(reviews.publishedAt, from), lt(reviews.publishedAt, to)));
+  return rows.map((r) => ({ ...r, parts: r.parts as unknown as Record<string, number>, publishedAt: r.publishedAt! }));
 }
 
 export type ReportRow = typeof reviewReports.$inferSelect;

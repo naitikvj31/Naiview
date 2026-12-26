@@ -90,16 +90,22 @@ export function ForBusinessesPage() {
                   <li>
                     <Icon name="check" /> One public reply to each review, which you can edit later
                   </li>
+                  <li>
+                    <Icon name="check" /> Review invites by email, and review links with a QR code
+                  </li>
+                  <li>
+                    <Icon name="check" /> Your pricing, features and details, edited by you
+                  </li>
+                  <li>
+                    <Icon name="check" /> <a href="/awards">Awards</a> earned from verified reviews, never sold
+                  </li>
                 </ul>
               </div>
               <div class="stack stack-sm">
                 <h3 class="h3">Coming next</h3>
                 <ul class="checklist muted-list">
                   <li>
-                    <Icon name="clock" /> Review invites by one-time link
-                  </li>
-                  <li>
-                    <Icon name="clock" /> Your logo, pricing and screenshots, edited by you
+                    <Icon name="clock" /> Your logo and screenshots
                   </li>
                 </ul>
               </div>

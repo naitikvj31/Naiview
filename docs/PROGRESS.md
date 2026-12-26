@@ -743,6 +743,10 @@ Sources of truth:
   - Not built: clicks, positions, tracked searches and Core Web Vitals from Google, which need Google Search Console connected by the founder; adding redirects by hand; assigning an issue to a person.
 - [x] Email templates (A06), 2026-12-26: desk `/emails`, under Control, for support, trust leads and admins. Every email by group with who gets it, when it goes and its stage (Live means a real action sends it today), and `/emails/{id}` with the subject and the words filled in with the sample values.
   - Not built: editing templates on the desk with versions. The words live in the code, so a change is reviewed and tested like any other change; the desk shows exactly what the code sends.
+- [x] Awards (W02, W05, W07), 2026-12-26: seven awards from fixed rules over verified live reviews of the 12 months before each season's cut-off (`discovery/awards-domain.ts`). Seasons are quarterly: reviews count until the 15th of the month before, winners show on the 1st.
+  - Desk `/awards` (admins, trust leads): build the draft, see each category and award with rank and result (wins, held, can't win, not eligible), hold a product with a reason, approve. Whoever built the draft last can't approve it, which the database checks too. A hold builds the draft again. Every live award, from any season, can be taken away with a public reason; the product then can't win for 12 months.
+  - Public `/awards` (rules, winners by category after the announcement, the calendar) and `/badge/{code}` (real and current, season ended, taken away, or no such award). Codes answer "not found" until the announcement. The check page isn't cached and stays same-origin: only badge pictures (`/badge/*.svg`) are cross-origin now.
+  - Not built: award badge pictures for websites (W04), the G10 winner email and M02 rules email (Later), Export on the desk.
 
 ## Module wiring plan (no import cycles)
 

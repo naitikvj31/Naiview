@@ -30,13 +30,13 @@ export const AUDIT: readonly StaffRole[] = ['trust_lead', 'admin'];
 export const SECURITY: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Review sources (Z07): reading the split and the watch list. */
 export const SOURCE_VIEW: readonly StaffRole[] = ['trust_lead', 'admin'];
-/** Correcting a review's source changes its business's numbers, so it stays with the people who decide fraud. */
 /** Who reads the email templates (A06). */
 export const EMAIL_VIEW: readonly StaffRole[] = ['trust_lead', 'admin', 'support'];
-
 /** Who reads the SEO console (G05). */
 export const SEO: readonly StaffRole[] = ['trust_lead', 'admin'];
-
+/** Who runs award seasons (W07): builds the draft, holds a product, approves another person's draft, takes an award away. */
+export const AWARDS_RUN: readonly StaffRole[] = ['trust_lead', 'admin'];
+/** Correcting a review's source changes its business's numbers, so it stays with the people who decide fraud. */
 export const SOURCE_FIXERS: readonly StaffRole[] = ['trust_lead'];
 
 /** Who reads scam reports from the public. */
@@ -84,6 +84,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['See review sources and the watch list', SOURCE_VIEW],
   ['Read the SEO console', SEO],
   ['Read every email template', EMAIL_VIEW],
+  ['Build an award season’s draft, hold a product, approve another person’s draft and take an award away', AWARDS_RUN],
   ['Correct a review’s source, with a reason', SOURCE_FIXERS],
   ['Read the audit log', AUDIT],
   ['Add staff, change roles and confirm each person’s access every quarter', TEAM],
@@ -152,6 +153,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   const growth = [
     ...(SOURCE_VIEW.includes(role) ? [{ label: 'Review sources', href: '/review-sources', icon: 'chart' as const }] : []),
     ...(SEO.includes(role) ? [{ label: 'SEO console', href: '/seo', icon: 'search' as const }] : []),
+    ...(AWARDS_RUN.includes(role) ? [{ label: 'Award season', href: '/awards', icon: 'award' as const }] : []),
   ];
   if (growth.length) nav.push({ title: 'Growth', items: growth });
   if (SAFETY.includes(role)) {
