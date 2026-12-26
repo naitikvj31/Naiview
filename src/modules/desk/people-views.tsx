@@ -2,6 +2,7 @@
 import { formatDate, formatMoment, plural } from '../../platform/text';
 import { Alert, Button, Card, Chip, CsrfField, KeyValue, TextArea, TextField } from '../../views/ui';
 import type { PersonLine, PersonView } from '../identity';
+import { type DeskRecovery, RECOVERY } from '../privacy';
 
 export const REASON = { min: 10, max: 240 } as const;
 
@@ -87,13 +88,67 @@ function ReasonForm(props: { action: string; id: string; label: string; hint: st
   );
 }
 
+const LOST_TEXT: Record<DeskRecovery['lost'], string> = {
+  second_step: 'They lost their passkey or authenticator app, and their backup codes.',
+  taken: 'They said someone else is using the account. We signed out every device and removed the password and passkeys.',
+};
+
+/** Account recovery (J09). A person may start the wait or turn it down; nothing here ends the wait early. */
+function RecoveryCard(props: { r: DeskRecovery; id: string; forms: PersonForms; csrf: string }) {
+  const r = props.r;
+  const f = props.forms;
+  return (
+    <Card class="stack stack-sm" label="Account recovery">
+      <h2 class="h3">Account recovery {r.ref}</h2>
+      <p class="small">
+        Asked {formatMoment(r.createdAt)}. {LOST_TEXT[r.lost]}
+        {r.caseRef ? ` Case ${r.caseRef}.` : ''}
+      </p>
+      {r.state === 'waiting' && r.dueAt ? (
+        <p class="small">In the {RECOVERY.waitHours}-hour wait until {formatMoment(r.dueAt)}. Only the account’s email or devices can stop it, and nobody can end it early.</p>
+      ) : r.state === 'asking' ? (
+        <p class="small">They haven’t answered the question yet.</p>
+      ) : (
+        <>
+          <p class="small">
+            {r.owner ? 'They own a business: check the proof file on the case against the business’s GST or director details.' : 'They answered the activity question wrong twice.'} Never read codes to
+            anyone or ask for them.
+          </p>
+          <ReasonForm
+            action={`/people/${props.id}/recovery/wait`}
+            id="recover-reason"
+            label="Why it checks out (for the audit log)"
+            hint={`${REASON.min} to ${REASON.max} characters.`}
+            button={`Start the ${RECOVERY.waitHours}-hour wait`}
+            kind="secondary"
+            value={f.form === 'recover' ? f.reason : ''}
+            error={f.form === 'recover' ? f.error : undefined}
+            csrf={props.csrf}
+          />
+          <ReasonForm
+            action={`/people/${props.id}/recovery/decline`}
+            id="decline-reason"
+            label="Why it doesn’t (sent to them on the case)"
+            hint="Write it to them, plainly: “the GST certificate names a different business.”"
+            button="Turn recovery down"
+            kind="danger"
+            value={f.form === 'decline' ? f.reason : ''}
+            error={f.form === 'decline' ? f.error : undefined}
+            csrf={props.csrf}
+          />
+        </>
+      )}
+    </Card>
+  );
+}
+
 export interface PersonForms {
-  form: 'signout' | 'lock' | 'unlock' | 'reset' | '';
+  form: 'signout' | 'lock' | 'unlock' | 'reset' | 'recover' | 'decline' | '';
   reason: string;
   error?: string;
 }
 
-export function PersonPage(props: { person: PersonView; live: number; canLock: boolean; forms: PersonForms; csrf: string; done?: string }) {
+export function PersonPage(props: { person: PersonView; live: number; canLock: boolean; recovery: DeskRecovery | null; forms: PersonForms; csrf: string; done?: string }) {
   const { person: p, forms } = props;
   const locked = p.state === 'suspended';
   const err = (f: PersonForms['form']) => (forms.form === f ? forms.error : undefined);
@@ -123,6 +178,7 @@ export function PersonPage(props: { person: PersonView; live: number; canLock: b
       ) : null}
       <div class="desk-grid">
         <div class="stack stack-md">
+          {props.recovery ? <RecoveryCard r={props.recovery} id={p.id} forms={forms} csrf={props.csrf} /> : null}
           <Card class="stack stack-sm" label="Account">
             <h2 class="h3">Account</h2>
             <KeyValue

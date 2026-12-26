@@ -474,6 +474,11 @@ export async function deleteTwoStepOf(db: Db, userId: string): Promise<boolean> 
   return !!gone[0]?.onAt;
 }
 
+/** Every sign-in of the account still waiting for its second step. */
+export async function deletePendingOf(db: Db, userId: string): Promise<void> {
+  await db.delete(pendingSignIns).where(eq(pendingSignIns.userId, userId));
+}
+
 /** Sign-ins that waited too long for their second step, and two-step setups or new codes left since `setupBefore`. */
 export async function deleteStaleTwoStep(db: Db, now: Date, setupBefore: Date): Promise<number> {
   const pending = await db.delete(pendingSignIns).where(lt(pendingSignIns.expiresAt, now)).returning({ id: pendingSignIns.id });

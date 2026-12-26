@@ -504,7 +504,7 @@ export function identityRoutes() {
     const done = await svc.secureAccount(c.var.deps, found.userId);
     dropCookie(c, SID);
     dropHint(c);
-    return render(c, SECURE_META, <SecurePage token="" csrf="" done={done.count} removed={svc.removedWords(done.password, done.passkeys, done.twoStep)} />);
+    return render(c, SECURE_META, <SecurePage token="" csrf="" done={done.count} removed={svc.removedWords(done.password, done.passkeys)} twoStep={done.twoStep} />);
   });
 
   r.get('/account/this-was-me', (c) => render(c, { title: 'Thanks for checking | NaiView', robots: 'noindex, nofollow' }, <ThisWasMePage />));

@@ -24,6 +24,7 @@ import { casesForExport, forgetRequester } from '../support';
 import { forgetUser } from '../trust';
 import { forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
 import { DAY_MS, DELETION, EXPORT, type ExportPart, fileSize, partsOf } from './domain';
+import { finishRecoveries, forgetRecoveries, recoveryHandlers } from './recovery';
 import { dataExports } from './tables';
 
 type ExportRow = typeof dataExports.$inferSelect;
@@ -194,6 +195,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
 
 /** Events this module reacts to: building copies and its emails (B02 to B06). */
 export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  ...recoveryHandlers,
   'privacy.copy_asked': async (deps, p) => {
     const [row] = await deps.db.select().from(dataExports).where(eq(dataExports.id, String(p.exportId))).limit(1);
     if (!row || row.status !== 'preparing') return;
@@ -302,6 +304,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     await forgetUser(tx, user.id);
     await forgetInvitee(tx, user.emailHash, now);
     await forgetTeamInvites(tx, user.emailHash);
+    await forgetRecoveries(tx, user.id);
     const copies = await tx.delete(dataExports).where(eq(dataExports.userId, user.id)).returning({ storeKey: dataExports.storeKey });
     for (const { storeKey } of copies) if (storeKey) await emit(tx, 'privacy.copy_dropped', { storeKey }, now);
     await eraseAccount(tx, user, { keptReviews: reviews.kept, deletedReviews: reviews.deleted, leftTeams: teams }, now);
@@ -310,8 +313,9 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
 }
 
 /** Hourly: reminders 3 days before, erasures that are due, and copies whose link has ended. */
-export async function sweepPrivacy(deps: Deps): Promise<{ deletionReminders: number; erased: number; copiesEnded: number; copyRows: number }> {
+export async function sweepPrivacy(deps: Deps): Promise<{ deletionReminders: number; erased: number; copiesEnded: number; copyRows: number; recovered: number }> {
   const now = deps.now();
+  const recovered = await finishRecoveries(deps);
   let deletionReminders = 0;
   for (const u of await remindersDue(deps.db, now, new Date(now.getTime() + DELETION.remindDays * DAY_MS), 100)) {
     await deps.db.transaction(async (tx) => {
@@ -339,5 +343,5 @@ export async function sweepPrivacy(deps: Deps): Promise<{ deletionReminders: num
   }
   const old = await deps.db.delete(dataExports).where(lt(dataExports.createdAt, new Date(now.getTime() - EXPORT.keepRowDays * DAY_MS))).returning({ storeKey: dataExports.storeKey });
   for (const o of old) if (o.storeKey) await deps.files.delete(o.storeKey);
-  return { deletionReminders, erased, copiesEnded: ended.length, copyRows: old.length };
+  return { deletionReminders, erased, copiesEnded: ended.length, copyRows: old.length, recovered };
 }

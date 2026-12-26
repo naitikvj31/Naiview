@@ -584,13 +584,18 @@ export function PasskeySignInPage(props: { audience: Audience; next: string | nu
 }
 
 /** Opened from A02. The link alone only asks; the button signs out every device. */
-export function SecurePage(props: { token: string; csrf: string; done: number | null; removed?: string }) {
+export function SecurePage(props: { token: string; csrf: string; done: number | null; removed?: string; twoStep?: boolean }) {
   return props.done !== null ? (
     <StatusPage icon="check" tone="teal" title="Every device is signed out" actions={<LinkButton href="/signin">Sign in</LinkButton>}>
       <p class="sub">
         {props.done === 0 ? 'No device was signed in.' : `We signed out ${props.done === 1 ? '1 device' : `${props.done} devices`}.`}
         {props.removed ? ` We removed ${props.removed}.` : ''} Sign back in with a new code. We emailed you what to check next.
       </p>
+      {props.twoStep ? (
+        <p class="sub">
+          Two-step sign-in stays on. If someone else turned it on, sign in and choose <a href="/signin/recover">Recover your account</a> at the second step.
+        </p>
+      ) : null}
     </StatusPage>
   ) : (
     <StatusPage icon="lock" tone="warn" title="Sign out every device?">

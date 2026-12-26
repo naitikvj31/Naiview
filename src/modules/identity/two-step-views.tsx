@@ -226,7 +226,7 @@ export function SecondStepPage(props: { method: TwoStepMethod; passkeys: number;
       ) : null}
       <CodeForm action="/signin/second-step" method={props.method} remember error={props.error} csrf={props.csrf} />
       <p class="small">
-        {plural(props.codesLeft, 'backup code')} left. Lost your {props.method === 'app' ? 'phone' : 'passkey'} and your codes? <a href="/help">Get help</a>.
+        {plural(props.codesLeft, 'backup code')} left. Lost your {props.method === 'app' ? 'phone' : 'passkey'} and your codes? <a href="/signin/recover">Recover your account</a>.
       </p>
       <p class="small">
         <a href="/signin">Sign in as someone else</a>

@@ -352,14 +352,20 @@ describe('a passkey as the second step', () => {
 });
 
 describe('“Secure my account”', () => {
-  it('turns two-step sign-in off too, and A03 says so', async () => {
+  it('keeps two-step sign-in on, so an inbox alone can’t undo it, and A03 says so', async () => {
     const secure = /\/account\/secure\/[^\s)]+/.exec(env.mailer.lastTo(EMAIL, 'A19')!.text)![0];
-    expect((await new Browser(env).post(secure, {})).status).toBe(200);
-    expect(await env.deps.db.select().from(twoStep).where(eq(twoStep.userId, await userId()))).toEqual([]);
-    expect(await env.deps.db.select().from(backupCodes).where(eq(backupCodes.userId, await userId()))).toEqual([]);
+    const done = await new Browser(env).post(secure, {});
+    expect(done.status).toBe(200);
+    const html = await done.text();
+    expect(html).toContain('We removed 1 passkey.');
+    expect(html).toContain('Two-step sign-in stays on. If someone else turned it on, sign in and choose <a href="/signin/recover">Recover your account</a> at the second step.');
+    expect((await env.deps.db.select().from(twoStep).where(eq(twoStep.userId, await userId())))[0]!.onAt).not.toBeNull();
+    expect(await env.deps.db.select().from(backupCodes).where(eq(backupCodes.userId, await userId()))).not.toEqual([]);
     await deliver();
-    expect(env.mailer.lastTo(EMAIL, 'A03')!.text).toContain('1 passkey and two-step sign-in');
-    expect(await firstStep(new Browser(env))).toBe('/account');
+    const a03 = env.mailer.lastTo(EMAIL, 'A03')!.text;
+    expect(a03).toContain('We also removed 1 passkey');
+    expect(a03).toContain('Two-step sign-in stays on.');
+    expect(await firstStep(new Browser(env))).toBe('/signin/second-step');
     expect(await verifyAuditChain(env.deps.db)).toBeNull();
   });
 });

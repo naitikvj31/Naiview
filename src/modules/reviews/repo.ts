@@ -58,6 +58,12 @@ export async function reviewedListingIds(db: Db, authorId: string): Promise<stri
   return (await db.selectDistinct({ id: reviews.listingId }).from(reviews).where(and(eq(reviews.authorId, authorId), ne(reviews.status, 'withdrawn')))).map((r) => r.id);
 }
 
+/** The product of the person's newest review, withdrawn ones left out: account recovery asks about it (J09). */
+export async function latestReviewedListing(db: Db, authorId: string): Promise<string | null> {
+  const [row] = await db.select({ id: reviews.listingId }).from(reviews).where(and(eq(reviews.authorId, authorId), ne(reviews.status, 'withdrawn'))).orderBy(desc(reviews.createdAt)).limit(1);
+  return row?.id ?? null;
+}
+
 /** Undefined for anything that is not a public id, without asking the database. */
 export async function findByPublicId(db: Db, publicId: string | undefined): Promise<ReviewRow | undefined> {
   if (!isPublicId(publicId)) return undefined;

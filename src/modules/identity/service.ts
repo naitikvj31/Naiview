@@ -291,10 +291,11 @@ export async function readSecureToken(deps: Pick<Deps, 'keys' | 'now'>, token: s
   return (await deps.keys.verify('secure-account', `${userId}:${ms}`, sig!)) ? { userId: userId! } : null;
 }
 
-/** "Secure my account": every session ends, and the person is told how many (A03). */
 /**
- * Signs out every device and removes the password and every passkey: someone who got into the inbox for a moment could
- * have added either, and both outlast the inbox. Email codes still work, so the owner signs back in with one.
+ * "Secure my account" (A03): signs out every device and removes the password and every passkey, since someone who got
+ * into the inbox for a moment could have added either, and both outlast the inbox. Email codes still work.
+ * Two-step sign-in stays: the link only needs the inbox, and removing it here would let an inbox alone undo it. If
+ * someone else turned it on, the owner recovers the account instead, which waits 72 hours (J09).
  */
 export async function secureAccount(deps: Deps, userId: string): Promise<{ count: number; password: boolean; passkeys: number; twoStep: boolean }> {
   const now = deps.now();
@@ -303,13 +304,25 @@ export async function secureAccount(deps: Deps, userId: string): Promise<{ count
     const password = !!(await repo.findUserById(tx, userId))?.passwordHash;
     if (password) await repo.updateUser(tx, userId, { passwordHash: null, passwordSetAt: null, updatedAt: now });
     const passkeys = await repo.deletePasskeysOf(tx, userId);
-    // Someone who got in may have added their own authenticator app; the owner turns two-step on again afterwards.
-    const twoStep = await repo.deleteTwoStepOf(tx, userId);
+    const twoStep = !!(await repo.twoStepOf(tx, userId));
     await dropOpenEmailChange(tx, userId, now, 'secured', { id: userId, kind: 'user' });
-    await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.secured', target: `user:${userId}`, detail: { count, password, passkeys, twoStep } }, now);
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.secured', target: `user:${userId}`, detail: { count, password, passkeys, twoStepKept: twoStep } }, now);
     await emit(tx, 'account.secured', { userId, count, password, passkeys, twoStep, at: now.toISOString() }, now);
     return { count, password, passkeys, twoStep };
   });
+}
+
+/**
+ * The end of a recovery (J09), inside the caller's transaction: every device signed out, and two-step sign-in, its
+ * backup codes and every passkey removed, so the person signs in with an email code and sets them up again.
+ */
+export async function clearSecondStep(tx: Deps['db'], userId: string, now: Date, actor: { id: string | null; kind: 'user' | 'staff' | 'system' }): Promise<{ count: number; passkeys: number }> {
+  const count = await repo.revokeAllSessions(tx, userId, now);
+  await repo.deleteTwoStepOf(tx, userId);
+  const passkeys = await repo.deletePasskeysOf(tx, userId);
+  await repo.deletePendingOf(tx, userId);
+  await dropOpenEmailChange(tx, userId, now, 'secured', actor);
+  return { count, passkeys };
 }
 
 /**
@@ -325,9 +338,9 @@ export async function dropOpenEmailChange(tx: Deps['db'], userId: string, now: D
 }
 
 /** “your password and 2 passkeys”, or '' when nothing was removed. */
-export function removedWords(password: boolean, passkeys: number, twoStep = false): string {
+export function removedWords(password: boolean, passkeys: number): string {
   const keys = passkeys ? `${passkeys} ${passkeys === 1 ? 'passkey' : 'passkeys'}` : '';
-  const parts = [password ? 'your password' : '', keys, twoStep ? 'two-step sign-in' : ''].filter(Boolean);
+  const parts = [password ? 'your password' : '', keys].filter(Boolean);
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
 }
 
@@ -408,7 +421,7 @@ export const identityEmailHandlers: Record<string, (deps: Deps, p: Record<string
   },
   'account.secured': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));
-    if (to) await sendEmail(deps, to.email, 'A03', { firstName: to.firstName, when: emailDate(new Date(String(p.at))), count: Number(p.count), removed: removedWords(p.password === true, Number(p.passkeys ?? 0), p.twoStep === true) });
+    if (to) await sendEmail(deps, to.email, 'A03', { firstName: to.firstName, when: emailDate(new Date(String(p.at))), count: Number(p.count), removed: removedWords(p.password === true, Number(p.passkeys ?? 0)), twoStep: p.twoStep === true });
   },
   'account.signed_out_elsewhere': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));

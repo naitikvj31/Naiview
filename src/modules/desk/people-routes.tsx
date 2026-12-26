@@ -7,6 +7,7 @@ import { audit, hitLimit } from '../../platform/store';
 import { charCount } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
 import { findPeople, lockAccount, PASSWORD, personFor, sendResetByStaff, signOutEverywhere, unlockAccount } from '../identity';
+import { deskDecline, deskStartWait, openRecoveryOf, RECOVERY } from '../privacy';
 import { liveReviewCount } from '../reviews';
 import { requireStaff } from '../staff';
 import { PeoplePage, type PersonForms, PersonPage, REASON } from './people-views';
@@ -21,6 +22,8 @@ const DONE: Record<string, string> = {
   locked: 'Account locked. Every session ended.',
   unlocked: 'Account unlocked.',
   reset: `Reset link sent to their address. It works for ${PASSWORD.resetMin} minutes.`,
+  waiting: `The ${RECOVERY.waitHours}-hour wait started. We emailed their address with a link to stop it.`,
+  declined: 'Recovery turned down. Your reason went to them on the case.',
 };
 
 function reasonOf(raw: string): { ok: true; reason: string } | { ok: false; error: string } {
@@ -41,6 +44,7 @@ async function personPage(c: Ctx, id: string, forms: PersonForms = { form: '', r
     <PersonPage
       person={person}
       live={await liveReviewCount(deps.db, id)}
+      recovery={await openRecoveryOf(deps, id)}
       canLock={LOCK.includes(c.var.staff!.role!)}
       forms={forms}
       csrf={csrfToken(c)}
@@ -97,6 +101,8 @@ export function peopleRoutes() {
   r.post('/people/:id/reset', seen, act('reset', sendResetByStaff, 'reset', `No link sent: they have no password, the account is locked, or ${PASSWORD.resetsPerHourPerEmail} links already went out this hour.`));
   r.post('/people/:id/lock', lockers, act('lock', lockAccount, 'locked', 'This account is already locked.'));
   r.post('/people/:id/unlock', lockers, act('unlock', unlockAccount, 'unlocked', 'This account isn’t locked.'));
+  r.post('/people/:id/recovery/wait', seen, act('recover', deskStartWait, 'waiting', 'This recovery isn’t waiting for a person any more.'));
+  r.post('/people/:id/recovery/decline', seen, act('decline', deskDecline, 'declined', 'This recovery isn’t waiting for a person any more.'));
 
   return r;
 }

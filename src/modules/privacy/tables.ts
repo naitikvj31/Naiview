@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { ExportPart } from './domain';
 
 /** A person's own data, as they asked for it (section 59). One PostgreSQL schema per module (section 13). */
@@ -29,5 +29,40 @@ export const dataExports = privacy.table(
     index('data_exports_user_idx').on(t.userId, t.createdAt),
     index('data_exports_ready_idx').on(t.expiresAt).where(sql`${t.status} = 'ready'`),
     check('data_exports_status_ck', sql`${t.status} in ('preparing','ready','expired')`),
+  ],
+);
+
+/**
+ * Account recoveries (J09): someone who passed the email step but lost every second step. One open at a time per
+ * account. `answer` is what the activity question expects; `tokenHash` lets the asking browser come back to it.
+ */
+export const recoveries = privacy.table(
+  'recoveries',
+  {
+    id: uuid('id').primaryKey(),
+    ref: text('ref').notNull().unique(),
+    userId: uuid('user_id').notNull(),
+    lost: text('lost').notNull().$type<'second_step' | 'taken'>(),
+    state: text('state').notNull().$type<'asking' | 'person' | 'waiting' | 'stopped' | 'declined' | 'done'>(),
+    owner: boolean('owner').notNull().default(false),
+    choices: jsonb('choices').notNull().$type<{ id: string; label: string }[]>(),
+    answer: text('answer').notNull(),
+    wrong: smallint('wrong').notNull().default(0),
+    tokenHash: text('token_hash').notNull(),
+    device: text('device').notNull(),
+    country: text('country'),
+    caseRef: text('case_ref'),
+    createdAt: ts('created_at').notNull(),
+    dueAt: ts('due_at'),
+    endedAt: ts('ended_at'),
+    endedBy: text('ended_by'),
+  },
+  (t) => [
+    uniqueIndex('recoveries_open_uq').on(t.userId).where(sql`${t.state} in ('asking','person','waiting')`),
+    index('recoveries_due_idx').on(t.dueAt).where(sql`${t.state} = 'waiting'`),
+    index('recoveries_token_idx').on(t.tokenHash),
+    check('recoveries_lost_ck', sql`${t.lost} in ('second_step','taken')`),
+    check('recoveries_state_ck', sql`${t.state} in ('asking','person','waiting','stopped','declined','done')`),
+    check('recoveries_wrong_ck', sql`${t.wrong} between 0 and 2`),
   ],
 );

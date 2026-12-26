@@ -46,6 +46,18 @@ const DONE: Record<string, string> = {
 };
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
+/** This browser's sign-in that passed its first step and waits for the second, or null. */
+export async function pendingSignIn(c: Ctx): Promise<PendingView | null> {
+  const token = readCookie(c, PENDING);
+  return token && TOKEN.test(token) ? readPending(c.var.deps, token) : null;
+}
+
+/** Ends this browser's waiting sign-in without signing in: recovery takes over from it. */
+export async function dropPendingSignIn(c: Ctx, id: string): Promise<boolean> {
+  dropCookie(c, PENDING);
+  return endPending(c.var.deps.db, id);
+}
+
 const where = (c: Ctx): Where => ({ userAgent: c.req.header('user-agent') ?? '', country: clientNetwork(c).country });
 
 /**
@@ -190,11 +202,6 @@ export function twoStepRoutes() {
 
   // ---- The second step of a sign-in on a new device ----
 
-  const pendingOf = async (c: Ctx): Promise<PendingView | null> => {
-    const token = readCookie(c, PENDING);
-    return token && TOKEN.test(token) ? readPending(c.var.deps, token) : null;
-  };
-
   const stepPage = (c: Ctx, p: PendingView, error?: string) =>
     render(
       c,
@@ -220,13 +227,13 @@ export function twoStepRoutes() {
   };
 
   r.get('/signin/second-step', async (c) => {
-    const p = await pendingOf(c);
+    const p = await pendingSignIn(c);
     return p ? stepPage(c, p) : gonePage(c);
   });
 
   r.post('/signin/second-step', async (c) => {
     const deps = c.var.deps;
-    const p = await pendingOf(c);
+    const p = await pendingSignIn(c);
     if (!p || !(await takePendingTry(deps.db, p.id))) return gonePage(c);
     const body = await c.req.parseBody();
     const res = await checkCode(deps, p.userId, str(body, 'code', 40));

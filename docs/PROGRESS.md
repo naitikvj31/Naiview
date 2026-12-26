@@ -728,6 +728,14 @@ Sources of truth:
   - A second person approves, or keeps it hidden. Nobody approves their own ask, and the database refuses it too. Approving shows the reviews in India again in the same transaction, and the product pages are refreshed.
   - The writer gets a notification that it shows again, unless the order said not to tell them. The request page shows who asked, who approved and how many reviews came back. Each step is in the audit log.
   - Checks: shared with the entry above.
+- [x] Account recovery (J09), 2026-12-26: `/signin/recover`, linked from the second step.
+  - Starts from a sign-in that passed its email code and waits for the second step, so the email is already proved. Choices: lost the passkey or app and the backup codes; someone else is using the account; or lost the email. Without email, the page says to sign in with a password or passkey and change the email, or recover the inbox with the email provider: NaiView can't move an account to an address it can't check.
+  - "Someone else is using my account" signs out every device and removes the password and passkeys at once, before any question.
+  - One question about the person's own activity: which product they reviewed most recently, among 4 others and "None of these", in an order from the system's random source. One wrong answer leaves 1 try; a second sends it to a person.
+  - Business owners always go to a person and attach a GST certificate or a director's letter (one file under 10 MB; only a browser whose recovery is asking may send it). A support case opens in their name. On the desk's person page (Z03) support or a trust lead starts the 72-hour wait or turns it down; a turn-down goes to them as a reply on the case. Nobody can skip or shorten the wait.
+  - The wait: A13 to the account's email and a notification on its signed-in devices, both with Stop recovery (a page and a press, so mail scanners can't). The asking browser can cancel. After 72 hours two-step sign-in, backup codes and every passkey go, every device is signed out, and A14 says so. 3 starts a day per account. Erasing an account deletes its recoveries.
+  - Security fix found on the way: "Secure my account" in A02, A17, A18 and A19 removed two-step sign-in, so anyone with the inbox alone could undo it. It now keeps two-step sign-in on and points to recovery; A03 and the page say so.
+  - Not built: text messages (NaiView keeps no phone numbers), and moving an account to a new email by a person.
 
 ## Module wiring plan (no import cycles)
 
@@ -740,7 +748,8 @@ Sources of truth:
   - home, `/categories`, category, product reviews, alternatives, compare and search
   - SEO title and description templates, JSON-LD, `sitemap.xml`, `robots.txt`, `llms.txt`
 - vendors imports catalog, identity, reviews and trust: claim, the business dashboard and the business team (identity's `teammates` gives names and last active). The dashboard's buyer numbers come from commerce through `vendorRoutes({ buyers })` in app.tsx, as commerce imports vendors.
-- privacy imports identity, reviews, vendors and trust: the download, the delete and the erasure that runs 30 days later.
+- privacy imports identity, reviews, vendors, support and trust: the download, the delete, the erasure that runs 30 days later, and account recovery (J09), which asks reviews for the question and opens a support case when a person takes over.
+- desk imports privacy for account recovery on the person page.
 - commerce imports catalog, vendors and identity: `/go/`, website links (C01) and clicks.
 - invites imports catalog, identity, vendors and reviews: the invite pages, the customer's link, and marking a review invited when `review.submitted` comes from the right person.
 - insights imports catalog, identity, vendors, reviews and invites: the business's review insights page (K10) and its CSV.

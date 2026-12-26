@@ -57,7 +57,7 @@ const seen = (v: typeof SEEN): Block => ({ kind: 'facts', rows: [['When', v.when
 
 const A03 = define({
   ...row('A03', 'Account secured', 'Live', 'Account holder', '“Secure my account” in a security email: every device signed out, the password and passkeys removed'),
-  sample: { firstName: 'Meera', when: '21 Dec 2026, 9:58 am IST', count: 4, removed: 'your password and 1 passkey' },
+  sample: { firstName: 'Meera', when: '21 Dec 2026, 9:58 am IST', count: 4, removed: 'your password and 1 passkey', twoStep: true },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'We signed you out of NaiView everywhere',
@@ -66,6 +66,7 @@ const A03 = define({
       { kind: 'h', text: 'Your account is secure' },
       { kind: 'p', text: md`Hi ${v.firstName}, you asked us to secure your account on ${v.when}. We signed out every device that was signed in, ${v.count} in all.` },
       ...only(!!v.removed, { kind: 'p', text: md`We also removed ${v.removed}, in case someone else added them. Add yours again once you’re back in.` }),
+      ...only(!!v.twoStep, { kind: 'p', text: md`Two-step sign-in stays on. If someone else turned it on, choose ${link('Recover your account', at(ctx.siteUrl, '/signin/recover'))} at the second step.` }),
       { kind: 'p', text: 'Sign back in with a code, then check:' },
       { kind: 'steps', items: ['Your email password, since that’s where your codes arrive.', 'Your recent reviews and replies.'] },
       { kind: 'button', label: 'Sign in', href: at(ctx.siteUrl, '/signin') },
@@ -221,34 +222,36 @@ const A12 = define({
 });
 
 const A13 = define({
-  ...row('A13', 'Account recovery started', 'Later', 'Old address, and the number by SMS', 'Recovery is asked for; 72-hour wait; “Stop recovery” link'),
-  sample: { ...SEEN, due: '24 Dec 2026, 9:42 am IST', stopPath: '/account/recover/stop?t=c4e19a07' },
+  ...row('A13', 'Account recovery started', 'Live', 'Account holder', 'Recovery passes its check and the 72-hour wait starts; “Stop recovery” link'),
+  sample: { ...SEEN, due: '24 Dec 2026, 9:42 am IST', stopPath: '/signin/recover/stop/0190b2c4-7d1e-7a3f-9c2b-5e8d1f4a6b3c.5f2a9c1e7b3d4f6a8c0e2b4d6f8a0c2e', taken: false },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'Someone asked to recover your NaiView account',
     preheader: `If it wasn’t you, stop it before ${v.due}.`,
     blocks: [
       { kind: 'h', text: 'Was this you?' },
-      { kind: 'p', text: md`Hi ${v.firstName}, someone asked to recover your account because they can’t get into its email. Unless it’s stopped, they get access on ${v.due}.` },
-      { kind: 'facts', rows: [['Asked from', `${v.device}, ${v.place}`], ['Asked on', v.when], ['Access on', v.due]] },
+      { kind: 'p', text: md`Hi ${v.firstName}, someone signed in with a code from this email and said they lost their passkey, authenticator app and backup codes. Unless it’s stopped, on ${v.due} we remove two-step sign-in and every passkey, and sign out every device.` },
+      ...only(v.taken, { kind: 'p', text: 'They also said someone else is using your account, so we already signed out every device and removed the password and passkeys.' }),
+      { kind: 'facts', rows: [['Asked from', `${v.device}, ${v.place}`], ['Asked on', v.when], ['Ends on', v.due]] },
       { kind: 'button', label: 'Stop recovery', href: at(ctx.siteUrl, v.stopPath) },
-      { kind: 'p', text: 'If it was you, there’s nothing to do. We sent this to your email and your phone.' },
+      { kind: 'p', text: 'If it was you, there’s nothing to do. Nobody at NaiView can shorten the wait.' },
+      { kind: 'small', text: 'Not you? Stop it, then change your email password: whoever asked could read your codes.' },
     ],
   }),
 });
 
 const A14 = define({
-  ...row('A14', 'Account recovered', 'Later', 'Account holder', 'Recovery finishes'),
+  ...row('A14', 'Account recovered', 'Live', 'Account holder', 'The 72-hour wait ends without a stop'),
   sample: { firstName: 'Meera' },
   build: (v, ctx) => ({
     stream: 'security',
-    subject: 'You’re back in your NaiView account',
-    preheader: 'We signed out every other device.',
+    subject: 'Your NaiView account is recovered',
+    preheader: 'Sign in with an email code, then turn on two-step sign-in again.',
     blocks: [
       { kind: 'h', text: 'Your account is recovered' },
-      { kind: 'p', text: md`Hi ${v.firstName}, recovery is complete, and we signed out every other device. Two things to do now:` },
-      { kind: 'steps', items: ['Add a passkey, so losing your email can’t lock you out again.', 'Check your recent reviews and replies.'] },
-      { kind: 'button', label: 'Go to your account', href: at(ctx.siteUrl, '/account') },
+      { kind: 'p', text: md`Hi ${v.firstName}, the 72-hour wait is over. We removed two-step sign-in and every passkey, and signed out every device.` },
+      { kind: 'steps', items: ['Sign in with a code sent to this email.', 'Turn on two-step sign-in again, and keep the new backup codes somewhere safe.', 'Check your recent reviews and replies.'] },
+      { kind: 'button', label: 'Sign in', href: at(ctx.siteUrl, '/signin') },
     ],
   }),
 });

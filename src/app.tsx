@@ -21,7 +21,7 @@ import { statusRoutes, sweepStatus } from './modules/status';
 import { shortlistRoutes } from './modules/shortlists';
 import { supportHandlers, supportRoutes, sweepSupport } from './modules/support';
 import { pageRoutes } from './modules/pages';
-import { privacyHandlers, privacyRoutes, sweepPrivacy } from './modules/privacy';
+import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPrivacy } from './modules/privacy';
 import { promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
 import { accessGate, staffRoutes, sweepStaff } from './modules/staff';
@@ -171,8 +171,23 @@ const csvBodies = bodyLimit({
 });
 const CSV_FORMS = /^\/business\/listings\/[^/]+\/invites\/check$/;
 
+/** Account recovery for a business owner: one proof file of 10 MB, from a browser whose recovery is asking. */
+const recoveryBodies = bodyLimit({
+  maxSize: 10.5 * 1024 * 1024,
+  onError: (c) =>
+    render(
+      c as Ctx,
+      { title: 'That file is too big | NaiView', robots: 'noindex, nofollow' },
+      <StatusPage icon="alert" tone="warn" title="That file is too big">
+        <p class="sub">Go back and choose one under 10 MB.</p>
+      </StatusPage>,
+      413,
+    ),
+});
+
 /** Only someone signed in may send a large body, and only to a form that takes a file. Needs withViewer before it. */
-const bodyLimits: MiddlewareHandler<AppEnv> = (c, next) => {
+const bodyLimits: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.req.path === '/signin/recover/answer' && c.req.method === 'POST' && (await mayUploadProof(c))) return recoveryBodies(c, next);
   if (!c.var.viewer) return smallBodies(c, next);
   if (FILE_FORMS.test(c.req.path)) return fileBodies(c, next);
   if (c.req.path === '/support/new') return supportBodies(c, next);
@@ -239,6 +254,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', emailChangeRoutes());
   app.route('/', supportRoutes());
   app.route('/', privacyRoutes());
+  app.route('/', recoveryRoutes());
   app.route('/', reviewRoutes({ teams: insiderOf, invites: waitingFor }));
   app.route('/', vendorRoutes({ buyers: buyerActivity }));
   app.route('/', commerceRoutes());
