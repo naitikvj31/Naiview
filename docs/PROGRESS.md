@@ -763,7 +763,7 @@ Sources of truth:
   - Everything you run: a tile for each page the admin's menu offers, in the design's order. Second step at sign-in: the share of business team members and of reviewers with it on; staff always use a passkey.
   - What no admin can do: see or set a password, sign in as someone else, change a review's words or stars, change their own roles, approve their own change, edit or delete the audit log, turn off the leak check or the audit log. Each is refused in code; approvals and the audit log by database rules too.
   - Not built: monthly revenue (no billing), how people signed in (the sign-in method isn't recorded), leaked passwords blocked (not counted), and tiles for pages admins don't run (review queue, trust rules, fraud signals, people).
-  - Checks, 2026-12-27: 1,206 tests, 626 browser tests (317 desktop, 309 phone), Selenium 556 checks in Firefox and 681 in Chrome. Lighthouse 100 on all 22 runs, pages unchanged (135.4 to 209.4 KB, script 16.3 KB); Worker 936.5 KiB gzip.
+  - Checks, 2026-12-27, after the share kit: 1,207 tests, 626 browser tests (317 desktop, 309 phone), Selenium 556 checks in Firefox and 681 in Chrome. Lighthouse 100 on all 22 runs, pages unchanged (135.4 to 209.4 KB, script 16.3 KB); Worker 938.6 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
