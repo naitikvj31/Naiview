@@ -123,6 +123,16 @@ describe('awards', () => {
     expect(top.subject).toBe('Patang CRM won a NaiView award');
     expect(top.text).toContain('We announce it on 1 Jan 2027. Please don’t share it before then.');
     expect(top.text).toContain('http://localhost/business/listings/patang-crm/awards');
+    // The whole list as CSV: staff only, never cached, logged.
+    expect((await new Browser(env).get('/awards.csv')).status).not.toBe(200);
+    const csv = await admin.get('/awards.csv');
+    expect(csv.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(csv.headers.get('content-disposition')).toBe('attachment; filename="naiview-awards-2027-q1.csv"');
+    expect(csv.headers.get('cache-control')).toContain('no-store');
+    const text = await csv.text();
+    expect(text.split('\r\n')[0]).toBe('Season,Category,Award,Product,Score,Verified reviews,Rank,Result,Note');
+    expect(text).toMatch(/\r\nQ1 2027,CRM software,Top rated,Patang CRM,\d\.\d,\d+,1,Wins,/);
+    expect(await env.deps.db.select().from(auditLog).where(eq(auditLog.action, 'awards.exported'))).toHaveLength(1);
     expect(await say(admin.post('/awards/build', {}))).toEqual({ status: 303, at: '/awards?refused=approved' });
     expect(await say(admin.post('/awards/hold', { product: 'patang-crm', reason: 'Too late to hold now' }))).toEqual({ status: 303, at: '/awards?refused=approved' });
   });

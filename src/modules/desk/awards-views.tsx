@@ -1,12 +1,16 @@
 /** Award season (W07): the coming season's draft, holds, the second person's approval and taking an award away. */
 import { formatDate, formatMoment, num } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, KeyValue, SelectField, Stat, TextArea, TextField, type Tone } from '../../views/ui';
+import { Alert, Button, Card, Chip, CsrfField, KeyValue, LinkButton, SelectField, Stat, TextArea, TextField, type Tone } from '../../views/ui';
 import { AWARD_KINDS, AWARDS, type AwardKind, type DeskSeason, lastCountedDay, type Line, whyItWon } from '../discovery';
 import { REASON } from './people-views';
 
-const RESULT: Record<Line['result'], [string, Tone]> = { wins: ['Wins', 'ok'], held: ['Held', 'warn'], barred: ['Can’t win', 'bad'], short: ['Not eligible', 'neutral'] };
+export const RESULT: Record<Line['result'], [string, Tone]> = { wins: ['Wins', 'ok'], held: ['Held', 'warn'], barred: ['Can’t win', 'bad'], short: ['Not eligible', 'neutral'] };
 
-function resultNote(l: Line): string {
+/** Ratings and gains with one decimal; the other awards score a share. */
+export const scoreText = (kind: AwardKind, value: number): string =>
+  kind === 'top_rated' || kind === 'best_support' || kind === 'easiest' || kind === 'rising_star' ? value.toFixed(1) : `${value}%`;
+
+export function resultNote(l: Line): string {
   if (l.result === 'barred') return `An award was taken away on ${formatDate(new Date(l.note!))}`;
   return l.note ?? '';
 }
@@ -141,7 +145,7 @@ export function AwardSeasonPage(props: {
                   {shown.map((l) => (
                     <tr>
                       <td class="strong">{l.name}</td>
-                      <td class="num">{props.kind === 'top_rated' || props.kind === 'best_support' || props.kind === 'easiest' || props.kind === 'rising_star' ? l.value.toFixed(1) : `${l.value}%`}</td>
+                      <td class="num">{scoreText(props.kind, l.value)}</td>
                       <td class="num">{num(l.count)}</td>
                       <td class="num">{l.rank ?? '—'}</td>
                       <td>
@@ -155,6 +159,12 @@ export function AwardSeasonPage(props: {
           ) : (
             <p class="small">No product in this category has verified reviews that count for this award.</p>
           )}
+          <div class="row">
+            <LinkButton href="/awards.csv" kind="ghost" icon="download">
+              Download as CSV
+            </LinkButton>
+          </div>
+          <p class="small">Every category and award in the draft, with each result. Downloads are logged.</p>
         </Card>
       ) : null}
 

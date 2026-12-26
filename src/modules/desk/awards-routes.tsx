@@ -3,11 +3,13 @@ import { Hono } from 'hono';
 import { str } from '../../platform/forms';
 import { type AppEnv, type Ctx, EDGE_TAG } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
-import { charCount } from '../../platform/text';
+import { audit } from '../../platform/store';
+import { charCount, toCsv } from '../../platform/text';
+import { notFound } from '../../views/errors';
 import { renderDesk } from '../../views/desk';
-import { approveDraft, AWARD_KINDS, type AwardKind, buildDraft, deskSeason, holdProduct, removeWin } from '../discovery';
+import { approveDraft, AWARD_KINDS, AWARDS, type AwardKind, buildDraft, deskSeason, holdProduct, removeWin } from '../discovery';
 import { namesOf, requireStaff } from '../staff';
-import { type AwardForms, AwardSeasonPage } from './awards-views';
+import { type AwardForms, AwardSeasonPage, RESULT, resultNote, scoreText } from './awards-views';
 import { REASON } from './people-views';
 import { AWARDS_RUN, shell } from './shell';
 
@@ -64,6 +66,25 @@ export function awardRoutes() {
   const run = requireStaff(AWARDS_RUN);
 
   r.get('/awards', run, (c) => page(c));
+
+  // The whole draft, still under embargo: staff only, never cached, and each download logged.
+  r.get('/awards.csv', run, async (c) => {
+    const deps = c.var.deps;
+    const now = deps.now();
+    const d = await deskSeason(deps);
+    if (!d.row) return notFound(c);
+    const lines = d.row.lines;
+    const cats = new Map(d.categories.map((x) => [x.id, x.name]));
+    await audit(deps.db, { actorId: c.var.staff!.memberId, actorKind: 'staff', action: 'awards.exported', target: `season:${d.season.id}`, detail: { rows: lines.length } }, now);
+    const csv = toCsv([
+      ['Season', 'Category', 'Award', 'Product', 'Score', 'Verified reviews', 'Rank', 'Result', 'Note'],
+      ...lines.map((l) => [d.season.label, cats.get(l.categoryId) ?? '', AWARDS[l.kind].name, l.name, scoreText(l.kind, l.value), l.count, l.rank ?? '', RESULT[l.result][0], resultNote(l)]),
+    ]);
+    c.header('Content-Type', 'text/csv; charset=utf-8');
+    c.header('Content-Disposition', `attachment; filename="naiview-awards-${d.season.id}.csv"`);
+    c.header('Cache-Control', 'private, no-store');
+    return c.body(csv);
+  });
 
   r.post('/awards/build', run, async (c) => {
     const res = await buildDraft(c.var.deps, c.var.staff!.memberId);
