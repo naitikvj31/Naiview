@@ -61,3 +61,7 @@
 .src-incentivized { background: var(--star); }
 .run-tile { align-items: flex-start; font-size: 14px; font-weight: 400; color: var(--slate); }
 .post-img { width: 100%; max-width: 600px; height: auto; border-radius: 8px; }
+.kv-lead > div { border-top: 0; padding: 5px 0; }
+.kv-lead dt { color: var(--ink); font-weight: 600; }
+.kv-lead dd { font-weight: 400; color: var(--slate); }
+.kv-lead + .kv { margin-top: 8px; border-top: 1px solid var(--line); }

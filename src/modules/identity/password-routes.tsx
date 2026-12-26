@@ -64,7 +64,7 @@ export function passwordRoutes() {
 
     const result = await pw.signInWithPassword(deps, { email, password, ...where(c) });
     if (result.kind !== 'ok') return result.kind === 'paused' ? show({ info: result.message }, 423) : show({ error: result.message });
-    return finishSignIn(c, { userId: result.userId, needsDetails: result.needsDetails, nextPath: next, audience });
+    return finishSignIn(c, { userId: result.userId, needsDetails: result.needsDetails, nextPath: next, audience }, { method: 'password' });
   });
 
   r.get('/signin/forgot', (c) => render(c, { ...AUTH, title: 'Reset your password | NaiView' }, <ForgotPage csrf={csrfToken(c)} />));

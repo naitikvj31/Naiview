@@ -90,7 +90,9 @@ async function refusal(deps: Deps, user: repo.UserRow, pw: string): Promise<stri
   if (user.passwordHash && verifyPassword(pw, user.passwordHash)) return PW_MSG.same;
   const leaked = await deps.leaks.leaked(pw);
   if (leaked === null) return PW_MSG.leakUnknown;
-  return leaked ? PW_MSG.leaked : null;
+  if (!leaked) return null;
+  await repo.countLeakBlock(deps.db, deps.now());
+  return PW_MSG.leaked;
 }
 
 /**

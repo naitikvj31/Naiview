@@ -10,7 +10,7 @@ import { safeNextPath } from '../../platform/text';
 import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { fileLockAppeal, type LockState, lockStateOf } from './appeals';
-import { type Audience, checkName, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
+import { type Audience, checkName, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, type SignInMethod, validateDetails } from './domain';
 import { pendingEmailChange } from './email-change';
 import { browserTag, endPendingFor, startPending, twoStepSince, twoStepView } from './two-step';
 import { TWO_STEP, TWO_STEP_MSG } from './two-step-domain';
@@ -175,31 +175,37 @@ async function deviceOf(c: Ctx, userId: string): Promise<{ tag: string; known: s
  * The end of every sign-in, by code, password or passkey. With two-step sign-in on (J08), a browser that hasn't given
  * the second step gives it first, and no session exists until it does. A passkey is two steps already.
  */
-export async function finishSignIn(c: Ctx, result: SignedInResult, o: { passkey?: boolean } = {}): Promise<Response> {
+export async function finishSignIn(c: Ctx, result: SignedInResult, o: { method: SignInMethod }): Promise<Response> {
   const deps = c.var.deps;
-  if (o.passkey) {
+  if (o.method === 'passkey') {
     await endPendingFor(deps.db, result.userId);
     dropCookie(c, PENDING);
   } else if (!result.needsDetails && (await needsSecondStep(c, result.userId))) {
-    const token = await startPending(deps, { userId: result.userId, audience: result.audience, nextPath: result.nextPath });
+    const token = await startPending(deps, { userId: result.userId, audience: result.audience, nextPath: result.nextPath, signInMethod: o.method });
     putCookie(c, PENDING, token, { maxAgeSec: TWO_STEP.pendingMin * 60 });
     dropCookie(c, CHAL);
     const next = safeNextPath(result.nextPath, '');
     return c.redirect(`/signin/second-step${next ? `?next=${encodeURIComponent(next)}` : ''}`, 303);
   }
-  return completeSignIn(c, result, { secondStep: !!o.passkey });
+  return completeSignIn(c, result, { secondStep: o.method === 'passkey', method: o.method });
 }
 
 /**
  * A fresh session, the new-browser email (A02), then the page the person was going to, or the new-account details
  * first. `secondStep` says the sign-in included one: a passkey, an app code or a backup code.
  */
-export async function completeSignIn(c: Ctx, result: SignedInResult, o: { secondStep: boolean }): Promise<Response> {
+export async function completeSignIn(c: Ctx, result: SignedInResult, o: { secondStep: boolean; method: SignInMethod | null }): Promise<Response> {
   const deps = c.var.deps;
   const old = readCookie(c, SID);
   if (old) await svc.endSession(deps, old);
   const { tag, known, newDevice } = await deviceOf(c, result.userId);
-  const token = await svc.startSession(deps, result.userId, { ipPrefix: ipPrefix(clientIp(c)), userAgent: c.req.header('user-agent') ?? '', newDevice, secondStep: o.secondStep });
+  const token = await svc.startSession(deps, result.userId, {
+    ipPrefix: ipPrefix(clientIp(c)),
+    userAgent: c.req.header('user-agent') ?? '',
+    newDevice,
+    secondStep: o.secondStep,
+    method: o.method,
+  });
   putCookie(c, SID, token, { maxAgeSec: SESSION_DAYS * 86400 });
   if (newDevice) {
     // A first sign-in makes the account, so there is no one to warn yet.
@@ -310,7 +316,7 @@ export function identityRoutes() {
       return render(c, { title: 'Sign in | NaiView', robots: 'noindex, nofollow', area: 'bare' }, <SignInPage audience={view.audience} next={null} info={result.message} csrf={csrf} />, 410);
     }
 
-    return finishSignIn(c, result);
+    return finishSignIn(c, result, { method: 'code' });
   });
 
   r.post('/signin/resend', async (c) => {

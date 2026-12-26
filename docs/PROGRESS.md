@@ -766,9 +766,12 @@ Sources of truth:
   - Not built: telling a rival business that reviews of it were removed (no email is designed for it), and the design's warning that a second case closes review collection for a year (G17).
 - [x] Platform admin home (Z01), partly, 2026-12-26: `/admin` on the desk, for admins (Today › Platform admin).
   - People (reviewers, business users, staff), reviews this month (published, waiting, not published) and what waits for you, with an Approvals button.
-  - Everything you run: a tile for each page the admin's menu offers, in the design's order. Second step at sign-in: the share of business team members and of reviewers with it on; staff always use a passkey.
+  - Everything you run: a tile for each page the admin's menu offers, in the design's order.
+  - How people signed in this month (2026-12-27): the share of sign-ins that began with an email code, a password or a passkey, most used first. Each session keeps how it began (`identity.sessions.sign_in_method`; a sign-in waiting for its second step keeps it too), and the account page's Signed-in devices list shows it under each device ("Signed in with a passkey"), so a sign-in someone didn't make stands out. The privacy notice says so.
+  - Leaked passwords blocked this month: new passwords the leak check refused, counted in `identity.leak_blocks`, one row a month with only the count, no one's id.
+  - Second step: the share of business owners, business members and reviewers with it on; staff always use a passkey. Business teams need it for team changes and removal requests, 7 days after joining.
   - What no admin can do: see or set a password, sign in as someone else, change a review's words or stars, change their own roles, approve their own change, edit or delete the audit log, turn off the leak check or the audit log. Each is refused in code; approvals and the audit log by database rules too.
-  - Not built: monthly revenue (no billing), how people signed in (the sign-in method isn't recorded), leaked passwords blocked (not counted), and tiles for pages admins don't run (review queue, trust rules, fraud signals, people).
+  - Not built: monthly revenue (no billing), Google and LinkedIn in the sign-in numbers (those sign-ins aren't built), and tiles for pages admins don't run (review queue, trust rules, fraud signals, people). The design's "(required)" for business owners isn't shown: the second step is required for some changes, not to sign in.
   - Checks, 2026-12-27, after the share kit: 1,207 tests, 626 browser tests (317 desktop, 309 phone), Selenium 556 checks in Firefox and 681 in Chrome. Lighthouse 100 on all 22 runs, pages unchanged (135.4 to 209.4 KB, script 16.3 KB); Worker 938.6 KiB gzip.
 
 ## Module wiring plan (no import cycles)

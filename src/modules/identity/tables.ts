@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, index, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, index, integer, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const identity = pgSchema('identity');
 
@@ -115,8 +115,14 @@ export const sessions = identity.table(
     newDevice: boolean('new_device').notNull().default(false),
     /** When this session last gave a second step (J08): a passkey, an app code or a backup code. */
     secondStepAt: ts('second_step_at'),
+    /** How the sign-in began, for the admin home (Z01). Null for sessions from before it was kept. */
+    signInMethod: text('sign_in_method').$type<'code' | 'password' | 'passkey'>(),
   },
-  (t) => [index('sessions_user_idx').on(t.userId)],
+  (t) => [
+    index('sessions_user_idx').on(t.userId),
+    index('sessions_created_idx').on(t.createdAt),
+    check('sessions_sign_in_method_ck', sql`${t.signInMethod} is null or ${t.signInMethod} in ('code','password','passkey')`),
+  ],
 );
 
 /**
@@ -352,6 +358,16 @@ export const backupCodes = identity.table(
 );
 
 /** A sign-in that passed its first step and waits for the second. No session exists until the second step is given. */
+/** How many new passwords the leak check refused each month, for the admin home (Z01). Only the count: no one's id. */
+export const leakBlocks = identity.table(
+  'leak_blocks',
+  {
+    month: ts('month').primaryKey(),
+    n: integer('n').notNull(),
+  },
+  (t) => [check('leak_blocks_n_ck', sql`${t.n} > 0`)],
+);
+
 export const pendingSignIns = identity.table(
   'pending_sign_ins',
   {
@@ -362,9 +378,14 @@ export const pendingSignIns = identity.table(
       .references(() => users.id, { onDelete: 'cascade' }),
     audience: text('audience').notNull(),
     nextPath: text('next_path'),
+    /** How the sign-in began, kept for the session the second step opens. */
+    signInMethod: text('sign_in_method').$type<'code' | 'password' | 'passkey'>(),
     tries: smallint('tries').notNull().default(0),
     createdAt: ts('created_at').notNull(),
     expiresAt: ts('expires_at').notNull(),
   },
-  (t) => [index('pending_sign_ins_expiry_idx').on(t.expiresAt)],
+  (t) => [
+    index('pending_sign_ins_expiry_idx').on(t.expiresAt),
+    check('pending_sign_ins_method_ck', sql`${t.signInMethod} is null or ${t.signInMethod} in ('code','password','passkey')`),
+  ],
 );

@@ -10,6 +10,7 @@ import type { Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
+import type { SignInMethod } from './domain';
 import { notify } from './notes';
 import type { Where } from './passwords';
 import { placeOf, recipientOf, securePath, summariseAgent } from './service';
@@ -276,7 +277,7 @@ export async function noteBackupUsed(deps: Deps, userId: string, left: number, w
 // ---- A sign-in waiting for its second step ----
 
 /** Holds a sign-in that passed its first step. Returns the token for this browser's cookie; only its hash is kept. */
-export async function startPending(deps: Deps, p: { userId: string; audience: string; nextPath: string | null }): Promise<string> {
+export async function startPending(deps: Deps, p: { userId: string; audience: string; nextPath: string | null; signInMethod: SignInMethod }): Promise<string> {
   const now = deps.now();
   const token = randomToken(32);
   await deps.db.insert(pendingSignIns).values({
@@ -285,6 +286,7 @@ export async function startPending(deps: Deps, p: { userId: string; audience: st
     userId: p.userId,
     audience: p.audience,
     nextPath: p.nextPath,
+    signInMethod: p.signInMethod,
     createdAt: now,
     expiresAt: new Date(now.getTime() + TWO_STEP.pendingMin * MIN),
   });
@@ -297,6 +299,7 @@ export interface PendingView {
   audience: string;
   nextPath: string | null;
   method: TwoStepMethod;
+  signInMethod: SignInMethod | null;
   passkeys: number;
   codesLeft: number;
 }
@@ -310,7 +313,7 @@ export async function readPending(deps: Pick<Deps, 'db' | 'keys' | 'now'>, token
   if (!p) return null;
   const [row, keys, left] = await Promise.all([rowOf(deps.db, p.userId), passkeyCount(deps.db, p.userId), codesLeft(deps.db, p.userId)]);
   if (!row?.onAt) return null;
-  return { id: p.id, userId: p.userId, audience: p.audience, nextPath: p.nextPath, method: row.method, passkeys: keys, codesLeft: left };
+  return { id: p.id, userId: p.userId, audience: p.audience, nextPath: p.nextPath, method: row.method, signInMethod: p.signInMethod, passkeys: keys, codesLeft: left };
 }
 
 /** One more try at the second step; false once the sign-in has had its tries, and then it ends. */

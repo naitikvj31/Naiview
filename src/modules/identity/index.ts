@@ -7,7 +7,7 @@ import { identityEmailHandlers as accountHandlers } from './service';
 import { twoStepEmailHandlers } from './two-step';
 
 export { decideLockAppeal, type LockAppealLine, lockAppealByRef, lockAppealList, openLockAppealCount } from './appeals';
-export { CONFIRM, LOCK_APPEAL, OTP, PASSWORD, parseCode, SESSION_DAYS } from './domain';
+export { CONFIRM, LOCK_APPEAL, OTP, PASSWORD, parseCode, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
 export { TWO_STEP } from './two-step-domain';
 export { EMAIL_CHANGE, finishEmailChanges } from './email-change';
 export { emailChangeRoutes } from './email-change-routes';
@@ -20,7 +20,7 @@ export {
   markDeletion, markReminded, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
   sweepIdentity, teammates, unlockAccount, useConfirmation, type ConfirmResult,
 } from './service';
-export { memberCounts, setSessionRules } from './repo';
+export { memberCounts, setSessionRules, signInNumbers } from './repo';
 export { twoStepSince, twoStepUsers } from './two-step';
 export { businessGraceEnds, businessSecondStep, dropPendingSignIn, pendingSignIn, twoStepRoutes } from './two-step-routes';
 export { ConfirmPage, DeleteWaiting } from './views';

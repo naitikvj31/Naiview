@@ -53,7 +53,7 @@ export function passkeyRoutes() {
     const result = await pk.signInWithPasskey(c.var.deps, challengeId, body.response, ipPrefix(clientIp(c)));
     if (result.kind === 'error') return c.json({ error: result.message }, 400);
     const next = typeof body.next === 'string' ? body.next : null;
-    const done = await finishSignIn(c, { userId: result.userId, needsDetails: result.needsDetails, nextPath: next, audience: audienceOf(c.req.query('as')) }, { passkey: true });
+    const done = await finishSignIn(c, { userId: result.userId, needsDetails: result.needsDetails, nextPath: next, audience: audienceOf(c.req.query('as')) }, { method: 'passkey' });
     return c.json({ next: done.headers.get('location') ?? '/account' });
   });
 

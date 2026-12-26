@@ -243,7 +243,7 @@ export function twoStepRoutes() {
     dropCookie(c, PENDING);
     if (res.via === 'backup') await noteBackupUsed(deps, p.userId, res.left, where(c));
     if (bool(body, 'remember')) await rememberTwoStep(c, p.userId);
-    return completeSignIn(c, { userId: p.userId, needsDetails: false, nextPath: p.nextPath, audience: p.audience as Audience }, { secondStep: true });
+    return completeSignIn(c, { userId: p.userId, needsDetails: false, nextPath: p.nextPath, audience: p.audience as Audience }, { secondStep: true, method: p.signInMethod });
   });
 
   return r;

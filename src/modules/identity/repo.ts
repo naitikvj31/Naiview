@@ -1,7 +1,8 @@
 /** Identity's database access. Only this module touches the identity schema. */
-import { and, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { backupCodes, confirmations, emailChanges, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, pendingSignIns, sessions, twoStep, users } from './tables';
+import type { SignInMethod } from './domain';
+import { backupCodes, confirmations, emailChanges, leakBlocks, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, pendingSignIns, sessions, twoStep, users } from './tables';
 
 export type UserRow = typeof users.$inferSelect;
 export type LoginCodeRow = typeof loginCodes.$inferSelect;
@@ -145,7 +146,7 @@ export async function revokeSessionByHash(db: Db, tokenHash: string, now: Date):
 
 export async function listSessions(db: Db, userId: string, now: Date) {
   return db
-    .select({ id: sessions.id, createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, userAgent: sessions.userAgent })
+    .select({ id: sessions.id, createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, userAgent: sessions.userAgent, signInMethod: sessions.signInMethod })
     .from(sessions)
     .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt), gt(sessions.expiresAt, now)))
     .orderBy(sql`${sessions.lastSeenAt} desc`);
@@ -500,6 +501,34 @@ export async function twoStepOf(db: Db, userId: string): Promise<{ onAt: Date; m
 }
 
 /** Members (banned accounts aside), and how many have two-step sign-in on, for the admin home (Z01). */
+const monthOf = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
+
+/** One more new password the leak check refused this month. */
+export async function countLeakBlock(db: Db, now: Date): Promise<void> {
+  await db
+    .insert(leakBlocks)
+    .values({ month: monthOf(now), n: 1 })
+    .onConflictDoUpdate({ target: leakBlocks.month, set: { n: sql`${leakBlocks.n} + 1` } });
+}
+
+/** Sign-ins since the start of `from`'s month by how they began, and the new passwords the leak check refused (Z01). */
+export async function signInNumbers(db: Db, from: Date): Promise<{ methods: Record<SignInMethod, number>; leaksBlocked: number }> {
+  const [rows, [b]] = await Promise.all([
+    db
+      .select({ m: sessions.signInMethod, n: count() })
+      .from(sessions)
+      .where(and(gte(sessions.createdAt, monthOf(from)), isNotNull(sessions.signInMethod)))
+      .groupBy(sessions.signInMethod),
+    db
+      .select({ n: sql<string>`coalesce(sum(${leakBlocks.n}), 0)` })
+      .from(leakBlocks)
+      .where(gte(leakBlocks.month, monthOf(from))),
+  ]);
+  const methods: Record<SignInMethod, number> = { code: 0, password: 0, passkey: 0 };
+  for (const r of rows) if (r.m) methods[r.m] = Number(r.n);
+  return { methods, leaksBlocked: Number(b?.n ?? 0) };
+}
+
 export async function memberCounts(db: Db): Promise<{ members: number; twoStep: number }> {
   const live = and(eq(users.kind, 'member'), ne(users.state, 'banned'));
   const [[m], [t]] = await Promise.all([

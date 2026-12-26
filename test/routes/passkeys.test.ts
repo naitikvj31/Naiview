@@ -154,7 +154,9 @@ describe('signing in with a passkey', () => {
     const res = await b.postJson('/signin/passkey', { response: phone.get(options as never), next: '/account/reviews' });
     expect(res.status).toBe(200);
     expect((await json(res)).next).toBe('/account/reviews');
-    expect((await b.get('/account')).status).toBe(200);
+    const account = await b.get('/account');
+    expect(account.status).toBe(200);
+    expect(await account.text()).toContain('Signed in with a passkey');
     const [row] = await keysOf();
     expect(row!.lastUsedAt).not.toBeNull();
     expect(await (await meera.get('/account')).text()).not.toContain('Not yet');

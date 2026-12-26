@@ -82,8 +82,8 @@ export async function leaveAllTeams(db: Db, userId: string): Promise<number> {
   return gone.length;
 }
 
-/** Everyone on an active business team, once each, for the admin home (Z01). */
-export async function businessUserIds(db: Db): Promise<string[]> {
-  const rows = await db.selectDistinct({ id: vendorMembers.userId }).from(vendorMembers).where(eq(vendorMembers.status, 'active'));
-  return rows.map((r) => r.id);
+/** Everyone on an active business team once each, and the owners among them, for the admin home (Z01). */
+export async function businessUsers(db: Db): Promise<{ all: string[]; owners: string[] }> {
+  const rows = await db.select({ id: vendorMembers.userId, role: vendorMembers.role }).from(vendorMembers).where(eq(vendorMembers.status, 'active'));
+  return { all: [...new Set(rows.map((r) => r.id))], owners: [...new Set(rows.filter((r) => r.role === 'owner').map((r) => r.id))] };
 }

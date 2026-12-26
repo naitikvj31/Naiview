@@ -216,3 +216,8 @@ export function checkLockAnswer(outcome: string, answer: string): FieldError[] {
   if (n < LOCK_APPEAL.answerMin || n > LOCK_APPEAL.answerMax) errors.push({ field: 'answer', message: `Write ${LOCK_APPEAL.answerMin} to ${num(LOCK_APPEAL.answerMax)} characters.` });
   return errors;
 }
+
+/** How a sign-in began, as the admin home counts them (Z01). */
+export const SIGN_IN_METHODS = { code: 'Email code', password: 'Password', passkey: 'Passkey' } as const;
+export type SignInMethod = keyof typeof SIGN_IN_METHODS;
+export const SIGNED_IN_WITH: Record<SignInMethod, string> = { code: 'an email code', password: 'a password', passkey: 'a passkey' };

@@ -7,7 +7,7 @@ import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
 import { displayNameFor, emailDomain, maskEmail, normalizeEmail } from '../../platform/text';
 import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS } from './domain';
+import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS, type SignInMethod } from './domain';
 import { closeLockAppeal, lockAppealsOf, sweepLockAppeals } from './appeals';
 import { allNotes, notify, sweepNotes } from './notes';
 import * as repo from './repo';
@@ -160,7 +160,11 @@ export async function verifyCode(deps: Deps, challenge: string, code: string): P
 }
 
 /** Creates a session and returns the raw token for the cookie. Only its hash is stored. */
-export async function startSession(deps: Deps, userId: string, meta: { ipPrefix: string; userAgent: string; newDevice?: boolean; secondStep?: boolean }): Promise<string> {
+export async function startSession(
+  deps: Deps,
+  userId: string,
+  meta: { ipPrefix: string; userAgent: string; newDevice?: boolean; secondStep?: boolean; method?: SignInMethod | null },
+): Promise<string> {
   const now = deps.now();
   const token = randomToken(32);
   await deps.db.transaction(async (tx) => {
@@ -175,6 +179,7 @@ export async function startSession(deps: Deps, userId: string, meta: { ipPrefix:
       userAgent: summariseAgent(meta.userAgent),
       newDevice: meta.newDevice ?? false,
       secondStepAt: meta.secondStep ? now : null,
+      signInMethod: meta.method ?? null,
     });
     await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.started', target: `user:${userId}` }, now);
   });

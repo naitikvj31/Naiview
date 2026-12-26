@@ -414,6 +414,13 @@
       "when": 1798313746061,
       "tag": "0058_invite_pauses",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798314592993,
+      "tag": "0059_sign_in_method",
+      "breakpoints": true
     }
   ]
 }

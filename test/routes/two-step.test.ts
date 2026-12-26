@@ -167,7 +167,10 @@ describe('signing in on a new browser', () => {
     expect(laptop.cookies.has('nv_sid')).toBe(true);
     expect(laptop.cookies.has('nv_2step')).toBe(false);
     expect(laptop.cookies.has('nv_2sb')).toBe(true);
-    expect((await laptop.get('/account')).status).toBe(200);
+    const account = await laptop.get('/account');
+    expect(account.status).toBe(200);
+    // The sign-in began with an email code; the second step doesn't change that.
+    expect(await account.text()).toContain('Signed in with an email code');
 
     // The same code can't sign in a second browser.
     const other = new Browser(env);

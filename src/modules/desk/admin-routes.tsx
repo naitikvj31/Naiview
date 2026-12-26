@@ -2,10 +2,10 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../../platform/http/context';
 import { renderDesk } from '../../views/desk';
-import { memberCounts, twoStepUsers } from '../identity';
+import { memberCounts, signInNumbers, twoStepUsers } from '../identity';
 import { monthReviews } from '../reviews';
 import { activeStaffCount, requireStaff } from '../staff';
-import { businessUserIds } from '../vendors';
+import { businessUsers } from '../vendors';
 import { type AdminHome, AdminHomePage } from './admin-views';
 import { approvalCount } from './approvals';
 import { ADMIN_HOME, shell } from './shell';
@@ -32,26 +32,38 @@ const ABOUT: [href: string, about: string][] = [
   ['/help-feedback', 'Help pages people said didn’t help'],
 ];
 
+const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' });
+
 export function adminRoutes() {
   const r = new Hono<AppEnv>();
   r.get('/admin', requireStaff(ADMIN_HOME), async (c) => {
     const deps = c.var.deps;
     const now = deps.now();
     const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const [sh, members, business, staff, month, approvals] = await Promise.all([
+    const [sh, members, business, staff, month, approvals, signIns] = await Promise.all([
       shell(c, '/admin'),
       memberCounts(deps.db),
-      businessUserIds(deps.db),
+      businessUsers(deps.db),
       activeStaffCount(deps.db),
       monthReviews(deps.db, from),
       approvalCount(deps, c.var.staff!.memberId, c.var.staff!.role!),
+      signInNumbers(deps.db, from),
     ]);
+    const on = await twoStepUsers(deps.db, business.all);
     const items = new Map(sh.nav.flatMap((g) => g.items).map((i) => [i.href, i]));
     const d: AdminHome = {
-      people: { members: members.members, business: business.length, staff },
+      people: { members: members.members, business: business.all.length, staff },
       month,
       approvals,
-      twoStep: { business: business.length, businessOn: (await twoStepUsers(deps.db, business)).size, members: members.members, membersOn: members.twoStep },
+      signIns: { month: MONTH.format(from), ...signIns },
+      twoStep: {
+        owners: business.owners.length,
+        ownersOn: business.owners.filter((id) => on.has(id)).length,
+        business: business.all.length,
+        businessOn: on.size,
+        members: members.members,
+        membersOn: members.twoStep,
+      },
       links: ABOUT.flatMap(([href, about]) => {
         const i = items.get(href);
         return i ? [{ label: i.label, href, icon: i.icon, about }] : [];

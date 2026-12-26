@@ -144,6 +144,7 @@ export function pageRoutes() {
           <li>Only when sign-in is flooded with requests: Cloudflare Turnstile checks you’re a person, and Cloudflare sees your IP address and browser details for that check.</li>
           <li>If a business invites you to review its product: the first name and email it gave us, to send the invite. Stored encrypted.</li>
           <li>Which reviews you voted helpful or not, and a coded form of the network and device you voted from, so many votes from one place count once.</li>
+          <li>For each device you’re signed in on: its browser and system, when and how you signed in (email code, password or passkey) and a coded form of its network. You see them under Signed-in devices and can sign any out.</li>
           <li>A cookie with a short code for each account that signed in on your browser, so we can tell you when a browser we don’t know signs in. It holds no name or email.</li>
           <li>On business pages, a cookie with your browser’s time zone (such as Asia/Kolkata), so dates, times and reports show in your own time.</li>
           <li>The products you save to your shortlist, and your notes on them. No business sees them.</li>

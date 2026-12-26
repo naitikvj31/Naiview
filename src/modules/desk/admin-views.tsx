@@ -1,12 +1,14 @@
 /** Platform admin home (Z01): the numbers that matter, every page an admin runs, and what no admin can do. */
 import { num } from '../../platform/text';
 import { Card, Icon, type IconName, LinkButton, Stat } from '../../views/ui';
+import { SIGN_IN_METHODS, type SignInMethod } from '../identity';
 
 export interface AdminHome {
   people: { members: number; business: number; staff: number };
   month: { published: number; waiting: number; notPublished: number };
   approvals: number;
-  twoStep: { business: number; businessOn: number; members: number; membersOn: number };
+  signIns: { month: string; methods: Record<SignInMethod, number>; leaksBlocked: number };
+  twoStep: { owners: number; ownersOn: number; business: number; businessOn: number; members: number; membersOn: number };
   links: { label: string; href: string; icon: IconName; about: string }[];
 }
 
@@ -24,8 +26,10 @@ const NEVER = [
 const share = (on: number, of: number) => (of ? `${Math.round((on / of) * 100)}%` : 'No one yet');
 
 export function AdminHomePage(props: { d: AdminHome }) {
-  const { people, month, twoStep } = props.d;
+  const { people, month, twoStep, signIns } = props.d;
   const reviewers = Math.max(0, people.members - people.business);
+  const methods = (Object.keys(SIGN_IN_METHODS) as SignInMethod[]).sort((a, b) => signIns.methods[b] - signIns.methods[a]);
+  const signedIn = methods.reduce((n, m) => n + signIns.methods[m], 0);
   return (
     <>
       <div class="row row-between row-top">
@@ -61,24 +65,42 @@ export function AdminHomePage(props: { d: AdminHome }) {
         </Card>
         <div class="side">
           <Card>
-            <h2 class="h2">Second step at sign-in</h2>
+            <h2 class="h2">How people signed in, {signIns.month}</h2>
+            {signedIn ? (
+              <dl class="kv kv-lead">
+                {methods.map((m) => (
+                  <div>
+                    <dt>{SIGN_IN_METHODS[m]}</dt>
+                    <dd>{share(signIns.methods[m], signedIn)}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p class="p">No sign-ins yet this month.</p>
+            )}
             <dl class="kv">
               <div>
-                <dt>
-                  Business team members
-                  <span class="kv-note">Team changes and removal requests need it, 7 days after joining</span>
-                </dt>
-                <dd>{share(twoStep.businessOn, twoStep.business)}</dd>
+                <dt>Leaked passwords blocked</dt>
+                <dd>{num(signIns.leaksBlocked)} this month</dd>
               </div>
               <div>
-                <dt>Reviewers</dt>
+                <dt>Second step: business owners</dt>
+                <dd>{share(twoStep.ownersOn, twoStep.owners)}</dd>
+              </div>
+              <div>
+                <dt>Second step: business members</dt>
+                <dd>{share(twoStep.businessOn - twoStep.ownersOn, twoStep.business - twoStep.owners)}</dd>
+              </div>
+              <div>
+                <dt>Second step: reviewers</dt>
                 <dd>{share(twoStep.membersOn - twoStep.businessOn, twoStep.members - twoStep.business)}</dd>
               </div>
               <div>
-                <dt>Staff</dt>
+                <dt>Second step: staff</dt>
                 <dd>A passkey, every time</dd>
               </div>
             </dl>
+            <p class="small">Business teams need it for team changes and removal requests, 7 days after joining.</p>
           </Card>
           <Card>
             <h2 class="h2">What no admin can do</h2>

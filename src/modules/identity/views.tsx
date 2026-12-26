@@ -8,7 +8,7 @@ import {
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
 import type { LockState } from './appeals';
-import { type Audience, LOCK_APPEAL } from './domain';
+import { type Audience, LOCK_APPEAL, SIGNED_IN_WITH, type SignInMethod } from './domain';
 import type { NoteKind, NoteRow } from './notes';
 import type { PasskeyView } from './passkeys';
 import type { TwoStepView } from './two-step';
@@ -294,7 +294,7 @@ function SecurityCheckup(props: { passkeys: number; passwordSetAt: Date | null; 
 
 export function AccountPage(props: {
   viewer: Viewer;
-  sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null }[];
+  sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null; signInMethod: SignInMethod | null }[];
   emails: { replies: boolean };
   /** The name the public profile shows. */
   profileName: string;
@@ -388,6 +388,7 @@ export function AccountPage(props: {
                       <td>
                         {s.userAgent ?? 'A browser'}
                         {s.id === v.sessionId ? <span class="small"> · this device</span> : null}
+                        {s.signInMethod ? <div class="small">Signed in with {SIGNED_IN_WITH[s.signInMethod]}</div> : null}
                       </td>
                       <td>{formatDate(s.lastSeenAt)}</td>
                       <td class="num">
