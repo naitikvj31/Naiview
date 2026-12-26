@@ -1,0 +1,1 @@
+ALTER TABLE "identity"."users" ADD COLUMN "password_leaked_at" timestamp with time zone;

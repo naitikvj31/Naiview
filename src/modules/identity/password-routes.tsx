@@ -64,6 +64,7 @@ export function passwordRoutes() {
 
     const result = await pw.signInWithPassword(deps, { email, password, ...where(c) });
     if (result.kind !== 'ok') return result.kind === 'paused' ? show({ info: result.message }, 423) : show({ error: result.message });
+    await c.var.later(pw.checkSignInLeak(deps, result.userId, password, result.setAt).catch((err) => deps.log('warn', 'sign-in leak check failed', { error: String(err) })));
     return finishSignIn(c, { userId: result.userId, needsDetails: result.needsDetails, nextPath: next, audience }, { method: 'password' });
   });
 
@@ -107,7 +108,7 @@ export function passwordRoutes() {
   });
 
   const page = async (c: Ctx, p: { errors?: { field: string; message: string }[]; removeError?: string } = {}, status: 200 | 422 | 429 = 200) =>
-    render(c, { title: 'Password | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <PasswordPage setAt={await pw.passwordSetAt(c.var.deps, c.var.viewer!.id)} errors={p.errors ?? []} removeError={p.removeError} csrf={csrfToken(c)} />, status);
+    render(c, { title: 'Password | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <PasswordPage {...await pw.passwordFacts(c.var.deps, c.var.viewer!.id)} errors={p.errors ?? []} removeError={p.removeError} csrf={csrfToken(c)} />, status);
 
   r.get('/account/password', requireViewer(), (c) => page(c));
 

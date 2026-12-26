@@ -132,7 +132,7 @@ export function pageRoutes() {
         <h2 class="h2">What we collect</h2>
         <ul class="list">
           <li>Your email, to sign you in. Stored encrypted.</li>
-          <li>If you add a password: only a scrambled version of it (Argon2id), which nobody at NaiView can read. To check a new password isn’t in a known data leak, we send Have I Been Pwned the first 5 characters of another scrambled version; the password itself never leaves NaiView.</li>
+          <li>If you add a password: only a scrambled version of it (Argon2id), which nobody at NaiView can read. To check a password isn’t in a known data leak, when you choose it and each time you sign in with it, we send Have I Been Pwned the first 5 characters of another scrambled version; the password itself never leaves NaiView.</li>
           <li>If you add a passkey: its public key, the browser and device it was made on, and when it was added and last used. Your fingerprint, face and screen lock stay on your device; we never see them.</li>
           <li>If you turn on two-step sign-in: the authenticator app’s secret, stored encrypted, and your backup codes, stored only as secure hashes. Both go when you turn it off.</li>
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>

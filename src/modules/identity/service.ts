@@ -7,7 +7,7 @@ import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
 import { displayNameFor, emailDomain, maskEmail, normalizeEmail } from '../../platform/text';
 import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS, type SignInMethod } from './domain';
+import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
 import { closeLockAppeal, lockAppealsOf, sweepLockAppeals } from './appeals';
 import { allNotes, notify, sweepNotes } from './notes';
 import * as repo from './repo';
@@ -641,6 +641,7 @@ const HISTORY: Record<string, string> = {
   'password.reset': 'Chose a new password from an email link',
   'password.removed': 'Removed the password',
   'password.paused': 'Password sign-in paused after 5 wrong tries',
+  'password.found_in_leak': 'Your password was found on a list leaked from another website',
   'passkey.added': 'Added a passkey',
   'passkey.removed': 'Removed a passkey',
   'session.secured': 'Secured the account: signed out everywhere, password and passkeys removed',
@@ -674,12 +675,14 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       deleteOn: user.deleteAt?.toISOString() ?? null,
       publicProfile: user.profileHandle ? `/reviewers/${user.profileHandle}` : null,
       passwordSet: user.passwordSetAt?.toISOString() ?? null,
+      passwordFoundInLeak: user.passwordLeakedAt?.toISOString() ?? null,
       // The app's secret and the backup codes stay out: they would let anyone holding this file sign in.
       twoStepSignIn: twoStep ? { on: twoStep.onAt.toISOString(), secondStep: twoStep.method === 'app' ? 'Authenticator app' : 'Passkey', backupCodesLeft: twoStep.codesLeft } : null,
     },
     signIns: sessions.map((s) => ({
       device: s.userAgent ?? 'A browser',
       signedIn: s.createdAt.toISOString(),
+      signedInWith: s.signInMethod ? SIGN_IN_METHODS[s.signInMethod] : null,
       lastActive: s.lastSeenAt.toISOString(),
       ended: (s.revokedAt ?? (s.expiresAt <= deps.now() ? s.expiresAt : null))?.toISOString() ?? null,
     })),

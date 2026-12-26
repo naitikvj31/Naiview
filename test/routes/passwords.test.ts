@@ -2,7 +2,9 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus, runHousekeeping } from '../../src/app';
+import { accountExport } from '../../src/modules/identity';
 import { passwordFails, passwordResets, users } from '../../src/modules/identity/tables';
+import { hashPassword } from '../../src/platform/password';
 import { Browser, makeEnv, type TestEnv } from '../helpers';
 
 const MIN = 60_000;
@@ -234,5 +236,75 @@ describe('resetting it by email', () => {
     env.clock.advance(25 * 60 * MIN);
     await runHousekeeping(env.deps);
     expect(await env.deps.db.select().from(passwordResets)).toEqual([]);
+  });
+});
+
+describe('a password that turns up in a leak later', () => {
+  const LEAKED = 'iloveyouiloveyou';
+  const email = 'tara@mithaas.example';
+  let tara: Browser;
+  const row = async () => (await env.deps.db.select().from(users).where(eq(users.emailHash, await env.deps.keys.hash('email', email))))[0]!;
+
+  beforeAll(async () => {
+    tara = new Browser(env);
+    await tara.signIn(email, 'member', 'Tara Bose');
+    // Passed the check when chosen; the leak lists have grown since.
+    await env.deps.db.update(users).set({ passwordHash: hashPassword(LEAKED), passwordSetAt: new Date('2026-11-02T08:00:00Z') }).where(eq(users.id, (await row()).id));
+  });
+
+  it('is checked at password sign-in: one email, a note and a warning until it changes', async () => {
+    const before = env.mailer.sent.length;
+    const phone = new Browser(env);
+    await phone.get('/signin/password');
+    expect((await tryPassword(phone, email, LEAKED)).status).toBe(303);
+    await deliver();
+    const mail = env.mailer.lastTo(email, 'A08')!;
+    expect(mail.subject).toBe('Your NaiView password is on a list of leaked passwords');
+    expect(mail.text).toContain('/account/password');
+    expect(mail.text).not.toContain(LEAKED);
+    expect((await row()).passwordLeakedAt).not.toBeNull();
+
+    const account = await (await phone.get('/account')).text();
+    expect(account).toContain('Your password is on a list leaked from another website.');
+    expect(account).not.toContain('Password set on');
+    expect(await (await phone.get('/account/password')).text()).toContain('Change your password today');
+    expect(await (await phone.get('/account/notifications')).text()).toContain('Your password is on a list of leaked passwords.');
+    const data = (await accountExport(env.deps, (await row()).id))!;
+    expect(data.account.passwordFoundInLeak).toBe((await row()).passwordLeakedAt!.toISOString());
+    expect(data.signIns.map((s) => s.signedInWith).sort()).toEqual(['Email code', 'Password']);
+    expect(data.history.map((h) => h.what)).toContain('Your password was found on a list leaked from another website');
+
+    // Signing in with it again doesn't send another.
+    const again = new Browser(env);
+    await again.get('/signin/password');
+    expect((await tryPassword(again, email, LEAKED)).status).toBe(303);
+    await deliver();
+    expect(env.mailer.sent.slice(before).filter((m) => m.to === email && m.kind === 'A08')).toHaveLength(1);
+  });
+
+  it('stops warning once the password changes', async () => {
+    expect((await tara.post('/account/password/change', { current: LEAKED, password: NEWER })).status).toBe(303);
+    expect((await row()).passwordLeakedAt).toBeNull();
+    const account = await (await tara.get('/account')).text();
+    expect(account).not.toContain('on a list leaked from another website');
+    expect(account).toContain('Password set on');
+    expect(await (await tara.get('/account/password')).text()).not.toContain('Change your password today');
+  });
+
+  it('isn’t looked at for a wrong password, nor when the check can’t answer', async () => {
+    const leaks = env.deps.leaks;
+    let asked = 0;
+    env.deps.leaks = { leaked: async () => ((asked += 1), null) };
+    try {
+      const b = new Browser(env);
+      await b.get('/signin/password');
+      expect((await tryPassword(b, email, 'not the right one at all')).status).toBe(422);
+      expect(asked).toBe(0);
+      expect((await tryPassword(b, email, NEWER)).status).toBe(303);
+      expect(asked).toBe(1);
+      expect((await row()).passwordLeakedAt).toBeNull();
+    } finally {
+      env.deps.leaks = leaks;
+    }
   });
 });

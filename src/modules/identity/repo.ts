@@ -261,7 +261,7 @@ export async function eraseUser(db: Db, user: Pick<UserRow, 'id' | 'emailHash'>)
 /** Every session, ended ones too, newest first: the sign-in history in a data download. */
 export async function allSessions(db: Db, userId: string) {
   return db
-    .select({ createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, expiresAt: sessions.expiresAt, revokedAt: sessions.revokedAt, userAgent: sessions.userAgent })
+    .select({ createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, expiresAt: sessions.expiresAt, revokedAt: sessions.revokedAt, userAgent: sessions.userAgent, signInMethod: sessions.signInMethod })
     .from(sessions)
     .where(eq(sessions.userId, userId))
     .orderBy(desc(sessions.createdAt));
@@ -501,6 +501,16 @@ export async function twoStepOf(db: Db, userId: string): Promise<{ onAt: Date; m
 }
 
 /** Members (banned accounts aside), and how many have two-step sign-in on, for the admin home (Z01). */
+/** Marks the password as found in a leak: once per password, and only if it is still the one set at `setAt`. */
+export async function markPasswordLeaked(db: Db, userId: string, setAt: Date, now: Date): Promise<boolean> {
+  const rows = await db
+    .update(users)
+    .set({ passwordLeakedAt: now })
+    .where(and(eq(users.id, userId), eq(users.passwordSetAt, setAt), isNull(users.passwordLeakedAt)))
+    .returning({ id: users.id });
+  return rows.length > 0;
+}
+
 const monthOf = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 
 /** One more new password the leak check refused this month. */

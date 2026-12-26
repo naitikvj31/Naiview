@@ -405,10 +405,10 @@ export function identityRoutes() {
 
   r.get('/account', requireViewer(), async (c) => {
     const v = c.var.viewer!;
-    const [sessions, emails, passwordSetAt, passkeys, emailChange, unread, twoStep] = await Promise.all([
+    const [sessions, emails, password, passkeys, emailChange, unread, twoStep] = await Promise.all([
       svc.listMySessions(c.var.deps, v.id),
       svc.emailChoices(c.var.deps, v.id),
-      pw.passwordSetAt(c.var.deps, v.id),
+      pw.passwordFacts(c.var.deps, v.id),
       passkeyList(c.var.deps, v.id),
       pendingEmailChange(c.var.deps, v.id),
       unreadNotes(c.var.deps.db, v.id),
@@ -417,7 +417,7 @@ export function identityRoutes() {
     return render(
       c,
       { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account', passkeys: true },
-      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} passkeys={passkeys} twoStep={twoStep} emailChange={emailChange} unread={unread} flash={takeFlash(c)} csrf={csrfToken(c)} />,
+      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={password.setAt} passwordLeaked={password.leaked} passkeys={passkeys} twoStep={twoStep} emailChange={emailChange} unread={unread} flash={takeFlash(c)} csrf={csrfToken(c)} />,
     );
   });
 

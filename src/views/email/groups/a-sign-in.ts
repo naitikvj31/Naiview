@@ -142,7 +142,7 @@ const A07 = define({
 });
 
 const A08 = define({
-  ...row('A08', 'Change your password', 'Later', 'Account holder', 'The password turns up in a known leak'),
+  ...row('A08', 'Change your password', 'Now', 'Account holder', 'A password sign-in finds the password in a known leak'),
   sample: { firstName: 'Meera' },
   build: (v, ctx) => ({
     stream: 'security',

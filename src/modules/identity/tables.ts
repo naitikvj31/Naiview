@@ -43,6 +43,8 @@ export const users = identity.table(
     /** Argon2id hash (src/platform/password.ts), or null: signing in with a code needs no password. */
     passwordHash: text('password_hash'),
     passwordSetAt: ts('password_set_at'),
+    /** When a password sign-in found this password in a known leak (A08). Every password change clears it. */
+    passwordLeakedAt: ts('password_leaked_at'),
     /** Session limits a business team sets for its people (Y04): the strictest of their teams. Null: the usual. */
     sessionDays: smallint('session_days'),
     idleMinutes: smallint('idle_minutes'),

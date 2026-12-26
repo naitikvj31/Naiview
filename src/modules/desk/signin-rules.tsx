@@ -43,6 +43,7 @@ function SignInRulesPage(props: { staffDomain: string }) {
           rows={[
             ['Length', `${PASSWORD.min} to ${PASSWORD.max} characters`],
             ['Refused', 'The person’s name, email or company, “NaiView”, and passwords in known data leaks, checked here without sending them anywhere'],
+            ['Leaked later', 'Checked again at each password sign-in; the person gets an email (A08) and a warning until they change it'],
             ['Not asked for', 'Capitals, symbols or a change every few months: they make passwords weaker'],
             ['Stored as', 'Argon2id hashes only'],
             ['Wrong passwords', `Person check after ${PASSWORD.failsBeforeHuman}; password sign-in pauses ${PASSWORD.pauseMin} minutes after ${PASSWORD.failsBeforePause}`],

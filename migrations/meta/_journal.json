@@ -421,6 +421,13 @@
       "when": 1798314592993,
       "tag": "0059_sign_in_method",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798315090451,
+      "tag": "0060_password_leaked",
+      "breakpoints": true
     }
   ]
 }

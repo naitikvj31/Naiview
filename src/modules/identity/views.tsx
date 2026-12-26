@@ -258,7 +258,7 @@ export function DetailsPage(props: { audience: Audience; values: DetailsValues; 
 }
 
 /** Security checkup (P05): what protects the account now, and the next thing to do. Only facts we hold. */
-function SecurityCheckup(props: { passkeys: number; passwordSetAt: Date | null; devices: number; twoStep: TwoStepView }) {
+function SecurityCheckup(props: { passkeys: number; passwordSetAt: Date | null; passwordLeaked: boolean; devices: number; twoStep: TwoStepView }) {
   const items: [done: boolean, text: Child][] = [
     [true, 'Your email is confirmed. Every sign-in code and security email goes there.'],
     props.passkeys
@@ -267,9 +267,11 @@ function SecurityCheckup(props: { passkeys: number; passwordSetAt: Date | null; 
     props.twoStep.on
       ? [true, <><a href="/account/two-step">Two-step sign-in</a> is on. {plural(props.twoStep.codesLeft, 'backup code')} left.</>]
       : [false, <><a href="/account/two-step">Turn on two-step sign-in</a>: a new device then needs your passkey or an app code too.</>],
-    props.passwordSetAt
-      ? [true, `Password set on ${formatDate(props.passwordSetAt)}. Changing it signs out your other devices.`]
-      : [true, 'No password, so there is none to steal. You sign in with an email code or a passkey.'],
+    props.passwordLeaked
+      ? [false, <>Your password is on a list leaked from another website. <a href="/account/password">Change it today</a>.</>]
+      : props.passwordSetAt
+        ? [true, `Password set on ${formatDate(props.passwordSetAt)}. Changing it signs out your other devices.`]
+        : [true, 'No password, so there is none to steal. You sign in with an email code or a passkey.'],
     props.devices > 1
       ? [false, <>Signed in on {props.devices} devices. <a href="#devices">Check they’re all yours</a>.</>]
       : [true, 'Signed in on this device only.'],
@@ -299,6 +301,7 @@ export function AccountPage(props: {
   /** The name the public profile shows. */
   profileName: string;
   passwordSetAt: Date | null;
+  passwordLeaked: boolean;
   passkeys: PasskeyView[];
   twoStep: TwoStepView;
   /** A move to a new email that is waiting (A09). */
@@ -471,7 +474,7 @@ export function AccountPage(props: {
           </Card>
         </div>
         <div class="side">
-          <SecurityCheckup passkeys={props.passkeys.length} passwordSetAt={props.passwordSetAt} devices={props.sessions.length} twoStep={props.twoStep} />
+          <SecurityCheckup passkeys={props.passkeys.length} passwordSetAt={props.passwordSetAt} passwordLeaked={props.passwordLeaked} devices={props.sessions.length} twoStep={props.twoStep} />
           <Card>
             <h2 class="h2">Your activity</h2>
             <LinkButton href="/account/notifications" kind="secondary" icon="info" block>

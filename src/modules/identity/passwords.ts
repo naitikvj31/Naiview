@@ -36,8 +36,26 @@ const told = (userId: string, where: Where, at: Date, extra: Record<string, unkn
   ...extra,
 });
 
-export async function passwordSetAt(deps: Pick<Deps, 'db'>, userId: string): Promise<Date | null> {
-  return (await repo.findUserById(deps.db, userId))?.passwordSetAt ?? null;
+/** When the password was set, and whether a sign-in has since found it in a known leak. */
+export async function passwordFacts(deps: Pick<Deps, 'db'>, userId: string): Promise<{ setAt: Date | null; leaked: boolean }> {
+  const u = await repo.findUserById(deps.db, userId);
+  const setAt = u?.passwordSetAt ?? null;
+  return { setAt, leaked: !!(setAt && u?.passwordLeakedAt) };
+}
+
+/**
+ * After a password sign-in, the leak check a new password gets: the lists grow, so a password that passed when chosen
+ * can turn up later. The first time it does, the person gets A08 and a warning until they change it. It runs after
+ * the response, so sign-in is no slower, and the password stays in memory.
+ */
+export async function checkSignInLeak(deps: Deps, userId: string, pw: string, setAt: Date | null): Promise<void> {
+  if (!setAt || !(await deps.leaks.leaked(pw))) return;
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    if (!(await repo.markPasswordLeaked(tx, userId, setAt, now))) return;
+    await audit(tx, { actorId: null, actorKind: 'system', action: 'password.found_in_leak', target: `user:${userId}` }, now);
+    await emit(tx, 'account.password_leaked', { userId, at: now.toISOString() }, now);
+  });
 }
 
 const windowStart = (now: Date) => new Date(now.getTime() - PASSWORD.pauseMin * MIN);
@@ -68,7 +86,7 @@ async function wrongPassword(deps: Deps, emailHash: string, user: repo.UserRow |
 
 const isPaused = (row: { pausedUntil: Date | null } | undefined, now: Date) => !!row?.pausedUntil && row.pausedUntil > now;
 
-export type PasswordSignIn = { kind: 'ok'; userId: string; needsDetails: boolean } | { kind: 'wrong' | 'paused'; message: string };
+export type PasswordSignIn = { kind: 'ok'; userId: string; needsDetails: boolean; setAt: Date | null } | { kind: 'wrong' | 'paused'; message: string };
 
 /** The same answer, and the same work, whether or not the email has an account or a password. */
 export async function signInWithPassword(deps: Deps, input: { email: string; password: string } & Where): Promise<PasswordSignIn> {
@@ -78,7 +96,7 @@ export async function signInWithPassword(deps: Deps, input: { email: string; pas
   const user = emailDomain(input.email) === deps.config.staffDomain ? undefined : await repo.findUserByEmailHash(deps.db, emailHash);
   if (verifyPassword(input.password, user?.passwordHash ?? null) && user) {
     await repo.clearPasswordFails(deps.db, emailHash);
-    return { kind: 'ok', userId: user.id, needsDetails: user.state === 'pending_details' };
+    return { kind: 'ok', userId: user.id, needsDetails: user.state === 'pending_details', setAt: user.passwordSetAt };
   }
   return (await wrongPassword(deps, emailHash, user, input)) === 'paused' ? { kind: 'paused', message: PW_MSG.paused } : { kind: 'wrong', message: PW_MSG.wrong };
 }
@@ -112,7 +130,7 @@ export async function startAddPassword(deps: Deps, viewer: Signed, pw: string): 
 export async function addConfirmedPassword(tx: Deps['db'], userId: string, detail: Record<string, unknown>, where: Where, now: Date): Promise<void> {
   const hash = detail.hash;
   if (typeof hash !== 'string' || !PHC.test(hash)) throw new Error('password confirmation without a hash');
-  await repo.updateUser(tx, userId, { passwordHash: hash, passwordSetAt: now, updatedAt: now });
+  await repo.updateUser(tx, userId, { passwordHash: hash, passwordSetAt: now, passwordLeakedAt: null, updatedAt: now });
   await audit(tx, { actorId: userId, actorKind: 'user', action: 'password.added', target: `user:${userId}` }, now);
   await emit(tx, 'account.password_added', told(userId, where, now), now);
 }
@@ -138,7 +156,7 @@ export async function changePassword(deps: Deps, viewer: Signed, input: { curren
   const hash = hashPassword(input.password);
   const now = deps.now();
   const signedOut = await deps.db.transaction(async (tx) => {
-    await repo.updateUser(tx, user.id, { passwordHash: hash, passwordSetAt: now, updatedAt: now });
+    await repo.updateUser(tx, user.id, { passwordHash: hash, passwordSetAt: now, passwordLeakedAt: null, updatedAt: now });
     const n = await repo.revokeOtherSessions(tx, user.id, viewer.sessionId, now);
     await audit(tx, { actorId: user.id, actorKind: 'user', action: 'password.changed', target: `user:${user.id}`, detail: { signedOut: n } }, now);
     await emit(tx, 'account.password_changed', told(user.id, input, now), now);
@@ -154,7 +172,7 @@ export async function removePassword(deps: Deps, viewer: Signed, input: { curren
   if (wrong) return { kind: 'error', message: wrong };
   const now = deps.now();
   await deps.db.transaction(async (tx) => {
-    await repo.updateUser(tx, user.id, { passwordHash: null, passwordSetAt: null, updatedAt: now });
+    await repo.updateUser(tx, user.id, { passwordHash: null, passwordSetAt: null, passwordLeakedAt: null, updatedAt: now });
     await audit(tx, { actorId: user.id, actorKind: 'user', action: 'password.removed', target: `user:${user.id}` }, now);
     await emit(tx, 'account.password_removed', told(user.id, input, now), now);
   });
@@ -224,7 +242,7 @@ export async function resetPassword(deps: Deps, token: string, input: { password
   const now = deps.now();
   const n = await deps.db.transaction(async (tx) => {
     if (!(await repo.spendPasswordReset(tx, found.id, now))) return null;
-    await repo.updateUser(tx, user.id, { passwordHash: hash, passwordSetAt: now, updatedAt: now });
+    await repo.updateUser(tx, user.id, { passwordHash: hash, passwordSetAt: now, passwordLeakedAt: null, updatedAt: now });
     const ended = await repo.revokeAllSessions(tx, user.id, now);
     await repo.clearPasswordFails(tx, user.emailHash);
     await audit(tx, { actorId: user.id, actorKind: 'user', action: 'password.reset', target: `user:${user.id}`, detail: { signedOut: ended } }, now);
@@ -263,6 +281,12 @@ export const passwordEmailHandlers: Record<string, (deps: Deps, p: Record<string
     if (to) {
       await sendEmail(deps, to.email, 'A07', { firstName: to.firstName, when: emailDate(at, zoneFor(typeof p.country === 'string' ? p.country : null)), device: String(p.device), place: placeOf(p.country) });
     }
+  },
+  'account.password_leaked': async (deps, p) => {
+    const userId = String(p.userId);
+    await notify(deps.db, userId, { key: `A08:${p.at}`, kind: 'account', text: 'Your password is on a list of leaked passwords. Change it today.', href: '/account/password' }, deps.now());
+    const to = await recipientOf(deps, userId);
+    if (to) await sendEmail(deps, to.email, 'A08', { firstName: to.firstName });
   },
   'account.password_reset_asked': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));

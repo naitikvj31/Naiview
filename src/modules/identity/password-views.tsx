@@ -119,7 +119,7 @@ export function ResetDone(props: { signedOut: number }) {
 }
 
 /** Your account › Password: add one (after an email code), or change or remove it (with the current one). */
-export function PasswordPage(props: { setAt: Date | null; errors: FieldError[]; removeError?: string; csrf: string }) {
+export function PasswordPage(props: { setAt: Date | null; leaked: boolean; errors: FieldError[]; removeError?: string; csrf: string }) {
   const err = (f: string) => props.errors.find((e) => e.field === f)?.message;
   return (
     <div class="wrap wrap-narrow">
@@ -129,6 +129,11 @@ export function PasswordPage(props: { setAt: Date | null; errors: FieldError[]; 
         <p class="sub">{props.setAt ? `Set on ${formatDate(props.setAt)}. You can sign in with it or with an email code.` : 'You sign in with a code we email you. A password is optional.'}</p>
       </div>
       <ErrorSummary errors={props.errors} />
+      {props.leaked ? (
+        <Alert tone="warn" title="Change your password today">
+          It’s on a list of passwords leaked from another website, so anyone with that list could try it here. Choose one you don’t use anywhere else.
+        </Alert>
+      ) : null}
       {props.setAt ? (
         <>
           <Card label="Change password">

@@ -773,6 +773,11 @@ Sources of truth:
   - What no admin can do: see or set a password, sign in as someone else, change a review's words or stars, change their own roles, approve their own change, edit or delete the audit log, turn off the leak check or the audit log. Each is refused in code; approvals and the audit log by database rules too.
   - Not built: monthly revenue (no billing), Google and LinkedIn in the sign-in numbers (those sign-ins aren't built), and tiles for pages admins don't run (review queue, trust rules, fraud signals, people). The design's "(required)" for business owners isn't shown: the second step is required for some changes, not to sign in.
   - Checks, 2026-12-27, after the share kit: 1,207 tests, 626 browser tests (317 desktop, 309 phone), Selenium 556 checks in Firefox and 681 in Chrome. Lighthouse 100 on all 22 runs, pages unchanged (135.4 to 209.4 KB, script 16.3 KB); Worker 938.6 KiB gzip.
+- [x] A password found in a leak after it was chosen (A08, P05, P07), 2026-12-27.
+  - Each password sign-in runs the leak check a new password gets, after the response, so sign-in is no slower; the password stays in memory and only the first 5 characters of its SHA-1 go to Have I Been Pwned. A wrong password, or a check that can't answer, does nothing.
+  - The first time a password turns up, `identity.users.password_leaked_at` is set, the audit log notes it, and the person gets A08 and a notification. The security checkup and the password page warn until the password changes; every change, reset or removal clears it, so one password gets one email.
+  - The data download has the date and each sign-in's method. The privacy notice and the desk's sign-in rules say so.
+  - Not built: a breach feed that tells us about a password without a sign-in (we keep no password we could check).
 
 ## Module wiring plan (no import cycles)
 
