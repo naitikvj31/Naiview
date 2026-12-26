@@ -354,10 +354,13 @@ const REGION = new Intl.DisplayNames('en', { type: 'region' });
 export const placeOf = (country: unknown) => (typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? (REGION.of(country) ?? country) : 'Not known');
 
 /** Who an email goes to: the decrypted address and the first name to greet. Null if the account is gone. */
-export async function recipientOf(deps: Pick<Deps, 'db' | 'keys'>, userId: string): Promise<{ email: string; firstName: string; replyEmails: boolean } | null> {
+export async function recipientOf(
+  deps: Pick<Deps, 'db' | 'keys'>,
+  userId: string,
+): Promise<{ email: string; firstName: string; replyEmails: boolean; reviewEmails: boolean | null } | null> {
   const user = await repo.findUserById(deps.db, userId);
   if (!user) return null;
-  return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails };
+  return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails, reviewEmails: user.reviewEmails };
 }
 
 /** What a moderator may know about a reviewer's account. Never the address itself, only its domain. */
@@ -366,9 +369,10 @@ export async function accountFacts(deps: Pick<Deps, 'db'>, userId: string): Prom
   return user ? { createdAt: user.createdAt, emailDomain: user.emailDomain } : null;
 }
 
-export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean }> {
+/** `reviews` is null until the person chooses: their business role decides until then. */
+export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean; reviews: boolean | null }> {
   const user = await repo.findUserById(deps.db, userId);
-  return { replies: user?.replyEmails ?? true };
+  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null };
 }
 
 /** The hash that stands for an email everywhere, the same one an account carries, so others can match without the address. */
@@ -381,8 +385,8 @@ export async function emailKeyOf(deps: Pick<Deps, 'db'>, userId: string): Promis
 }
 
 /** Optional emails a person can stop with one click. */
-export type EmailTopic = 'replies';
-const TOPICS: EmailTopic[] = ['replies'];
+export type EmailTopic = 'replies' | 'reviews';
+const TOPICS: EmailTopic[] = ['replies', 'reviews'];
 
 /** A per-person link that stops one optional email without signing in. The signature is the only key. */
 export async function emailStopPath(deps: Pick<Deps, 'keys'>, userId: string, topic: EmailTopic): Promise<string> {
@@ -399,7 +403,7 @@ export async function readStopToken(deps: Pick<Deps, 'keys'>, token: string): Pr
 export async function setEmailChoice(deps: Deps, userId: string, topic: EmailTopic, on: boolean, via: 'account' | 'link'): Promise<void> {
   const now = deps.now();
   await deps.db.transaction(async (tx) => {
-    await repo.updateUser(tx, userId, { replyEmails: on, updatedAt: now });
+    await repo.updateUser(tx, userId, topic === 'replies' ? { replyEmails: on, updatedAt: now } : { reviewEmails: on, updatedAt: now });
     await audit(tx, { actorId: userId, actorKind: 'user', action: on ? 'emails.started' : 'emails.stopped', target: `user:${userId}`, detail: { topic, via } }, now);
   });
 }
@@ -671,7 +675,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       companyWebsite: user.companyWebsite,
       memberSince: user.createdAt.toISOString(),
       termsAccepted: user.termsAcceptedAt?.toISOString() ?? null,
-      emailChoices: { businessReplies: user.replyEmails, productNews: user.newsletter },
+      emailChoices: { businessReplies: user.replyEmails, newReviewsOfMyBusiness: user.reviewEmails ?? 'by role', productNews: user.newsletter },
       deleteOn: user.deleteAt?.toISOString() ?? null,
       publicProfile: user.profileHandle ? `/reviewers/${user.profileHandle}` : null,
       passwordSet: user.passwordSetAt?.toISOString() ?? null,

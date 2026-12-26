@@ -10,7 +10,8 @@ import { safeNextPath } from '../../platform/text';
 import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { fileLockAppeal, type LockState, lockStateOf } from './appeals';
-import { type Audience, checkName, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, type SignInMethod, validateDetails } from './domain';
+import type { Deps } from '../../platform/deps';
+import { type Audience, type BusinessRole, checkName, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, type SignInMethod, validateDetails } from './domain';
 import { pendingEmailChange } from './email-change';
 import { browserTag, endPendingFor, startPending, twoStepSince, twoStepView } from './two-step';
 import { TWO_STEP, TWO_STEP_MSG } from './two-step-domain';
@@ -19,7 +20,9 @@ import { passkeyList } from './passkeys';
 import * as pw from './passwords';
 import type { HumanAsk } from '../../views/ui';
 import { type NoteKind, notesFor, readAllNotes, unreadNotes } from './notes';
-import { AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockAppealPage, LockedPage, NamePage, NotificationsPage, SecurePage, SignInPage, ThisWasMePage } from './views';
+import {
+  AccountPage, CodePage, DetailsPage, type DetailsValues, EmailStopPage, LockAppealPage, LockedPage, NamePage, NotificationsPage, SecurePage, SignInPage, STOP_TITLE, STOPPED_TITLE, ThisWasMePage,
+} from './views';
 
 const SIGNIN_DESCRIPTION = 'Sign in to NaiView with a one-time code sent to your email. Write reviews, follow their checks and manage your business listing.';
 
@@ -231,7 +234,12 @@ export function forgetSession(c: Ctx): void {
   dropHint(c);
 }
 
-export function identityRoutes() {
+export interface IdentityFeeds {
+  /** For the new review emails: owner or admin of a business, an editor only, or neither (they can't reply). */
+  businessRole: (deps: Deps, userId: string) => Promise<BusinessRole>;
+}
+
+export function identityRoutes(feeds: IdentityFeeds) {
   const r = new Hono<AppEnv>();
 
   r.get('/signin', (c) => {
@@ -405,9 +413,10 @@ export function identityRoutes() {
 
   r.get('/account', requireViewer(), async (c) => {
     const v = c.var.viewer!;
-    const [sessions, emails, password, passkeys, emailChange, unread, twoStep] = await Promise.all([
+    const [sessions, emails, business, password, passkeys, emailChange, unread, twoStep] = await Promise.all([
       svc.listMySessions(c.var.deps, v.id),
       svc.emailChoices(c.var.deps, v.id),
+      feeds.businessRole(c.var.deps, v.id),
       pw.passwordFacts(c.var.deps, v.id),
       passkeyList(c.var.deps, v.id),
       pendingEmailChange(c.var.deps, v.id),
@@ -417,7 +426,7 @@ export function identityRoutes() {
     return render(
       c,
       { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account', passkeys: true },
-      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={password.setAt} passwordLeaked={password.leaked} passkeys={passkeys} twoStep={twoStep} emailChange={emailChange} unread={unread} flash={takeFlash(c)} csrf={csrfToken(c)} />,
+      <AccountPage viewer={v} sessions={sessions} emails={{ ...emails, business }} profileName={svc.profileNameOf(v)} passwordSetAt={password.setAt} passwordLeaked={password.leaked} passkeys={passkeys} twoStep={twoStep} emailChange={emailChange} unread={unread} flash={takeFlash(c)} csrf={csrfToken(c)} />,
     );
   });
 
@@ -477,7 +486,10 @@ export function identityRoutes() {
 
   r.post('/account/emails', requireViewer(), async (c) => {
     const body = await c.req.parseBody();
-    await svc.setEmailChoice(c.var.deps, c.var.viewer!.id, 'replies', bool(body, 'replies'), 'account');
+    const id = c.var.viewer!.id;
+    await svc.setEmailChoice(c.var.deps, id, 'replies', bool(body, 'replies'), 'account');
+    // Only someone on a business team sees the box, so only their save says anything about it.
+    if (await feeds.businessRole(c.var.deps, id)) await svc.setEmailChoice(c.var.deps, id, 'reviews', bool(body, 'reviews'), 'account');
     setFlash(c, 'emails_saved');
     return c.redirect('/account#emails', 303);
   });
@@ -486,15 +498,16 @@ export function identityRoutes() {
   // POST, RFC 8058) makes the change. The signed token is the only key, so no session is needed.
   r.get('/emails/stop/:token', async (c) => {
     const token = c.req.param('token');
-    if (!(await svc.readStopToken(c.var.deps, token))) return notFound(c);
-    return render(c, { title: 'Stop reply emails | NaiView', robots: 'noindex, nofollow' }, <EmailStopPage done={false} token={token} />);
+    const found = await svc.readStopToken(c.var.deps, token);
+    if (!found) return notFound(c);
+    return render(c, { title: `${STOP_TITLE[found.topic]} | NaiView`, robots: 'noindex, nofollow' }, <EmailStopPage topic={found.topic} done={false} token={token} />);
   });
 
   r.post('/emails/stop/:token', async (c) => {
     const found = await svc.readStopToken(c.var.deps, c.req.param('token'));
     if (!found) return notFound(c);
     await svc.setEmailChoice(c.var.deps, found.userId, found.topic, false, 'link');
-    return render(c, { title: 'Reply emails stopped | NaiView', robots: 'noindex, nofollow' }, <EmailStopPage done token="" />);
+    return render(c, { title: `${STOPPED_TITLE[found.topic]} | NaiView`, robots: 'noindex, nofollow' }, <EmailStopPage topic={found.topic} done token="" />);
   });
 
   // From A02. Anyone holding the email link may sign the account out everywhere, and nothing else.

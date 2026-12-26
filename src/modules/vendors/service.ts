@@ -14,6 +14,7 @@ import { canEditListing, type ClaimCheck, checkClaimEmail, type VendorRole } fro
 import { provedFor, securityEmailHandlers } from './security';
 import * as repo from './repo';
 import { fixEmailHandlers } from './fix-mail';
+import { reviewMailHandlers } from './review-mail';
 import { teamEmailHandlers } from './team';
 
 export type ClaimResult =
@@ -189,6 +190,7 @@ export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, 
   ...teamEmailHandlers,
   ...securityEmailHandlers,
   ...fixEmailHandlers,
+  ...reviewMailHandlers,
 };
 
 

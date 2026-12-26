@@ -8,7 +8,8 @@ import {
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
 import type { LockState } from './appeals';
-import { type Audience, LOCK_APPEAL, SIGNED_IN_WITH, type SignInMethod } from './domain';
+import { type Audience, type BusinessRole, LOCK_APPEAL, SIGNED_IN_WITH, type SignInMethod } from './domain';
+import type { EmailTopic } from './service';
 import type { NoteKind, NoteRow } from './notes';
 import type { PasskeyView } from './passkeys';
 import type { TwoStepView } from './two-step';
@@ -297,7 +298,8 @@ function SecurityCheckup(props: { passkeys: number; passwordSetAt: Date | null; 
 export function AccountPage(props: {
   viewer: Viewer;
   sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null; signInMethod: SignInMethod | null }[];
-  emails: { replies: boolean };
+  /** `business` decides whether the new review box shows, and how it starts when the person hasn't chosen. */
+  emails: { replies: boolean; reviews: boolean | null; business: BusinessRole };
   /** The name the public profile shows. */
   profileName: string;
   passwordSetAt: Date | null;
@@ -464,6 +466,9 @@ export function AccountPage(props: {
             <form method="post" action="/account/emails" class="stack">
               <CsrfField token={props.csrf} />
               <Checkbox id="replies" checked={props.emails.replies} label="Email me when a business replies to my review" />
+              {props.emails.business ? (
+                <Checkbox id="reviews" checked={props.emails.reviews ?? props.emails.business === 'lead'} label="Email me about each new review of my business’s products" />
+              ) : null}
               <div>
                 <Button kind="secondary">Save email choices</Button>
               </div>
@@ -623,17 +628,31 @@ export function ThisWasMePage() {
   );
 }
 
-/** The page a one-click stop link opens (C12 footer). A link only shows the question; the button changes the choice. */
-export function EmailStopPage(props: { done: boolean; token: string }) {
+export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails' };
+export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped' };
+const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
+  replies: {
+    ask: 'We email you when a business replies to one of your reviews. Emails about your sign-in, your reviews and your reports still come.',
+    done: 'We won’t email you when a business replies to your reviews. Replies still show under your reviews, and you can turn these emails back on in your account.',
+  },
+  reviews: {
+    ask: 'We email you each time a product of your business gets a new review. Emails about your sign-in and your business’s account still come.',
+    done: 'We won’t email you about new reviews. They still show on your business pages, and you can turn these emails back on in your account.',
+  },
+};
+
+/** The page a one-click stop link opens (C12 and G01 footers). A link only shows the question; the button changes the choice. */
+export function EmailStopPage(props: { topic: EmailTopic; done: boolean; token: string }) {
+  const text = STOP_TEXT[props.topic];
   return props.done ? (
     <StatusPage icon="check" tone="teal" title="You won’t get these emails" actions={<LinkButton href="/account#emails" kind="secondary">Email choices</LinkButton>}>
-      <p class="sub">We won’t email you when a business replies to your reviews. Replies still show under your reviews, and you can turn these emails back on in your account.</p>
+      <p class="sub">{text.done}</p>
     </StatusPage>
   ) : (
-    <StatusPage icon="mail" tone="teal" title="Stop reply emails?">
-      <p class="sub">We email you when a business replies to one of your reviews. Emails about your sign-in, your reviews and your reports still come.</p>
+    <StatusPage icon="mail" tone="teal" title={`${STOP_TITLE[props.topic]}?`}>
+      <p class="sub">{text.ask}</p>
       <form method="post" action={`/emails/stop/${props.token}`}>
-        <Button>Stop reply emails</Button>
+        <Button>{STOP_TITLE[props.topic]}</Button>
       </form>
     </StatusPage>
   );

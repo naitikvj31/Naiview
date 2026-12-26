@@ -26,6 +26,8 @@ export const users = identity.table(
     newsletter: boolean('newsletter').notNull().default(false),
     /** Email when a business replies to one of this person's reviews (C12). On unless they turn it off. */
     replyEmails: boolean('reply_emails').notNull().default(true),
+    /** Email about each new review of a business's products (G01). Unset: on for owners and admins, off for editors. */
+    reviewEmails: boolean('review_emails'),
     termsAcceptedAt: ts('terms_accepted_at'),
     /** When the person asked us to delete the account, we erase it at this time; null when nothing is waiting. */
     deleteAt: ts('delete_at'),

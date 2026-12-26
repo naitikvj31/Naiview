@@ -7,7 +7,7 @@ import { identityEmailHandlers as accountHandlers } from './service';
 import { twoStepEmailHandlers } from './two-step';
 
 export { decideLockAppeal, type LockAppealLine, lockAppealByRef, lockAppealList, openLockAppealCount } from './appeals';
-export { CONFIRM, LOCK_APPEAL, OTP, PASSWORD, parseCode, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
+export { type BusinessRole, CONFIRM, LOCK_APPEAL, OTP, PASSWORD, parseCode, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
 export { TWO_STEP } from './two-step-domain';
 export { EMAIL_CHANGE, finishEmailChanges } from './email-change';
 export { emailChangeRoutes } from './email-change-routes';

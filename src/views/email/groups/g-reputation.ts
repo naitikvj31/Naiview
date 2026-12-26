@@ -4,7 +4,7 @@ import { appeal, at, define, guidelines, inventory, link, lit, md, only, plural,
 const row = inventory('G');
 
 const G01 = define({
-  ...row('G01', 'New review of {product}', 'Desk', 'Owner, admins, opted-in teammates', 'A review of the listing goes live'),
+  ...row('G01', 'New review of {product}', 'Now', 'Owner, admins, opted-in teammates', 'A review of the listing goes live'),
   sample: {
     product: 'LedgerLeaf',
     stars: 4,

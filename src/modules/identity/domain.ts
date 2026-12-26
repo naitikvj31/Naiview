@@ -220,4 +220,7 @@ export function checkLockAnswer(outcome: string, answer: string): FieldError[] {
 /** How a sign-in began, as the admin home counts them (Z01). */
 export const SIGN_IN_METHODS = { code: 'Email code', password: 'Password', passkey: 'Passkey' } as const;
 export type SignInMethod = keyof typeof SIGN_IN_METHODS;
+
+/** For the new review emails (G01): owner or admin of a business, an editor only, or someone who can't reply to reviews. */
+export type BusinessRole = 'lead' | 'member' | null;
 export const SIGNED_IN_WITH: Record<SignInMethod, string> = { code: 'an email code', password: 'a password', passkey: 'a passkey' };

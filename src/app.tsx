@@ -25,7 +25,7 @@ import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPr
 import { awardHandlers, promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
 import { accessGate, staffRoutes, sweepStaff } from './modules/staff';
-import { checkDomains, insiderOf, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
+import { businessRoleOf, checkDomains, insiderOf, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
@@ -247,7 +247,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.use('*', drainAfterWrites(deps, bus));
 
   app.route('/', discoveryRoutes());
-  app.route('/', identityRoutes());
+  app.route('/', identityRoutes({ businessRole: businessRoleOf }));
   app.route('/', passwordRoutes());
   app.route('/', passkeyRoutes());
   app.route('/', twoStepRoutes());

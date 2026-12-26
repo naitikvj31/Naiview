@@ -789,6 +789,9 @@ Sources of truth:
   - When the form stops a new review at "Under 1 month", we keep the person and product, once: trying again doesn't move the date. The error says one email will come; a review sent back for changes gets neither.
   - 30 days later the hourly run sends C10 and deletes the record. Nothing goes if they've written the review since, or the product no longer takes reviews. Writing the review deletes it too.
   - It is in the data download (`review-reminders.json`), goes when the account does, and the privacy notice lists it.
+- [x] Each new review emailed to the business that can reply to it (G01), 2026-12-27.
+  - When a review of a claimed product goes live, its owners and admins get G01 with the stars, title, an excerpt, who wrote it and a button to the reply page. Editors get it only if they turn it on; analysts and billing never, since they can't reply.
+  - Its footer link stops it for that person alone ("Stop new review emails?", then one button). On the account page, people who can reply see "Email me about each new review of my business’s products": on for owners and admins until they turn it off. The data download shows the choice, or "by role" until there is one.
 
 ## Module wiring plan (no import cycles)
 
