@@ -137,6 +137,7 @@ export function pageRoutes() {
           <li>If you turn on two-step sign-in: the authenticator app’s secret, stored encrypted, and your backup codes, stored only as secure hashes. Both go when you turn it off.</li>
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
           <li>Earlier versions of a review you edit. Only you and our moderators see them.</li>
+          <li>If the review form stops you because you’ve used a product for under a month: which product, and when, so we can email you once 30 days later. It goes when that email does, or when you write the review.</li>
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
           <li>A shortened IP address and a device cookie. We use them to stop fake reviews and abuse, and to count a website visit only once.</li>
           <li>The kind of network a review comes from, as Cloudflare reports it (for example a data centre or Tor). We don’t keep it; only the check’s result stays with the review.</li>

@@ -158,7 +158,7 @@ describe('download your data', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="naiview-data-\d{4}-\d{2}-\d{2}\.zip"$/);
     const files = unzip(new Uint8Array(await res.arrayBuffer()));
-    expect([...files.keys()]).toEqual(['README.txt', 'account.json', 'review-invites.json', 'shortlist.json', 'requests.json', 'suggestions-hidden.json', 'listing-fixes.json', 'support-cases.json', 'reviews.json', 'badges.json', 'sign-ins.json']);
+    expect([...files.keys()]).toEqual(['README.txt', 'account.json', 'review-invites.json', 'shortlist.json', 'requests.json', 'suggestions-hidden.json', 'listing-fixes.json', 'support-cases.json', 'reviews.json', 'badges.json', 'review-reminders.json', 'sign-ins.json']);
     expect(JSON.parse(text(files.get('badges.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('shortlist.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('requests.json')))).toEqual([]);

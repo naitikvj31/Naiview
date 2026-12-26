@@ -785,6 +785,10 @@ Sources of truth:
   - The award season desk page downloads the whole draft as CSV (W07): every category and award with its score, verified reviews, rank, result and note. Staff only, `no-store`, and each download is in the audit log, since the list is under embargo. Cells that a spreadsheet would run as a formula are quoted.
   - A scam report that leaves an email gets J09 with its number and the next working day for an answer; the desk card says "We said we'd answer by" that day. Anyone can type any address, so one address gets at most 3 a day. Answers still go out by hand from the desk: no answer form or email is designed yet.
   - A burst that pauses a review link sends G22 to every owner, with the link's own page to keep it paused or resume it, unless someone already did. Opens are GETs, so the next event run sends it, within the cron's minute.
+- [x] One reminder when it's time to review (C10), 2026-12-27.
+  - When the form stops a new review at "Under 1 month", we keep the person and product, once: trying again doesn't move the date. The error says one email will come; a review sent back for changes gets neither.
+  - 30 days later the hourly run sends C10 and deletes the record. Nothing goes if they've written the review since, or the product no longer takes reviews. Writing the review deletes it too.
+  - It is in the data download (`review-reminders.json`), goes when the account does, and the privacy notice lists it.
 
 ## Module wiring plan (no import cycles)
 

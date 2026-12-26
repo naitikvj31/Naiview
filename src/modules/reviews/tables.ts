@@ -388,3 +388,18 @@ export const reviewerBadges = reviewsSchema.table(
     check('reviewer_badges_badge_ck', sql`${t.badge} in ('first_review','trusted','category_expert','helpful_voice')`),
   ],
 );
+
+/**
+ * Someone the form stopped because they'd used the product under a month (C10). One per person and product, kept
+ * until the reminder goes, the review is written, or the account is erased.
+ */
+export const writeReminders = reviewsSchema.table(
+  'write_reminders',
+  {
+    userId: uuid('user_id').notNull(),
+    listingId: uuid('listing_id').notNull(),
+    stoppedAt: ts('stopped_at').notNull(),
+    dueAt: ts('due_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.listingId] }), index('write_reminders_due_idx').on(t.dueAt)],
+);

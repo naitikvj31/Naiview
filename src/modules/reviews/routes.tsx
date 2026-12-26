@@ -18,6 +18,7 @@ import { decisionFor, fileAppeal, reviewByDecision } from './moderation';
 import { draftProof, dropDraftProof, proofFor, saveDraftProof } from './proofs';
 import { answerRequest, requestToAnswer } from './reports';
 import { canDelete, deleteOwnReview } from './privacy';
+import { dropReminder, REMIND, rememberTooSoon } from './reminders';
 import { findByPublicId, isLive, repliesFor, type ReviewRow } from './repo';
 import * as svc from './service';
 import { reviewerHome } from './badges';
@@ -297,7 +298,10 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     const file = fileIn(body);
     const fileError = file ? await saveDraftProof(deps, { authorId: viewer.id, listingId: l.id }, file) : null;
     const checked = validateReview(form, { product: l.name, company: l.companyName }, needs.map((n) => n.id), sum.features);
-    const errors = checked.ok ? [] : checked.errors;
+    // A review sent back for changes already exists, so only a new one gets the reminder, and the promise.
+    const tooSoon = !fix && form.duration === 'lt1m';
+    if (tooSoon) await rememberTooSoon(deps.db, viewer.id, l.id, deps.now());
+    const errors = checked.ok ? [] : checked.errors.map((e) => (tooSoon && e.field === 'duration' ? { ...e, message: `${e.message} ${REMIND.note}` } : e));
     if (fileError) errors.push({ step: 5, field: 'proof', message: fileError });
     else if (fix?.request.wantsProof && intent !== 'preview' && !(await draftProof(deps.db, viewer.id, l.id))) {
       errors.push({ step: 5, field: 'proof', message: `Add a file that shows you use ${l.name}.` });
@@ -321,6 +325,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     if (result.kind === 'rate_limited') return tooMany(c, result.retryAfterSec, 'reviews');
     // A double click sends the file twice; the review already has the first one.
     if (result.kind === 'already') await dropDraftProof(deps, viewer.id, l.id);
+    await dropReminder(deps.db, viewer.id, l.id);
     return c.redirect(`/reviews/sent/${result.publicId}`, 303);
   }
 

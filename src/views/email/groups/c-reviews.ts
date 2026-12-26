@@ -201,7 +201,7 @@ const C09 = define({
 });
 
 const C10 = define({
-  ...row('C10', 'Time to review {product}', 'Later', 'Reviewer', '30 days after “used under a month” stopped the form'),
+  ...row('C10', 'Time to review {product}', 'Now', 'Reviewer', '30 days after “used under a month” stopped the form'),
   sample: { firstName: 'Aarav', product: 'LedgerLeaf', started: '21 Nov 2026', writePath: '/products/ledgerleaf/write' },
   build: (v, ctx) => ({
     stream: 'account',

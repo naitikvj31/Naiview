@@ -72,12 +72,12 @@ const cont = (page: Page, n: number) => page.locator(`#step-${n}`).getByRole('bu
 export const pick = (page: Page, field: string, value: string) => page.locator(`#f-${field} label:has(input[value="${value}"])`).click();
 
 /** Fills in a whole review, one step at a time, and stops on the last step. The person must be signed in. */
-export async function writeReview(page: Page, slug: string, title: string, query = '') {
+export async function writeReview(page: Page, slug: string, title: string, query = '', duration = '1_2y') {
   await page.goto(`/products/${slug}/write${query}`);
   await pick(page, 'relationship', 'use_now');
   await page.locator('#f-role').selectOption('manager');
   await page.locator('#f-frequency').selectOption('daily');
-  await pick(page, 'duration', '1_2y');
+  await pick(page, 'duration', duration);
   await cont(page, 1).click();
   await pick(page, 'rating', '4');
   await pick(page, 'recommend', '8');
