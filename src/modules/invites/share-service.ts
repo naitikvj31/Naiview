@@ -2,9 +2,12 @@
 import { and, count, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
-import { audit, hitLimit } from '../../platform/store';
+import { audit, emit, hitLimit } from '../../platform/store';
+import { sendEmail } from '../../views/email/send';
 import { listingById, type ListingRow } from '../catalog';
+import { recipientOf } from '../identity';
 import { liveAmong, markInvited, publicIdsOf } from '../reviews';
+import { ownerIds } from '../vendors';
 import { codePrefix, randomShareChars, SHARE, SHARE_CODE, SHARE_MSG, type ShareInput, type ShareKind, sigChars } from './domain';
 import { shareLinkDays, shareLinkReviews, shareLinks } from './tables';
 
@@ -223,9 +226,34 @@ async function pauseForBurst(deps: Deps, link: ShareRow, opens: number) {
       .set({ status: 'paused', pausedBy: 'burst', pausedAt: now, burstAt: now, burstOpens: opens })
       .where(and(eq(shareLinks.id, link.id), eq(shareLinks.status, 'live')))
       .returning({ id: shareLinks.id });
-    if (done.length) await audit(tx, { actorId: null, actorKind: 'system', action: 'invites.link_burst', target: `share-link:${link.id}`, detail: { opens } }, now);
+    if (!done.length) return;
+    await audit(tx, { actorId: null, actorKind: 'system', action: 'invites.link_burst', target: `share-link:${link.id}`, detail: { opens } }, now);
+    await emit(tx, 'invites.link_burst', { linkId: link.id, opens }, now);
   });
 }
+
+export const shareHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  // G22, to every owner, unless someone has already resumed or kept the link.
+  'invites.link_burst': async (deps, p) => {
+    const link = await shareById(deps, String(p.linkId));
+    if (!link || link.status !== 'paused' || link.pausedBy !== 'burst') return;
+    const listing = await listingById(deps.db, link.listingId);
+    if (!listing) return;
+    for (const id of await ownerIds(deps, link.vendorId)) {
+      const to = await recipientOf(deps, id);
+      if (!to) continue;
+      await sendEmail(deps, to.email, 'G22', {
+        firstName: to.firstName,
+        business: listing.companyName,
+        product: listing.name,
+        linkName: link.name,
+        opens: Number(p.opens),
+        minutes: SHARE.burstWindowSec / 60,
+        linkPath: `/business/listings/${listing.slug}/review-links/${link.id}`,
+      });
+    }
+  },
+};
 
 /**
  * A review sent from a review link counts for it, and shows “Invited by the business”, only while the link works:

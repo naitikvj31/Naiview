@@ -1,6 +1,7 @@
 /** Review links (section 37): making one, what a customer meets, the review it marks, bursts and the Trust desk. */
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createEventBus } from '../../src/app';
 import { isOurCode } from '../../src/modules/invites/share-service';
 import { SHARE, SHARE_MSG } from '../../src/modules/invites/domain';
 import { shareLinkReviews, shareLinks } from '../../src/modules/invites/tables';
@@ -176,6 +177,13 @@ describe('bursts', () => {
     expect(row!.pausedBy).toBe('burst');
     // Someone on another network now meets the pause too.
     expect(await (await new Browser(env).get(`/r/${link.code}`)).text()).toContain('This link is paused for a check');
+    // G22 tells the owners, once, with the way back to the link. Opens are GETs, so the cron sends it.
+    await createEventBus().drainAll(env.deps);
+    const told = env.mailer.sent.filter((m) => m.kind === 'G22');
+    expect(told.map((m) => m.to)).toEqual(['riya@patangcrm.example']);
+    expect(told[0]!.subject).toBe('Your review link “WhatsApp status share” is paused');
+    expect(told[0]!.text).toContain(`was opened ${SHARE.burst + 1} times in 10 minutes from one network`);
+    expect(told[0]!.text).toContain(`http://localhost${LINKS}/${link.id}`);
 
     const list = await (await owner.get(LINKS)).text();
     expect(list).toContain('“WhatsApp status share” paused at');

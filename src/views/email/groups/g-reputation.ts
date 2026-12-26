@@ -409,8 +409,8 @@ const G21 = define({
 });
 
 const G22 = define({
-  ...row('G22', 'Review link paused', 'Later', 'Owner', 'A burst of opens from one network'),
-  sample: { ...OWNER, linkName: 'Invoice footer link', opens: 340, minutes: 20 },
+  ...row('G22', 'Review link paused', 'Now', 'Owner', 'A burst of opens from one network'),
+  sample: { ...OWNER, linkName: 'Invoice footer link', opens: 340, minutes: 20, linkPath: '/business/listings/ledgerleaf/review-links/0190b2c4-7d1e-7a3f-9c2b-5e8d1f4a6b3c' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `Your review link “${v.linkName}” is paused`,
@@ -419,7 +419,7 @@ const G22 = define({
       { kind: 'h', text: 'A review link is paused' },
       { kind: 'p', text: md`Hi ${v.firstName}, your link “${v.linkName}” was opened ${v.opens} times in ${v.minutes} minutes from one network, so we paused it to keep fake reviews out.` },
       { kind: 'p', text: 'Check where the link is shared, then turn it back on.' },
-      { kind: 'button', label: 'Review the link', href: at(ctx.siteUrl, '/business/review-links') },
+      { kind: 'button', label: 'Review the link', href: at(ctx.siteUrl, v.linkPath) },
     ],
   }),
 });

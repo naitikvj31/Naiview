@@ -12,7 +12,7 @@ import { emailKey, emailKeyOf, recipientOf } from '../identity';
 import { countLive, markInvited } from '../reviews';
 import { checkMessage, type Customer, daytimeIn, fillMessage, INVITE, type Message, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
 import { invitesPausedUntil, pauseHandlers } from './pauses';
-import { attachReview, endShareLinks, shareById } from './share-service';
+import { attachReview, endShareLinks, shareById, shareHandlers } from './share-service';
 import { inviteBatches, inviteMessages, invitePauses, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
 
 const DAY = 86_400_000;
@@ -636,6 +636,7 @@ async function messageFor(deps: Deps, link: LinkRow, draft: unknown): Promise<Pi
 
 export const invitesHandlers: Record<string, Handler> = {
   ...pauseHandlers,
+  ...shareHandlers,
   'invite.send': async (deps, p) => {
     const [link] = await deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, String(p.linkId))).limit(1);
     if (!link || !link.emailEnc || !link.firstNameEnc || (link.status !== 'open' && !link.test)) return;
