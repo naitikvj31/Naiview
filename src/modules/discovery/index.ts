@@ -7,6 +7,6 @@ export { buildTrustMap, closeMapQuestion, checkFix, MAP, mapQuestionCounts, mapQ
 export { seoConsole, type SeoConsole, type SeoIssue } from './crawl';
 export { robotsTxt } from './seo';
 export { approveDraft, type AwardProgress, awardProgress, buildDraft, type DeskSeason, deskSeason, holdProduct, type LiveAward, liveAwardsOf, removeWin } from './awards';
-export { awardBadgeCode, awardBadgePath, BADGE_SHAPES, BADGE_SIZE, BADGE_STYLES, type BadgeShape, type BadgeStyle } from './awards-badge';
+export { awardBadgeCode, awardBadgePath, awardWording, BADGE_SHAPES, BADGE_SIZE, BADGE_STYLES, type BadgeShape, type BadgeStyle } from './awards-badge';
 export { AWARD_KINDS, AWARDS, type AwardKind, lastCountedDay, lastDayBefore, type Line } from './awards-domain';
 export { whyItWon } from './awards-views';

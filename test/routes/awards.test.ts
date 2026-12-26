@@ -47,6 +47,27 @@ describe('awards', () => {
     expect(html).toContain('Two people approve every winners list');
     expect(html).toContain('<meta name="robots" content="index, follow"');
     expect(await say(new Browser(env).get('/awards/rules'))).toEqual({ status: 301, at: '/awards#rules' });
+    expect(html).toContain('href="/awards/badge-guidelines"');
+  });
+
+  it('publishes the badge guidelines, with example pictures for no real product', async () => {
+    const res = await new Browser(env).get('/awards/badge-guidelines');
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('<h1 class="h1">Award badge guidelines</h1>');
+    expect(html).toContain('src="/awards/example/top_rated.svg?style=mono&amp;shape=arch"');
+    expect(html).toContain('Make your own “award” in this style');
+    expect(html).toContain('Your product is Top rated in CRM software on NaiView for Q1 2027, based on 128 verified reviews.');
+    expect(html).toContain('<code>#4246D2</code>');
+    const mono = await new Browser(env).get('/awards/example/top_rated.svg?style=mono');
+    expect(mono.headers.get('content-type')).toContain('image/svg+xml');
+    expect(mono.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    const svg = await mono.text();
+    expect(svg).toContain('Example product');
+    expect(svg).not.toContain('#0F6B66');
+    expect(await (await new Browser(env).get('/awards/example/customers_choice.svg?style=light&shape=pill')).text()).toContain('stroke="#4246D2"');
+    expect((await new Browser(env).get('/awards/example/best_price.svg')).status).toBe(404);
+    expect(await (await new Browser(env).get('/sitemaps/core.xml')).text()).toContain('/awards/badge-guidelines</loc>');
   });
 
   it('answers an unknown badge code as possibly fake, and keeps the page same-origin', async () => {
@@ -135,11 +156,13 @@ describe('awards', () => {
     expect(await (await owner.get('/business/listings/patang-crm')).text()).toContain('href="/business/listings/patang-crm/awards"');
     const kit = await (await owner.get(`/business/listings/patang-crm/awards?award=${top!.code}`)).text();
     expect(kit).toContain('<h1 class="h1">Award badges</h1>');
-    expect(kit).toContain(`/badge/${top!.code}.svg?style=dark&amp;shape=tall`);
+    expect(kit).toContain(`/badge/${top!.code}.svg?style=colour&amp;shape=arch`);
     expect(kit).toContain('>Top rated, Q1 2027</option>');
     expect(kit).toContain(`href="/badge/${top!.code}"`);
     expect(kit).toContain('it shows until 31 Dec 2027');
     expect(kit).not.toContain('Top rated:</strong>');
+    expect(kit).toContain('Words for posts');
+    expect(kit).toMatch(/Patang CRM is Top rated in CRM software on NaiView for Q1 2027, based on \d+ verified reviews\./);
     const pill = await (await owner.get(`/business/listings/patang-crm/awards?award=${top!.code}&style=light&shape=pill`)).text();
     expect(pill).toContain(`/badge/${top!.code}.svg?style=light&amp;shape=pill`);
     expect(pill).toContain('width="264" height="64"');

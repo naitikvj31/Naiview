@@ -5,8 +5,8 @@ import { absUrl, render } from '../../views/render';
 import { allCategories } from '../catalog';
 import { announcedSeason, badgeCheck, winnersIn } from './awards';
 import { awardBadgeSvg, BADGE_SHAPES, BADGE_STYLES, NO_BADGE } from './awards-badge';
-import { BADGE_CODE, nextSeason, seasonAfter } from './awards-domain';
-import { AwardsPage, BadgeCheckPage } from './awards-views';
+import { AWARD_KINDS, BADGE_CODE, nextSeason, seasonAfter } from './awards-domain';
+import { AwardsPage, BadgeCheckPage, BadgeGuidelinesPage } from './awards-views';
 
 export function awardRoutes(r: Hono<AppEnv>): void {
   r.get('/awards', async (c) => {
@@ -36,6 +36,31 @@ export function awardRoutes(r: Hono<AppEnv>): void {
   // The address the M02 email links to: the rules are on the awards page.
   r.get('/awards/rules', (c) => c.redirect('/awards#rules', 301));
 
+  r.get('/awards/badge-guidelines', (c) => {
+    cachePublic(c, 3600);
+    return render(
+      c,
+      {
+        title: 'Award badge guidelines | NaiView',
+        description: 'How NaiView award badges look, the styles and shapes, each award’s colours, and how winners may use them.',
+        canonical: absUrl(c, '/awards/badge-guidelines'),
+        robots: 'index, follow',
+      },
+      <BadgeGuidelinesPage season={nextSeason(c.var.deps.now()).label} />,
+    );
+  });
+
+  // Pictures for the guidelines page only, for no real product: same-origin, so other sites can't show them as awards.
+  r.get('/awards/example/:file{[a-z_]+\\.svg}', (c) => {
+    const kind = AWARD_KINDS.find((k) => `${k}.svg` === c.req.param('file'));
+    if (!kind) return c.notFound();
+    const style = BADGE_STYLES.find(([k]) => k === c.req.query('style'))?.[0] ?? 'colour';
+    const shape = BADGE_SHAPES.find(([k]) => k === c.req.query('shape'))?.[0] ?? 'arch';
+    cachePublic(c, 86_400);
+    c.header('Content-Type', 'image/svg+xml; charset=utf-8');
+    return c.body(awardBadgeSvg({ kind, category: 'CRM software', product: 'Example product', season: nextSeason(c.var.deps.now()).label, style, shape }));
+  });
+
   // The picture on business websites (W04). It reads no cookie and names no visitor. An award that ended, was taken
   // away or isn't announced yet draws nothing, so a copied badge can't outlive its award.
   r.get('/badge/:file{b_[0-9A-Za-z]+\\.svg}', async (c) => {
@@ -45,8 +70,8 @@ export function awardRoutes(r: Hono<AppEnv>): void {
     const now = deps.now();
     const w = found?.win;
     const shows = w && !w.removedAt && w.announceAt <= now && now < w.shownUntil;
-    const style = BADGE_STYLES.find(([k]) => k === c.req.query('style'))?.[0] ?? 'dark';
-    const shape = BADGE_SHAPES.find(([k]) => k === c.req.query('shape'))?.[0] ?? 'tall';
+    const style = BADGE_STYLES.find(([k]) => k === c.req.query('style'))?.[0] ?? 'colour';
+    const shape = BADGE_SHAPES.find(([k]) => k === c.req.query('shape'))?.[0] ?? 'arch';
     cachePublic(c, 3600, [EDGE_TAG.awards]);
     // Short in browsers: a taken-away award must leave visitors' screens within minutes, not hours.
     c.header('Cache-Control', 'public, max-age=300');

@@ -9,6 +9,11 @@ test('awards: the public rules, a badge check, and a draft approved by a second 
   await expect(page.getByRole('heading', { name: 'Top rated' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'How awards stay honest' })).toBeVisible();
   await checkPage(page);
+  await page.getByRole('link', { name: 'badge guidelines' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Award badge guidelines');
+  await expect(page.getByRole('img', { name: 'An example badge in the mono style' })).toBeVisible();
+  expect(await page.getByRole('img', { name: 'An example Top rated badge, for no real product' }).evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(160);
+  await checkPage(page);
   await page.goto('/badge/b_77ZZ22');
   await expect(page.getByRole('heading', { name: 'No NaiView award has this code' })).toBeVisible();
   await checkPage(page);

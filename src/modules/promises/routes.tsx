@@ -80,8 +80,8 @@ export function promiseRoutes() {
     const now = deps.now();
     const [awards, progress] = await Promise.all([liveAwardsOf(deps.db, l.id, now), awardProgress(deps.db, l.id, now)]);
     const picked = awards.find((a) => a.code === c.req.query('award')) ?? awards[0] ?? null;
-    const style = BADGE_STYLES.find(([k]) => k === c.req.query('style'))?.[0] ?? 'dark';
-    const shape = BADGE_SHAPES.find(([k]) => k === c.req.query('shape'))?.[0] ?? 'tall';
+    const style = BADGE_STYLES.find(([k]) => k === c.req.query('style'))?.[0] ?? 'colour';
+    const shape = BADGE_SHAPES.find(([k]) => k === c.req.query('shape'))?.[0] ?? 'arch';
     return render(
       c,
       { title: `${l.name} award badges | NaiView`, robots: 'noindex, nofollow', area: 'business' },

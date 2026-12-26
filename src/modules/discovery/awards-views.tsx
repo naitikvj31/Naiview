@@ -4,6 +4,7 @@ import { Button, Card, Chip, Crumbs, Icon, LinkButton } from '../../views/ui';
 import type { CategoryRow } from '../catalog';
 import { AWARD_KINDS, AWARD_RULES, AWARDS, type AwardKind, lastCountedDay, lastDayBefore, type Season } from './awards-domain';
 import type { BadgeCheck, PublicWinner } from './awards';
+import { AWARD_COLOURS, awardWording, BADGE_SHAPES, BADGE_SIZE, BADGE_STYLES, type BadgeShape, type BadgeStyle } from './awards-badge';
 
 /** "4.6 from 128 verified reviews", in the words of each award. */
 export function whyItWon(kind: AwardKind, value: number, count: number): string {
@@ -71,7 +72,10 @@ export function AwardsPage(props: {
             </Card>
           ))}
         </div>
-        <p class="small muted">Reviews from the 12 months up to each season’s cut-off count. A top-10% award has one place for every ten products listed in the category, and at least one.</p>
+        <p class="small muted">
+          Reviews from the 12 months up to each season’s cut-off count. A top-10% award has one place for every ten products listed in the category, and at least one. Winners use
+          their badges as the <a href="/awards/badge-guidelines">badge guidelines</a> say.
+        </p>
       </section>
 
       <section class="stack" id="winners">
@@ -264,6 +268,138 @@ export function BadgeCheckPage(props: { code: string; found: BadgeCheck | null; 
             </li>
           ))}
         </ul>
+      </Card>
+    </div>
+  );
+}
+
+const ANATOMY: [string, string][] = [
+  ['Emblem', 'The award’s symbol inside a ring, with three small stars'],
+  ['Award name', 'Two lines, in capitals, always in English'],
+  ['Category', 'Exactly as NaiView ranked it'],
+  ['Product', 'The product that won, and no other'],
+  ['Season band', 'NaiView and the season. Never cropped'],
+];
+const STYLE_USE: Record<BadgeStyle, string> = { colour: 'Most websites and slides', light: 'Busy pages and light themes', mono: 'Print and one-colour use' };
+const SHAPE_USE: Record<BadgeShape, string> = { arch: '120 to 200 px wide', pill: 'Footers and email signatures; at least 200 px wide' };
+const DO = ['Link every badge to its check page', 'Show the season that is printed on it', 'Leave 12 px of space around it', 'Use the badge only for the product that won'];
+const DONT = ['Recolour, crop or redraw a badge', 'Show a season that has ended as if it were current', 'Make your own “award” in this style', 'Say “#1” or “best” unless NaiView ranked you first'];
+
+const example = (kind: AwardKind, style: BadgeStyle, shape: BadgeShape) => `/awards/example/${kind}.svg?style=${style}&shape=${shape}`;
+// An SVG fill, not a style attribute: the page's CSP allows no inline styles.
+const swatch = (hex: string) => (
+  <span class="row row-sm">
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <rect width="16" height="16" rx="4" fill={hex} />
+    </svg>
+    <code>{hex}</code>
+  </span>
+);
+
+/** W03: how award badges look, and how winners may use them. The pictures are examples, for no real product. */
+export function BadgeGuidelinesPage(props: { season: string }) {
+  const size = (shape: BadgeShape, w: number) => ({ width: w, height: Math.round((BADGE_SIZE[shape].height * w) / BADGE_SIZE[shape].width) });
+  return (
+    <div class="wrap stack-lg">
+      <Crumbs items={[{ name: 'Home', href: '/' }, { name: 'Awards', href: '/awards' }, { name: 'Badge guidelines' }]} />
+      <section class="stack stack-sm">
+        <h1 class="h1">Award badge guidelines</h1>
+        <p class="lead">How NaiView award badges look, and how winners may use them. Every badge links to a check page, so anyone can see it’s real.</p>
+      </section>
+
+      <Card class="stack">
+        <h2 class="h2">Anatomy</h2>
+        <div class="row row-top">
+          <img src={example('top_rated', 'colour', 'arch')} width={160} height={200} alt="An example Top rated badge, for no real product" />
+          <ol class="steps-list">
+            {ANATOMY.map(([name, what]) => (
+              <li>
+                <strong>{name}.</strong> {what}.
+              </li>
+            ))}
+          </ol>
+        </div>
+      </Card>
+
+      <section class="stack">
+        <h2 class="h2">Three styles</h2>
+        <div class="cards">
+          {BADGE_STYLES.map(([k, label]) => (
+            <Card class="card-tight">
+              <img src={example('top_rated', k, 'arch')} width={120} height={150} alt={`An example badge in the ${label.toLowerCase()} style`} loading="lazy" />
+              <p class="small">
+                <strong>{label}:</strong> {STYLE_USE[k].toLowerCase()}
+              </p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <section class="stack">
+        <h2 class="h2">Two shapes</h2>
+        <div class="cards">
+          {BADGE_SHAPES.map(([k, label]) => (
+            <Card class="card-tight">
+              <img src={example('top_rated', 'colour', k)} {...size(k, k === 'arch' ? 120 : 264)} alt={`An example badge in the ${label.toLowerCase()} shape`} loading="lazy" />
+              <p class="small">
+                <strong>{label}:</strong> {SHAPE_USE[k]}
+              </p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      <Card class="stack stack-sm">
+        <h2 class="h2">Award colours</h2>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Award</th>
+                <th>Main</th>
+                <th>Accent</th>
+              </tr>
+            </thead>
+            <tbody>
+              {AWARD_KINDS.map((k) => (
+                <tr>
+                  <td class="strong">{AWARDS[k].name}</td>
+                  <td>{swatch(AWARD_COLOURS[k].main)}</td>
+                  <td>{swatch(AWARD_COLOURS[k].accent)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <section class="cards">
+        <Card>
+          <h2 class="h2">Do</h2>
+          <ul class="checklist">
+            {DO.map((t) => (
+              <li>
+                <Icon name="check" /> {t}
+              </li>
+            ))}
+          </ul>
+        </Card>
+        <Card>
+          <h2 class="h2">Don’t</h2>
+          <ul class="checklist cons">
+            {DONT.map((t) => (
+              <li>
+                <Icon name="x" /> {t}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </section>
+
+      <Card class="stack stack-sm">
+        <h2 class="h2">Wording for press and posts</h2>
+        <p class="lead">“{awardWording({ kind: 'top_rated', category: 'CRM software', product: 'Your product', season: props.season, count: 128 })}”</p>
+        <p class="small">Name the award, the category, the season and the review count. Winners find these words, filled in, next to their badge code.</p>
       </Card>
     </div>
   );

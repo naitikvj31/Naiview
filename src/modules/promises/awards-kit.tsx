@@ -7,6 +7,7 @@ import {
   awardBadgeCode,
   awardBadgePath,
   AWARDS,
+  awardWording,
   BADGE_SHAPES,
   BADGE_SIZE,
   BADGE_STYLES,
@@ -65,8 +66,36 @@ export function AwardKitPage(props: {
             </a>
           </div>
           <p class="small">
-            {`Paste it into your website’s HTML where the badge should appear. NaiView serves the picture: it shows until ${formatDate(lastDayBefore(a.shownUntil))}. If we take an award away, the picture shows nothing from then on, and its check page says why.`}
+            {`Paste it into your website’s HTML where the badge should appear. NaiView serves the picture: it shows until ${formatDate(lastDayBefore(a.shownUntil))}. If we take an award away, the picture shows nothing from then on, and its check page says why.`}{' '}
+            Use it as the <a href="/awards/badge-guidelines">badge guidelines</a> say.
           </p>
+        </Card>
+      ) : null}
+      {a ? (
+        <Card class="stack stack-sm">
+          <h2 class="h2">Words for posts</h2>
+          <label class="label" for="award-words">
+            Suggested post
+          </label>
+          <textarea class="input" id="award-words" rows={3} readonly>
+            {`${awardWording({ kind: a.kind, category: a.category, product: l.name, season: a.season.label, count: a.count })} Thank you to every customer who took the time to write an honest review. ${props.site}/badge/${a.code}`}
+          </textarea>
+          <div>
+            <button type="button" class="btn btn-secondary btn-sm" data-copy="award-words" hidden>
+              Copy the words
+            </button>
+          </div>
+          <ul class="checklist">
+            <li>
+              <Icon name="check" /> Say the award, the category and the season
+            </li>
+            <li>
+              <Icon name="check" /> Link to your NaiView page or the badge’s check page
+            </li>
+            <li>
+              <Icon name="check" /> Don’t say “#1” or “best” unless NaiView ranked you first
+            </li>
+          </ul>
         </Card>
       ) : (
         <Card class="stack stack-sm">
