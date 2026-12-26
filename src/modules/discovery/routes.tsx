@@ -1,6 +1,5 @@
 /** Buyer pages and crawler files. Every public page sets its title, description, canonical and robots here. */
 import { Hono } from 'hono';
-import type { Db } from '../../platform/db/client';
 import { str } from '../../platform/forms';
 import { type AppEnv, type Ctx, cachePublic, clientIp, clientNetwork, EDGE_TAG, tagEdge } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
@@ -10,34 +9,26 @@ import { absUrl, render } from '../../views/render';
 import { Icon } from '../../views/ui';
 import {
   checkedNotes,
-  allCategories, allNeeds, type CategoryRow, categoryById, categoryBySlug, firstNeeds, type ListingRow, isListed, isPublicListing, listingById, listingBySlug, listingCounts,
-  type NeedRow, needsOf, searchCategories, searchListings, searchNeeds, slugRedirect,
+  allCategories, type CategoryRow, categoryById, categoryBySlug, firstNeeds, type ListingRow, isListed, isPublicListing, listingById, listingBySlug, listingCounts,
+  needsOf, searchCategories, searchListings, searchNeeds, slugRedirect,
 } from '../catalog';
 import { requestsOpen, visitLinks } from '../commerce';
-import { ARTICLES } from '../help';
 import { listPublished, profileLinksFor, publishedFacts, removedNotes, repliesFor, replyRateFor, type SortKey } from '../reviews';
-import { COMPARE_MAX, comparePath, enoughAnswers, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, SITEMAP, tally, titleYear } from './domain';
-import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, type SitemapUrl, urlset, website } from './seo';
-import { answersByNeed, categoryOf, loadRanked, needCounts, type Place, places, statsFor, topRated, toRanked, totals } from './service';
-import { askAboutMap, checkQuestion, latestMap, latestPeriod, mapSummaries, type MapSize, periodLabel, type QuestionForm, SIZES } from './trust-map';
+import { COMPARE_MAX, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, tally, titleYear } from './domain';
+import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, urlset, website } from './seo';
+import { categoryOf, loadRanked, needCounts, places, statsFor, topRated, toRanked, totals } from './service';
+import { askAboutMap, checkQuestion, latestMap, latestPeriod, type MapSize, periodLabel, type QuestionForm, SIZES } from './trust-map';
 import { mapPath, MapQuestionPage, type OffMap, type OnMap, TrustMapPage } from './trust-map-views';
+import { byCategory, lastReview, needPages, pricingFresh, sitemapNames, sitemapUrls, withReviews } from './crawl';
 import { widgetRoutes } from './widget';
 import { AlternativesPage, CategoriesPage, type CategoryFilters, CategoryPage, ComparePage, ComparePicker, HomePage, NeedPage, priceFrom, PricingPage, ProductPage, type ReviewFilters, REVIEW_SIZES, SearchPage } from './views';
 
 const PER_PAGE = 10;
 const LISTINGS_PER_PAGE = 20;
 
-/** Section 87: a pricing page is indexed only while its prices were checked in the last 90 days. */
-function pricingFresh(checkedAt: string | null | undefined, now: Date): boolean {
-  return !!checkedAt && INDEX_RULES.pricing(true, (now.getTime() - new Date(checkedAt).getTime()) / 86_400_000);
-}
-
-function withReviews(items: { count: number }[]): number {
-  return items.filter((i) => i.count >= 3).length;
-}
-
-function lastReview(items: Place[]): Date | undefined {
-  return items.reduce<Date | undefined>((d, i) => (i.lastReviewAt && (!d || i.lastReviewAt > d) ? i.lastReviewAt : d), undefined);
+/** A query value from a fixed list; anything else (including a missing value) is the fallback. */
+function pick<T extends string>(v: string | undefined, allowed: readonly T[], fallback: T): T {
+  return v !== undefined && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
 }
 
 /** "?page=2" as a number. "?page=1" and anything odd read as 1. */
@@ -64,29 +55,6 @@ async function findListing(c: Ctx, slug: string, suffix: string): Promise<Listin
   return l;
 }
 
-/** A query value from a fixed list; anything else (including a missing value) is the fallback. */
-function pick<T extends string>(v: string | undefined, allowed: readonly T[], fallback: T): T {
-  return v !== undefined && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
-}
-
-function byCategory(all: Place[]): Map<string, Place[]> {
-  const m = new Map<string, Place[]>();
-  for (const p of all) {
-    const list = m.get(p.categoryId);
-    if (list) list.push(p);
-    else m.set(p.categoryId, [p]);
-  }
-  return m;
-}
-
-/** The "best for" pages search engines may list, each with the products ranked on it. */
-async function needPages(db: Db, byCat: Map<string, Place[]>): Promise<{ need: NeedRow; category: CategoryRow; ranked: Place[] }[]> {
-  const [cats, needs, answers] = await Promise.all([allCategories(db), allNeeds(db), answersByNeed(db)]);
-  const categories = new Map(cats.map((x) => [x.id, x]));
-  return needs
-    .map((need) => ({ need, category: categories.get(need.categoryId)!, ranked: (byCat.get(need.categoryId) ?? []).filter((p) => enoughAnswers(answers.get(p.id)?.[need.id])) }))
-    .filter((p) => INDEX_RULES.need(p.ranked.length));
-}
 
 const NO_QUESTION: QuestionForm = { product: '', text: '', email: '' };
 
@@ -728,57 +696,12 @@ export function discoveryRoutes() {
 
   r.get('/sitemap.xml', async (c) => {
     const site = c.var.deps.config.siteUrl;
-    const total = [...(await listingCounts(c.var.deps.db)).values()].reduce((t, n) => t + n, 0);
-    const products = Array.from({ length: Math.max(1, Math.ceil(total / SITEMAP.listingsPerFile)) }, (_, i) => `products-${i + 1}`);
-    return xml(c, sitemapIndex(['core', 'categories', 'best-for', ...products, 'compare'].map((n) => ({ loc: `${site}/sitemaps/${n}.xml` }))));
+    return xml(c, sitemapIndex((await sitemapNames(c.var.deps.db)).map((n) => ({ loc: `${site}/sitemaps/${n}.xml` }))));
   });
 
   r.get('/sitemaps/:name{[a-z0-9-]+\\.xml}', async (c) => {
-    const db = c.var.deps.db;
-    const site = c.var.deps.config.siteUrl;
-    const name = c.req.param('name').replace(/\.xml$/, '');
-    if (name === 'core') {
-      const help = ['/help', ...ARTICLES.map((a) => `/help/${a.slug}`)];
-      return xml(c, urlset(['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/is-this-naiview', '/trust/reviewer-badges', '/trust/grievance', '/status', '/join', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }))));
-    }
-    const file = /^products-([1-9][0-9]{0,3})$/.exec(name);
-    if (!file && name !== 'categories' && name !== 'best-for' && name !== 'compare') return notFound(c);
-
-    const all = await places(db);
-    const byCat = byCategory(all);
-    const urls: SitemapUrl[] = [];
-    if (name === 'categories') {
-      const maps = await mapSummaries(db);
-      for (const cat of await allCategories(db)) {
-        const items = byCat.get(cat.id) ?? [];
-        if (INDEX_RULES.category(withReviews(items))) urls.push({ loc: `${site}/categories/${cat.slug}`, lastmod: lastReview(items) });
-        const m = maps.get(cat.id);
-        if (m && INDEX_RULES.trustMap(m.onMap)) urls.push({ loc: site + mapPath(cat.slug), lastmod: m.builtAt });
-      }
-    } else if (name === 'best-for') {
-      for (const { need, category, ranked } of await needPages(db, byCat)) urls.push({ loc: `${site}/categories/${category.slug}/best-for/${need.slug}`, lastmod: lastReview(ranked) });
-    } else if (name === 'compare') {
-      // The most reviewed products of each category, where both have 5+ reviews: the pairs people search for.
-      for (const items of byCat.values()) {
-        const top = items.filter((i) => i.count >= 5).sort((a, b) => b.count - a.count || a.slug.localeCompare(b.slug)).slice(0, SITEMAP.comparedPerCategory);
-        top.forEach((a, i) => {
-          for (const b of top.slice(i + 1)) urls.push({ loc: site + comparePath(a.slug, b.slug), lastmod: lastReview([a, b]) });
-        });
-      }
-    } else {
-      // By id, oldest first, so a product stays in the same file as others are added.
-      const n = Number(file![1]);
-      const slice = [...all].sort((a, b) => (a.id < b.id ? -1 : 1)).slice((n - 1) * SITEMAP.listingsPerFile, n * SITEMAP.listingsPerFile);
-      if (slice.length === 0 && n > 1) return notFound(c);
-      const cats = new Map([...byCat].map(([id, items]) => [id, { rated: withReviews(items), last: lastReview(items) }]));
-      for (const l of slice) {
-        const cat = cats.get(l.categoryId)!;
-        if (INDEX_RULES.product(l.count)) urls.push({ loc: `${site}/products/${l.slug}/reviews`, lastmod: l.lastReviewAt ?? l.updatedAt });
-        if (INDEX_RULES.alternatives(cat.rated - withReviews([l]))) urls.push({ loc: `${site}/products/${l.slug}/alternatives`, lastmod: cat.last });
-        if (pricingFresh(l.pricesCheckedAt, c.var.deps.now())) urls.push({ loc: `${site}/products/${l.slug}/pricing`, lastmod: new Date(l.pricesCheckedAt!) });
-      }
-    }
-    return xml(c, urlset(urls));
+    const urls = await sitemapUrls(c.var.deps, c.req.param('name').replace(/\.xml$/, ''));
+    return urls ? xml(c, urlset(urls)) : notFound(c);
   });
 
   r.get('/llms.txt', async (c) => {

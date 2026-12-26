@@ -736,6 +736,11 @@ Sources of truth:
   - The wait: A13 to the account's email and a notification on its signed-in devices, both with Stop recovery (a page and a press, so mail scanners can't). The asking browser can cancel. After 72 hours two-step sign-in, backup codes and every passkey go, every device is signed out, and A14 says so. 3 starts a day per account. Erasing an account deletes its recoveries.
   - Security fix found on the way: "Secure my account" in A02, A17, A18 and A19 removed two-step sign-in, so anyone with the inbox alone could undo it. It now keeps two-step sign-in on and points to recovery; A03 and the page say so.
   - Not built: text messages (NaiView keeps no phone numbers), and moving an account to a new email by a person.
+- [x] SEO console (G05), 2026-12-26: desk `/seo`, under Growth, for admins and trust leads. Read only.
+  - Page types: how many pages of each type search engines may list and how many wait with noindex, worked out from the same index rules the sitemaps use (now one shared file, `discovery/crawl.ts`), so the console and the sitemaps can't disagree. A test checks the counts against the sitemap files.
+  - Issues by severity, each with what's wrong, the fix and the owner: category pages short of 5 reviewed products, product pages waiting for a third review, products with no reviews, and pricing pages out of search because prices weren't checked in 90 days. "Check again now" works them out again.
+  - Redirects (301): every product address that changed, old to new. Crawling: sitemaps, the paths robots.txt blocks, canonical, hreflang (en-IN and x-default), llms.txt.
+  - Not built: clicks, positions, tracked searches and Core Web Vitals from Google, which need Google Search Console connected by the founder; adding redirects by hand; assigning an issue to a person.
 
 ## Module wiring plan (no import cycles)
 

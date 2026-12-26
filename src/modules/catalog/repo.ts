@@ -1,5 +1,5 @@
 /** Catalog's database access. Only this module touches the catalog schema. */
-import { and, asc, count, eq, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import { type CategoryInput, type ListingDetails, MAX_NEEDS, type NeedInput, type NewListing, needSlug } from './domain';
@@ -82,6 +82,16 @@ export async function slugRedirect(db: Db, oldSlug: string): Promise<string | un
     .where(eq(slugHistory.oldSlug, oldSlug))
     .limit(1);
   return rows[0]?.slug;
+}
+
+/** Product addresses that changed, newest first: each old one answers 301 to the current one (SEO console, G05). */
+export async function slugMoves(db: Db, limit: number): Promise<{ from: string; to: string; at: Date }[]> {
+  return db
+    .select({ from: slugHistory.oldSlug, to: listings.slug, at: slugHistory.changedAt })
+    .from(slugHistory)
+    .innerJoin(listings, eq(listings.id, slugHistory.listingId))
+    .orderBy(desc(slugHistory.changedAt))
+    .limit(limit);
 }
 
 /** The few facts that rank, filter and count a listing. Lists sort on these and load whole rows only for what they show. */

@@ -4,3 +4,5 @@ export { needCounts, places, refreshListingStats, statsFor, toRanked } from './s
 export { COMPARE_MAX, enoughAnswers, NEEDS, type NeedAnswers, promiseState, rankByNeeds } from './domain';
 export { priceFrom, PromiseChip } from './views';
 export { buildTrustMap, closeMapQuestion, checkFix, MAP, mapQuestionCounts, mapQuestionList, type MapQuestionView, questionNumber, sweepTrustMaps } from './trust-map';
+export { seoConsole, type SeoConsole, type SeoIssue } from './crawl';
+export { robotsTxt } from './seo';

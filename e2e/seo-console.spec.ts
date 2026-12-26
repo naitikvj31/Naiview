@@ -1,0 +1,19 @@
+/** G05 SEO console, in a real browser: an admin reads page types, issues, redirects and crawling. */
+import { expect, test } from '@playwright/test';
+import { checkPage, joinDesk, watch } from './helpers';
+
+test('an admin reads the SEO console', async ({ page }, info) => {
+  const w = watch(page);
+  await joinDesk(page, 'Mira Shah', 'mira@naiview.com', '/');
+  if (info.project.name === 'phone') await page.getByLabel('Desk menu').click();
+  await page.getByRole('link', { name: 'SEO console' }).filter({ visible: true }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('SEO console');
+  await expect(page.getByRole('heading', { name: 'Page types' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Product reviews' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Redirects (301)' })).toBeVisible();
+  await expect(page.getByText('Google Search Console, which isn’t connected yet')).toBeVisible();
+  await checkPage(page);
+  await page.getByRole('link', { name: 'Check again now' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('SEO console');
+  w.expectClean();
+});

@@ -31,6 +31,9 @@ export const SECURITY: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Review sources (Z07): reading the split and the watch list. */
 export const SOURCE_VIEW: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Correcting a review's source changes its business's numbers, so it stays with the people who decide fraud. */
+/** Who reads the SEO console (G05). */
+export const SEO: readonly StaffRole[] = ['trust_lead', 'admin'];
+
 export const SOURCE_FIXERS: readonly StaffRole[] = ['trust_lead'];
 
 /** Who reads scam reports from the public. */
@@ -76,6 +79,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Log and decide legal requests, and approve another person’s decision', LEGAL_DESK],
   ['Post problems and maintenance on the status page', STATUS_POSTERS],
   ['See review sources and the watch list', SOURCE_VIEW],
+  ['Read the SEO console', SEO],
   ['Correct a review’s source, with a reason', SOURCE_FIXERS],
   ['Read the audit log', AUDIT],
   ['Add staff, change roles and confirm each person’s access every quarter', TEAM],
@@ -141,7 +145,11 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     });
   }
   // No count: the watch list adds up 90 days of reviews, too much for every page of the desk.
-  if (SOURCE_VIEW.includes(role)) nav.push({ title: 'Growth', items: [{ label: 'Review sources', href: '/review-sources', icon: 'chart' }] });
+  const growth = [
+    ...(SOURCE_VIEW.includes(role) ? [{ label: 'Review sources', href: '/review-sources', icon: 'chart' as const }] : []),
+    ...(SEO.includes(role) ? [{ label: 'SEO console', href: '/seo', icon: 'search' as const }] : []),
+  ];
+  if (growth.length) nav.push({ title: 'Growth', items: growth });
   if (SAFETY.includes(role)) {
     const [n, help] = await Promise.all([scamReportCounts(c.var.deps), unreadNoCount(c.var.deps.db)]);
     nav.push({

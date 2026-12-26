@@ -6,7 +6,7 @@ export {
 export {
   addCategory, addNeed, addPromise, allCategories, changeCategory, allNeeds, categoryById, categoryBySlug, categoryListingIds, changeNeed, deleteNeed, deskListings, firstListings, firstNeeds,
   isListed, isPublicListing, listingBriefs, listingById, listingBySlug, listingCounts, listingsByIds, listingsOfVendor, markClaimed, moveNeedUp, needById, needsOf,
-  promiseCounts, publicListingIds, removePromise, saveListingDetails, searchCategories, searchListings, searchNeeds, setStanding, slugRedirect, standingOf,
+  promiseCounts, publicListingIds, removePromise, saveListingDetails, searchCategories, searchListings, searchNeeds, setStanding, slugMoves, slugRedirect, standingOf,
   declineDraft, draftsWaiting, insertDraft, listedAt, listingNamed, publishDraft, requestOf, requestsBy, sweepDeclinedDrafts,
 } from './repo';
 export { MAX_PROMISES, type PricingPlan } from './tables';

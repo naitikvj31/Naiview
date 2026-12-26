@@ -1,0 +1,198 @@
+/** What search engines may index (section 87): the sitemaps, and the same rules counted for the SEO console (G05). */
+import type { Db } from '../../platform/db/client';
+import type { Deps } from '../../platform/deps';
+import { allCategories, allNeeds, type CategoryRow, listingCounts, type NeedRow } from '../catalog';
+import { ARTICLES } from '../help';
+import { comparePath, enoughAnswers, INDEX_RULES, SITEMAP } from './domain';
+import type { SitemapUrl } from './seo';
+import { answersByNeed, type Place, places } from './service';
+import { mapSummaries } from './trust-map';
+import { mapPath } from './trust-map-views';
+
+/** Section 87: a pricing page is indexed only while its prices were checked in the last 90 days. */
+export function pricingFresh(checkedAt: string | null | undefined, now: Date): boolean {
+  return !!checkedAt && INDEX_RULES.pricing(true, (now.getTime() - new Date(checkedAt).getTime()) / 86_400_000);
+}
+
+export function withReviews(items: { count: number }[]): number {
+  return items.filter((i) => i.count >= 3).length;
+}
+
+export function lastReview(items: Place[]): Date | undefined {
+  return items.reduce<Date | undefined>((d, i) => (i.lastReviewAt && (!d || i.lastReviewAt > d) ? i.lastReviewAt : d), undefined);
+}
+
+
+export function byCategory(all: Place[]): Map<string, Place[]> {
+  const m = new Map<string, Place[]>();
+  for (const p of all) {
+    const list = m.get(p.categoryId);
+    if (list) list.push(p);
+    else m.set(p.categoryId, [p]);
+  }
+  return m;
+}
+
+/** The "best for" pages search engines may list, each with the products ranked on it. */
+export async function needPages(db: Db, byCat: Map<string, Place[]>): Promise<{ need: NeedRow; category: CategoryRow; ranked: Place[] }[]> {
+  const [cats, needs, answers] = await Promise.all([allCategories(db), allNeeds(db), answersByNeed(db)]);
+  const categories = new Map(cats.map((x) => [x.id, x]));
+  return needs
+    .map((need) => ({ need, category: categories.get(need.categoryId)!, ranked: (byCat.get(need.categoryId) ?? []).filter((p) => enoughAnswers(answers.get(p.id)?.[need.id])) }))
+    .filter((p) => INDEX_RULES.need(p.ranked.length));
+}
+
+/** The sitemap files: one per page type, and products split so each file stays under 50,000 addresses. */
+export async function sitemapNames(db: Db): Promise<string[]> {
+  const total = [...(await listingCounts(db)).values()].reduce((t, n) => t + n, 0);
+  const products = Array.from({ length: Math.max(1, Math.ceil(total / SITEMAP.listingsPerFile)) }, (_, i) => `products-${i + 1}`);
+  return ['core', 'categories', 'best-for', ...products, 'compare'];
+}
+
+/** The addresses in one sitemap file, or null if there is no such file. */
+export async function sitemapUrls(deps: Pick<Deps, 'db' | 'config' | 'now'>, name: string): Promise<SitemapUrl[] | null> {
+  const db = deps.db;
+  const site = deps.config.siteUrl;
+  if (name === 'core') {
+    const help = ['/help', ...ARTICLES.map((a) => `/help/${a.slug}`)];
+    return ['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/is-this-naiview', '/trust/reviewer-badges', '/trust/grievance', '/status', '/join', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }));
+  }
+  const file = /^products-([1-9][0-9]{0,3})$/.exec(name);
+  if (!file && name !== 'categories' && name !== 'best-for' && name !== 'compare') return null;
+
+  const all = await places(db);
+  const byCat = byCategory(all);
+  const urls: SitemapUrl[] = [];
+  if (name === 'categories') {
+    const maps = await mapSummaries(db);
+    for (const cat of await allCategories(db)) {
+      const items = byCat.get(cat.id) ?? [];
+      if (INDEX_RULES.category(withReviews(items))) urls.push({ loc: `${site}/categories/${cat.slug}`, lastmod: lastReview(items) });
+      const m = maps.get(cat.id);
+      if (m && INDEX_RULES.trustMap(m.onMap)) urls.push({ loc: site + mapPath(cat.slug), lastmod: m.builtAt });
+    }
+  } else if (name === 'best-for') {
+    for (const { need, category, ranked } of await needPages(db, byCat)) urls.push({ loc: `${site}/categories/${category.slug}/best-for/${need.slug}`, lastmod: lastReview(ranked) });
+  } else if (name === 'compare') {
+    // The most reviewed products of each category, where both have 5+ reviews: the pairs people search for.
+    for (const items of byCat.values()) {
+      const top = items.filter((i) => i.count >= 5).sort((a, b) => b.count - a.count || a.slug.localeCompare(b.slug)).slice(0, SITEMAP.comparedPerCategory);
+      top.forEach((a, i) => {
+        for (const b of top.slice(i + 1)) urls.push({ loc: site + comparePath(a.slug, b.slug), lastmod: lastReview([a, b]) });
+      });
+    }
+  } else {
+    // By id, oldest first, so a product stays in the same file as others are added.
+    const n = Number(file![1]);
+    const slice = [...all].sort((a, b) => (a.id < b.id ? -1 : 1)).slice((n - 1) * SITEMAP.listingsPerFile, n * SITEMAP.listingsPerFile);
+    if (slice.length === 0 && n > 1) return null;
+    const cats = new Map([...byCat].map(([id, items]) => [id, { rated: withReviews(items), last: lastReview(items) }]));
+    for (const l of slice) {
+      const cat = cats.get(l.categoryId)!;
+      if (INDEX_RULES.product(l.count)) urls.push({ loc: `${site}/products/${l.slug}/reviews`, lastmod: l.lastReviewAt ?? l.updatedAt });
+      if (INDEX_RULES.alternatives(cat.rated - withReviews([l]))) urls.push({ loc: `${site}/products/${l.slug}/alternatives`, lastmod: cat.last });
+      if (pricingFresh(l.pricesCheckedAt, deps.now())) urls.push({ loc: `${site}/products/${l.slug}/pricing`, lastmod: new Date(l.pricesCheckedAt!) });
+    }
+  }
+  return urls;
+}
+
+// ---- The SEO console (G05) ----
+
+interface PageType {
+  type: string;
+  example: string;
+  rule: string;
+  indexed: number;
+  waiting: number;
+}
+
+export interface SeoIssue {
+  key: string;
+  level: 'high' | 'medium' | 'low';
+  title: string;
+  what: string;
+  fix: string;
+  owner: string;
+  items: string[];
+}
+
+export interface SeoConsole {
+  types: PageType[];
+  sitemapFiles: number;
+  issues: SeoIssue[];
+}
+
+const SHOWN = 5;
+
+/** Every page type with how many pages search engines may list and how many wait with noindex, and what to fix. */
+export async function seoConsole(deps: Pick<Deps, 'db' | 'now'>): Promise<SeoConsole> {
+  const db = deps.db;
+  const now = deps.now();
+  const [all, cats, needs, maps, files] = await Promise.all([places(db), allCategories(db), allNeeds(db), mapSummaries(db), sitemapNames(db)]);
+  const byCat = byCategory(all);
+  const rated = new Map([...byCat].map(([id, items]) => [id, withReviews(items)]));
+  const ranked = await needPages(db, byCat);
+  const priced = all.filter((l) => l.pricesCheckedAt);
+  const fresh = priced.filter((l) => pricingFresh(l.pricesCheckedAt, now));
+  const products = all.filter((l) => INDEX_RULES.product(l.count)).length;
+  const alternatives = all.filter((l) => INDEX_RULES.alternatives((rated.get(l.categoryId) ?? 0) - withReviews([l]))).length;
+  const bestIn = cats.filter((c) => INDEX_RULES.category(rated.get(c.id) ?? 0));
+  const onMaps = [...maps.values()].filter((m) => INDEX_RULES.trustMap(m.onMap)).length;
+  let pairs = 0;
+  let pairsWaiting = 0;
+  for (const items of byCat.values()) {
+    const top = items.filter((i) => i.count >= 5).length;
+    const shown = Math.min(top, SITEMAP.comparedPerCategory);
+    pairs += (shown * (shown - 1)) / 2;
+    pairsWaiting += (items.length * (items.length - 1)) / 2 - (shown * (shown - 1)) / 2;
+  }
+  const types: PageType[] = [
+    { type: 'Product reviews', example: '/products/{slug}/reviews', rule: '3+ published reviews', indexed: products, waiting: all.length - products },
+    { type: 'Best in a category', example: '/categories/{slug}', rule: '5+ products with 3+ reviews', indexed: bestIn.length, waiting: cats.length - bestIn.length },
+    { type: 'Alternatives', example: '/products/{slug}/alternatives', rule: '4+ alternatives with 3+ reviews', indexed: alternatives, waiting: all.length - alternatives },
+    { type: 'Compare two', example: '/compare/{a}-vs-{b}', rule: `Both have 5+ reviews; the ${SITEMAP.comparedPerCategory} most reviewed of a category`, indexed: pairs, waiting: pairsWaiting },
+    { type: 'Pricing', example: '/products/{slug}/pricing', rule: 'Prices published and checked in the last 90 days', indexed: fresh.length, waiting: all.length - fresh.length },
+    { type: 'Best for a need', example: '/categories/{slug}/best-for/{need}', rule: '4+ products with enough answers', indexed: ranked.length, waiting: needs.length - ranked.length },
+    { type: 'Trust Map', example: '/categories/{slug}/trust-map', rule: '3+ products on the map', indexed: onMaps, waiting: cats.length - onMaps },
+  ];
+
+  const issues: SeoIssue[] = [];
+  const close = all.filter((l) => l.count > 0 && !INDEX_RULES.product(l.count)).sort((a, b) => b.count - a.count);
+  if (close.length) {
+    issues.push({
+      key: 'close', level: 'medium', title: `${close.length} product ${close.length === 1 ? 'page waits' : 'pages wait'} for a third review`,
+      what: 'A product page is listed in search only from 3 published reviews. Until then it shows with noindex, follow.',
+      fix: 'Ask the business to send review invites from its dashboard. Never write or buy reviews to get there.', owner: 'The business',
+      items: close.slice(0, SHOWN).map((l) => `${l.name}: ${l.count} of 3`),
+    });
+  }
+  const empty = all.filter((l) => l.count === 0);
+  if (empty.length) {
+    issues.push({
+      key: 'empty', level: 'low', title: `${empty.length} ${empty.length === 1 ? 'product has' : 'products have'} no reviews yet`,
+      what: 'These pages stay out of search until people review them.', fix: 'Invite the business to claim the listing and ask its customers.', owner: 'Growth',
+      items: empty.slice(0, SHOWN).map((l) => l.name),
+    });
+  }
+  const stale = priced.filter((l) => !pricingFresh(l.pricesCheckedAt, now));
+  if (stale.length) {
+    issues.push({
+      key: 'prices', level: 'medium', title: `${stale.length} pricing ${stale.length === 1 ? 'page is' : 'pages are'} out of search`,
+      what: 'Prices weren’t checked in the last 90 days, so the pricing page left the sitemap and shows noindex.', fix: 'Ask the business to check its prices on the listing.', owner: 'The business',
+      items: stale.slice(0, SHOWN).map((l) => l.name),
+    });
+  }
+  const thin = cats.filter((c) => (byCat.get(c.id)?.length ?? 0) > 0 && !INDEX_RULES.category(rated.get(c.id) ?? 0));
+  if (thin.length) {
+    issues.push({
+      key: 'categories', level: 'high', title: `${thin.length} ${thin.length === 1 ? 'category page waits' : 'category pages wait'} for more reviewed products`,
+      what: 'A “best in a category” page is listed only with 5 products that each have 3+ reviews. These are the searches we most want to win.',
+      fix: 'Bring reviews to the products closest to 3, starting with the category people search for most.', owner: 'Growth',
+      items: thin.slice(0, SHOWN).map((c) => `${c.name}: ${rated.get(c.id) ?? 0} of 5`),
+    });
+  }
+  const order = { high: 0, medium: 1, low: 2 };
+  issues.sort((a, b) => order[a.level] - order[b.level]);
+  return { types, sitemapFiles: files.length, issues };
+}
