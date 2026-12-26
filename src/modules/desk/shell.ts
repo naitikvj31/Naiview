@@ -31,6 +31,9 @@ export const SECURITY: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Review sources (Z07): reading the split and the watch list. */
 export const SOURCE_VIEW: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Correcting a review's source changes its business's numbers, so it stays with the people who decide fraud. */
+/** Who reads the email templates (A06). */
+export const EMAIL_VIEW: readonly StaffRole[] = ['trust_lead', 'admin', 'support'];
+
 /** Who reads the SEO console (G05). */
 export const SEO: readonly StaffRole[] = ['trust_lead', 'admin'];
 
@@ -80,6 +83,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Post problems and maintenance on the status page', STATUS_POSTERS],
   ['See review sources and the watch list', SOURCE_VIEW],
   ['Read the SEO console', SEO],
+  ['Read every email template', EMAIL_VIEW],
   ['Correct a review’s source, with a reason', SOURCE_FIXERS],
   ['Read the audit log', AUDIT],
   ['Add staff, change roles and confirm each person’s access every quarter', TEAM],
@@ -171,6 +175,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
   if (SECURITY.includes(role)) control.push({ label: 'Security incidents', href: '/security-incidents', icon: 'shield', count: (await incidentCounts(c.var.deps)).active });
   if (AUDIT.includes(role)) control.push({ label: 'Audit log', href: '/audit', icon: 'lock' }, { label: 'Sign-in rules', href: '/sign-in-rules', icon: 'key' });
+  if (EMAIL_VIEW.includes(role)) control.push({ label: 'Email templates', href: '/emails', icon: 'mail' });
   if (control.length) nav.push({ title: 'Control', items: control });
   return { ...base, nav };
 }

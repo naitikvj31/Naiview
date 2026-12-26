@@ -741,6 +741,8 @@ Sources of truth:
   - Issues by severity, each with what's wrong, the fix and the owner: category pages short of 5 reviewed products, product pages waiting for a third review, products with no reviews, and pricing pages out of search because prices weren't checked in 90 days. "Check again now" works them out again.
   - Redirects (301): every product address that changed, old to new. Crawling: sitemaps, the paths robots.txt blocks, canonical, hreflang (en-IN and x-default), llms.txt.
   - Not built: clicks, positions, tracked searches and Core Web Vitals from Google, which need Google Search Console connected by the founder; adding redirects by hand; assigning an issue to a person.
+- [x] Email templates (A06), 2026-12-26: desk `/emails`, under Control, for support, trust leads and admins. Every email by group with who gets it, when it goes and its stage (Live means a real action sends it today), and `/emails/{id}` with the subject and the words filled in with the sample values.
+  - Not built: editing templates on the desk with versions. The words live in the code, so a change is reviewed and tested like any other change; the desk shows exactly what the code sends.
 
 ## Module wiring plan (no import cycles)
 
