@@ -12,6 +12,8 @@ import { render } from '../../views/render';
 import { fileLockAppeal, type LockState, lockStateOf } from './appeals';
 import { type Audience, checkName, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, validateDetails } from './domain';
 import { pendingEmailChange } from './email-change';
+import { browserTag, endPendingFor, startPending, twoStepSince, twoStepView } from './two-step';
+import { TWO_STEP, TWO_STEP_MSG } from './two-step-domain';
 import * as svc from './service';
 import { passkeyList } from './passkeys';
 import * as pw from './passwords';
@@ -27,6 +29,10 @@ const CHAL = 'nv_chal';
 const KNOWN = 'nv_known';
 const HINT = 'nv_signed_in';
 const FLASH = 'nv_flash';
+/** A sign-in waiting for its second step (J08). */
+export const PENDING = 'nv_2step';
+/** Browsers that gave an account's second step, as keyed tags; a sign-in there isn't asked again (J08). */
+const TRUSTED = 'nv_2sb';
 
 const FLASHES: Record<string, string> = {
   notes_read: 'All marked as read.',
@@ -43,6 +49,7 @@ const FLASHES: Record<string, string> = {
   passkey_not_added: 'That passkey wasn’t added: it’s already saved, or you have the most passkeys allowed.',
   passkey_removed: 'Passkey removed. We emailed you to confirm.',
   passkey_gone: 'That passkey was already removed.',
+  passkey_last: TWO_STEP_MSG.lastPasskey,
   email_move_asked: 'New address confirmed. The move waits, and we emailed your current address a link to cancel it.',
   email_move_cancelled: 'Move cancelled. Your account stays on its current email, and we emailed both addresses.',
   email_move_none: 'No move was waiting.',
@@ -140,18 +147,59 @@ export async function signInWithCode(c: Ctx, email: string, nextPath: string): P
   return c.redirect('/signin/code', 303);
 }
 
+type SignedInResult = { userId: string; needsDetails: boolean; nextPath: string | null; audience: Audience };
+
+const trustedTags = (c: Ctx) => (readCookie(c, TRUSTED) ?? '').split('.').filter((t) => /^[0-9a-f]{16}$/.test(t));
+
+/** True when the account has two-step sign-in on and this browser hasn't given its second step since it was turned on. */
+async function needsSecondStep(c: Ctx, userId: string): Promise<boolean> {
+  const since = await twoStepSince(c.var.deps.db, userId);
+  return !!since && !trustedTags(c).includes(await browserTag(c.var.deps, userId, since));
+}
+
+/** Remembers that this browser gave the account's second step, so the next sign-in here isn't asked again. */
+export async function rememberTwoStep(c: Ctx, userId: string): Promise<void> {
+  const since = await twoStepSince(c.var.deps.db, userId);
+  if (!since) return;
+  const tag = await browserTag(c.var.deps, userId, since);
+  putCookie(c, TRUSTED, [tag, ...trustedTags(c).filter((t) => t !== tag)].slice(0, 5).join('.'), { maxAgeSec: TWO_STEP.rememberDays * 86400 });
+}
+
+async function deviceOf(c: Ctx, userId: string): Promise<{ tag: string; known: string[]; newDevice: boolean }> {
+  const tag = await svc.deviceTag(c.var.deps, userId);
+  const known = (readCookie(c, KNOWN) ?? '').split('.').filter((t) => /^[0-9a-f]{12}$/.test(t));
+  return { tag, known, newDevice: !known.includes(tag) };
+}
+
 /**
- * The end of every sign-in, by code or password: a fresh session, the new-browser email (A02), then the page the
- * person was going to, or the new-account details first.
+ * The end of every sign-in, by code, password or passkey. With two-step sign-in on (J08), a browser that hasn't given
+ * the second step gives it first, and no session exists until it does. A passkey is two steps already.
  */
-export async function finishSignIn(c: Ctx, result: { userId: string; needsDetails: boolean; nextPath: string | null; audience: Audience }): Promise<Response> {
+export async function finishSignIn(c: Ctx, result: SignedInResult, o: { passkey?: boolean } = {}): Promise<Response> {
+  const deps = c.var.deps;
+  if (o.passkey) {
+    await endPendingFor(deps.db, result.userId);
+    dropCookie(c, PENDING);
+  } else if (!result.needsDetails && (await needsSecondStep(c, result.userId))) {
+    const token = await startPending(deps, { userId: result.userId, audience: result.audience, nextPath: result.nextPath });
+    putCookie(c, PENDING, token, { maxAgeSec: TWO_STEP.pendingMin * 60 });
+    dropCookie(c, CHAL);
+    const next = safeNextPath(result.nextPath, '');
+    return c.redirect(`/signin/second-step${next ? `?next=${encodeURIComponent(next)}` : ''}`, 303);
+  }
+  return completeSignIn(c, result, { secondStep: !!o.passkey });
+}
+
+/**
+ * A fresh session, the new-browser email (A02), then the page the person was going to, or the new-account details
+ * first. `secondStep` says the sign-in included one: a passkey, an app code or a backup code.
+ */
+export async function completeSignIn(c: Ctx, result: SignedInResult, o: { secondStep: boolean }): Promise<Response> {
   const deps = c.var.deps;
   const old = readCookie(c, SID);
   if (old) await svc.endSession(deps, old);
-  const tag = await svc.deviceTag(deps, result.userId);
-  const known = (readCookie(c, KNOWN) ?? '').split('.').filter((t) => /^[0-9a-f]{12}$/.test(t));
-  const newDevice = !known.includes(tag);
-  const token = await svc.startSession(deps, result.userId, { ipPrefix: ipPrefix(clientIp(c)), userAgent: c.req.header('user-agent') ?? '', newDevice });
+  const { tag, known, newDevice } = await deviceOf(c, result.userId);
+  const token = await svc.startSession(deps, result.userId, { ipPrefix: ipPrefix(clientIp(c)), userAgent: c.req.header('user-agent') ?? '', newDevice, secondStep: o.secondStep });
   putCookie(c, SID, token, { maxAgeSec: SESSION_DAYS * 86400 });
   if (newDevice) {
     // A first sign-in makes the account, so there is no one to warn yet.
@@ -351,18 +399,19 @@ export function identityRoutes() {
 
   r.get('/account', requireViewer(), async (c) => {
     const v = c.var.viewer!;
-    const [sessions, emails, passwordSetAt, passkeys, emailChange, unread] = await Promise.all([
+    const [sessions, emails, passwordSetAt, passkeys, emailChange, unread, twoStep] = await Promise.all([
       svc.listMySessions(c.var.deps, v.id),
       svc.emailChoices(c.var.deps, v.id),
       pw.passwordSetAt(c.var.deps, v.id),
       passkeyList(c.var.deps, v.id),
       pendingEmailChange(c.var.deps, v.id),
       unreadNotes(c.var.deps.db, v.id),
+      twoStepView(c.var.deps, v.id),
     ]);
     return render(
       c,
       { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account', passkeys: true },
-      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} passkeys={passkeys} emailChange={emailChange} unread={unread} flash={takeFlash(c)} csrf={csrfToken(c)} />,
+      <AccountPage viewer={v} sessions={sessions} emails={emails} profileName={svc.profileNameOf(v)} passwordSetAt={passwordSetAt} passkeys={passkeys} twoStep={twoStep} emailChange={emailChange} unread={unread} flash={takeFlash(c)} csrf={csrfToken(c)} />,
     );
   });
 
@@ -455,7 +504,7 @@ export function identityRoutes() {
     const done = await svc.secureAccount(c.var.deps, found.userId);
     dropCookie(c, SID);
     dropHint(c);
-    return render(c, SECURE_META, <SecurePage token="" csrf="" done={done.count} removed={svc.removedWords(done.password, done.passkeys)} />);
+    return render(c, SECURE_META, <SecurePage token="" csrf="" done={done.count} removed={svc.removedWords(done.password, done.passkeys, done.twoStep)} />);
   });
 
   r.get('/account/this-was-me', (c) => render(c, { title: 'Thanks for checking | NaiView', robots: 'noindex, nofollow' }, <ThisWasMePage />));

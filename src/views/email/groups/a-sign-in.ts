@@ -286,51 +286,54 @@ const A16 = define({
 });
 
 const A17 = define({
-  ...row('A17', 'Two-step sign-in on', 'Later', 'Account holder', 'An authenticator app is added'),
-  sample: SEEN,
+  ...row('A17', 'Two-step sign-in on', 'Now', 'Account holder', 'An authenticator app or passkeys become the second step'),
+  sample: { ...SECURE, method: 'app' as 'app' | 'passkey' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'Two-step sign-in is on for your NaiView account',
-    preheader: 'Your password now needs a code from your app too.',
+    preheader: v.method === 'app' ? 'A new device now needs a code from your app too.' : 'A new device now needs your passkey too.',
     blocks: [
       { kind: 'h', text: 'Two-step sign-in is on' },
-      { kind: 'p', text: md`Hi ${v.firstName}, from now on, signing in with your password also asks for a code from your authenticator app.` },
+      {
+        kind: 'p',
+        text: md`Hi ${v.firstName}, from now on, signing in on a new device with an email code or your password also asks for ${v.method === 'app' ? 'a code from your authenticator app' : 'your passkey'}.`,
+      },
       seen(v),
       { kind: 'small', text: 'Keep your backup codes somewhere safe. Each one works once if you lose your phone.' },
-      ...notYou(ctx, 'turn it on'),
+      ...notYou(ctx, 'turn it on', v.securePath),
     ],
   }),
 });
 
 const A18 = define({
-  ...row('A18', 'Two-step sign-in off', 'Later', 'Account holder', 'The authenticator app is removed'),
-  sample: SEEN,
+  ...row('A18', 'Two-step sign-in off', 'Now', 'Account holder', 'Two-step sign-in is turned off'),
+  sample: SECURE,
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'Two-step sign-in is off for your NaiView account',
-    preheader: 'Your password alone now signs you in.',
+    preheader: 'An email code or your password alone now signs you in.',
     blocks: [
       { kind: 'h', text: 'Two-step sign-in is off' },
-      { kind: 'p', text: md`Hi ${v.firstName}, your authenticator app was removed. Signing in with your password no longer asks for a second code.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, two-step sign-in was turned off. Signing in on a new device needs only an email code or your password again, and your backup codes no longer work.` },
       seen(v),
-      ...notYou(ctx, 'turn it off'),
+      ...notYou(ctx, 'turn it off', v.securePath),
     ],
   }),
 });
 
 const A19 = define({
-  ...row('A19', 'Backup code used', 'Later', 'Account holder', 'A backup code signs in; how many are left'),
-  sample: { ...SEEN, left: 2 },
+  ...row('A19', 'Backup code used', 'Now', 'Account holder', 'A backup code is used; how many are left'),
+  sample: { ...SECURE, left: 2 },
   build: (v, ctx) => ({
     stream: 'security',
-    subject: 'A backup code was used to sign in to NaiView',
+    subject: 'A backup code was used on your NaiView account',
     preheader: `You have ${plural(v.left, 'backup code')} left.`,
     blocks: [
       { kind: 'h', text: 'A backup code was used' },
-      { kind: 'p', text: md`Hi ${v.firstName}, someone signed in to your account with a backup code. You have ${plural(v.left, 'code')} left.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, one of your backup codes was used as the second step. You have ${plural(v.left, 'code')} left.` },
       seen(v),
       { kind: 'button', label: 'Make new backup codes', href: at(ctx.siteUrl, '/account/two-step') },
-      ...notYou(ctx, 'sign in'),
+      ...notYou(ctx, 'use it', v.securePath),
     ],
   }),
 });

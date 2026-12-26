@@ -1,6 +1,6 @@
 /**
  * Every persona's journey through Selenium, in a second engine next to Playwright's Chrome:
- * buyer, reviewer, password, voter, shortlist, reporter, scam check, grievance, help, privacy, email change, invites and their message, business owner (dashboard, insights, visits, print kit,
+ * buyer, reviewer, password, two-step sign-in, voter, shortlist, reporter, scam check, grievance, help, privacy, email change, invites and their message, business owner (dashboard, insights, visits, print kit,
  * rating badge, reviews widget, review links),
  * claim, business team, invited customer,
  * and (in Chrome, which has virtual passkeys) the staff desk publishing the review, fraud-signal clusters and trust rules, and a locked member appealing.
@@ -11,6 +11,7 @@
  * It seeds its own server on port 8801 in .data/selenium, so it never touches your dev data.
  */
 import { spawn, execSync } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Builder, By, Key } from 'selenium-webdriver';
@@ -32,6 +33,18 @@ async function paceCodeTries() {
   tries.push(minute());
 }
 
+// The code an authenticator app would show now for a base32 key (RFC 6238), so the robot can stand in for the phone.
+function appCode(key, offset = 0) {
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const ch of key.replace(/\s/g, '')) bits += A.indexOf(ch).toString(2).padStart(5, '0');
+  const secret = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + offset));
+  const mac = createHmac('sha1', secret).update(msg).digest();
+  const o = mac[19] & 15;
+  return String((mac.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
 const env = { ...process.env, PGLITE_DIR: `${DATA}/pg`, PORT: String(PORT), MAIL_LOG: LOG, LOG_LEVEL: 'warn' };
 
 rmSync(DATA, { recursive: true, force: true });
@@ -291,6 +304,25 @@ async function journeys(name) {
     await type('#f-email', email); await type('#f-password', 'not the right password here'); await button('Sign in');
     await see('That email and password don’t match.', 'a wrong password is refused');
     await type('#f-password', secret); await button('Sign in'); await at(/\/account$/, 'the password signs in');
+    await signOut();
+
+    part = 'two-step';
+    // By password: every persona shares one connection, which may ask for only 20 email codes an hour.
+    const withPassword = async () => { await d.get(O + '/signin/password'); await type('#f-email', email); await type('#f-password', secret); await button('Sign in'); };
+    await withPassword(); await at(/\/account$/, 'signed in for two-step'); await d.get(O + '/account'); await link('Turn on two-step sign-in'); await at(/\/account\/two-step$/, 'the checkup opens two-step sign-in'); await sound('two-step page');
+    await pick('method', 'app'); await button('Continue'); await at(/\/account\/two-step\/app$/, 'the app page'); await sound('two-step app page');
+    const appKey = await (await $('main code')).getText();
+    await type('#f-code', appCode(appKey)); await button('Check the code'); await at(/\/account\/two-step\/codes$/, 'the app code is taken'); await sound('backup codes page');
+    const backups = await d.executeScript(`return [...document.querySelectorAll('ol.steps-list code')].map((c) => c.textContent.trim())`);
+    check('10 backup codes are shown', backups.length === 10, backups.length);
+    n = mails().length;
+    await click('#f-saved'); await button('Turn on two-step sign-in'); await see('Two-step sign-in is on.', 'two-step sign-in turns on');
+    check('and A17 follows', (await mailTo(email, n, /two-step sign-in is now on|Two-step sign-in is on/i)).kind === 'A17');
+    await signOut();
+    await withPassword(); await at(/\/signin\/second-step/, 'a new browser is asked for the second step after the password'); await sound('second step page');
+    await type('#f-code', backups[0]); await button('Continue'); await at(/\/account$/, 'a backup code gives it');
+    await d.get(O + '/account/two-step'); await link('Turn off two-step sign-in'); await at(/\/account\/two-step\/check\?do=off$/, 'turning it off asks again'); await sound('confirm it’s you page');
+    await type('#f-code', backups[1]); await button('Continue'); await see('Two-step sign-in is off.', 'two-step sign-in turns off');
     await signOut();
 
     if (name === 'chrome') {

@@ -10,6 +10,8 @@ import * as pk from './passkeys';
 import type { Where } from './passwords';
 import { finishSignIn, requireViewer, setFlash } from './routes';
 import { confirmationView, resendConfirmation, useConfirmation } from './service';
+import { markSecondStep, twoStepView } from './two-step';
+import { askSecondStep, doAct, readAct } from './two-step-routes';
 import { ConfirmPage, PasskeySignInPage } from './views';
 
 /** Which challenge this browser is answering. Strict: it never leaves with a request from another site. */
@@ -51,7 +53,7 @@ export function passkeyRoutes() {
     const result = await pk.signInWithPasskey(c.var.deps, challengeId, body.response, ipPrefix(clientIp(c)));
     if (result.kind === 'error') return c.json({ error: result.message }, 400);
     const next = typeof body.next === 'string' ? body.next : null;
-    const done = await finishSignIn(c, { userId: result.userId, needsDetails: result.needsDetails, nextPath: next, audience: audienceOf(c.req.query('as')) });
+    const done = await finishSignIn(c, { userId: result.userId, needsDetails: result.needsDetails, nextPath: next, audience: audienceOf(c.req.query('as')) }, { passkey: true });
     return c.json({ next: done.headers.get('location') ?? '/account' });
   });
 
@@ -127,9 +129,34 @@ export function passkeyRoutes() {
 
   r.post('/account/passkeys/:id/remove', requireViewer(), async (c) => {
     const id = c.req.param('id');
-    const gone = isId(id) && (await pk.removePasskey(c.var.deps, c.var.viewer!, id, where(c)));
-    setFlash(c, gone ? 'passkey_removed' : 'passkey_gone');
+    if (!isId(id)) {
+      setFlash(c, 'passkey_gone');
+      return c.redirect('/account#passkeys', 303);
+    }
+    // With two-step sign-in on, removing a passkey needs the second step just before (section 58).
+    const view = await twoStepView(c.var.deps, c.var.viewer!.id);
+    if (view.on && view.method === 'passkey' && view.passkeys <= 1) {
+      setFlash(c, 'passkey_last');
+      return c.redirect('/account#passkeys', 303);
+    }
+    if (view.on) return askSecondStep(c, `passkey:${id}`);
+    setFlash(c, (await pk.removePasskey(c.var.deps, c.var.viewer!, id, where(c))) ? 'passkey_removed' : 'passkey_gone');
     return c.redirect('/account#passkeys', 303);
+  });
+
+  // Confirm it's you with a passkey of this account, then make the one change asked for.
+  r.post('/account/two-step/passkey', requireViewer(), async (c) => {
+    const act = readAct(c.req.query('do'));
+    if (!act) return c.json({ error: 'Something went wrong. Go back and try again.' }, 400);
+    const challengeId = readCookie(c, CHALLENGE);
+    if (!challengeId || !isId(challengeId)) return c.json({ error: 'That took too long. Try again.' }, 400);
+    dropCookie(c, CHALLENGE);
+    const viewer = c.var.viewer!;
+    const result = await pk.signInWithPasskey(c.var.deps, challengeId, (await jsonBody(c)).response, ipPrefix(clientIp(c)));
+    if (result.kind === 'error') return c.json({ error: result.message }, 400);
+    if (result.userId !== viewer.id) return c.json({ error: 'That passkey is on another account. Use one of yours.' }, 400);
+    await markSecondStep(c.var.deps.db, viewer.sessionId, c.var.deps.now());
+    return c.json({ next: await doAct(c, act) });
   });
 
   return r;

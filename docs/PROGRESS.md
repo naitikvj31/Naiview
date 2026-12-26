@@ -701,6 +701,15 @@ Sources of truth:
   - The transparency report counts reviews hidden in India apart from ones removed. The privacy notice says a notice from India's government hides a review only in India.
   - Not built: lifting a hide when an order ends (do it with a new legal request and a developer for now), and hiding in a country other than India.
   - Checks: 1,105 tests, 614 browser tests (311 desktop, 303 phone; the notifications test timed out on the phone under load and passed when run again), Selenium Firefox 516 and Chrome 641, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB. Worker 880.0 KiB gzip.
+- [x] Two-step sign-in for every account (J08, part 1), 2026-12-26.
+  - Account → Two-step sign-in: a passkey (recommended) or an authenticator app (QR code or typed key, proved with one code), then 10 backup codes to save (shown as K7Q2-9TMB, downloadable as a text file). No text messages: a SIM swap can redirect them.
+  - After an email code or a password, a browser that hasn't given the second step since it was turned on gives it before any session exists. The waiting sign-in lasts 10 minutes and 10 tries. "Don't ask again on this browser for 90 days" is ticked by default; the browser that turned it on is remembered. A passkey sign-in counts as both steps.
+  - App codes: 6 digits, one step either side for clock drift, each step used once. 5 wrong in a row pause app codes for 15 minutes; backup codes and passkeys still work. Backup codes: 10 tries an hour, each works once, stored only as hashes.
+  - Confirm it's you (section 58): turning it off, making new backup codes and removing a passkey each ask for the second step just before, and it counts for that one change only. The last passkey can't be removed while passkeys are the second step. New codes replace the old only once saved, and unsaved ones expire after 15 minutes.
+  - Emails A17 (on), A18 (off) and A19 (a backup code used, with how many are left), each with a notification. "Secure my account" turns it off too, and A03 says so. The security checkup shows it; the data download shows it without the secret or the codes; the privacy notice and security page explain it.
+  - Found by the browser test: the site script kept only digits in every code box, which broke backup codes. Now only digits-only boxes are filtered.
+  - Not built yet (part 2): business owners must turn it on within 7 days; team changes and removal requests need a recent second step.
+  - Checks: 1,132 tests (106 files), 616 browser tests (312 desktop, 304 phone), Selenium Firefox 547 and Chrome 672 (two-step added to both), Lighthouse 22 of 22 at 100 with the product page at 209.4 KB and script 16.3 KB. Worker 891.1 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

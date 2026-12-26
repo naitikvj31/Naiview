@@ -1,7 +1,7 @@
 /** Identity's database access. Only this module touches the identity schema. */
-import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { confirmations, emailChanges, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, sessions, users } from './tables';
+import { backupCodes, confirmations, emailChanges, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, pendingSignIns, sessions, twoStep, users } from './tables';
 
 export type UserRow = typeof users.$inferSelect;
 export type LoginCodeRow = typeof loginCodes.$inferSelect;
@@ -460,4 +460,31 @@ export async function dueEmailChanges(db: Db, now: Date, limit: number): Promise
 
 export async function deleteEndedEmailChanges(db: Db, before: Date): Promise<number> {
   return (await db.delete(emailChanges).where(and(isNotNull(emailChanges.endedAt), lt(emailChanges.endedAt, before))).returning({ id: emailChanges.id })).length;
+}
+
+/** Two-step sign-in's rows for one account (J08): the method and the backup codes. True if it was on. */
+export async function deleteTwoStepOf(db: Db, userId: string): Promise<boolean> {
+  const gone = await db.delete(twoStep).where(eq(twoStep.userId, userId)).returning({ onAt: twoStep.onAt });
+  await db.delete(backupCodes).where(eq(backupCodes.userId, userId));
+  return !!gone[0]?.onAt;
+}
+
+/** Sign-ins that waited too long for their second step, and two-step setups or new codes left since `setupBefore`. */
+export async function deleteStaleTwoStep(db: Db, now: Date, setupBefore: Date): Promise<number> {
+  const pending = await db.delete(pendingSignIns).where(lt(pendingSignIns.expiresAt, now)).returning({ id: pendingSignIns.id });
+  const setups = await db.delete(twoStep).where(and(isNull(twoStep.onAt), lt(twoStep.createdAt, setupBefore))).returning({ id: twoStep.userId });
+  const codes = await db
+    .update(twoStep)
+    .set({ newCodesEnc: null, newCodesAt: null })
+    .where(and(isNotNull(twoStep.onAt), lt(twoStep.newCodesAt, setupBefore)))
+    .returning({ id: twoStep.userId });
+  return pending.length + setups.length + codes.length;
+}
+
+/** Two-step sign-in as the data download shows it: never the secret or the codes. Null when it's off. */
+export async function twoStepOf(db: Db, userId: string): Promise<{ onAt: Date; method: 'app' | 'passkey'; codesLeft: number } | null> {
+  const [row] = await db.select({ onAt: twoStep.onAt, method: twoStep.method }).from(twoStep).where(eq(twoStep.userId, userId)).limit(1);
+  if (!row?.onAt) return null;
+  const [n] = await db.select({ n: count() }).from(backupCodes).where(and(eq(backupCodes.userId, userId), isNull(backupCodes.usedAt)));
+  return { onAt: row.onAt, method: row.method, codesLeft: n?.n ?? 0 };
 }

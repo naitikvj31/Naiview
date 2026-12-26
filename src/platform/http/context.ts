@@ -21,6 +21,8 @@ export interface Viewer {
   deleteAt: Date | null;
   /** The public profile's address, when the person turned it on (B07). */
   profileHandle: string | null;
+  /** When this session last gave a second step: a passkey, an app code or a backup code (J08). */
+  secondStepAt: Date | null;
 }
 
 /** A NaiView team member signed in to the staff desk. Filled by the staff module. */

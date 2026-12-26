@@ -110,6 +110,7 @@ export function pageRoutes() {
           <li>Sign-in uses one-time codes, a password of at least 15 characters that we store only as an Argon2id hash and check against known leaks, or a passkey. NaiView staff use passkeys only.</li>
           <li>Downloading your data, deleting your account, adding a first password or adding a passkey needs a fresh code from your inbox, even when you’re signed in.</li>
           <li>When someone signs in to your account from a new browser, we email you, with a link that signs out every device.</li>
+          <li>You can turn on two-step sign-in, with a passkey or an authenticator app, plus 10 backup codes. A new browser then needs it after the email code or password, and turning it off or removing a passkey asks for it again.</li>
           <li>Emails and proof files are stored encrypted; session tokens are stored only as secure hashes.</li>
           <li>All traffic uses HTTPS. Pages block inline scripts with a strict content policy.</li>
           <li>Certifications such as ISO 27001 and SOC 2 are planned, not yet held.</li>
@@ -132,6 +133,7 @@ export function pageRoutes() {
           <li>Your email, to sign you in. Stored encrypted.</li>
           <li>If you add a password: only a scrambled version of it (Argon2id), which nobody at NaiView can read. To check a new password isn’t in a known data leak, we send Have I Been Pwned the first 5 characters of another scrambled version; the password itself never leaves NaiView.</li>
           <li>If you add a passkey: its public key, the browser and device it was made on, and when it was added and last used. Your fingerprint, face and screen lock stay on your device; we never see them.</li>
+          <li>If you turn on two-step sign-in: the authenticator app’s secret, stored encrypted, and your backup codes, stored only as secure hashes. Both go when you turn it off.</li>
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
           <li>Earlier versions of a review you edit. Only you and our moderators see them.</li>
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
@@ -159,7 +161,7 @@ export function pageRoutes() {
         <p class="p">We share your data only with police or a court that sends a valid order, and only what it asks for. Two people on our legal desk check each order first. A notice from India’s government hides a review only in India; people elsewhere still see it. If a court or the government orders a review down or hidden, we tell its writer how to contest it, unless the order forbids telling them.</p>
         <h2 class="h2">How long we keep it</h2>
         <ul class="list">
-          <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day. Passkey requests: about an hour after they expire.</li>
+          <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day. Passkey requests: about an hour after they expire. A sign-in waiting for its second step: 10 minutes. A two-step setup you didn’t finish: a day.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
           <li>Notifications in your account: 6 months.</li>
           <li>Legal requests, with the review numbers they name: 3 years after we answer.</li>

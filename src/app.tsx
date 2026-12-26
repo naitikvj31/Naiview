@@ -12,7 +12,7 @@ import { listingById, sweepDeclinedDrafts } from './modules/catalog';
 import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats, sweepTrustMaps } from './modules/discovery';
-import { emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, sweepIdentity, withViewer } from './modules/identity';
+import { emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
 import { helpRoutes, sweepHelp } from './modules/help';
@@ -234,6 +234,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', identityRoutes());
   app.route('/', passwordRoutes());
   app.route('/', passkeyRoutes());
+  app.route('/', twoStepRoutes());
   app.route('/', emailChangeRoutes());
   app.route('/', supportRoutes());
   app.route('/', privacyRoutes());

@@ -159,7 +159,7 @@ export async function verifyCode(deps: Deps, challenge: string, code: string): P
 }
 
 /** Creates a session and returns the raw token for the cookie. Only its hash is stored. */
-export async function startSession(deps: Deps, userId: string, meta: { ipPrefix: string; userAgent: string; newDevice?: boolean }): Promise<string> {
+export async function startSession(deps: Deps, userId: string, meta: { ipPrefix: string; userAgent: string; newDevice?: boolean; secondStep?: boolean }): Promise<string> {
   const now = deps.now();
   const token = randomToken(32);
   await deps.db.transaction(async (tx) => {
@@ -173,6 +173,7 @@ export async function startSession(deps: Deps, userId: string, meta: { ipPrefix:
       ipPrefixHash: await deps.keys.hash('ip-prefix', meta.ipPrefix),
       userAgent: summariseAgent(meta.userAgent),
       newDevice: meta.newDevice ?? false,
+      secondStepAt: meta.secondStep ? now : null,
     });
     await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.started', target: `user:${userId}` }, now);
   });
@@ -207,6 +208,7 @@ export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer
     companyName: user.companyName,
     deleteAt: user.deleteAt,
     profileHandle: user.profileHandle,
+    secondStepAt: session.secondStepAt,
   };
 }
 
@@ -285,17 +287,19 @@ export async function readSecureToken(deps: Pick<Deps, 'keys' | 'now'>, token: s
  * Signs out every device and removes the password and every passkey: someone who got into the inbox for a moment could
  * have added either, and both outlast the inbox. Email codes still work, so the owner signs back in with one.
  */
-export async function secureAccount(deps: Deps, userId: string): Promise<{ count: number; password: boolean; passkeys: number }> {
+export async function secureAccount(deps: Deps, userId: string): Promise<{ count: number; password: boolean; passkeys: number; twoStep: boolean }> {
   const now = deps.now();
   return deps.db.transaction(async (tx) => {
     const count = await repo.revokeAllSessions(tx, userId, now);
     const password = !!(await repo.findUserById(tx, userId))?.passwordHash;
     if (password) await repo.updateUser(tx, userId, { passwordHash: null, passwordSetAt: null, updatedAt: now });
     const passkeys = await repo.deletePasskeysOf(tx, userId);
+    // Someone who got in may have added their own authenticator app; the owner turns two-step on again afterwards.
+    const twoStep = await repo.deleteTwoStepOf(tx, userId);
     await dropOpenEmailChange(tx, userId, now, 'secured', { id: userId, kind: 'user' });
-    await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.secured', target: `user:${userId}`, detail: { count, password, passkeys } }, now);
-    await emit(tx, 'account.secured', { userId, count, password, passkeys, at: now.toISOString() }, now);
-    return { count, password, passkeys };
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'session.secured', target: `user:${userId}`, detail: { count, password, passkeys, twoStep } }, now);
+    await emit(tx, 'account.secured', { userId, count, password, passkeys, twoStep, at: now.toISOString() }, now);
+    return { count, password, passkeys, twoStep };
   });
 }
 
@@ -312,9 +316,10 @@ export async function dropOpenEmailChange(tx: Deps['db'], userId: string, now: D
 }
 
 /** “your password and 2 passkeys”, or '' when nothing was removed. */
-export function removedWords(password: boolean, passkeys: number): string {
+export function removedWords(password: boolean, passkeys: number, twoStep = false): string {
   const keys = passkeys ? `${passkeys} ${passkeys === 1 ? 'passkey' : 'passkeys'}` : '';
-  return [password ? 'your password' : '', keys].filter(Boolean).join(' and ');
+  const parts = [password ? 'your password' : '', keys, twoStep ? 'two-step sign-in' : ''].filter(Boolean);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
 }
 
 const REGION = new Intl.DisplayNames('en', { type: 'region' });
@@ -394,7 +399,7 @@ export const identityEmailHandlers: Record<string, (deps: Deps, p: Record<string
   },
   'account.secured': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));
-    if (to) await sendEmail(deps, to.email, 'A03', { firstName: to.firstName, when: emailDate(new Date(String(p.at))), count: Number(p.count), removed: removedWords(p.password === true, Number(p.passkeys ?? 0)) });
+    if (to) await sendEmail(deps, to.email, 'A03', { firstName: to.firstName, when: emailDate(new Date(String(p.at))), count: Number(p.count), removed: removedWords(p.password === true, Number(p.passkeys ?? 0), p.twoStep === true) });
   },
   'account.signed_out_elsewhere': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));
@@ -420,7 +425,18 @@ export function summariseAgent(ua: string): string {
 /** Deletes finished sign-in records (hourly housekeeping). Returns how many of each went. */
 export async function sweepIdentity(
   deps: Deps,
-): Promise<{ codes: number; pauses: number; sessions: number; confirmations: number; passwordLinks: number; passwordFails: number; lockAppeals: number; passkeyChallenges: number; notifications: number }> {
+): Promise<{
+  codes: number;
+  pauses: number;
+  sessions: number;
+  confirmations: number;
+  passwordLinks: number;
+  passwordFails: number;
+  lockAppeals: number;
+  passkeyChallenges: number;
+  notifications: number;
+  twoStep: number;
+}> {
   const now = deps.now().getTime();
   const grace = new Date(now - RETENTION.spentCodeGraceMin * MIN);
   const codes = await repo.deleteSpentCodes(deps.db, grace);
@@ -431,7 +447,9 @@ export async function sweepIdentity(
   const lockAppeals = await sweepLockAppeals(deps.db, new Date(now));
   const passkeyChallenges = await repo.deleteOldPasskeyChallenges(deps.db, grace);
   const notifications = await sweepNotes(deps.db, new Date(now));
-  return { codes, pauses, sessions, confirmations, passwordLinks: pw.links, passwordFails: pw.fails, lockAppeals, passkeyChallenges, notifications };
+  // Sign-ins that waited too long for a second step, and two-step setups left for a day (J08).
+  const twoStep = await repo.deleteStaleTwoStep(deps.db, new Date(now), new Date(now - DAY));
+  return { codes, pauses, sessions, confirmations, passwordLinks: pw.links, passwordFails: pw.fails, lockAppeals, passkeyChallenges, notifications, twoStep };
 }
 
 // ---- Confirm it's you (section 58) ----
@@ -607,12 +625,13 @@ const HISTORY: Record<string, string> = {
 export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, userId: string) {
   const user = await repo.findUserById(deps.db, userId);
   if (!user) return null;
-  const [sessions, trail, appeals, keys, notes] = await Promise.all([
+  const [sessions, trail, appeals, keys, notes, twoStep] = await Promise.all([
     repo.allSessions(deps.db, userId),
     auditTrail(deps.db, `user:${userId}`, Object.keys(HISTORY), 1000),
     lockAppealsOf(deps.db, userId),
     repo.passkeysOf(deps.db, userId),
     allNotes(deps.db, userId),
+    repo.twoStepOf(deps.db, userId),
   ]);
   return {
     account: {
@@ -627,6 +646,8 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       deleteOn: user.deleteAt?.toISOString() ?? null,
       publicProfile: user.profileHandle ? `/reviewers/${user.profileHandle}` : null,
       passwordSet: user.passwordSetAt?.toISOString() ?? null,
+      // The app's secret and the backup codes stay out: they would let anyone holding this file sign in.
+      twoStepSignIn: twoStep ? { on: twoStep.onAt.toISOString(), secondStep: twoStep.method === 'app' ? 'Authenticator app' : 'Passkey', backupCodesLeft: twoStep.codesLeft } : null,
     },
     signIns: sessions.map((s) => ({
       device: s.userAgent ?? 'A browser',

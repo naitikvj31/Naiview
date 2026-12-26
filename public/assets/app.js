@@ -99,8 +99,8 @@
     tick();
   });
 
-  // 7. One-time code box: digits only, so pasted "123 456" works.
-  $$('input[autocomplete="one-time-code"]').forEach((input) => {
+  // 7. Digits-only code box: pasted "123 456" works. A box that also takes backup codes keeps its letters.
+  $$('input[autocomplete="one-time-code"][inputmode="numeric"]').forEach((input) => {
     input.addEventListener('input', () => {
       const digits = input.value.replace(/\D/g, '').slice(0, 6);
       if (digits !== input.value) input.value = digits;

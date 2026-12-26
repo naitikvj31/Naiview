@@ -4,6 +4,7 @@ import { emailChangeHandlers } from './email-change';
 import { passkeyEmailHandlers } from './passkeys';
 import { passwordEmailHandlers } from './passwords';
 import { identityEmailHandlers as accountHandlers } from './service';
+import { twoStepEmailHandlers } from './two-step';
 
 export { decideLockAppeal, type LockAppealLine, lockAppealByRef, lockAppealList, openLockAppealCount } from './appeals';
 export { CONFIRM, LOCK_APPEAL, OTP, PASSWORD, parseCode, SESSION_DAYS } from './domain';
@@ -18,7 +19,8 @@ export {
   markDeletion, markReminded, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
   sweepIdentity, teammates, unlockAccount, useConfirmation, type ConfirmResult,
 } from './service';
+export { twoStepRoutes } from './two-step-routes';
 export { ConfirmPage, DeleteWaiting } from './views';
 export { notify } from './notes';
 
-export const identityEmailHandlers = { ...accountHandlers, ...passwordEmailHandlers, ...passkeyEmailHandlers, ...lockEmailHandlers, ...emailChangeHandlers };
+export const identityEmailHandlers = { ...accountHandlers, ...passwordEmailHandlers, ...passkeyEmailHandlers, ...lockEmailHandlers, ...emailChangeHandlers, ...twoStepEmailHandlers };

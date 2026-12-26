@@ -2,7 +2,7 @@
 import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
-import { formatDate, formatMoment, num } from '../../platform/text';
+import { formatDate, formatMoment, num, plural } from '../../platform/text';
 import {
   Alert, Button, Card, Checkbox, Chip, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, PasskeyButton, Segmented, TextArea, TextField,
 } from '../../views/ui';
@@ -11,6 +11,7 @@ import type { LockState } from './appeals';
 import { type Audience, LOCK_APPEAL } from './domain';
 import type { NoteKind, NoteRow } from './notes';
 import type { PasskeyView } from './passkeys';
+import type { TwoStepView } from './two-step';
 
 export function AuthShell(props: { children: Child }) {
   return (
@@ -257,12 +258,15 @@ export function DetailsPage(props: { audience: Audience; values: DetailsValues; 
 }
 
 /** Security checkup (P05): what protects the account now, and the next thing to do. Only facts we hold. */
-function SecurityCheckup(props: { passkeys: number; passwordSetAt: Date | null; devices: number }) {
+function SecurityCheckup(props: { passkeys: number; passwordSetAt: Date | null; devices: number; twoStep: TwoStepView }) {
   const items: [done: boolean, text: Child][] = [
     [true, 'Your email is confirmed. Every sign-in code and security email goes there.'],
     props.passkeys
       ? [true, `${props.passkeys === 1 ? 'A passkey is' : `${props.passkeys} passkeys are`} set up. Passkeys can’t be phished.`]
       : [false, <>No passkey yet. <a href="#passkeys">Add one</a>: it signs you in with your fingerprint, face or screen lock, and can’t be phished.</>],
+    props.twoStep.on
+      ? [true, <><a href="/account/two-step">Two-step sign-in</a> is on. {plural(props.twoStep.codesLeft, 'backup code')} left.</>]
+      : [false, <><a href="/account/two-step">Turn on two-step sign-in</a>: a new device then needs your passkey or an app code too.</>],
     props.passwordSetAt
       ? [true, `Password set on ${formatDate(props.passwordSetAt)}. Changing it signs out your other devices.`]
       : [true, 'No password, so there is none to steal. You sign in with an email code or a passkey.'],
@@ -296,6 +300,7 @@ export function AccountPage(props: {
   profileName: string;
   passwordSetAt: Date | null;
   passkeys: PasskeyView[];
+  twoStep: TwoStepView;
   /** A move to a new email that is waiting (A09). */
   emailChange: { newMasked: string; dueAt: Date } | null;
   /** Notifications not read yet (R05). */
@@ -465,7 +470,7 @@ export function AccountPage(props: {
           </Card>
         </div>
         <div class="side">
-          <SecurityCheckup passkeys={props.passkeys.length} passwordSetAt={props.passwordSetAt} devices={props.sessions.length} />
+          <SecurityCheckup passkeys={props.passkeys.length} passwordSetAt={props.passwordSetAt} devices={props.sessions.length} twoStep={props.twoStep} />
           <Card>
             <h2 class="h2">Your activity</h2>
             <LinkButton href="/account/notifications" kind="secondary" icon="info" block>

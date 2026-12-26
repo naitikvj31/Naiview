@@ -110,6 +110,8 @@ export const sessions = identity.table(
     userAgent: text('user_agent'),
     /** The first sign-in to this account from this browser. A change of email asked from it waits longer. */
     newDevice: boolean('new_device').notNull().default(false),
+    /** When this session last gave a second step (J08): a passkey, an app code or a backup code. */
+    secondStepAt: ts('second_step_at'),
   },
   (t) => [index('sessions_user_idx').on(t.userId)],
 );
@@ -301,4 +303,65 @@ export const notifications = identity.table(
     index('notifications_user_idx').on(t.userId, t.createdAt),
     index('notifications_created_idx').on(t.createdAt),
   ],
+);
+
+/**
+ * Two-step sign-in (J08): a second step after an email code or password on a browser the account hasn't used. The
+ * second step is a passkey or a code from an authenticator app. The app's secret is encrypted; a code works once.
+ */
+export const twoStep = identity.table(
+  'two_step',
+  {
+    userId: uuid('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    method: text('method').notNull().$type<'app' | 'passkey'>(),
+    /** The authenticator app's secret, encrypted. Null for the passkey method. */
+    secretEnc: text('secret_enc'),
+    /** The last 30-second step an app code was taken for, so the same code can't be used twice. */
+    lastStep: bigint('last_step', { mode: 'number' }).notNull().default(0),
+    wrongCodes: smallint('wrong_codes').notNull().default(0),
+    /** App codes pause after 5 wrong in a row; passkeys and backup codes still work. */
+    pausedUntil: ts('paused_until'),
+    /** New backup codes, encrypted, only while they are shown: at the end of setup, or replacing the old ones. */
+    newCodesEnc: text('new_codes_enc'),
+    newCodesAt: ts('new_codes_at'),
+    /** Null while being set up. */
+    onAt: ts('on_at'),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [check('two_step_method_ck', sql`${t.method} in ('app','passkey')`), index('two_step_setup_idx').on(t.createdAt).where(sql`${t.onAt} is null`)],
+);
+
+/** Ten backup codes per account, each usable once. Only their hashes are kept. */
+export const backupCodes = identity.table(
+  'backup_codes',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull().unique(),
+    usedAt: ts('used_at'),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [index('backup_codes_user_idx').on(t.userId)],
+);
+
+/** A sign-in that passed its first step and waits for the second. No session exists until the second step is given. */
+export const pendingSignIns = identity.table(
+  'pending_sign_ins',
+  {
+    id: uuid('id').primaryKey(),
+    tokenHash: text('token_hash').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    audience: text('audience').notNull(),
+    nextPath: text('next_path'),
+    tries: smallint('tries').notNull().default(0),
+    createdAt: ts('created_at').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+  },
+  (t) => [index('pending_sign_ins_expiry_idx').on(t.expiresAt)],
 );
