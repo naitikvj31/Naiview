@@ -52,6 +52,10 @@ describe('fraud-signal clusters', () => {
     const page = await (await mod.get(PAGE)).text();
     expect(page).toContain('Cluster N-FFFFFF');
     expect(page).toContain('1 waiting, 2 live, 0 not published');
+    expect(page).toContain('All 3 accounts used one network');
+    expect(page).toContain('3 reviews written within 2 days');
+    expect(page).toMatch(/2 reviews of Patang CRM[,:]/);
+    expect(page).not.toContain('also used one device');
     expect(page).toContain('Senior moderators and trust leads mark a cluster normal.');
     expect(page).not.toContain('Mark normal</button>');
     expect((await mod.post(`${PAGE}/normal`, { reason: 'office', note: 'Colleagues at one office.' })).status).toBe(403);

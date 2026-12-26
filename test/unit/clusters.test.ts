@@ -1,6 +1,6 @@
 /** Fraud-signal clusters (F02): who forms one, which come first, and a note that holds until the next review. */
 import { describe, expect, it } from 'vitest';
-import { checkClusterNote, findClusters } from '../../src/modules/trust';
+import { checkClusterNote, clusterEvidence, findClusters } from '../../src/modules/trust';
 import type { SharedReview } from '../../src/modules/trust/clusters';
 
 const NET = 'a'.repeat(64);
@@ -13,7 +13,7 @@ const r = (o: Partial<SharedReview> & { author: string; listing: string; day: nu
   listingId: o.listing,
   authorId: o.author,
   displayName: o.author,
-  rating: 5,
+  rating: o.rating ?? 5,
   status: o.status ?? 'published',
   createdAt: new Date(T0 - o.day * DAY),
   ipPrefixHash: o.ipPrefixHash === undefined ? NET : o.ipPrefixHash,
@@ -21,6 +21,24 @@ const r = (o: Partial<SharedReview> & { author: string; listing: string; day: nu
 });
 
 describe('clusters', () => {
+  it('shows what the accounts also share, how close their reviews are and the stars per product (O04)', () => {
+    const rows = [
+      r({ author: 'a', listing: 'x', day: 1, deviceHash: DEV }),
+      r({ author: 'b', listing: 'x', day: 2, deviceHash: DEV }),
+      r({ author: 'c', listing: 'y', day: 3, rating: 1 }),
+    ];
+    const [c] = findClusters(rows, []);
+    expect(clusterEvidence(c!)).toEqual({
+      alsoShared: 2,
+      spanMs: 2 * DAY,
+      stars: [
+        { listingId: 'x', n: 2, high: 2, low: 0 },
+        { listingId: 'y', n: 1, high: 0, low: 1 },
+      ],
+    });
+    expect(clusterEvidence(findClusters(rows.map((x) => ({ ...x, deviceHash: null })), [])[0]!).alsoShared).toBe(0);
+  });
+
   it('needs 3 accounts on a network and 2 on a device', () => {
     expect(findClusters([r({ author: 'a', listing: 'x', day: 1 }), r({ author: 'b', listing: 'y', day: 2 })], [])).toEqual([]);
     const device = findClusters([r({ author: 'a', listing: 'x', day: 1, ipPrefixHash: null, deviceHash: DEV }), r({ author: 'b', listing: 'y', day: 2, ipPrefixHash: null, deviceHash: DEV })], []);

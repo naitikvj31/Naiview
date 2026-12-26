@@ -1,4 +1,4 @@
-/** Fraud signals: clusters (F02). Three accounts write from one network; a senior moderator marks it normal, then reads the Trust rules (O02). */
+/** Fraud signals: clusters (F02) with their evidence (O04). Three accounts write from one network; a senior moderator marks it normal, then reads the Trust rules (O02). */
 import { expect, test } from '@playwright/test';
 import { checkPage, DESK, joinDesk, signIn, watch, writeReview } from './helpers';
 
@@ -40,6 +40,9 @@ test('three accounts on one network form a cluster a senior can mark normal', as
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Cluster ${ref}`);
   await expect(page.getByRole('region', { name: 'Reviews in this cluster' }).locator('tbody tr')).toHaveCount(3);
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText('3 waiting, 0 live');
+  const evidence = page.getByRole('region', { name: 'Evidence' });
+  await expect(evidence).toContainText('All 3 accounts used one network');
+  await expect(evidence.getByRole('rowheader', { name: 'Timing' })).toBeVisible();
   await checkPage(page);
 
   await page.getByRole('button', { name: 'Mark normal' }).click();

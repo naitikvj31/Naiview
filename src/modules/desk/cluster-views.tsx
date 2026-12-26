@@ -3,7 +3,8 @@ import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMoment, num, plural } from '../../platform/text';
 import { Alert, Button, Card, Chip, CsrfField, KeyValue, SelectField, Stat, TextArea } from '../../views/ui';
 import { reviewRef, STATUS_LABEL } from '../reviews';
-import { type Cluster, CLUSTERS, NORMAL_REASONS, reasonLabel } from '../trust';
+import { type Cluster, CLUSTERS, clusterEvidence, NORMAL_REASONS, reasonLabel } from '../trust';
+import { howLong } from './views';
 
 type Names = Map<string, { name: string; slug: string }>;
 
@@ -19,6 +20,73 @@ function StateChip(props: { c: Cluster }) {
 function products(c: Cluster, names: Names): string {
   const top = c.products.slice(0, 3).map((p) => `${names.get(p.listingId)?.name ?? 'A product no longer listed'} (${p.n})`);
   return c.products.length > 3 ? `${top.join(', ')} and ${c.products.length - 3} more` : top.join(', ');
+}
+
+/** O04's evidence, from what the cluster's own reviews share. Proof files are deleted after a decision, so they aren't compared. */
+function Evidence(props: { c: Cluster; names: Names }) {
+  const { c } = props;
+  const e = clusterEvidence(c);
+  const name = (id: string) => props.names.get(id)?.name ?? 'a product no longer listed';
+  const [other, Other] = c.kind === 'network' ? ['device', 'Device'] : ['network', 'Network'];
+  const pattern = e.stars.slice(0, 3).map((s) => {
+    const of = `${plural(s.n, 'review')} of ${name(s.listingId)}`;
+    const all = s.n > 1 ? 'all ' : '';
+    if (s.high === s.n) return `${of}, ${all}with 4 or 5 stars`;
+    if (s.low === s.n) return `${of}, ${all}with 1 or 2 stars`;
+    return `${of}: ${num(s.high)} with 4 or 5 stars, ${num(s.low)} with 1 or 2`;
+  });
+  const praised = e.stars.find((s) => s.n >= 2 && s.high === s.n);
+  const panned = e.stars.find((s) => s.low === s.n);
+  return (
+    <Card label="Evidence">
+      <h2 class="h2">Evidence</h2>
+      {praised && panned ? (
+        <p class="p">
+          High stars for {name(praised.listingId)} and low stars for {name(panned.listingId)}, from the same accounts.
+        </p>
+      ) : null}
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Signal</th>
+              <th>What we found</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">{c.kind === 'network' ? 'Network' : 'Device'}</th>
+              <td>
+                All {num(c.accounts)} accounts used one {c.kind}
+              </td>
+            </tr>
+            {e.alsoShared ? (
+              <tr>
+                <th scope="row">{Other}</th>
+                <td>
+                  {num(e.alsoShared)} of {num(c.accounts)} accounts also used one {other}
+                </td>
+              </tr>
+            ) : null}
+            <tr>
+              <th scope="row">Timing</th>
+              <td>
+                {plural(c.reviews.length, 'review')} written within {howLong(e.spanMs)}
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Pattern</th>
+              <td>
+                {pattern.join('; ')}
+                {e.stars.length > 3 ? `; and ${plural(e.stars.length - 3, 'more product')}` : ''}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small">Ring signals never act alone: a person decides each review on its own page.</p>
+    </Card>
+  );
 }
 
 const RULES = [
@@ -145,6 +213,7 @@ export function ClusterPage(props: { c: Cluster; names: Names; siteUrl: string; 
           ]}
         />
       </Card>
+      <Evidence c={c} names={names} />
       <Card label="Reviews in this cluster">
         <h2 class="h2">Reviews in this cluster</h2>
         <div class="tbl-wrap">

@@ -74,6 +74,34 @@ function sameProductClose(rows: SharedReview[]): boolean {
 }
 
 /** Groups the reviews by network and by device; a review can be in one of each. */
+/** What a cluster's reviews have in common beyond the link itself (O04): the other signal, timing and stars. */
+export interface ClusterEvidence {
+  /** Most accounts that also share the other signal: a device inside a network cluster, a network inside a device one. 0 below two. */
+  alsoShared: number;
+  /** From the first review to the last. */
+  spanMs: number;
+  /** Per product, most reviews first: how many gave 4 or 5 stars, and how many 1 or 2. */
+  stars: { listingId: string; n: number; high: number; low: number }[];
+}
+
+export function clusterEvidence(c: Cluster): ClusterEvidence {
+  const other = new Map<string, Set<string>>();
+  for (const r of c.reviews) {
+    const k = c.kind === 'network' ? r.deviceHash : r.ipPrefixHash;
+    if (k) other.set(k, (other.get(k) ?? new Set<string>()).add(r.authorId));
+  }
+  const most = Math.max(0, ...[...other.values()].map((s) => s.size));
+  const times = c.reviews.map((r) => r.createdAt.getTime());
+  return {
+    alsoShared: most >= 2 ? most : 0,
+    spanMs: times.length ? Math.max(...times) - Math.min(...times) : 0,
+    stars: c.products.map((p) => {
+      const rs = c.reviews.filter((r) => r.listingId === p.listingId);
+      return { listingId: p.listingId, n: rs.length, high: rs.filter((r) => r.rating >= 4).length, low: rs.filter((r) => r.rating <= 2).length };
+    }),
+  };
+}
+
 export function findClusters(rows: SharedReview[], notes: Note[]): Cluster[] {
   const noteOf = new Map(notes.map((n) => [`${n.kind}:${n.hash}`, n]));
   const groups = new Map<string, { kind: ClusterKind; hash: string; rows: SharedReview[] }>();
