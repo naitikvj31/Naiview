@@ -17,12 +17,14 @@ import {
   lastDayBefore,
   type LiveAward,
   POST_SIZE,
+  type SeasonWin,
 } from '../discovery';
 
 export function AwardKitPage(props: {
   listing: ListingRow;
   site: string;
   awards: LiveAward[];
+  coming: SeasonWin[];
   picked: LiveAward | null;
   style: BadgeStyle;
   shape: BadgeShape;
@@ -162,6 +164,20 @@ export function AwardKitPage(props: {
           </div>
         </Card>
       )}
+
+      {props.coming.length ? (
+        <Card class="stack stack-sm">
+          <h2 class="h2">Coming on {formatDate(props.coming[0]!.season.announceAt)}</h2>
+          <ul class="small-list">
+            {props.coming.map((x) => (
+              <li>
+                <strong>{`${AWARDS[x.kind].name}, ${x.category}, ${x.season.label}.`}</strong> {`From ${num(x.count)} verified reviews.`}
+              </li>
+            ))}
+          </ul>
+          <p class="small">Please keep it private until then. Its badge, code and check page work from that day.</p>
+        </Card>
+      ) : null}
 
       {props.awards.length ? (
         <Card class="stack stack-sm">

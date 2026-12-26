@@ -7,10 +7,12 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { audit, emit, hitLimit } from '../../platform/store';
+import { sendEmail } from '../../views/email/send';
 import { allNeeds, listingsByIds } from '../catalog';
+import { recipientOf } from '../identity';
 import { forgetScores } from '../trust';
 import {
-  COMPANY_SIZE, DECISION_REASONS, type DecisionReason, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, RELATIONSHIP, REPORT_REASON_SHORT, ROLES, THUMB_ANSWERS,
+  COMPANY_SIZE, DECISION_REASONS, type DecisionReason, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, RELATIONSHIP, REPORT_REASON_SHORT, reviewRef, ROLES, THUMB_ANSWERS,
 } from './domain';
 import { editsExport, eraseEdits } from './edits';
 import { readProof } from './proofs';
@@ -184,9 +186,18 @@ export async function deleteOwnReview(deps: Deps, authorId: string, publicId: st
     await dropReviews(tx, [r.id]);
     await audit(tx, { actorId: authorId, actorKind: 'user', action: 'review.deleted_by_writer', target: `review:${r.id}`, detail: { listingId: r.listingId, status: r.status, rating: r.rating } }, now);
     if (isLive(r.status)) await emit(tx, 'review.erased', { listingId: r.listingId }, now);
+    await emit(tx, 'review.deleted_by_writer', { authorId, listingId: r.listingId, publicId }, now);
   });
   return 'deleted';
 }
+
+/** C09 tells the writer, so a review deleted by someone holding their session doesn't go unnoticed. */
+export const deleteHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  'review.deleted_by_writer': async (deps, p) => {
+    const [to, [listing]] = await Promise.all([recipientOf(deps, String(p.authorId)), listingsByIds(deps.db, [String(p.listingId)])]);
+    if (to && listing) await sendEmail(deps, to.email, 'C09', { firstName: to.firstName, product: listing.name, reviewId: reviewRef(String(p.publicId)) });
+  },
+};
 
 /**
  * Erasing an account (section 59). Live reviews stay under "Former member" when the person chose that; every other

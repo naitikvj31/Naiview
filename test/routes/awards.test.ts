@@ -115,6 +115,14 @@ describe('awards', () => {
     const [season] = await env.deps.db.select().from(awardSeasons).where(eq(awardSeasons.id, '2027-q1'));
     expect(season).toMatchObject({ state: 'approved' });
     expect(season!.approvedBy).not.toBe(season!.builtBy);
+    // G10: the owners hear first, with the date to keep it private until.
+    const won = env.mailer.sent.filter((m) => m.to === 'riya@patangcrm.example' && m.kind === 'G10');
+    const patangWins = await env.deps.db.select().from(awardWins).where(eq(awardWins.listingId, listingId));
+    expect(won).toHaveLength(patangWins.length);
+    const top = won.find((m) => m.text.includes('Patang CRM is Top rated in CRM software, Q1 2027, based on'))!;
+    expect(top.subject).toBe('Patang CRM won a NaiView award');
+    expect(top.text).toContain('We announce it on 1 Jan 2027. Please don’t share it before then.');
+    expect(top.text).toContain('http://localhost/business/listings/patang-crm/awards');
     expect(await say(admin.post('/awards/build', {}))).toEqual({ status: 303, at: '/awards?refused=approved' });
     expect(await say(admin.post('/awards/hold', { product: 'patang-crm', reason: 'Too late to hold now' }))).toEqual({ status: 303, at: '/awards?refused=approved' });
   });
@@ -130,10 +138,15 @@ describe('awards', () => {
     await owner.signIn('riya@patangcrm.example', 'business');
     const kit = await (await owner.get('/business/listings/patang-crm/awards')).text();
     expect(kit).toContain('No awards yet');
+    expect(kit).toContain('<h2 class="h2">Coming on 1 Jan 2027</h2>');
+    expect(kit).toContain('<strong>Top rated, CRM software, Q1 2027.</strong>');
+    expect(kit).toContain('Please keep it private until then.');
+    expect(kit).not.toContain(top.code);
     expect(kit).toMatch(/Top rated:<\/strong> meets the minimum, \d+ verified reviews\./);
     expect(kit).toContain('Customers’ choice:</strong> ');
 
     env.clock.now = new Date('2027-01-01T01:00:00Z');
+    expect(await (await owner.get('/business/listings/patang-crm/awards')).text()).not.toContain('Coming on');
     const page = await (await new Browser(env).get('/awards')).text();
     expect(page).toContain('Winners in CRM software · Q1 2027');
     expect(page).toContain(`href="/badge/${top.code}"`);

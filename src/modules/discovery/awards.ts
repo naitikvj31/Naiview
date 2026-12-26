@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, gte, isNull } from 'drizzle-orm';
 import { randomBytes } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
-import { audit } from '../../platform/store';
+import { audit, emit } from '../../platform/store';
 import { allCategories, type CategoryRow, listingBriefs, listingBySlug, listingCounts, listingsByIds } from '../catalog';
 import { awardFacts } from '../reviews';
 import { AWARD_KINDS, AWARD_RULES, type AwardKind, badgeCode, countsToward, type Entrant, judge, type Line, MINIMUM, nextSeason, type Season, seasonById, shownUntil } from './awards-domain';
@@ -104,6 +104,7 @@ export async function approveDraft(deps: Pick<Deps, 'db' | 'now'>, by: string): 
       );
     }
     await audit(tx, { actorId: by, actorKind: 'staff', action: 'awards.approved', target: `season:${season.id}`, detail: { wins: wins.length, builtBy: row.builtBy } }, now);
+    if (wins.length) await emit(tx, 'awards.approved', { seasonId: season.id }, now);
     return 'approved';
   });
 }
@@ -204,6 +205,34 @@ export interface LiveAward {
   value: number;
   count: number;
   shownUntil: Date;
+}
+
+export interface SeasonWin {
+  code: string;
+  kind: AwardKind;
+  category: string;
+  season: Season;
+  count: number;
+  listingId: string;
+}
+
+/** A season's awards not taken away, for the winners' emails (G10). */
+export async function seasonWins(db: Db, seasonId: string): Promise<SeasonWin[]> {
+  const season = seasonById(seasonId);
+  if (!season) return [];
+  const [wins, categories] = await Promise.all([db.select().from(awardWins).where(and(eq(awardWins.seasonId, seasonId), isNull(awardWins.removedAt))), allCategories(db)]);
+  const names = new Map(categories.map((c) => [c.id, c.listName]));
+  return wins.map((w) => ({ code: w.code, kind: w.kind, category: names.get(w.categoryId) ?? 'its category', season, count: w.count, listingId: w.listingId }));
+}
+
+/** A product's awards waiting for their announcement: the owners know, nobody else sees them yet. */
+export async function comingAwardsOf(db: Db, listingId: string, now: Date): Promise<SeasonWin[]> {
+  const rows = await db
+    .select({ seasonId: awardWins.seasonId })
+    .from(awardWins)
+    .where(and(eq(awardWins.listingId, listingId), isNull(awardWins.removedAt), gt(awardWins.announceAt, now)));
+  const seasons = [...new Set(rows.map((r) => r.seasonId))];
+  return (await Promise.all(seasons.map((s) => seasonWins(db, s)))).flat().filter((w) => w.listingId === listingId);
 }
 
 /** A product's awards that show today: announced, not taken away, within their year. */

@@ -190,8 +190,8 @@ const G09 = define({
 });
 
 const G10 = define({
-  ...row('G10', 'You won an award', 'Later', 'Owner', 'Under embargo until the announcement'),
-  sample: { ...OWNER, award: 'Best Accounting Software for Small Teams 2027', basis: '212 reviews in 2026', announce: '15 Jan 2027, 10:00 am IST' },
+  ...row('G10', 'You won an award', 'Now', 'Owner', 'A season’s winners are approved; under embargo until the announcement'),
+  sample: { ...OWNER, award: 'Best Accounting Software for Small Teams 2027', basis: '212 reviews in 2026', announce: '15 Jan 2027, 10:00 am IST', kitPath: '/business/listings/ledgerleaf/awards' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.product} won a NaiView award`,
@@ -200,7 +200,7 @@ const G10 = define({
       { kind: 'h', text: `${v.product} won an award` },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.product} is ${v.award}, based on ${v.basis}. No one paid for it, and no one can.` },
       { kind: 'notice', tone: 'warn', text: md`We announce it on ${v.announce}. Please don’t share it before then.` },
-      { kind: 'button', label: 'Get your award kit', href: at(ctx.siteUrl, '/business/awards') },
+      { kind: 'button', label: 'Get your award kit', href: at(ctx.siteUrl, v.kitPath) },
     ],
   }),
 });

@@ -67,6 +67,12 @@ describe('deleting your own review', () => {
     expect(log!.detail).toMatchObject({ status: 'published', rating: 2 });
     expect(JSON.stringify(log)).not.toContain(valid.title);
     expect(await verifyAuditChain(env.deps.db)).toBeNull();
+    // C09, so a review deleted from a stolen session doesn't go unnoticed.
+    const mail = env.mailer.lastTo('tara@lotusretail.example', 'C09')!;
+    expect(mail.subject).toBe('You withdrew your review of Saral Sales');
+    expect(mail.text).toContain(`R-${id.toUpperCase()}`);
+    expect(mail.text).toContain('Secure your account');
+    expect(mail.text).not.toContain(valid.title);
     expect((await writer.get(`/account/reviews/${id}/delete`)).status).toBe(404);
     expect((await writer.get('/products/saral-sales/write')).status).toBe(200);
   });

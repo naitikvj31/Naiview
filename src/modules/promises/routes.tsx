@@ -7,7 +7,7 @@ import { formatMonth } from '../../platform/text';
 import { notFound } from '../../views/errors';
 import { render } from '../../views/render';
 import { categoryById, isListed, listingBySlug, MAX_PROMISES, needsOf, slugRedirect } from '../catalog';
-import { awardProgress, BADGE_SHAPES, BADGE_STYLES, liveAwardsOf, promiseState, statsFor, toRanked } from '../discovery';
+import { awardProgress, BADGE_SHAPES, BADGE_STYLES, comingAwardsOf, liveAwardsOf, promiseState, statsFor, toRanked } from '../discovery';
 import { requireViewer } from '../identity';
 import { canEditListing, roleFor } from '../vendors';
 import { badgePath, WIDGET_LAYOUTS, WIDGET_MINS, type WidgetLayout, type WidgetMin } from './domain';
@@ -78,14 +78,14 @@ export function promiseRoutes() {
     const l = found.listing;
     const deps = c.var.deps;
     const now = deps.now();
-    const [awards, progress] = await Promise.all([liveAwardsOf(deps.db, l.id, now), awardProgress(deps.db, l.id, now)]);
+    const [awards, coming, progress] = await Promise.all([liveAwardsOf(deps.db, l.id, now), comingAwardsOf(deps.db, l.id, now), awardProgress(deps.db, l.id, now)]);
     const picked = awards.find((a) => a.code === c.req.query('award')) ?? awards[0] ?? null;
     const style = BADGE_STYLES.find(([k]) => k === c.req.query('style'))?.[0] ?? 'colour';
     const shape = BADGE_SHAPES.find(([k]) => k === c.req.query('shape'))?.[0] ?? 'arch';
     return render(
       c,
       { title: `${l.name} award badges | NaiView`, robots: 'noindex, nofollow', area: 'business' },
-      <AwardKitPage listing={l} site={deps.config.siteUrl} awards={awards} picked={picked} style={style} shape={shape} progress={progress} />,
+      <AwardKitPage listing={l} site={deps.config.siteUrl} awards={awards} coming={coming} picked={picked} style={style} shape={shape} progress={progress} />,
     );
   });
 

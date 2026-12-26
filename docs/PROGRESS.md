@@ -778,6 +778,10 @@ Sources of truth:
   - The first time a password turns up, `identity.users.password_leaked_at` is set, the audit log notes it, and the person gets A08 and a notification. The security checkup and the password page warn until the password changes; every change, reset or removal clears it, so one password gets one email.
   - The data download has the date and each sign-in's method. The privacy notice and the desk's sign-in rules say so.
   - Not built: a breach feed that tells us about a password without a sign-in (we keep no password we could check).
+- [x] Award winners told first, and a deleted review confirmed (G10, C09), 2026-12-27.
+  - When a second person approves a season, each winning product's owners get G10, one per award, with the announcement date to keep it private until. The award kit shows it as "Coming on" that date, without a badge or code; public pages, badges and check pages still show nothing until then.
+  - G10's button opens the product's own award kit (`/business/listings/{slug}/awards`); the old `/business/awards` address didn't exist.
+  - A writer who deletes their own review gets C09, with a link to secure the account in case it wasn't them.
 
 ## Module wiring plan (no import cycles)
 

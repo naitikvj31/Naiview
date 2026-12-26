@@ -185,7 +185,7 @@ const C08 = define({
 });
 
 const C09 = define({
-  ...row('C09', 'Review withdrawn', 'Later', 'Reviewer', 'The reviewer withdraws it'),
+  ...row('C09', 'Review withdrawn', 'Now', 'Reviewer', 'The reviewer deletes their own review'),
   sample: { firstName: 'Aarav', product: 'LedgerLeaf', reviewId: 'R-8F2K' },
   build: (v, ctx) => ({
     stream: 'trust',

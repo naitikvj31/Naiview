@@ -15,6 +15,7 @@ import {
 } from './domain';
 import { closeUnanswered, enqueue, moderationHandlers, remindProof, settleQueue, stopClock } from './moderation';
 import { editHandlers } from './edits';
+import { deleteHandlers } from './privacy';
 import { attachProof, dropProofOf, proofHandlers, sweepProofs } from './proofs';
 import { signalsFor } from './signals';
 import { orderHandlers } from './orders';
@@ -365,6 +366,7 @@ export const reviewHandlers: Record<string, EmailHandler> = {
   ...reportHandlers,
   ...orderHandlers,
   ...editHandlers,
+  ...deleteHandlers,
 
   // C01 Review received. Checks may already have published it (C02 then) or turned it down, so look first.
   'review.submitted': async (deps, p) => {
