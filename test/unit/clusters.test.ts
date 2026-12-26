@@ -1,6 +1,6 @@
-/** Fraud-signal clusters (F02): who forms one, which come first, and a note that holds until the next review. */
+/** Fraud-signal clusters (F02): who forms one, which come first, and a note or a ring action that holds until the next review. */
 import { describe, expect, it } from 'vitest';
-import { checkClusterNote, clusterEvidence, findClusters } from '../../src/modules/trust';
+import { checkClusterNote, checkRingAsk, clusterEvidence, findClusters, type RingCase } from '../../src/modules/trust';
 import type { SharedReview } from '../../src/modules/trust/clusters';
 
 const NET = 'a'.repeat(64);
@@ -63,6 +63,34 @@ describe('clusters', () => {
     expect(findClusters(rows, [note])[0]!.state).toBe('normal');
     const later = [...rows, r({ author: 'e', listing: 'z', day: -1 })];
     expect(findClusters(later, [note])[0]!.state).toBe('look');
+  });
+
+  it('closes as acted on once a ring case is approved, until a newer review; the newer of a note and an approval wins (O04)', () => {
+    const rows = [r({ author: 'a', listing: 'x', day: 1 }), r({ author: 'b', listing: 'x', day: 2 }), r({ author: 'c', listing: 'y', day: 3 })];
+    const ring = (o: Partial<RingCase>): RingCase => ({
+      id: 'r1', kind: 'network', hash: NET, lockAccounts: true, takeDown: true, note: 'n', userIds: [], reviewIds: [], state: 'waiting',
+      askedBy: 's1', askedAt: new Date(T0), decidedBy: null, decidedAt: null, result: null, ...o,
+    });
+    expect(findClusters(rows, [], [ring({})])[0]).toMatchObject({ state: 'look', ring: { state: 'waiting' } });
+    expect(findClusters(rows, [], [ring({ state: 'sent_back', decidedBy: 's2', decidedAt: new Date(T0) })])[0]!.state).toBe('look');
+    const approved = ring({ state: 'approved', decidedBy: 's2', decidedAt: new Date(T0) });
+    expect(findClusters(rows, [], [approved])[0]!.state).toBe('ring');
+    expect(findClusters([...rows, r({ author: 'e', listing: 'z', day: -1 })], [], [approved])[0]!.state).toBe('look');
+    const note = { kind: 'network' as const, hash: NET, reason: 'office', note: 'Colleagues at one company.', staffId: 'm', at: new Date(T0 - 1000) };
+    expect(findClusters(rows, [note], [approved])[0]!.state).toBe('ring');
+    expect(findClusters(rows, [{ ...note, at: new Date(T0 + 1000) }], [approved])[0]!.state).toBe('normal');
+  });
+
+  it('asks a ring action for at least one action and a reason of 20 to 1,000 characters', () => {
+    expect(checkRingAsk({ lock: false, takeDown: false, note: 'short' })).toEqual({
+      ok: false,
+      errors: [
+        { field: 'act', message: 'Choose at least one action.' },
+        { field: 'ringNote', message: 'Write 20 to 1,000 characters on why this is a ring. You have 5.' },
+      ],
+    });
+    expect(checkRingAsk({ lock: false, takeDown: true, note: `  ${'x'.repeat(20)}  ` })).toEqual({ ok: true, value: { lock: false, takeDown: true, note: 'x'.repeat(20) } });
+    expect(checkRingAsk({ lock: true, takeDown: false, note: 'x'.repeat(1001) }).ok).toBe(false);
   });
 
   it('puts the ones to look at first, then the most accounts', () => {

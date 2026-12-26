@@ -1,5 +1,6 @@
 /** Identity use cases: one-time code sign-in, sessions and account details (sections 15 and 28). */
 import { randomDigits, randomId, randomToken, timingSafeEqual, uuidv7 } from '../../platform/crypto';
+import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { ipPrefix, type Viewer } from '../../platform/http/context';
 import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
@@ -782,18 +783,32 @@ export async function signOutEverywhere(deps: Deps, a: StaffAct): Promise<number
  * Locks a member account: sessions end, and after signing in again they see only the reason and their data page,
  * where they can still download or delete everything. Their published reviews stay unless the desk removes them.
  */
+async function lockIn(tx: Db, a: StaffAct, now: Date): Promise<void> {
+  await repo.updateUser(tx, a.userId, { state: 'suspended', lockReason: a.reason, lockedAt: now, lockedBy: a.by, updatedAt: now });
+  const n = await repo.revokeAllSessions(tx, a.userId, now);
+  await dropOpenEmailChange(tx, a.userId, now, 'locked', { id: a.by, kind: 'staff' });
+  await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.locked', target: `user:${a.userId}`, detail: { reason: a.reason, sessions: n } }, now);
+  await emit(tx, 'account.locked', { userId: a.userId }, now);
+}
+
+const lockable = (u: repo.UserRow | undefined): u is repo.UserRow => !!u && u.state !== 'suspended' && u.state !== 'banned';
+
 export async function lockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
   const now = deps.now();
-  const u = await repo.findUserById(deps.db, a.userId);
-  if (!u || u.state === 'suspended' || u.state === 'banned') return false;
-  await deps.db.transaction(async (tx) => {
-    await repo.updateUser(tx, a.userId, { state: 'suspended', lockReason: a.reason, lockedAt: now, lockedBy: a.by, updatedAt: now });
-    const n = await repo.revokeAllSessions(tx, a.userId, now);
-    await dropOpenEmailChange(tx, a.userId, now, 'locked', { id: a.by, kind: 'staff' });
-    await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.locked', target: `user:${a.userId}`, detail: { reason: a.reason, sessions: n } }, now);
-    await emit(tx, 'account.locked', { userId: a.userId }, now);
-  });
+  if (!lockable(await repo.findUserById(deps.db, a.userId))) return false;
+  await deps.db.transaction((tx) => lockIn(tx, a, now));
   return true;
+}
+
+/** Locks each account named that isn't locked already, inside the caller's transaction (O04: a review ring). */
+export async function lockAccounts(tx: Db, by: string, userIds: string[], reason: string, now: Date): Promise<number> {
+  let n = 0;
+  for (const userId of userIds) {
+    if (!lockable(await repo.findUserById(tx, userId))) continue;
+    await lockIn(tx, { userId, by, reason }, now);
+    n++;
+  }
+  return n;
 }
 
 export async function unlockAccount(deps: Deps, a: StaffAct): Promise<boolean> {

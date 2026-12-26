@@ -150,6 +150,7 @@ const NEWS: [readonly StaffRole[], string, (n: number) => string][] = [
   [SUPPORT_DESK, 'support.rated', (n) => `${plural(n, 'case')} rated by customers`],
   [LOCK, 'account.locked', (n) => `${plural(n, 'account')} locked by others`],
   [LOCK, 'account.appealed', (n) => `${plural(n, 'appeal')} against a lock`],
+  [LOCK, 'trust.ring_asked', (n) => `${plural(n, 'review ring')} sent for approval`],
   [GRIEVANCES, 'safety.grievance_filed', (n) => `${plural(n, 'grievance')} filed`],
   [CATALOG, 'listing.requested', (n) => `${plural(n, 'new listing')} asked for`],
   [CATALOG, 'listing.fix_suggested', (n) => `${plural(n, 'fix', 'fixes')} suggested to listings`],

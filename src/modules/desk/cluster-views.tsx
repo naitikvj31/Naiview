@@ -1,10 +1,56 @@
-/** Fraud signals: clusters (F02). The list, one cluster, and marking a shared network or device normal. */
+/** Fraud signals: clusters (F02). The list, one cluster, marking it normal, and acting on a review ring (O04). */
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMoment, num, plural } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, KeyValue, SelectField, Stat, TextArea } from '../../views/ui';
+import { Alert, Button, Card, Chip, CsrfField, Icon, KeyValue, SelectField, Stat, TextArea } from '../../views/ui';
 import { reviewRef, STATUS_LABEL } from '../reviews';
-import { type Cluster, CLUSTERS, clusterEvidence, NORMAL_REASONS, reasonLabel } from '../trust';
+import { type Cluster, CLUSTERS, clusterEvidence, NORMAL_REASONS, reasonLabel, RING, type RingCase, type RingResult } from '../trust';
 import { howLong } from './views';
+
+export interface ClusterForm {
+  reason?: string;
+  note?: string;
+  lock?: boolean;
+  takeDown?: boolean;
+  ringNote?: string;
+}
+
+/** After a ring action, by the `done` in the address. */
+export const RING_DONE = {
+  asked: ['info', 'Asked. A trust lead other than you approves it before anything changes.'],
+  waiting: ['info', 'A ring case for this cluster already waits for a second approver.'],
+  approved: ['ok', 'Approved and done. Each person is told by email and can appeal.'],
+  own: ['bad', 'You asked for this, so a trust lead other than you approves it.'],
+  sent_back: ['info', 'Sent back. Nothing changed.'],
+  none: ['info', 'Nothing waits for approval on this cluster.'],
+} as const;
+
+const WAITING = new Set(['submitted', 'screening', 'in_review', 'needs_info']);
+const SHOWN = new Set(['published', 'flagged']);
+
+/** What a ring action would take down now: waiting reviews and published ones, of the reviews named. An appeal keeps its own. */
+function canTakeDown(c: Cluster, only?: string[]) {
+  const named = only ? new Set(only) : null;
+  const rs = c.reviews.filter((r) => !named || named.has(r.publicId));
+  const open = rs.filter((r) => WAITING.has(r.status) || SHOWN.has(r.status));
+  const free = open.filter((r) => !r.appealing);
+  return { waiting: free.filter((r) => WAITING.has(r.status)).length, shown: free.filter((r) => SHOWN.has(r.status)).length, appealing: open.length - free.length };
+}
+
+function askText(lock: boolean, takeDown: boolean, accounts: number, reviews: number): string {
+  const parts = [lock ? `lock ${plural(accounts, 'account')}` : null, takeDown ? `take down ${plural(reviews, 'review')}` : null].filter(Boolean);
+  return parts.join(' and ');
+}
+
+function resultText(r: RingResult | null): string {
+  if (!r) return '';
+  const parts = [
+    r.locked ? `${plural(r.locked, 'account')} locked` : null,
+    r.rejected ? `${plural(r.rejected, 'waiting review')} not published` : null,
+    r.removed ? `${plural(r.removed, 'published review')} removed, with a note on the page` : null,
+    r.left ? `${plural(r.left, 'review')} left to its appeal` : null,
+  ].filter(Boolean);
+  return parts.length ? `${parts.join('; ')}.` : 'Nothing was left to change: the accounts and reviews were already dealt with.';
+}
 
 type Names = Map<string, { name: string; slug: string }>;
 
@@ -14,6 +60,8 @@ const clusterHref = (c: Cluster) => `/clusters/${c.kind}/${c.hash}`;
 function StateChip(props: { c: Cluster }) {
   const { c } = props;
   if (c.state === 'normal') return <Chip tone="ok">Normal: {reasonLabel(c.note!.reason).toLowerCase()}</Chip>;
+  if (c.state === 'ring') return <Chip tone="bad">Ring: acted on</Chip>;
+  if (c.ring?.state === 'waiting') return <Chip tone="warn">Waiting for a second approver</Chip>;
   return c.state === 'look' ? <Chip tone="warn">Same product within {CLUSTERS.sameProductDays} days</Chip> : <Chip tone="neutral">Different products</Chip>;
 }
 
@@ -84,7 +132,7 @@ function Evidence(props: { c: Cluster; names: Names }) {
           </tbody>
         </table>
       </div>
-      <p class="small">Ring signals never act alone: a person decides each review on its own page.</p>
+      <p class="small">Ring signals never act alone: a person decides, and acting on a ring takes a second trust lead.</p>
     </Card>
   );
 }
@@ -95,12 +143,14 @@ const RULES = [
   `Listed first when two of them review one product within ${CLUSTERS.sameProductDays} days`,
 ];
 
-export function ClustersPage(props: { clusters: Cluster[]; names: Names; show: 'open' | 'normal'; done?: string }) {
-  const open = props.clusters.filter((c) => c.state !== 'normal');
+export function ClustersPage(props: { clusters: Cluster[]; names: Names; show: 'open' | 'ring' | 'normal'; done?: string }) {
+  const open = props.clusters.filter((c) => c.state === 'look' || c.state === 'shared');
+  const acted = props.clusters.filter((c) => c.state === 'ring');
   const normal = props.clusters.filter((c) => c.state === 'normal');
-  const items = props.show === 'open' ? open : normal;
+  const items = props.show === 'open' ? open : props.show === 'ring' ? acted : normal;
   const tabs = [
     { show: 'open', label: 'Open', n: open.length, href: '/clusters' },
+    { show: 'ring', label: 'Acted on', n: acted.length, href: '/clusters?show=ring' },
     { show: 'normal', label: 'Marked normal', n: normal.length, href: '/clusters?show=normal' },
   ];
   return (
@@ -108,7 +158,7 @@ export function ClustersPage(props: { clusters: Cluster[]; names: Names; show: '
       <div class="desk-head">
         <div>
           <h1 class="h1">Fraud signals: clusters</h1>
-          <p class="sub">Accounts tied by one network or one device in the last {CLUSTERS.windowDays} days. Nothing here hides or rejects a review: decide reviews in the review queue.</p>
+          <p class="sub">Accounts tied by one network or one device in the last {CLUSTERS.windowDays} days. Nothing here changes a review until a second trust lead approves acting on a ring.</p>
         </div>
       </div>
       {props.done ? (
@@ -131,7 +181,7 @@ export function ClustersPage(props: { clusters: Cluster[]; names: Names; show: '
       </nav>
       {items.length === 0 ? (
         <Card>
-          <p class="p">{props.show === 'open' ? 'No open clusters.' : 'Nothing marked normal in the last 30 days.'}</p>
+          <p class="p">{props.show === 'open' ? 'No open clusters.' : props.show === 'ring' ? 'No ring acted on in the last 30 days.' : 'Nothing marked normal in the last 30 days.'}</p>
         </Card>
       ) : (
         <Card label="Clusters">
@@ -180,9 +230,141 @@ export function ClustersPage(props: { clusters: Cluster[]; names: Names; show: '
   );
 }
 
-export function ClusterPage(props: { c: Cluster; names: Names; siteUrl: string; canClose: boolean; csrf: string; errors?: FieldError[]; form?: { reason?: string; note?: string } }) {
+function ActedOn(props: { ring: RingCase; who: (id: string | null) => string; kind: string }) {
+  const { ring, who } = props;
+  return (
+    <Card label="Ring acted on">
+      <h2 class="h2">Ring acted on</h2>
+      <KeyValue
+        rows={[
+          ['Asked by', `${who(ring.askedBy)}, ${formatMoment(ring.askedAt)}`],
+          ['Approved by', `${who(ring.decidedBy)}, ${formatMoment(ring.decidedAt!)}`],
+          ['Why', ring.note],
+          ['Done', resultText(ring.result)],
+        ]}
+      />
+      <p class="small">Each person was told by email and can appeal. A review from this {props.kind} after now opens the cluster again.</p>
+    </Card>
+  );
+}
+
+function Waiting(props: { c: Cluster; ring: RingCase; who: (id: string | null) => string; mine: boolean; canApprove: boolean; csrf: string; now: Date }) {
+  const { c, ring } = props;
+  const n = canTakeDown(c, ring.reviewIds);
+  const what = askText(ring.lockAccounts, ring.takeDown, ring.userIds.length, n.waiting + n.shown);
+  const href = `/clusters/${c.kind}/${c.hash}/ring`;
+  return (
+    <Card label="Waiting for a second approver">
+      <h2 class="h2">Waiting for a second approver</h2>
+      <KeyValue
+        rows={[
+          ['Asked', `${props.who(ring.askedBy)}, ${howLong(props.now.getTime() - ring.askedAt.getTime())} ago`],
+          ['Approving will', `${what.replace(/^./, (ch) => ch.toUpperCase())}.`],
+          ['Why', ring.note],
+        ]}
+      />
+      <p class="p">
+        {props.mine
+          ? 'You asked, so a trust lead other than you approves it. Nothing changes until they do.'
+          : props.canApprove
+            ? 'Each person is told by email and can appeal. Locked accounts are signed out at once.'
+            : 'A trust lead approves it. Nothing changes until they do.'}
+      </p>
+      {props.mine || props.canApprove ? (
+        <div class="row">
+          {props.canApprove && !props.mine ? (
+            <form method="post" action={`${href}/approve`}>
+              <CsrfField token={props.csrf} />
+              <Button>Approve: {what}</Button>
+            </form>
+          ) : null}
+          <form method="post" action={`${href}/send-back`}>
+            <CsrfField token={props.csrf} />
+            <Button kind="secondary">{props.mine ? 'Take it back' : 'Send back'}</Button>
+          </form>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function AskRing(props: { c: Cluster; who: (id: string | null) => string; csrf: string; form?: ClusterForm; err: (f: string) => string | undefined }) {
+  const { c, form, err } = props;
+  const n = canTakeDown(c);
+  const sentBack = c.ring?.state === 'sent_back' ? c.ring : null;
+  const down = [
+    n.waiting ? `${num(n.waiting)} waiting won’t be published` : null,
+    n.shown ? `${num(n.shown)} published come down with a note on the page` : null,
+    n.appealing ? `${num(n.appealing)} with an appeal waiting ${n.appealing === 1 ? 'is' : 'are'} left to the appeal` : null,
+  ].filter(Boolean);
+  return (
+    <Card label="Act on this ring">
+      <h2 class="h2">Act on this ring</h2>
+      <p class="p">Choose what happens once a trust lead other than you approves. Until then, nothing changes.</p>
+      {sentBack ? (
+        <p class="small">
+          Sent back by {props.who(sentBack.decidedBy)}, {formatMoment(sentBack.decidedAt!)}.
+        </p>
+      ) : null}
+      <form method="post" action={`/clusters/${c.kind}/${c.hash}/ring`} class="stack" novalidate>
+        <CsrfField token={props.csrf} />
+        <fieldset class="fs choices" id="f-act" aria-describedby={err('act') ? 'e-act' : undefined}>
+          <legend>Proposed actions</legend>
+          <label class="check">
+            <input type="checkbox" name="lock" value="yes" checked={form?.lock} />
+            <span>
+              <span class="strong">Lock {plural(c.accounts, 'account')}</span>
+              <br />
+              <span class="small">They’re signed out, can’t write reviews, and can appeal once.</span>
+            </span>
+          </label>
+          {n.waiting + n.shown ? (
+            <label class="check">
+              <input type="checkbox" name="takeDown" value="yes" checked={form?.takeDown} />
+              <span>
+                <span class="strong">Take down {plural(n.waiting + n.shown, 'review')}</span>
+                <br />
+                <span class="small">{down.join('; ')}. Each writer can appeal.</span>
+              </span>
+            </label>
+          ) : null}
+          {err('act') ? (
+            <span class="err" id="e-act">
+              <Icon name="alert" size={14} />
+              {err('act')}
+            </span>
+          ) : null}
+        </fieldset>
+        <TextArea id="ringNote" label="Why this is a ring" rows={4} maxlength={RING.noteMax} minChars={RING.noteMin} value={form?.ringNote} error={err('ringNote')} hint="The trust lead who approves reads this. The audit log keeps it." />
+        <div>
+          <Button>Ask for approval</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+export function ClusterPage(props: {
+  c: Cluster;
+  names: Names;
+  staff: Map<string, string>;
+  me: string;
+  siteUrl: string;
+  canClose: boolean;
+  canApprove: boolean;
+  csrf: string;
+  errors?: FieldError[];
+  form?: ClusterForm;
+  done?: keyof typeof RING_DONE;
+  now: Date;
+}) {
   const { c, names } = props;
   const err = (f: string) => props.errors?.find((e) => e.field === f)?.message;
+  const who = (id: string | null) => (id === props.me ? 'You' : (id && props.staff.get(id)) || 'A former colleague');
+  const waiting = c.ring?.state === 'waiting' ? c.ring : null;
+  const open = c.state === 'look' || c.state === 'shared';
+  const ringForm = props.errors?.some((e) => e.field === 'act' || e.field === 'ringNote');
+  const done = props.done ? RING_DONE[props.done] : null;
   return (
     <>
       <div class="desk-head">
@@ -197,8 +379,13 @@ export function ClusterPage(props: { c: Cluster; names: Names; siteUrl: string; 
         </div>
         <StateChip c={c} />
       </div>
+      {done ? (
+        <Alert tone={done[0]} role="status">
+          {done[1]}
+        </Alert>
+      ) : null}
       {props.errors?.length ? (
-        <Alert tone="bad" role="alert" title="Not marked yet">
+        <Alert tone="bad" role="alert" title={ringForm ? 'Not asked yet' : 'Not marked yet'}>
           <p>Fix what’s marked below.</p>
         </Alert>
       ) : null}
@@ -254,7 +441,10 @@ export function ClusterPage(props: { c: Cluster; names: Names; siteUrl: string; 
           </table>
         </div>
       </Card>
-      {c.state === 'normal' ? null : props.canClose ? (
+      {c.state === 'ring' && c.ring ? <ActedOn ring={c.ring} who={who} kind={c.kind} /> : null}
+      {open && waiting ? <Waiting c={c} ring={waiting} who={who} mine={waiting.askedBy === props.me} canApprove={props.canApprove} csrf={props.csrf} now={props.now} /> : null}
+      {open && !waiting && props.canClose ? <AskRing c={c} who={who} csrf={props.csrf} form={props.form} err={err} /> : null}
+      {!open || waiting ? null : props.canClose ? (
         <Card label="Mark as normal">
           <h2 class="h2">Mark as normal</h2>
           <p class="p">Only when the accounts are unrelated people, like colleagues or classmates. A review from it after today opens the cluster again.</p>
@@ -268,7 +458,7 @@ export function ClusterPage(props: { c: Cluster; names: Names; siteUrl: string; 
           </form>
         </Card>
       ) : (
-        <p class="small">Senior moderators and trust leads mark a cluster normal.</p>
+        <p class="small">Senior moderators and trust leads mark a cluster normal or ask to act on a ring.</p>
       )}
     </>
   );

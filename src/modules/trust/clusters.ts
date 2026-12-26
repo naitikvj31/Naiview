@@ -1,7 +1,8 @@
 /**
  * Fraud signals: clusters (F02). Accounts tied by one network or one device in the last 30 days. Shared networks are
  * normal: offices, colleges and mobile networks put many people behind one address. A cluster matters when its accounts
- * review the same product close together, so those come first. Nothing here hides or rejects a review.
+ * review the same product close together, so those come first. Nothing here hides or rejects a review: acting on a
+ * ring takes a second trust lead (rings.ts).
  */
 import { lt } from 'drizzle-orm';
 import type { FieldError } from '../../platform/forms';
@@ -9,7 +10,7 @@ import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { audit } from '../../platform/store';
 import { charCount } from '../../platform/text';
-import { clusterNotes } from './tables';
+import { clusterNotes, type ringCases } from './tables';
 
 export const CLUSTERS = { windowDays: 30, networkAccounts: 3, deviceAccounts: 2, sameProductDays: 7, noteMin: 10, noteMax: 300, keepNoteDays: 60 };
 
@@ -34,9 +35,12 @@ export interface SharedReview {
   createdAt: Date;
   ipPrefixHash: string | null;
   deviceHash: string | null;
+  /** An appeal against its last decision waits: the appeal decides it, not a ring action. */
+  appealing?: boolean;
 }
 
 type Note = typeof clusterNotes.$inferSelect;
+type Ring = typeof ringCases.$inferSelect;
 
 export interface Cluster {
   kind: ClusterKind;
@@ -52,14 +56,17 @@ export interface Cluster {
   sameProduct: boolean;
   last: Date;
   note: Note | null;
-  state: 'look' | 'shared' | 'normal';
+  /** Its newest ring case, waiting or decided (O04). */
+  ring: Ring | null;
+  /** ring: approved and carried out since its last review. */
+  state: 'look' | 'shared' | 'ring' | 'normal';
 }
 
 const HELD = new Set(['submitted', 'screening', 'needs_info', 'in_review', 'flagged']);
 const DAY = 86_400_000;
-const ORDER = { look: 0, shared: 1, normal: 2 };
+const ORDER = { look: 0, shared: 1, ring: 2, normal: 3 };
 
-const clusterRef = (kind: ClusterKind, hash: string) => `${kind === 'network' ? 'N' : 'D'}-${hash.slice(0, 6).toUpperCase()}`;
+export const clusterRef = (kind: ClusterKind, hash: string) => `${kind === 'network' ? 'N' : 'D'}-${hash.slice(0, 6).toUpperCase()}`;
 
 function sameProductClose(rows: SharedReview[]): boolean {
   const byListing = new Map<string, SharedReview[]>();
@@ -73,7 +80,6 @@ function sameProductClose(rows: SharedReview[]): boolean {
   return false;
 }
 
-/** Groups the reviews by network and by device; a review can be in one of each. */
 /** What a cluster's reviews have in common beyond the link itself (O04): the other signal, timing and stars. */
 export interface ClusterEvidence {
   /** Most accounts that also share the other signal: a device inside a network cluster, a network inside a device one. 0 below two. */
@@ -102,8 +108,10 @@ export function clusterEvidence(c: Cluster): ClusterEvidence {
   };
 }
 
-export function findClusters(rows: SharedReview[], notes: Note[]): Cluster[] {
+/** Groups the reviews by network and by device; a review can be in one of each. */
+export function findClusters(rows: SharedReview[], notes: Note[], rings: Ring[] = []): Cluster[] {
   const noteOf = new Map(notes.map((n) => [`${n.kind}:${n.hash}`, n]));
+  const ringOf = new Map(rings.map((r) => [`${r.kind}:${r.hash}`, r]));
   const groups = new Map<string, { kind: ClusterKind; hash: string; rows: SharedReview[] }>();
   for (const r of rows) {
     for (const [kind, hash] of [['network', r.ipPrefixHash], ['device', r.deviceHash]] as const) {
@@ -123,7 +131,11 @@ export function findClusters(rows: SharedReview[], notes: Note[]): Cluster[] {
     const reviews = [...g.rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
     const last = reviews[0]!.createdAt;
     const note = noteOf.get(key) ?? null;
+    const ring = ringOf.get(key) ?? null;
     const sameProduct = sameProductClose(g.rows);
+    // A review after the note or the ring's approval opens the cluster again; the newer of the two closed it.
+    const normalAt = note && note.at >= last ? note.at.getTime() : -1;
+    const ringAt = ring?.state === 'approved' && ring.decidedAt && ring.decidedAt >= last ? ring.decidedAt.getTime() : -1;
     out.push({
       kind: g.kind,
       hash: g.hash,
@@ -136,8 +148,8 @@ export function findClusters(rows: SharedReview[], notes: Note[]): Cluster[] {
       sameProduct,
       last,
       note,
-      // A review after the note opens the cluster again.
-      state: note && note.at >= last ? 'normal' : sameProduct ? 'look' : 'shared',
+      ring,
+      state: ringAt > normalAt ? 'ring' : normalAt >= 0 ? 'normal' : sameProduct ? 'look' : 'shared',
     });
   }
   return out.sort((a, b) => ORDER[a.state] - ORDER[b.state] || b.accounts - a.accounts || b.last.getTime() - a.last.getTime());

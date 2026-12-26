@@ -179,7 +179,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (LEGAL_DESK.includes(role)) legal.push({ label: 'Legal requests', href: '/legal-requests', icon: 'file', count: (await legalCounts(c.var.deps)).active });
   if (legal.length) nav.push({ title: 'Legal and policy', items: legal });
   const control: DeskShell['nav'][number]['items'] = [];
-  if (APPROVERS.includes(role)) control.push({ label: 'Approvals', href: '/approvals', icon: 'check', count: await approvalCount(c.var.deps, c.var.staff!.memberId) });
+  if (APPROVERS.includes(role)) control.push({ label: 'Approvals', href: '/approvals', icon: 'check', count: await approvalCount(c.var.deps, c.var.staff!.memberId, role) });
   if (STATUS_POSTERS.includes(role)) control.push({ label: 'Status page', href: '/incidents', icon: 'alert' });
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
   if (SECURITY.includes(role)) control.push({ label: 'Security incidents', href: '/security-incidents', icon: 'shield', count: (await incidentCounts(c.var.deps)).active });

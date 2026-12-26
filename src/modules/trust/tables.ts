@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const trust = pgSchema('trust');
 
@@ -72,5 +72,48 @@ export const clusterNotes = trust.table(
     primaryKey({ columns: [t.kind, t.hash] }),
     check('cluster_notes_kind_ck', sql`${t.kind} in ('network','device')`),
     check('cluster_notes_reason_ck', sql`${t.reason} in ('office','college','mobile','household','other')`),
+  ],
+);
+
+/** What approving a ring case did. */
+export interface RingResult {
+  locked: number;
+  rejected: number;
+  removed: number;
+  /** Reviews with an appeal waiting: the appeal decides them. */
+  left: number;
+}
+
+/**
+ * Acting on a review ring (O04): someone asks to lock a cluster's accounts, take down its reviews, or both, and a trust
+ * lead other than them approves before anything changes. The case keeps the accounts and reviews the asker saw.
+ */
+export const ringCases = trust.table(
+  'ring_cases',
+  {
+    id: uuid('id').primaryKey(),
+    kind: text('kind').notNull().$type<'network' | 'device'>(),
+    hash: text('hash').notNull(),
+    lockAccounts: boolean('lock_accounts').notNull(),
+    takeDown: boolean('take_down').notNull(),
+    note: text('note').notNull(),
+    userIds: jsonb('user_ids').notNull().$type<string[]>(),
+    reviewIds: jsonb('review_ids').notNull().$type<string[]>(),
+    state: text('state').notNull().default('waiting').$type<'waiting' | 'approved' | 'sent_back'>(),
+    askedBy: uuid('asked_by').notNull(),
+    askedAt: ts('asked_at').notNull(),
+    decidedBy: uuid('decided_by'),
+    decidedAt: ts('decided_at'),
+    result: jsonb('result').$type<RingResult>(),
+  },
+  (t) => [
+    check('ring_cases_kind_ck', sql`${t.kind} in ('network','device')`),
+    check('ring_cases_state_ck', sql`${t.state} in ('waiting','approved','sent_back')`),
+    check('ring_cases_act_ck', sql`${t.lockAccounts} or ${t.takeDown}`),
+    check('ring_cases_decided_ck', sql`(${t.state} = 'waiting') = (${t.decidedBy} is null)`),
+    // Kept by the database too, so no screen can let the asker approve their own.
+    check('ring_cases_two_people_ck', sql`${t.state} <> 'approved' or ${t.decidedBy} <> ${t.askedBy}`),
+    uniqueIndex('ring_cases_one_waiting_uq').on(t.kind, t.hash).where(sql`${t.state} = 'waiting'`),
+    index('ring_cases_cluster_idx').on(t.kind, t.hash, t.askedAt),
   ],
 );

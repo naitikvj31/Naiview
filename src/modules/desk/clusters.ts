@@ -2,12 +2,16 @@
 import type { Deps } from '../../platform/deps';
 import { listingsByIds } from '../catalog';
 import { sharedPlaceReviews } from '../reviews';
-import { type Cluster, CLUSTERS, clusterNoteRows, findClusters } from '../trust';
+import { type Cluster, CLUSTERS, clusterNoteRows, findClusters, ringCasesSince } from '../trust';
 
 export async function loadClusters(deps: Pick<Deps, 'db' | 'now'>): Promise<Cluster[]> {
   const since = new Date(deps.now().getTime() - CLUSTERS.windowDays * 86_400_000);
-  const [rows, notes] = await Promise.all([sharedPlaceReviews(deps.db, since, { network: CLUSTERS.networkAccounts, device: CLUSTERS.deviceAccounts }), clusterNoteRows(deps.db)]);
-  return findClusters(rows, notes);
+  const [rows, notes, rings] = await Promise.all([
+    sharedPlaceReviews(deps.db, since, { network: CLUSTERS.networkAccounts, device: CLUSTERS.deviceAccounts }),
+    clusterNoteRows(deps.db),
+    ringCasesSince(deps.db, since),
+  ]);
+  return findClusters(rows, notes, rings);
 }
 
 /** Product names and slugs for the clusters on a page. */

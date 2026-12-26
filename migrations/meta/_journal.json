@@ -400,6 +400,13 @@
       "when": 1798307089562,
       "tag": "0056_audit_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1798312623396,
+      "tag": "0057_ring_cases",
+      "breakpoints": true
     }
   ]
 }

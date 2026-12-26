@@ -44,7 +44,7 @@ export function adminRoutes() {
       businessUserIds(deps.db),
       activeStaffCount(deps.db),
       monthReviews(deps.db, from),
-      approvalCount(deps, c.var.staff!.memberId),
+      approvalCount(deps, c.var.staff!.memberId, c.var.staff!.role!),
     ]);
     const items = new Map(sh.nav.flatMap((g) => g.items).map((i) => [i.href, i]));
     const d: AdminHome = {

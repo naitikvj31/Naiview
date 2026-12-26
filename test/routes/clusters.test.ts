@@ -56,7 +56,8 @@ describe('fraud-signal clusters', () => {
     expect(page).toContain('3 reviews written within 2 days');
     expect(page).toMatch(/2 reviews of Patang CRM[,:]/);
     expect(page).not.toContain('also used one device');
-    expect(page).toContain('Senior moderators and trust leads mark a cluster normal.');
+    expect(page).toContain('Senior moderators and trust leads mark a cluster normal or ask to act on a ring.');
+    expect(page).not.toContain('Act on this ring');
     expect(page).not.toContain('Mark normal</button>');
     expect((await mod.post(`${PAGE}/normal`, { reason: 'office', note: 'Colleagues at one office.' })).status).toBe(403);
     expect((await mod.get(`/clusters/network/${'0'.repeat(64)}`)).headers.get('location')).toBe('/clusters?done=gone');

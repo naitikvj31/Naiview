@@ -1,14 +1,21 @@
 /** What waits for a second person across the desk (Z05), for the Approvals page and its count in the menu. */
 import type { Deps } from '../../platform/deps';
+import { plural } from '../../platform/text';
 import { awardDraftWaiting } from '../discovery';
 import { decisionName, legalRef, legalWaiting } from '../safety';
-import { namesOf } from '../staff';
+import { namesOf, type StaffRole } from '../staff';
+import { clusterRef, ringsWaiting } from '../trust';
 import type { Approval } from './approvals-views';
+import { LOCK } from './shell';
 
-type Waiting = Omit<Approval, 'by' | 'mine'> & { by: string };
+/** `only`: the roles that can approve it, when not every approver can. */
+type Waiting = Omit<Approval, 'by' | 'mine'> & { by: string; only?: readonly StaffRole[] };
 
-async function waiting(deps: Pick<Deps, 'db'>): Promise<Waiting[]> {
-  const [draft, legal] = await Promise.all([awardDraftWaiting(deps.db), legalWaiting(deps.db)]);
+const ringWhat = (lock: boolean, takeDown: boolean, accounts: number, reviews: number) =>
+  lock && takeDown ? `Lock ${plural(accounts, 'account')} and take down their reviews` : lock ? `Lock ${plural(accounts, 'account')}` : `Take down ${plural(reviews, 'review')}`;
+
+async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting[]> {
+  const [draft, legal, rings] = await Promise.all([awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db)]);
   const items: Waiting[] = legal.map((l) => ({
     ref: legalRef(l.number),
     kind: l.what === 'lift' ? 'Show again in India' : 'Legal request',
@@ -18,19 +25,23 @@ async function waiting(deps: Pick<Deps, 'db'>): Promise<Waiting[]> {
     href: `/legal-requests/${l.number}`,
   }));
   if (draft) items.push({ ref: `Awards ${draft.season.label}`, kind: 'Award season', what: `The winners list for ${draft.season.label}`, by: draft.builtBy, at: draft.builtAt, href: '/awards' });
-  return items;
+  for (const g of rings) {
+    const what = ringWhat(g.lockAccounts, g.takeDown, g.userIds.length, g.reviewIds.length);
+    items.push({ ref: `Cluster ${clusterRef(g.kind, g.hash)}`, kind: 'Review ring', what, by: g.askedBy, at: g.askedAt, href: `/clusters/${g.kind}/${g.hash}`, only: LOCK });
+  }
+  return items.filter((a) => !a.only || a.only.includes(role));
 }
 
 /** Oldest first: the one that has waited longest is decided first. */
-export async function approvalsFor(deps: Deps, me: string): Promise<Approval[]> {
-  const items = await waiting(deps);
+export async function approvalsFor(deps: Deps, me: string, role: StaffRole): Promise<Approval[]> {
+  const items = await waiting(deps, role);
   const names = await namesOf(deps, items.map((a) => a.by));
   return items
-    .map((a) => ({ ...a, by: a.by === me ? 'you' : (names.get(a.by) ?? 'a former colleague'), mine: a.by === me }))
+    .map(({ only: _, ...a }) => ({ ...a, by: a.by === me ? 'you' : (names.get(a.by) ?? 'a former colleague'), mine: a.by === me }))
     .sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 /** For the menu: what this person can approve, without looking up names. */
-export async function approvalCount(deps: Pick<Deps, 'db'>, me: string): Promise<number> {
-  return (await waiting(deps)).filter((a) => a.by !== me).length;
+export async function approvalCount(deps: Pick<Deps, 'db'>, me: string, role: StaffRole): Promise<number> {
+  return (await waiting(deps, role)).filter((a) => a.by !== me).length;
 }

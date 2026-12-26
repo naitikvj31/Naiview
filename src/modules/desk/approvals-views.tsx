@@ -17,6 +17,7 @@ const NEEDS_TWO = [
   'Approving an award season’s winners list',
   'Removing reviews, hiding them in India or sharing data for a legal request',
   'Showing reviews in India again when an order ends',
+  'Locking a review ring’s accounts or taking down its reviews: trust leads only',
 ];
 
 export function ApprovalsPage(props: { items: Approval[]; now: Date }) {

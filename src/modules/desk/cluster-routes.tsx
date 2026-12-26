@@ -1,30 +1,63 @@
-/** Fraud signals: clusters (F02). Moderators read them; senior moderators and trust leads mark one normal. */
+/**
+ * Fraud signals: clusters (F02) and acting on a review ring (O04). Moderators read them; senior moderators and trust
+ * leads mark one normal or ask to act on it; a second trust lead approves the action.
+ */
 import { Hono } from 'hono';
 import type { FieldError } from '../../platform/forms';
-import { str } from '../../platform/forms';
+import { bool, str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { renderDesk } from '../../views/desk';
-import { checkClusterNote, type ClusterKind, markClusterNormal } from '../trust';
-import { requireStaff } from '../staff';
-import { ClusterPage, ClustersPage } from './cluster-views';
+import { lockAccounts } from '../identity';
+import { takeDownRing } from '../reviews';
+import { namesOf, requireStaff } from '../staff';
+import { approveRing, askRing, checkClusterNote, checkRingAsk, type ClusterKind, markClusterNormal, RING, sendBackRing } from '../trust';
+import { ClusterPage, type ClusterForm, ClustersPage, RING_DONE } from './cluster-views';
 import { loadClusters, productNames } from './clusters';
-import { CLUSTER_CLOSERS, DECIDERS, shell } from './shell';
+import { CLUSTER_CLOSERS, DECIDERS, LOCK, shell } from './shell';
 
 const HASH = /^[0-9a-f]{64}$/;
 const kindOf = (k: string): ClusterKind | null => (k === 'network' || k === 'device' ? k : null);
-
-async function one(c: Ctx, errors?: FieldError[], form?: { reason?: string; note?: string }) {
+const keyOf = (c: Ctx) => {
   const kind = kindOf(c.req.param('kind') ?? '');
   const hash = c.req.param('hash') ?? '';
-  if (!kind || !HASH.test(hash)) return c.notFound();
-  const found = (await loadClusters(c.var.deps)).find((x) => x.kind === kind && x.hash === hash);
+  return kind && HASH.test(hash) ? { kind, hash, href: `/clusters/${kind}/${hash}` } : null;
+};
+
+/** What a ring's locked accounts are told, at sign-in and in their email (B13). */
+const LOCK_REASON: Record<ClusterKind, string> = {
+  network: 'it was one of several accounts on one network writing reviews together.',
+  device: 'it was one of several accounts on one device writing reviews together.',
+};
+
+async function one(c: Ctx, errors?: FieldError[], form?: ClusterForm) {
+  const key = keyOf(c);
+  if (!key) return c.notFound();
+  const found = (await loadClusters(c.var.deps)).find((x) => x.kind === key.kind && x.hash === key.hash);
   if (!found) return c.redirect('/clusters?done=gone', 303);
-  const canClose = CLUSTER_CLOSERS.includes(c.var.staff!.role!);
-  return renderDesk(c, `Cluster ${found.ref}`, <ClusterPage c={found} names={await productNames(c.var.deps, [found])} siteUrl={c.var.deps.config.siteUrl} canClose={canClose} csrf={csrfToken(c)} errors={errors} form={form} />, {
-    shell: await shell(c, '/clusters'),
-    status: errors?.length ? 422 : 200,
-  });
+  const role = c.var.staff!.role!;
+  const ring = found.ring;
+  const staff = await namesOf(c.var.deps, ring ? [ring.askedBy, ...(ring.decidedBy ? [ring.decidedBy] : [])] : []);
+  const done = c.req.query('done');
+  return renderDesk(
+    c,
+    `Cluster ${found.ref}`,
+    <ClusterPage
+      c={found}
+      names={await productNames(c.var.deps, [found])}
+      staff={staff}
+      me={c.var.staff!.memberId}
+      siteUrl={c.var.deps.config.siteUrl}
+      canClose={CLUSTER_CLOSERS.includes(role)}
+      canApprove={LOCK.includes(role)}
+      csrf={csrfToken(c)}
+      errors={errors}
+      form={form}
+      done={done && done in RING_DONE ? (done as keyof typeof RING_DONE) : undefined}
+      now={c.var.deps.now()}
+    />,
+    { shell: await shell(c, '/clusters'), status: errors?.length ? 422 : 200 },
+  );
 }
 
 export function clusterRoutes() {
@@ -34,23 +67,62 @@ export function clusterRoutes() {
     const clusters = await loadClusters(c.var.deps);
     const done = c.req.query('done');
     const note = done === 'normal' ? 'Marked normal. A review from it after now opens it again.' : done === 'gone' ? 'That cluster has no reviews in the last 30 days any more.' : undefined;
-    const show = c.req.query('show') === 'normal' ? 'normal' : 'open';
+    const q = c.req.query('show');
+    const show = q === 'normal' || q === 'ring' ? q : 'open';
     return renderDesk(c, 'Fraud signals: clusters', <ClustersPage clusters={clusters} names={await productNames(c.var.deps, clusters)} show={show} done={note} />, { shell: await shell(c, '/clusters') });
   });
 
   r.get('/clusters/:kind/:hash', requireStaff(DECIDERS), (c) => one(c));
 
   r.post('/clusters/:kind/:hash/normal', requireStaff(CLUSTER_CLOSERS), async (c) => {
-    const kind = kindOf(c.req.param('kind'));
-    const hash = c.req.param('hash');
-    if (!kind || !HASH.test(hash)) return c.notFound();
+    const key = keyOf(c);
+    if (!key) return c.notFound();
     const body = await c.req.parseBody();
     const form = { reason: str(body, 'reason', 20), note: str(body, 'note', 2000) };
     const errors = checkClusterNote(form);
     if (errors.length) return one(c, errors, form);
-    if (!(await loadClusters(c.var.deps)).some((x) => x.kind === kind && x.hash === hash)) return c.redirect('/clusters?done=gone', 303);
-    await markClusterNormal(c.var.deps, c.var.staff!.memberId, kind, hash, form);
+    const found = (await loadClusters(c.var.deps)).find((x) => x.kind === key.kind && x.hash === key.hash);
+    if (!found) return c.redirect('/clusters?done=gone', 303);
+    // A ring case is decided first: approved, or sent back.
+    if (found.ring?.state === 'waiting') return c.redirect(`${key.href}?done=waiting`, 303);
+    await markClusterNormal(c.var.deps, c.var.staff!.memberId, key.kind, key.hash, form);
     return c.redirect('/clusters?done=normal', 303);
+  });
+
+  r.post('/clusters/:kind/:hash/ring', requireStaff(CLUSTER_CLOSERS), async (c) => {
+    const key = keyOf(c);
+    if (!key) return c.notFound();
+    const body = await c.req.parseBody();
+    const form = { lock: bool(body, 'lock'), takeDown: bool(body, 'takeDown'), ringNote: str(body, 'ringNote', RING.noteMax * 2) };
+    const checked = checkRingAsk({ lock: form.lock, takeDown: form.takeDown, note: form.ringNote });
+    if (!checked.ok) return one(c, checked.errors, form);
+    const found = (await loadClusters(c.var.deps)).find((x) => x.kind === key.kind && x.hash === key.hash);
+    if (!found) return c.redirect('/clusters?done=gone', 303);
+    if (found.state === 'normal' || found.state === 'ring') return c.redirect(key.href, 303);
+    const asked = await askRing(c.var.deps, c.var.staff!.memberId, found, checked.value);
+    return c.redirect(`${key.href}?done=${asked ? 'asked' : 'waiting'}`, 303);
+  });
+
+  r.post('/clusters/:kind/:hash/ring/approve', requireStaff(LOCK), async (c) => {
+    const key = keyOf(c);
+    if (!key) return c.notFound();
+    const me = c.var.staff!.memberId;
+    const res = await approveRing(c.var.deps, me, key.kind, key.hash, async (tx, x, now) => {
+      const taken = x.takeDown ? await takeDownRing(tx, me, x.reviewIds, x.ref, now) : { rejected: 0, removed: 0, left: 0 };
+      const locked = x.lockAccounts ? await lockAccounts(tx, me, x.userIds, LOCK_REASON[key.kind], now) : 0;
+      return { locked, ...taken };
+    });
+    const done = res.kind === 'done' ? 'approved' : res.kind === 'same-person' ? 'own' : 'none';
+    return c.redirect(`${key.href}?done=${done}`, 303);
+  });
+
+  r.post('/clusters/:kind/:hash/ring/send-back', requireStaff(CLUSTER_CLOSERS), async (c) => {
+    const key = keyOf(c);
+    if (!key) return c.notFound();
+    const me = c.var.staff!.memberId;
+    // The asker takes it back; anyone else turning it down is a trust lead, who could have approved it.
+    const ok = await sendBackRing(c.var.deps, me, key.kind, key.hash, (askedBy) => askedBy === me || LOCK.includes(c.var.staff!.role!));
+    return c.redirect(`${key.href}?done=${ok ? 'sent_back' : 'none'}`, 303);
   });
 
   return r;

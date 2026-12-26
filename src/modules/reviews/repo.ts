@@ -3,7 +3,7 @@ import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNotNull, 
 import { uuidv7 } from '../../platform/crypto';
 import { isPublicId } from './domain';
 import type { Db } from '../../platform/db/client';
-import { type PartRatings, reviewReports, reviews, reviewStatusHistory, type ReviewStatus, vendorReplies, vendorReplyVersions } from './tables';
+import { type PartRatings, reviewQueue, reviewReports, reviews, reviewStatusHistory, type ReviewStatus, vendorReplies, vendorReplyVersions } from './tables';
 
 export type ReviewRow = typeof reviews.$inferSelect;
 export type ReplyRow = typeof vendorReplies.$inferSelect;
@@ -495,6 +495,7 @@ export async function sharedPlaceReviews(db: Db, since: Date, min: { network: nu
       createdAt: reviews.createdAt,
       ipPrefixHash: reviews.ipPrefixHash,
       deviceHash: reviews.deviceHash,
+      appealing: sql<boolean>`exists (select 1 from ${reviewQueue} where ${reviewQueue.reviewId} = ${reviews.id} and ${reviewQueue.kind} = 'appeal')`,
     })
     .from(reviews)
     .where(and(counted, or(inArray(reviews.ipPrefixHash, nets), inArray(reviews.deviceHash, devices))));

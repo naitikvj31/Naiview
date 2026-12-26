@@ -332,6 +332,7 @@ function decisionNote(action: DecisionAction, reason: string | null, appeal: boo
   if (appeal) return () => ({ text: `We decided your appeal on the ${product} review.`, href: '/account/reviews' });
   if (action === 'publish') return null;
   if (action === 'reject') return () => ({ text: `We can’t publish your review of ${product}.`, href: '/account/reviews' });
+  if (action === 'remove') return () => ({ text: `We removed your review of ${product}.`, href: '/account/reviews' });
   if (reason === 'no_proof') return (id) => ({ text: `Show us you use ${product}: add proof to your review.`, href: fix(id) });
   return (id) => ({ text: `One thing to fix in your ${product} review.`, href: fix(id) });
 }
@@ -362,6 +363,7 @@ function decisionEmail(
   if (d.action === 'publish') return null;
   const reasonText = REVIEW_REASON_TEXT[d.reason as DecisionReason];
   if (d.action === 'reject') return { key: 'C07', values: { ...base, ...refs, reasonText, moderatorNote, appealPath } };
+  if (d.action === 'remove') return { key: 'C19', values: { ...base, ...refs, reasonText, moderatorNote, publicNote: r.review.publicNote ?? '', appealPath } };
   const due = emailDate(d.replyBy!);
   if (d.reason === 'no_proof') return { key: 'C03', values: { ...base, ...refs, moderatorNote, due, proofPath: fixPath } };
   return { key: 'C06', values: { ...base, ...refs, reasonText, moderatorNote, proofAccepted: r.proofAccepted, due, fixPath, appealPath } };
