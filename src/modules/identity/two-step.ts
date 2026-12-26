@@ -253,6 +253,10 @@ export async function markSecondStep(db: Db, sessionId: string, now: Date): Prom
   await db.update(sessions).set({ secondStepAt: now }).where(eq(sessions.id, sessionId));
 }
 
+/** True when the session gave a second step within the last `minutes`. */
+export const steppedWithin = (viewer: Pick<Viewer, 'secondStepAt'>, now: Date, minutes: number): boolean =>
+  !!viewer.secondStepAt && now.getTime() - viewer.secondStepAt.getTime() <= minutes * MIN;
+
 /** A backup code was spent: say so, with how many are left (A19). */
 export async function noteBackupUsed(deps: Deps, userId: string, left: number, where: Where): Promise<void> {
   const now = deps.now();

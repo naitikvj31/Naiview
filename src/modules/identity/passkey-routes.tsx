@@ -152,11 +152,12 @@ export function passkeyRoutes() {
     if (!challengeId || !isId(challengeId)) return c.json({ error: 'That took too long. Try again.' }, 400);
     dropCookie(c, CHALLENGE);
     const viewer = c.var.viewer!;
-    const result = await pk.signInWithPasskey(c.var.deps, challengeId, (await jsonBody(c)).response, ipPrefix(clientIp(c)));
+    const body = await jsonBody(c);
+    const result = await pk.signInWithPasskey(c.var.deps, challengeId, body.response, ipPrefix(clientIp(c)));
     if (result.kind === 'error') return c.json({ error: result.message }, 400);
     if (result.userId !== viewer.id) return c.json({ error: 'That passkey is on another account. Use one of yours.' }, 400);
     await markSecondStep(c.var.deps.db, viewer.sessionId, c.var.deps.now());
-    return c.json({ next: await doAct(c, act) });
+    return c.json({ next: await doAct(c, act, safeNextPath(typeof body.next === 'string' ? body.next : '', '/business')) });
   });
 
   return r;

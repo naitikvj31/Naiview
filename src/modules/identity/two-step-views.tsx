@@ -28,7 +28,7 @@ function Page(props: { title: string; sub?: Child; children: Child }) {
 }
 
 /** Status when it's on, or the choice of second step when it's off. */
-export function TwoStepPage(props: { view: TwoStepView; flash?: string; error?: string; csrf: string }) {
+export function TwoStepPage(props: { view: TwoStepView; flash?: string; needed?: boolean; error?: string; csrf: string }) {
   const v = props.view;
   if (v.on) {
     const low = v.codesLeft <= TWO_STEP.lowCodes;
@@ -64,6 +64,11 @@ export function TwoStepPage(props: { view: TwoStepView; flash?: string; error?: 
       {props.flash ? (
         <Alert tone="ok" role="status">
           {props.flash}
+        </Alert>
+      ) : null}
+      {props.needed ? (
+        <Alert tone="warn" title="Your business needs it">
+          Team changes and removal requests need two-step sign-in. Turn it on here, then try again.
         </Alert>
       ) : null}
       {v.setup ? (
@@ -180,11 +185,12 @@ export function CodesPage(props: { method: TwoStepMethod; codes: string[]; renew
   );
 }
 
-function CodeForm(props: { action: string; method: TwoStepMethod; act?: string; remember?: boolean; error?: string; csrf: string }) {
+function CodeForm(props: { action: string; method: TwoStepMethod; act?: string; next?: string; remember?: boolean; error?: string; csrf: string }) {
   return (
     <form method="post" action={props.action} class="stack" novalidate>
       <CsrfField token={props.csrf} />
       {props.act ? <input type="hidden" name="do" value={props.act} /> : null}
+      {props.next ? <input type="hidden" name="next" value={props.next} /> : null}
       <TextField
         id="code"
         label={props.method === 'app' ? 'Code from your app, or a backup code' : 'Backup code'}
@@ -227,14 +233,15 @@ export function SecondStepPage(props: { method: TwoStepMethod; passkeys: number;
   );
 }
 
-const ACT_TEXT: Record<string, string> = { off: 'turn off two-step sign-in', codes: 'make new backup codes', passkey: 'remove this passkey' };
+const ACT_TEXT: Record<string, string> = { off: 'turn off two-step sign-in', codes: 'make new backup codes', passkey: 'remove this passkey', recent: 'make this change' };
 
 /** Confirm it's you with the second step, just before one change such as turning it off (section 58). */
-export function CheckPage(props: { method: TwoStepMethod; passkeys: number; act: string; error?: string; csrf: string }) {
+export function CheckPage(props: { method: TwoStepMethod; passkeys: number; act: string; next: string; error?: string; csrf: string }) {
   const kind = props.act.split(':')[0]!;
-  const back = kind === 'passkey' ? '/account#passkeys' : '/account/two-step';
+  const back = kind === 'recent' ? props.next : kind === 'passkey' ? '/account#passkeys' : '/account/two-step';
+  const lasts = kind === 'recent' ? `It lasts ${TWO_STEP.businessHours} hours on this device.` : 'It counts for this one change.';
   return (
-    <Page title="Confirm it’s you" sub={`Give your second step to ${ACT_TEXT[kind]}. It counts for this one change.`}>
+    <Page title="Confirm it’s you" sub={`Give your second step to ${ACT_TEXT[kind]}. ${lasts}`}>
       <Card class="stack stack-md">
         {props.passkeys ? (
           <div class="stack stack-xs">
@@ -243,7 +250,7 @@ export function CheckPage(props: { method: TwoStepMethod; passkeys: number; act:
             </PasskeyButton>
           </div>
         ) : null}
-        <CodeForm action="/account/two-step/check" method={props.method} act={props.act} error={props.error} csrf={props.csrf} />
+        <CodeForm action="/account/two-step/check" method={props.method} act={props.act} next={kind === 'recent' ? props.next : undefined} error={props.error} csrf={props.csrf} />
         <p class="small">
           <a href={back}>Go back</a>
         </p>

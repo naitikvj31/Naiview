@@ -9,7 +9,7 @@ import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, Icon, LinkButton, LogoTile } from '../../views/ui';
 import { categoryById, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, MAX_PLANS, openFixesFor, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
-import { requireViewer, takeFlash } from '../identity';
+import { businessGraceEnds, requireViewer, takeFlash, twoStepSince } from '../identity';
 import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesFor, replyCounts, replyRateFor, REPLY_MAX, ReportPage, ReportSentPage, reportOf, reviewPulse, saveReply, STATUS_LABEL, statusCounts, VENDOR_REASONS } from '../reviews';
 import { healthOf } from './dashboard';
 import { type Buyers, type DashboardData, HealthCard, KpiTiles, NeedsYou, WeeklyReviews } from './dashboard-views';
@@ -17,9 +17,10 @@ import type { Db } from '../../platform/db/client';
 import { canEditListing, checkClaimEmail } from './domain';
 import { fixRoutes } from './fixes';
 import { draftNote, newListingRoutes } from './new-listing';
+import { stepFirst } from './step-up';
 import { requestsWaiting } from './team';
 import { teamRoutes } from './team-routes';
-import { vendorById } from './repo';
+import { firstJoinedAt, vendorById } from './repo';
 import * as svc from './service';
 import { type DetailsValues, ForBusinessesPage, type InboxTab, ListingDetailsPage, type PlanValues, ReviewsInboxPage } from './views';
 
@@ -36,6 +37,16 @@ const noteTeamNetwork: MiddlewareHandler<AppEnv> = async (c, next) => {
 /** Numbers other modules own. app.tsx passes them in, so vendors needs no import of commerce. */
 export interface VendorFeeds {
   buyers?: (db: Db, listingId: string, now: Date) => Promise<Buyers>;
+}
+
+/** J08: business team members turn on two-step sign-in within 7 days of joining; after that, team changes and removal requests need it. */
+function TwoStepDue(props: { by: Date; now: Date }) {
+  const late = props.now >= props.by;
+  return (
+    <Alert tone={late ? 'warn' : 'info'} title={late ? 'Turn on two-step sign-in' : `Turn on two-step sign-in by ${formatDate(props.by)}`}>
+      {late ? 'Team changes and removal requests need it now.' : 'After that, team changes and removal requests need it.'} <a href="/account/two-step">Turn it on</a>, it takes two minutes.
+    </Alert>
+  );
 }
 
 export function vendorRoutes(feeds: VendorFeeds = {}) {
@@ -63,7 +74,14 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
   });
 
   r.get('/business', requireViewer('business'), async (c) => {
-    const [mine, asked, waiting] = await Promise.all([svc.myListings(c.var.deps, c.var.viewer!.id), requestsBy(c.var.deps.db, c.var.viewer!.id), requestsWaiting(c.var.deps, c.var.viewer!.id)]);
+    const id = c.var.viewer!.id;
+    const [mine, asked, waiting, twoStepOn, joinedAt] = await Promise.all([
+      svc.myListings(c.var.deps, id),
+      requestsBy(c.var.deps.db, id),
+      requestsWaiting(c.var.deps, id),
+      twoStepSince(c.var.deps.db, id),
+      firstJoinedAt(c.var.deps.db, id),
+    ]);
     const requests = new Map(asked.map((a) => [a.listing.id, a.request]));
     const sent = asked.find((a) => a.listing.slug === c.req.query('sent') && !a.request.declinedAt)?.listing;
     const joined = c.req.query('joined') === '1' && mine.some((m) => m.status === 'active');
@@ -74,6 +92,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
       { ...META, title: 'Your business listings | NaiView' },
       <div class="wrap">
         {flash ? <Alert tone="ok" role="status">{flash}</Alert> : null}
+        {onTeam && !twoStepOn && joinedAt ? <TwoStepDue by={businessGraceEnds(joinedAt)} now={c.var.deps.now()} /> : null}
         {waiting.map((w) => (
           <Alert tone="info" title={`${w.n === 1 ? '1 person is' : `${w.n} people are`} asking to join ${w.name}`}>
             <a href={`/business/team/${w.vendorId}`}>Let them in or turn them down</a>
@@ -638,6 +657,8 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
   r.post('/business/listings/:slug/reviews/:publicId/report', requireViewer('business'), async (c) => {
     const t = await vendorReportTarget(c);
     if (!t) return notFound(c);
+    const step = await stepFirst(c, `/business/listings/${t.listing.slug}/reviews/${t.review.publicId}/report`);
+    if (step) return step;
     const body = await c.req.parseBody();
     const form = { reason: str(body, 'reason', 40), details: str(body, 'details', 2000) };
     const result = await fileReport(c.var.deps, { review: t.review, reporterId: c.var.viewer!.id, kind: 'vendor', ...form });

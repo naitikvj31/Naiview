@@ -10,6 +10,7 @@ import { Alert, LinkButton } from '../../views/ui';
 import type { Audience } from './domain';
 import type { Where } from './passwords';
 import { removePasskey } from './passkeys';
+import { safeNextPath } from '../../platform/text';
 import { completeSignIn, PENDING, rememberTwoStep, requireViewer, setFlash } from './routes';
 import {
   appSetup,
@@ -26,11 +27,13 @@ import {
   startApp,
   startNewCodes,
   startPasskeyMethod,
+  steppedWithin,
   takePendingTry,
   turnOff,
+  twoStepSince,
   twoStepView,
 } from './two-step';
-import { showBackupCode, TWO_STEP_MSG } from './two-step-domain';
+import { showBackupCode, TWO_STEP, TWO_STEP_MSG } from './two-step-domain';
 import { AppSetupPage, CheckPage, CodesPage, SecondStepPage, TwoStepPage } from './two-step-views';
 import { AuthShell } from './views';
 
@@ -45,16 +48,37 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
 const where = (c: Ctx): Where => ({ userAgent: c.req.header('user-agent') ?? '', country: clientNetwork(c).country });
 
-/** A change that needs the second step just before it, and counts it for that one change only (section 58). */
-type Act = 'off' | 'codes' | `passkey:${string}`;
-export const readAct = (v: unknown): Act | null => (typeof v === 'string' && /^(off|codes|passkey:[0-9a-f-]{36})$/.test(v) ? (v as Act) : null);
+/**
+ * Why the second step is asked: one change that counts it once (section 58), or `recent`, a business change that
+ * needs one given in the last 12 hours.
+ */
+type Act = 'off' | 'codes' | 'recent' | `passkey:${string}`;
+export const readAct = (v: unknown): Act | null => (typeof v === 'string' && /^(off|codes|recent|passkey:[0-9a-f-]{36})$/.test(v) ? (v as Act) : null);
+const DAY = 86_400_000;
+
+/**
+ * Team changes and removal requests on a business (J08). With two-step sign-in on, they need a second step given in
+ * the last 12 hours; without it, the person has 7 days from joining the team to turn it on. Null means go ahead.
+ */
+export async function businessSecondStep(c: Ctx, graceFrom: Date, back: string): Promise<Response | null> {
+  const viewer = c.var.viewer!;
+  const now = c.var.deps.now();
+  if (await twoStepSince(c.var.deps.db, viewer.id)) {
+    if (steppedWithin(viewer, now, TWO_STEP.businessHours * 60)) return null;
+    return c.redirect(`/account/two-step/check?do=recent&next=${encodeURIComponent(back)}`, 303);
+  }
+  return now.getTime() < businessGraceEnds(graceFrom).getTime() ? null : c.redirect('/account/two-step?need=business', 303);
+}
+
+export const businessGraceEnds = (graceFrom: Date) => new Date(graceFrom.getTime() + TWO_STEP.graceDays * DAY);
 /** Sends the person to give their second step for one change. */
 export const askSecondStep = (c: Ctx, act: Act) => c.redirect(`/account/two-step/check?do=${encodeURIComponent(act)}`, 303);
 
 /** Makes the change a second step was just given for, and says which page comes next. */
-export async function doAct(c: Ctx, act: Act): Promise<string> {
+export async function doAct(c: Ctx, act: Act, next: string): Promise<string> {
   const deps = c.var.deps;
   const viewer = c.var.viewer!;
+  if (act === 'recent') return next;
   if (act === 'off') return (await turnOff(deps, viewer, where(c))) ? '/account/two-step?done=off' : '/account/two-step';
   if (act === 'codes') return (await startNewCodes(deps, viewer)) ? '/account/two-step/codes' : '/account/two-step';
   const view = await twoStepView(deps, viewer.id);
@@ -71,7 +95,7 @@ export function twoStepRoutes() {
 
   const mainPage = async (c: Ctx, error?: string) => {
     const view = await twoStepView(c.var.deps, c.var.viewer!.id);
-    return render(c, META, <TwoStepPage view={view} flash={DONE[c.req.query('done') ?? '']} error={error} csrf={csrfToken(c)} />, error ? 422 : 200);
+    return render(c, META, <TwoStepPage view={view} flash={DONE[c.req.query('done') ?? '']} needed={c.req.query('need') === 'business'} error={error} csrf={csrfToken(c)} />, error ? 422 : 200);
   };
 
   r.get('/account/two-step', requireViewer(), (c) => mainPage(c));
@@ -132,33 +156,34 @@ export function twoStepRoutes() {
 
   // ---- Confirm it's you, just before one change (section 58) ----
 
-  const checkPage = async (c: Ctx, act: Act, error?: string) => {
+  const checkPage = async (c: Ctx, act: Act, next: string, error?: string) => {
     const view = await twoStepView(c.var.deps, c.var.viewer!.id);
     if (!view.on || !view.method) return c.redirect(act.startsWith('passkey:') ? '/account#passkeys' : '/account/two-step', 303);
     return render(
       c,
       { ...META, title: 'Confirm it’s you | NaiView', passkeys: view.passkeys > 0 },
-      <CheckPage method={view.method} passkeys={view.passkeys} act={act} error={error} csrf={csrfToken(c)} />,
+      <CheckPage method={view.method} passkeys={view.passkeys} act={act} next={next} error={error} csrf={csrfToken(c)} />,
       error ? 422 : 200,
     );
   };
 
   r.get('/account/two-step/check', requireViewer(), (c) => {
     const act = readAct(c.req.query('do'));
-    return act ? checkPage(c, act) : c.redirect('/account/two-step', 303);
+    return act ? checkPage(c, act, safeNextPath(c.req.query('next'), '/business')) : c.redirect('/account/two-step', 303);
   });
 
   r.post('/account/two-step/check', requireViewer(), async (c) => {
     const body = await c.req.parseBody();
     const act = readAct(body.do);
     if (!act) return c.redirect('/account/two-step', 303);
+    const next = safeNextPath(str(body, 'next', 600), '/business');
     const viewer = c.var.viewer!;
     const res = await checkCode(c.var.deps, viewer.id, str(body, 'code', 40));
-    if (res.kind === 'error') return checkPage(c, act, res.message);
+    if (res.kind === 'error') return checkPage(c, act, next, res.message);
     await markSecondStep(c.var.deps.db, viewer.sessionId, c.var.deps.now());
     // Turning it off deletes the codes, and its own email (A18) says so.
     if (res.via === 'backup' && act !== 'off') await noteBackupUsed(c.var.deps, viewer.id, res.left, where(c));
-    return c.redirect(await doAct(c, act), 303);
+    return c.redirect(await doAct(c, act, next), 303);
   });
 
   // ---- The second step of a sign-in on a new device ----

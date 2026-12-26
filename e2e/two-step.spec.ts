@@ -90,3 +90,16 @@ test('two-step sign-in: set up, second step on a new browser, new codes, then of
   await mailOf(email, 'A18', off);
   w.expectClean();
 });
+
+test('a business team member is reminded to turn on two-step sign-in', async ({ page }, info) => {
+  const w = watch(page);
+  await asNewVisitor(page, info);
+  await signIn(page, 'riya@patangcrm.example', { as: 'business' });
+  await page.goto('/business');
+  const due = page.locator('.alert', { hasText: 'Turn on two-step sign-in by' });
+  await expect(due).toContainText('After that, team changes and removal requests need it.');
+  await checkPage(page);
+  await due.getByRole('link', { name: 'Turn it on' }).click();
+  await expect(page.locator('h1')).toHaveText('Turn on two-step sign-in');
+  w.expectClean();
+});

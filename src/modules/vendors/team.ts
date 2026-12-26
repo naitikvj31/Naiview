@@ -173,6 +173,12 @@ export async function decideRequest(deps: Deps, t: Team, userId: string, approve
   return { kind: 'ok' };
 }
 
+/** True when the viewer may change this person's place, so asking for the second step first makes sense. */
+export async function mayChange(deps: Pick<Deps, 'db'>, t: Team, userId: string): Promise<boolean> {
+  const m = await memberOf(deps.db, t.vendor.id, userId);
+  return m?.status === 'active' && canChangeMember(t.me, { id: userId, role: m.role });
+}
+
 export async function changeRole(deps: Deps, t: Team, userId: string, role: GivenRole): Promise<TeamResult | null> {
   const m = await memberOf(deps.db, t.vendor.id, userId);
   if (m?.status !== 'active' || !canChangeMember(t.me, { id: userId, role: m.role })) return null;

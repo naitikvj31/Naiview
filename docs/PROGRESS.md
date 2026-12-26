@@ -708,8 +708,12 @@ Sources of truth:
   - Confirm it's you (section 58): turning it off, making new backup codes and removing a passkey each ask for the second step just before, and it counts for that one change only. The last passkey can't be removed while passkeys are the second step. New codes replace the old only once saved, and unsaved ones expire after 15 minutes.
   - Emails A17 (on), A18 (off) and A19 (a backup code used, with how many are left), each with a notification. "Secure my account" turns it off too, and A03 says so. The security checkup shows it; the data download shows it without the secret or the codes; the privacy notice and security page explain it.
   - Found by the browser test: the site script kept only digits in every code box, which broke backup codes. Now only digits-only boxes are filtered.
-  - Not built yet (part 2): business owners must turn it on within 7 days; team changes and removal requests need a recent second step.
   - Checks: 1,132 tests (106 files), 616 browser tests (312 desktop, 304 phone), Selenium Firefox 547 and Chrome 672 (two-step added to both), Lighthouse 22 of 22 at 100 with the product page at 209.4 KB and script 16.3 KB. Worker 891.1 KiB gzip.
+- [x] Two-step sign-in for businesses (J08, part 2), 2026-12-26.
+  - A business team member has 7 days from joining their first team to turn on two-step sign-in. The business home says by when; after that it says team changes and removal requests need it now.
+  - Team changes (invite, cancel an invite, let someone in, change a role, remove someone, hand over the owner's place) and removal requests: with two-step on, they need a second step from the last 12 hours on this device, then the person comes back to the page they were on. Without it after the 7 days, they go to turn it on first. Someone not allowed to make the change still gets "not found" first.
+  - Not built: billing and live API keys (blueprint lists them too) wait for those features.
+  - Checks: 1,137 tests (107 files), 618 browser tests (313 desktop, 305 phone), Selenium Firefox 547 and Chrome 672, Lighthouse 22 of 22 at 100 (a first run under load missed on 4 phone pages and passed when run again) with the product page at 209.4 KB and script 16.3 KB. Worker 892.2 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 

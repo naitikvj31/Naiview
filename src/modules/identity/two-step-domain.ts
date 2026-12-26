@@ -23,6 +23,10 @@ export const TWO_STEP = {
   pendingTries: 10,
   /** A change such as turning it off needs a second step this recent (section 58: “this one change”). */
   rememberDays: 90,
+  /** A business's team changes and removal requests need a second step given within this (J08). */
+  businessHours: 12,
+  /** Days a business team member has, from joining, to turn it on before those changes need it. */
+  graceDays: 7,
   /** New backup codes made to replace the old must be saved within this, or made again. */
   newCodesMin: 15,
   /** Unfinished setups are cleared after a day. */

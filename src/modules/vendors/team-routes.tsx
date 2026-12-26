@@ -8,6 +8,7 @@ import { notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { ConfirmPage, confirmationView, parseCode, requireViewer, resendConfirmation } from '../identity';
 import { canChangeMember, canManageTeam, isGivenRole, type TeamInviteForm } from './domain';
+import { stepFirst } from './step-up';
 import * as team from './team';
 import { JoinPage, TeamChooser, TeamPage, TeamPersonPage } from './team-views';
 
@@ -75,6 +76,8 @@ export function teamRoutes(r: Hono<AppEnv>) {
   r.post('/business/team/:vendorId/invite', requireViewer('business'), async (c) => {
     const t = await load(c);
     if (!t || !canManageTeam(t.me.role)) return notFound(c);
+    const step = await stepFirst(c, base(t));
+    if (step) return step;
     const body = await c.req.parseBody();
     const form: TeamInviteForm = { firstName: str(body, 'first_name', 100), email: str(body, 'email', 320), role: str(body, 'role', 20) };
     const res = await team.inviteTeammate(c.var.deps, t, form);
@@ -86,7 +89,10 @@ export function teamRoutes(r: Hono<AppEnv>) {
   r.post('/business/team/:vendorId/invites/:inviteId/cancel', requireViewer('business'), async (c) => {
     const t = await load(c);
     const id = c.req.param('inviteId');
-    if (!t || !UUID.test(id) || !(await team.cancelInvite(c.var.deps, t, id))) return notFound(c);
+    if (!t || !UUID.test(id)) return notFound(c);
+    const step = canManageTeam(t.me.role) && (await stepFirst(c, base(t)));
+    if (step) return step;
+    if (!(await team.cancelInvite(c.var.deps, t, id))) return notFound(c);
     return done(c, t, 'cancelled');
   });
 
@@ -94,6 +100,8 @@ export function teamRoutes(r: Hono<AppEnv>) {
     const t = await load(c);
     const userId = c.req.param('userId');
     if (!t || !UUID.test(userId)) return notFound(c);
+    const step = canManageTeam(t.me.role) && (await stepFirst(c, base(t)));
+    if (step) return step;
     const approve = c.req.param('decision') === 'approve';
     const role = str(await c.req.parseBody(), 'role', 20);
     if (approve && !isGivenRole(role)) return teamPage(c, t, { refused: 'Choose a role before letting them in.' }, 422);
@@ -126,6 +134,8 @@ export function teamRoutes(r: Hono<AppEnv>) {
     const t = await load(c);
     const userId = c.req.param('userId');
     if (!t || !UUID.test(userId)) return notFound(c);
+    const step = (await team.mayChange(c.var.deps, t, userId)) && (await stepFirst(c, `${base(t)}/people/${userId}`));
+    if (step) return step;
     const role = str(await c.req.parseBody(), 'role', 20);
     if (!isGivenRole(role)) return personPage(c, t, userId, 'Choose a role.', 422);
     const res = await team.changeRole(c.var.deps, t, userId, role);
@@ -137,6 +147,8 @@ export function teamRoutes(r: Hono<AppEnv>) {
     const t = await load(c);
     const userId = c.req.param('userId');
     if (!t || !UUID.test(userId)) return notFound(c);
+    const step = (await team.mayChange(c.var.deps, t, userId)) && (await stepFirst(c, `${base(t)}/people/${userId}`));
+    if (step) return step;
     const res = await team.removeMember(c.var.deps, t, userId);
     if (!res) return notFound(c);
     return done(c, t, 'removed');
@@ -174,6 +186,8 @@ export function teamRoutes(r: Hono<AppEnv>) {
     const t = await load(c);
     const userId = c.req.param('userId');
     if (!t || !UUID.test(userId)) return notFound(c);
+    const step = t.me.role === 'owner' && userId !== t.me.id && (await stepFirst(c, `${base(t)}/people/${userId}`));
+    if (step) return step;
     const res = await team.startHandover(c.var.deps, c.var.viewer!, t, userId);
     if (!res) return notFound(c);
     if (res.kind === 'refused') return personPage(c, t, userId, res.message, 422);

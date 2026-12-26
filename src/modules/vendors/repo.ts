@@ -1,5 +1,5 @@
 /** Vendors' database access. Only this module touches the vendors schema. */
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, min } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { vendorMembers, vendors } from './tables';
 
@@ -25,6 +25,12 @@ export async function membership(db: Db, vendorId: string, userId: string): Prom
 
 export async function addMember(db: Db, row: typeof vendorMembers.$inferInsert): Promise<void> {
   await db.insert(vendorMembers).values(row).onConflictDoNothing();
+}
+
+/** When the person joined the first business team they are still on: their 7 days to turn on two-step sign-in start then. */
+export async function firstJoinedAt(db: Db, userId: string): Promise<Date | null> {
+  const [r] = await db.select({ at: min(vendorMembers.createdAt) }).from(vendorMembers).where(and(eq(vendorMembers.userId, userId), eq(vendorMembers.status, 'active')));
+  return r?.at ?? null;
 }
 
 /** A removed or turned-down person asks to join again. */

@@ -19,7 +19,8 @@ export {
   markDeletion, markReminded, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
   sweepIdentity, teammates, unlockAccount, useConfirmation, type ConfirmResult,
 } from './service';
-export { twoStepRoutes } from './two-step-routes';
+export { twoStepSince } from './two-step';
+export { businessGraceEnds, businessSecondStep, twoStepRoutes } from './two-step-routes';
 export { ConfirmPage, DeleteWaiting } from './views';
 export { notify } from './notes';
 
