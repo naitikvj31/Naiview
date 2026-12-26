@@ -1,11 +1,12 @@
 /** “Is this really NaiView?” (section 63, screen Y06): pure rules, no database. */
 import type { FieldError } from '../../platform/forms';
 import { charCount, normalizeEmail, num, tidyText } from '../../platform/text';
+import { addWorkingDays } from '../../platform/zone';
 
 /** Our own domain: every real NaiView link and email address is on it. */
 export const DOMAIN = 'naiview.com';
 
-export const SCAM = { reportMin: 20, reportMax: 1000, checksPerHour: 30, reportsPerHour: 5, keepDays: 365 };
+export const SCAM = { reportMin: 20, reportMax: 1000, checksPerHour: 30, reportsPerHour: 5, keepDays: 365, answerWorkingDays: 1, acksPerAddressPerDay: 3 };
 
 /** The addresses NaiView sends from, and what each sends (docs/EMAIL.md). */
 const SENDERS: Record<string, string> = {
@@ -114,6 +115,9 @@ export function checkReport(f: ReportForm): { ok: true; text: string; email: str
 }
 
 export const reportNumber = (n: number) => `SC-${n}`;
+
+/** When a reporter who left an email hears back: the next working day. */
+export const answerBy = (at: Date) => addWorkingDays(at, SCAM.answerWorkingDays);
 
 // ---- Grievance Officer -------------------------------------------------------------------------------
 

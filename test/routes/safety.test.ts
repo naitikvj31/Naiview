@@ -104,6 +104,10 @@ describe('reporting', () => {
     expect(row).toMatchObject({ number: 1001, body: STORY, asked: ['remove', 'pay'], status: 'open' });
     expect(row!.emailEnc).not.toContain('shop.example');
     expect(row!.emailEnc).not.toContain('Shop.example');
+    // J09: the number, and an answer by the next working day.
+    const ack = env.mailer.lastTo('owner@shop.example', 'J09')!;
+    expect(ack.subject).toBe('[SC-1001] We’re checking the message you sent us');
+    expect(ack.text).toContain('Hi there, we’ll look at what you sent and tell you by 22 Dec 2026 whether it really came from NaiView.');
 
     expect(await (await b.get(`${PATH}?sent=1002&sig=${to.match(/sig=([\w-]+)/)![1]}`)).text()).not.toContain('Your report is');
   });
@@ -133,6 +137,7 @@ describe('the desk', () => {
     expect(html).toContain('SC-1001');
     expect(html).toContain('Pay to remove or hide a review');
     expect(html).toContain('owner@shop.example');
+    expect(html).toContain('We said we’d answer by 22 Dec 2026');
     expect(html).toMatch(/Scam reports[\s\S]*?class="[^"]*count[^"]*"[^>]*>6</);
 
     const [row] = await env.deps.db.select().from(scamReports).where(eq(scamReports.number, 1001));
@@ -153,5 +158,16 @@ describe('the desk', () => {
     await env.deps.db.insert(scamReports).values({ id: crypto.randomUUID(), body: STORY, createdAt: env.deps.now() });
     expect(await sweepSafety(env.deps)).toEqual({ scamReports: before, grievances: 0, securityIncidents: 0, legalRequests: 0 });
     expect((await env.deps.db.select().from(scamReports)).length).toBe(1);
+  });
+});
+
+describe('telling the reporter', () => {
+  it('sends J09 only with an email, and at most 3 a day to one address', async () => {
+    const sent = () => env.mailer.sent.filter((m) => m.kind === 'J09' && m.to === 'victim@inbox.example').length;
+    const none = env.mailer.sent.filter((m) => m.kind === 'J09').length;
+    expect((await new Browser(env).post(`${PATH}/report`, { text: STORY })).status).toBe(303);
+    expect(env.mailer.sent.filter((m) => m.kind === 'J09').length).toBe(none);
+    for (let i = 0; i < SCAM.acksPerAddressPerDay + 1; i++) expect((await new Browser(env).post(`${PATH}/report`, { text: `${STORY} (${i})`, email: 'victim@inbox.example' })).status).toBe(303);
+    expect(sent()).toBe(SCAM.acksPerAddressPerDay);
   });
 });

@@ -139,7 +139,7 @@ const J08 = define({
 });
 
 const J09 = define({
-  ...row('J09', 'Scam report received', 'Later', 'Reporter', 'An “Is this really NaiView?” report; checked within 1 working day'),
+  ...row('J09', 'Scam report received', 'Now', 'Reporter', 'An “Is this really NaiView?” report with an email; answered within 1 working day'),
   sample: { firstName: 'Kavya', caseId: 'C-48230', due: 'Mon 22 Dec 2026' },
   build: (v) => ({
     stream: 'support',

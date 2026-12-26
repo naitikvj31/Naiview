@@ -778,11 +778,12 @@ Sources of truth:
   - The first time a password turns up, `identity.users.password_leaked_at` is set, the audit log notes it, and the person gets A08 and a notification. The security checkup and the password page warn until the password changes; every change, reset or removal clears it, so one password gets one email.
   - The data download has the date and each sign-in's method. The privacy notice and the desk's sign-in rules say so.
   - Not built: a breach feed that tells us about a password without a sign-in (we keep no password we could check).
-- [x] Award winners told first, a deleted review confirmed, and a paused review link explained (G10, C09, G22), 2026-12-27.
+- [x] Award winners told first, a deleted review confirmed, a scam report acknowledged and a paused review link explained (G10, C09, J09, G22), 2026-12-27.
   - When a second person approves a season, each winning product's owners get G10, one per award, with the announcement date to keep it private until. The award kit shows it as "Coming on" that date, without a badge or code; public pages, badges and check pages still show nothing until then.
   - G10's button opens the product's own award kit (`/business/listings/{slug}/awards`); the old `/business/awards` address didn't exist.
   - A writer who deletes their own review gets C09, with a link to secure the account in case it wasn't them.
   - The award season desk page downloads the whole draft as CSV (W07): every category and award with its score, verified reviews, rank, result and note. Staff only, `no-store`, and each download is in the audit log, since the list is under embargo. Cells that a spreadsheet would run as a formula are quoted.
+  - A scam report that leaves an email gets J09 with its number and the next working day for an answer; the desk card says "We said we'd answer by" that day. Anyone can type any address, so one address gets at most 3 a day. Answers still go out by hand from the desk: no answer form or email is designed yet.
   - A burst that pauses a review link sends G22 to every owner, with the link's own page to keep it paused or resume it, unless someone already did. Opens are GETs, so the next event run sends it, within the cron's minute.
 
 ## Module wiring plan (no import cycles)

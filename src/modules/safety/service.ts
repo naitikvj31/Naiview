@@ -5,7 +5,7 @@ import type { Deps } from '../../platform/deps';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { activeStaffByEmail } from '../staff';
-import { DOMAIN, GRIEVANCE, type Grievance, readPasted, SCAM, topicLabel, type Verdict, verdictOf } from './domain';
+import { answerBy, DOMAIN, GRIEVANCE, type Grievance, readPasted, reportNumber, SCAM, topicLabel, type Verdict, verdictOf } from './domain';
 import { INCIDENT } from './incident-domain';
 import { LEGAL } from './legal-domain';
 import { grievances, legalRequests, scamReports, securityIncidents } from './tables';
@@ -22,15 +22,20 @@ export async function check(deps: Deps, ip: string, pasted: string): Promise<Ver
   return (await activeStaffByEmail(deps, v.email)) ? { kind: 'staff' } : { kind: 'ours-unknown', address: v.email };
 }
 
-/** The report’s number, or null when this connection sent too many. */
+/**
+ * The report’s number, or null when this connection sent too many. A reporter who left an email gets J09; anyone can
+ * type any address, so one address gets at most 3 a day and the form can't be used to flood an inbox.
+ */
 export async function report(deps: Deps, ip: string, r: { text: string; email: string | null; asked: string[] }): Promise<number | null> {
   const now = deps.now();
   if (!(await hitLimit(deps.db, `scam-report:${await ipKey(deps, ip)}`, SCAM.reportsPerHour, 3600, now)).ok) return null;
-  const [row] = await deps.db
-    .insert(scamReports)
-    .values({ id: uuidv7(), body: r.text, asked: r.asked, emailEnc: r.email ? await deps.keys.encrypt(r.email) : null, createdAt: now })
-    .returning({ number: scamReports.number });
-  return row!.number;
+  const ack = !!r.email && (await hitLimit(deps.db, `scam-ack:${await deps.keys.hash('email', r.email)}`, SCAM.acksPerAddressPerDay, 86_400, now)).ok;
+  const emailEnc = r.email ? await deps.keys.encrypt(r.email) : null;
+  return deps.db.transaction(async (tx) => {
+    const [row] = await tx.insert(scamReports).values({ id: uuidv7(), body: r.text, asked: r.asked, emailEnc, createdAt: now }).returning({ id: scamReports.id, number: scamReports.number });
+    if (ack) await emit(tx, 'safety.scam_reported', { id: row!.id }, now);
+    return row!.number;
+  });
 }
 
 export interface ScamReportView {
@@ -160,6 +165,12 @@ async function grievanceById(deps: Deps, id: string): Promise<GrievanceView | nu
 }
 
 export const safetyHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  // J09 Scam report received: a person answers by the next working day.
+  'safety.scam_reported': async (deps, p) => {
+    const [r] = await deps.db.select().from(scamReports).where(eq(scamReports.id, String(p.id))).limit(1);
+    if (!r?.emailEnc || r.status !== 'open') return;
+    await sendEmail(deps, await deps.keys.decrypt(r.emailEnc), 'J09', { firstName: 'there', caseId: reportNumber(r.number), due: emailDate(answerBy(r.createdAt)) });
+  },
   // B11 Grievance received: the acknowledgement the IT Rules ask for within 24 hours, sent at once.
   'grievance.filed': async (deps, p) => {
     const g = await grievanceById(deps, String(p.id));

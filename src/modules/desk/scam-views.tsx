@@ -1,7 +1,7 @@
 /** The desk's list of scam reports (Y06). */
 import { formatDate, num } from '../../platform/text';
 import { Alert, Button, Card, Chip, CsrfField } from '../../views/ui';
-import { ASKS, reportNumber, type ScamReportView } from '../safety';
+import { answerBy, ASKS, reportNumber, type ScamReportView } from '../safety';
 
 const ASK_LABEL = new Map(ASKS);
 
@@ -51,7 +51,16 @@ export function ScamReportsPage(props: { items: ScamReportView[]; counts: { open
                   </p>
                 ) : null}
                 <p class="p pre scam-body">{r.body}</p>
-                <p class="small">{r.email ? <>Reply to: <span class="strong">{r.email}</span></> : 'No email left.'}</p>
+                <p class="small">
+                  {r.email ? (
+                    <>
+                      Reply to: <span class="strong">{r.email}</span>
+                      {r.status === 'open' ? ` · We said we’d answer by ${formatDate(answerBy(r.createdAt))}` : null}
+                    </>
+                  ) : (
+                    'No email left.'
+                  )}
+                </p>
                 {r.status === 'open' ? (
                   <form method="post" action={`/scam-reports/${r.id}/done`}>
                     <CsrfField token={props.csrf} />
