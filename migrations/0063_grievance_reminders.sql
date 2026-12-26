@@ -1,0 +1,1 @@
+ALTER TABLE "safety"."grievances" ADD COLUMN "reminded_at" timestamp with time zone;

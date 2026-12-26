@@ -1,5 +1,6 @@
 /** “Is this really NaiView?” (section 63, screen Y06): pure rules, no database. */
 import type { FieldError } from '../../platform/forms';
+import type { StaffRole } from '../staff';
 import { charCount, normalizeEmail, num, tidyText } from '../../platform/text';
 import { addWorkingDays } from '../../platform/zone';
 
@@ -121,7 +122,10 @@ export const answerBy = (at: Date) => addWorkingDays(at, SCAM.answerWorkingDays)
 
 // ---- Grievance Officer -------------------------------------------------------------------------------
 
-export const GRIEVANCE = { bodyMin: 30, bodyMax: 2000, decisionMin: 20, decisionMax: 1000, days: 15, perHour: 3, perAddressPerDay: 3, keepDays: 365 };
+export const GRIEVANCE = { bodyMin: 30, bodyMax: 2000, decisionMin: 20, decisionMax: 1000, days: 15, remindDaysBefore: 2, perHour: 3, perAddressPerDay: 3, keepDays: 365 };
+
+/** The Grievance Officer: who decides grievances and hears the 36-hour orders. At launch the founder, as a trust lead. */
+export const GRIEVANCE_DESK: readonly StaffRole[] = ['trust_lead'];
 
 export const GRIEVANCE_TOPICS = [
   ['content', 'A review, reply or other content on NaiView'],

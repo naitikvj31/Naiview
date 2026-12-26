@@ -29,6 +29,8 @@ export const grievances = safety.table(
     createdAt: ts('created_at').notNull(),
     dueAt: ts('due_at').notNull(),
     decidedAt: ts('decided_at'),
+    /** When K14 told the Grievance Officer it is due soon. Once per grievance. */
+    remindedAt: ts('reminded_at'),
   },
   (t) => [
     check('grievances_status_ck', sql`${t.status} in ('open','decided')`),

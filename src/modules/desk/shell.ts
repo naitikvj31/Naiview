@@ -3,7 +3,7 @@ import type { Ctx } from '../../platform/http/context';
 import type { DeskShell } from '../../views/desk';
 import { openReviewAppealCount, queueCounts, reportCounts, type Decider } from '../reviews';
 import { unreadNoCount } from '../help';
-import { grievanceCounts, incidentCounts, legalCounts, scamReportCounts } from '../safety';
+import { GRIEVANCE_DESK, grievanceCounts, incidentCounts, legalCounts, scamReportCounts } from '../safety';
 import { burstCount } from '../invites';
 import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
@@ -59,8 +59,8 @@ export const APPEALS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
 /** Who answers support cases (H04). */
 export const SUPPORT_DESK: readonly StaffRole[] = ['support', 'trust_lead'];
 
-/** Who decides complaints to the Grievance Officer (Y07). At launch the founder, as a trust lead. */
-export const GRIEVANCES: readonly StaffRole[] = ['trust_lead'];
+/** Who decides complaints to the Grievance Officer (Y07): safety's list, so its reminders reach the same people. */
+export const GRIEVANCES: readonly StaffRole[] = GRIEVANCE_DESK;
 
 /** Who logs and decides court orders, government notices and police requests (Y07). A second one of them approves. */
 export const LEGAL_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];

@@ -1,6 +1,7 @@
 /** Legal requests (Y07): logged with a deadline, decided by the rules, and a second person approves any removal. */
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createEventBus } from '../../src/app';
 import { listings } from '../../src/modules/catalog/tables';
 import { notifications, users } from '../../src/modules/identity/tables';
 import { sweepSafety } from '../../src/modules/safety';
@@ -244,5 +245,32 @@ describe('legal requests', () => {
     expect(swept.legalRequests).toBe(4);
     const left = await env.deps.db.select({ s: legalRequests.status }).from(legalRequests).where(and(eq(legalRequests.status, 'open')));
     expect(left.length).toBe(2);
+  });
+});
+
+describe('telling the Grievance Officer', () => {
+  it('emails the trust leads about a court order or government notice, except whoever logged it, and not other kinds', async () => {
+    // Earlier sessions have expired by now.
+    const farah = await deskBrowser(env, 'farah', 'Farah Khan', 'trust_lead');
+    const kabir = await deskBrowser(env, 'kabir', 'Kabir Das', 'admin');
+    const k13 = (from: number) => env.mailer.sent.slice(from).filter((m) => m.kind === 'K13');
+    let before = env.mailer.sent.length;
+    const n = await log(kabir, { reviews: refOf(ids[3]!) });
+    await createEventBus().drainAll(env.deps);
+    expect(k13(before).map((m) => m.to).sort()).toEqual(['farah@naiview.com', 'vikram@naiview.com']);
+    const [mail] = k13(before);
+    expect(mail!.subject).toMatch(/^Legal order received: act by /);
+    expect(mail!.text).toContain(COURT.from);
+    expect(mail!.text).toContain(`/legal-requests/${n}`);
+
+    before = env.mailer.sent.length;
+    await log(farah, { kind: 'gov', reviews: refOf(ids[3]!) });
+    await createEventBus().drainAll(env.deps);
+    expect(k13(before).map((m) => m.to)).toEqual(['vikram@naiview.com']);
+
+    before = env.mailer.sent.length;
+    await log(kabir, { kind: 'business', reviews: refOf(ids[3]!) });
+    await createEventBus().drainAll(env.deps);
+    expect(k13(before)).toHaveLength(0);
   });
 });

@@ -156,7 +156,7 @@ describe('the desk', () => {
     const before = (await env.deps.db.select().from(scamReports)).length;
     env.clock.advance((SCAM.keepDays + 1) * 86_400_000);
     await env.deps.db.insert(scamReports).values({ id: crypto.randomUUID(), body: STORY, createdAt: env.deps.now() });
-    expect(await sweepSafety(env.deps)).toEqual({ scamReports: before, grievances: 0, securityIncidents: 0, legalRequests: 0 });
+    expect(await sweepSafety(env.deps)).toEqual({ scamReports: before, grievances: 0, grievancesDueSoon: 0, securityIncidents: 0, legalRequests: 0 });
     expect((await env.deps.db.select().from(scamReports)).length).toBe(1);
   });
 });

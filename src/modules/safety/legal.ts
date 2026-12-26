@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, ne, or } from 'd
 import { uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import type { Db } from '../../platform/db/client';
-import { audit } from '../../platform/store';
+import { audit, emit } from '../../platform/store';
 import { namesOf } from '../staff';
 import { canLift, type DecideValues, DECISIONS, dueOf, type LegalDecision, type LegalKind, LEGAL_KINDS, legalRef, type LogValues, needsSecond, reportQuarter } from './legal-domain';
 import { legalRequests } from './tables';
@@ -11,6 +11,8 @@ import { legalRequests } from './tables';
 type Row = typeof legalRequests.$inferSelect;
 export type LegalRequest = Omit<Row, 'createdBy'>;
 const viewOf = ({ createdBy: _, ...r }: Row): LegalRequest => r;
+/** The orders K13 is about: the IT Rules' 36 hours. */
+const HOURS_36 = new Set<LegalKind>(['court', 'gov']);
 
 const log = (tx: Db, staffId: string, n: number, action: string, now: Date, detail?: Record<string, unknown>) =>
   audit(tx, { actorKind: 'staff', actorId: staffId, action: `legal.${action}`, target: legalRef(n), detail }, now);
@@ -21,8 +23,9 @@ export async function logLegal(deps: Deps, staffId: string, v: LogValues): Promi
     const [row] = await tx
       .insert(legalRequests)
       .values({ id: uuidv7(), kind: v.kind, sender: v.sender, about: v.about, ask: v.ask, reviewIds: v.reviews, receivedAt: v.receivedAt, dueAt: dueOf(v.kind, v.receivedAt), createdBy: staffId, createdAt: now })
-      .returning({ number: legalRequests.number });
+      .returning({ id: legalRequests.id, number: legalRequests.number });
     await log(tx, staffId, row!.number, 'logged', now, { kind: v.kind, reviews: v.reviews.length });
+    if (HOURS_36.has(v.kind)) await emit(tx, 'legal.logged', { id: row!.id, by: staffId }, now);
     return row!.number;
   });
 }

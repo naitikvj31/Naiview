@@ -1,6 +1,7 @@
 /** The Grievance Officer (Y07): anyone complains, gets a case number by email, and a trust lead decides within 15 days. */
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createEventBus } from '../../src/app';
 import { sweepSafety } from '../../src/modules/safety';
 import { GRIEVANCE } from '../../src/modules/safety/domain';
 import { grievances } from '../../src/modules/safety/tables';
@@ -140,6 +141,21 @@ describe('the desk', () => {
     await env.deps.db.update(grievances).set({ link: '/products/neev-crm/reviews' }).where(eq(grievances.id, row!.id));
     expect(await (await lead.get(`/grievances/${row!.caseId}`)).text()).toContain('href="http://localhost/products/neev-crm/reviews"');
     await env.deps.db.update(grievances).set({ link: row!.link }).where(eq(grievances.id, row!.id));
+  });
+
+  it('tells the Grievance Officer two days before the limit, once', async () => {
+    const open = await env.deps.db.select().from(grievances).where(eq(grievances.status, 'open'));
+    env.clock.advance(Math.min(...open.map((g) => g.dueAt.getTime())) - env.deps.now().getTime() - 86_400_000);
+    const before = env.mailer.sent.length;
+    const { grievancesDueSoon } = await sweepSafety(env.deps);
+    expect(grievancesDueSoon).toBeGreaterThan(0);
+    await createEventBus().drainAll(env.deps);
+    const sent = env.mailer.sent.slice(before).filter((m) => m.kind === 'K14');
+    expect(sent).toHaveLength(grievancesDueSoon);
+    expect(new Set(sent.map((m) => m.to))).toEqual(new Set(['neha@naiview.com']));
+    expect(sent[0]!.subject).toMatch(/^Grievance GR-[A-Z0-9]{6} is due on \d{1,2} [A-Z][a-z]{2} 20\d\d$/);
+    expect(sent[0]!.text).toMatch(/\/grievances\/GR-[A-Z0-9]{6}/);
+    expect((await sweepSafety(env.deps)).grievancesDueSoon).toBe(0);
   });
 
   it('marks it late after 15 days', async () => {

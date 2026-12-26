@@ -792,6 +792,10 @@ Sources of truth:
 - [x] Each new review emailed to the business that can reply to it (G01), 2026-12-27.
   - When a review of a claimed product goes live, its owners and admins get G01 with the stars, title, an excerpt, who wrote it and a button to the reply page. Editors get it only if they turn it on; analysts and billing never, since they can't reply.
   - Its footer link stops it for that person alone ("Stop new review emails?", then one button). On the account page, people who can reply see "Email me about each new review of my business’s products": on for owners and admins until they turn it off. The data download shows the choice, or "by role" until there is one.
+- [x] The Grievance Officer hears about deadlines (K13, K14), 2026-12-27.
+  - Two days before a grievance's 15-day limit, the hourly run sends K14 once to every trust lead (the Grievance Officer role). A grievance decided before the email goes gets nothing.
+  - A court order or government notice logged on the desk sends K13 to the trust leads with who sent it, what it's about and the 36-hour deadline in India time, except to whoever logged it. Other kinds keep their own clocks on the desk.
+  - Both buttons open the real desk pages (`/grievances/{case}`, `/legal-requests/{n}`); the old `/staff/...` addresses didn't exist. The desk's Grievances page and these emails read one role list, so they can't drift apart.
 
 ## Module wiring plan (no import cycles)
 

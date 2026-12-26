@@ -203,8 +203,8 @@ const K12 = define({
 });
 
 const K13 = define({
-  ...team('K13', 'Legal order received', 'Grievance officer', 'The 36-hour clock starts'),
-  sample: { firstName: 'Farah', from: 'A district court in India', about: 'Two reviews of Brightdesk Labs', received: '21 Dec 2026, 10:00 am IST', due: '22 Dec 2026, 10:00 pm IST', path: '/staff/legal/LO-0007' },
+  ...row('K13', 'Legal order received', 'Now', 'Grievance officer', 'Someone else logs a court order or government notice: the 36-hour clock starts'),
+  sample: { firstName: 'Farah', from: 'A district court in India', about: 'Two reviews of Brightdesk Labs', received: '21 Dec 2026, 10:00 am IST', due: '22 Dec 2026, 10:00 pm IST', path: '/legal-requests/7' },
   build: (v, ctx) => ({
     stream: 'team',
     subject: `Legal order received: act by ${v.due}`,
@@ -219,7 +219,7 @@ const K13 = define({
 });
 
 const K14 = define({
-  ...team('K14', 'Grievance due soon', 'Grievance officer', '2 days before the 15-day limit'),
+  ...row('K14', 'Grievance due soon', 'Now', 'Grievance officer', '2 days before the 15-day limit'),
   sample: { firstName: 'Farah', caseId: 'GR-2K9D', about: 'A review I reported is still up', due: '5 Jan 2027' },
   build: (v, ctx) => ({
     stream: 'team',
@@ -228,7 +228,7 @@ const K14 = define({
     blocks: [
       { kind: 'h', text: 'A grievance is due in 2 days' },
       { kind: 'facts', rows: [['Case', v.caseId], ['About', v.about], ['Decide by', v.due]] },
-      { kind: 'button', label: 'Open the grievance', href: at(ctx.adminUrl, `/staff/grievances/${v.caseId}`) },
+      { kind: 'button', label: 'Open the grievance', href: at(ctx.adminUrl, `/grievances/${v.caseId}`) },
     ],
   }),
 });

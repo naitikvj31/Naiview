@@ -1,16 +1,19 @@
 /** Scam checks and reports, and complaints to the Grievance Officer. */
-import { and, asc, count, desc, eq, lt } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, isNull, lt, lte } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import { audit, emit, hitLimit } from '../../platform/store';
-import { emailDate, sendEmail } from '../../views/email/send';
-import { activeStaffByEmail } from '../staff';
-import { answerBy, DOMAIN, GRIEVANCE, type Grievance, readPasted, reportNumber, SCAM, topicLabel, type Verdict, verdictOf } from './domain';
+import { emailDate, emailMoment, sendEmail } from '../../views/email/send';
+import { activeStaffByEmail, activeWith, contactOf } from '../staff';
+import { answerBy, DOMAIN, GRIEVANCE, GRIEVANCE_DESK, type Grievance, readPasted, reportNumber, SCAM, topicLabel, type Verdict, verdictOf } from './domain';
 import { INCIDENT } from './incident-domain';
 import { LEGAL } from './legal-domain';
 import { grievances, legalRequests, scamReports, securityIncidents } from './tables';
 
 const DAY = 86_400_000;
+/** The team works in India time, so its deadlines show in it. */
+const TEAM_ZONE = 'Asia/Kolkata';
+const firstWord = (name: string) => name.split(/\s+/)[0] || name;
 const ipKey = (deps: Deps, ip: string) => deps.keys.hash('ip', ip);
 
 /** Null when this connection checked too often. */
@@ -165,6 +168,29 @@ async function grievanceById(deps: Deps, id: string): Promise<GrievanceView | nu
 }
 
 export const safetyHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  // K14: decided since, it says nothing.
+  'grievance.due_soon': async (deps, p) => {
+    const [g] = await deps.db.select().from(grievances).where(eq(grievances.id, String(p.id))).limit(1);
+    if (!g || g.status !== 'open') return;
+    for (const to of await officers(deps)) {
+      await sendEmail(deps, to.email, 'K14', { firstName: firstWord(to.name), caseId: g.caseId, about: topicLabel(g.topic), due: emailDate(g.dueAt, TEAM_ZONE) });
+    }
+  },
+  // K13: a court order or government notice starts a 36-hour clock; the person who logged it already knows.
+  'legal.logged': async (deps, p) => {
+    const [r] = await deps.db.select().from(legalRequests).where(eq(legalRequests.id, String(p.id))).limit(1);
+    if (!r || r.status === 'answered') return;
+    for (const to of await officers(deps, String(p.by))) {
+      await sendEmail(deps, to.email, 'K13', {
+        firstName: firstWord(to.name),
+        from: r.sender,
+        about: r.about,
+        received: emailMoment(r.receivedAt, TEAM_ZONE),
+        due: emailMoment(r.dueAt, TEAM_ZONE),
+        path: `/legal-requests/${r.number}`,
+      });
+    }
+  },
   // J09 Scam report received: a person answers by the next working day.
   'safety.scam_reported': async (deps, p) => {
     const [r] = await deps.db.select().from(scamReports).where(eq(scamReports.id, String(p.id))).limit(1);
@@ -184,7 +210,33 @@ export const safetyHandlers: Record<string, (deps: Deps, p: Record<string, unkno
 };
 
 /** Daily: scam reports go a year after they were sent; grievances a year after they were decided; security incidents 3 years after closing. Open ones stay. */
-export async function sweepSafety(deps: Deps): Promise<{ scamReports: number; grievances: number; securityIncidents: number; legalRequests: number }> {
+/** K14, once per grievance, two days before its 15-day limit. */
+async function remindGrievances(deps: Deps): Promise<number> {
+  const now = deps.now();
+  const soon = new Date(now.getTime() + GRIEVANCE.remindDaysBefore * DAY);
+  const due = await deps.db
+    .select({ id: grievances.id })
+    .from(grievances)
+    .where(and(eq(grievances.status, 'open'), isNull(grievances.remindedAt), gt(grievances.dueAt, now), lte(grievances.dueAt, soon)))
+    .limit(100);
+  for (const g of due) {
+    await deps.db.transaction(async (tx) => {
+      const [marked] = await tx.update(grievances).set({ remindedAt: now }).where(and(eq(grievances.id, g.id), isNull(grievances.remindedAt))).returning({ id: grievances.id });
+      if (marked) await emit(tx, 'grievance.due_soon', { id: g.id }, now);
+    });
+  }
+  return due.length;
+}
+
+/** The Grievance Officer's addresses, leaving out whoever caused the email. */
+async function officers(deps: Deps, except?: string): Promise<{ name: string; email: string }[]> {
+  const people = await Promise.all((await activeWith(deps, GRIEVANCE_DESK)).filter((m) => m.id !== except).map((m) => contactOf(deps, m.id)));
+  return people.filter((p) => p !== null);
+}
+
+export async function sweepSafety(
+  deps: Deps,
+): Promise<{ scamReports: number; grievances: number; grievancesDueSoon: number; securityIncidents: number; legalRequests: number }> {
   const now = deps.now().getTime();
   const gone = await deps.db.delete(scamReports).where(lt(scamReports.createdAt, new Date(now - SCAM.keepDays * DAY))).returning({ id: scamReports.id });
   const decided = await deps.db
@@ -199,5 +251,5 @@ export async function sweepSafety(deps: Deps): Promise<{ scamReports: number; gr
     .delete(legalRequests)
     .where(and(eq(legalRequests.status, 'answered'), lt(legalRequests.answeredAt, new Date(now - LEGAL.keepDays * DAY))))
     .returning({ id: legalRequests.id });
-  return { scamReports: gone.length, grievances: decided.length, securityIncidents: closed.length, legalRequests: answered.length };
+  return { scamReports: gone.length, grievances: decided.length, grievancesDueSoon: await remindGrievances(deps), securityIncidents: closed.length, legalRequests: answered.length };
 }
