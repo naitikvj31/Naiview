@@ -1,10 +1,11 @@
 /** Content pages: how reviews are checked, guidelines, privacy, terms, privacy choices, security, how each role joins. */
 import { Hono } from 'hono';
 import type { Child } from 'hono/jsx';
-import { type AppEnv, type Ctx, cachePublic, dropCookie, putCookie, readCookie } from '../../platform/http/context';
+import { type AppEnv, type Ctx, cachePublic, dropCookie, EDGE_TAG, putCookie, readCookie } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Crumbs, CsrfField, LinkButton } from '../../views/ui';
+import { ComingChanges, upcomingChanges } from '../notices';
 
 const NO_TRACK = 'nv_notrack';
 
@@ -26,8 +27,8 @@ function Article(props: { crumbs: string; title: string; lead: string; draft?: b
   );
 }
 
-function page(c: Ctx, path: string, title: string, description: string, body: Child, index = true) {
-  cachePublic(c, 3600);
+function page(c: Ctx, path: string, title: string, description: string, body: Child, index = true, tags: string[] = []) {
+  cachePublic(c, 3600, tags);
   return render(c, { title, description, canonical: absUrl(c, path), robots: index ? 'index, follow' : 'noindex, follow' }, body);
 }
 
@@ -115,6 +116,9 @@ export function pageRoutes() {
           <li>Emails and proof files are stored encrypted; session tokens are stored only as secure hashes.</li>
           <li>All traffic uses HTTPS. Pages block inline scripts with a strict content policy.</li>
           <li>Certifications such as ISO 27001 and SOC 2 are planned, not yet held.</li>
+          <li>
+            The companies that handle data for us are on our <a href="/trust/subprocessors">subprocessors</a> page.
+          </li>
         </ul>
         <h2 class="h2">Report a problem</h2>
         <p class="p">
@@ -124,13 +128,14 @@ export function pageRoutes() {
     ),
   );
 
-  r.get('/privacy', (c) =>
+  r.get('/privacy', async (c) =>
     page(
       c,
       '/privacy',
       'Privacy notice: how NaiView uses your data | NaiView',
       'What NaiView collects, why, how long we keep it and your rights under India’s Digital Personal Data Protection Act. We never sell your data.',
       <Article crumbs="Privacy" title="Privacy notice" lead="What we collect, why, and your choices." draft>
+        <ComingChanges what="This notice changes" items={await upcomingChanges(c.var.deps.db, 'privacy', c.var.deps.now())} />
         <h2 class="h2">What we collect</h2>
         <ul class="list">
           <li>Your email, to sign you in. Stored encrypted.</li>
@@ -158,11 +163,16 @@ export function pageRoutes() {
           <li>If you report a security problem: what you wrote, the page you name, and your email if you give it. The email is stored encrypted; only our security team reads the report.</li>
           <li>If you ask about a Trust Map: the product, what you wrote and your work email. The email is stored encrypted; only NaiView staff read it, to reply to you.</li>
           <li>If you contact support: what you write on the case, any files you attach, the business and product it’s about, and your rating of our reply. Only NaiView staff read it.</li>
+          <li>If you ask for an email before we add a subprocessor: your email, stored encrypted.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
         <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found, unless you send them a request for a demo or a pricing call. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
         <h2 class="h2">What NaiView staff see</h2>
         <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data. You can appeal a lock once within 30 days, and a trust lead who didn’t lock it decides. On a support case, support sees your address partly hidden too; showing it in full needs a written reason, and is logged. Support can see a business account only when one of its owners allows it, for up to 72 hours and view only; they see names and roles, never addresses, and every page they open is listed for the owners.</p>
+        <h2 class="h2">Companies that help us</h2>
+        <p class="p">
+          A few companies handle data for us, like the one that sends our emails. Our <a href="/trust/subprocessors">subprocessors</a> page names them, and you can get an email before we add one.
+        </p>
         <h2 class="h2">Courts, police and government</h2>
         <p class="p">We share your data only with police or a court that sends a valid order, and only what it asks for. Two people on our legal desk check each order first. A notice from India’s government hides a review only in India; people elsewhere still see it. If a court or the government orders a review down or hidden, we tell its writer how to contest it, unless the order forbids telling them.</p>
         <h2 class="h2">How long we keep it</h2>
@@ -186,6 +196,7 @@ export function pageRoutes() {
           <li>Scam reports: one year.</li>
           <li>Security reports: one year after we close them. Your email: 30 days after we close it.</li>
           <li>Trust Map questions: one year.</li>
+          <li>Your email for subprocessor news: until you unsubscribe. If you don’t confirm it within 3 days, we delete it.</li>
           <li>Grievances: your name, email and complaint, until one year after our decision.</li>
           <li>An appeal against a locked account: until one year after our decision, or until you delete your account.</li>
           <li>Your reviews: until you delete one from My reviews, or delete your account. A deleted review goes with its reply, votes and proof; our log keeps only that it was deleted, its product and its stars.</li>
@@ -206,27 +217,36 @@ export function pageRoutes() {
         <p class="p">
           Write to our <a href="/trust/grievance">Grievance Officer</a>. You get a case number at once and a decision within 15 days. If you’re not happy with how we handled your personal data, you can then complain to the Data Protection Board of India.
         </p>
+        <h2 class="h2">Changes</h2>
+        <p class="p">We email every active account at least 30 days before this notice changes, and show the change on this page until then.</p>
         <p class="p">
           <a href="/privacy/choices">Privacy choices</a>
         </p>
       </Article>,
+      true,
+      [EDGE_TAG.policies],
     ),
   );
 
-  r.get('/terms', (c) =>
+  r.get('/terms', async (c) =>
     page(
       c,
       '/terms',
       'Terms of use for reviewers and businesses | NaiView',
       'The rules for using NaiView: writing reviews, managing a business listing, paid plans in USD with 18% GST for Indian GSTINs, and how disputes are handled.',
       <Article crumbs="Terms" title="Terms of use" lead="The rules for using NaiView." draft>
+        <ComingChanges what="These terms change" items={await upcomingChanges(c.var.deps.db, 'terms', c.var.deps.now())} />
         <h2 class="h2">Reviews</h2>
         <p class="p">You own what you write. You give NaiView a licence to show it. Reviews must follow the review guidelines.</p>
         <h2 class="h2">Businesses</h2>
         <p class="p">Claiming a listing is free. Paid plans are billed in USD; Indian businesses with a GSTIN are charged 18% GST. No plan lets a business remove honest reviews or change rankings.</p>
         <h2 class="h2">Disputes</h2>
         <p class="p">These terms are governed by the laws of India. Complaints go to our <a href="/trust/grievance">Grievance Officer</a>, who decides within 15 days.</p>
+        <h2 class="h2">Changes</h2>
+        <p class="p">We email every active account at least 30 days before these terms change, and show the change on this page until then.</p>
       </Article>,
+      true,
+      [EDGE_TAG.policies],
     ),
   );
 
