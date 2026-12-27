@@ -1,4 +1,4 @@
-/** The business's team pages (S11) and the teammate's invite link (F06). */
+/** The business's team pages (S11), the teammate's invite link (F06) and the admin's handover link (F11). */
 import type { Hono } from 'hono';
 import { type AppEnv, type Ctx, clientIp, ipPrefix } from '../../platform/http/context';
 import { type FieldError, str } from '../../platform/forms';
@@ -10,7 +10,7 @@ import { ConfirmPage, confirmationView, parseCode, requireViewer, resendConfirma
 import { canChangeMember, canManageTeam, isGivenRole, type TeamInviteForm } from './domain';
 import { stepFirst } from './step-up';
 import * as team from './team';
-import { JoinPage, TeamChooser, TeamPage, TeamPersonPage } from './team-views';
+import { HandoverPage, JoinPage, TeamChooser, TeamPage, TeamPersonPage } from './team-views';
 
 const META = { robots: 'noindex, nofollow' as const, area: 'business' as const };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -26,7 +26,9 @@ const DONE: Record<string, string> = {
   declined: 'Request turned down.',
   role: 'Role changed. We emailed them.',
   removed: 'Removed. They lost access at once, and we emailed them.',
-  handover: 'Handed over. They’re the owner now and you’re an admin. We emailed them.',
+  offered: 'Offer sent. Nothing changes until they accept it, within 7 days.',
+  stopped: 'Handover cancelled. Its link doesn’t work now.',
+  owner: 'You’re the owner now. We emailed you both.',
 };
 
 type Status = 200 | 403 | 404 | 410 | 422 | 429;
@@ -45,6 +47,7 @@ export function teamRoutes(r: Hono<AppEnv>) {
       { ...META, title: `Team at ${t.vendor.name} | NaiView` },
       <TeamPage
         vendor={t.vendor}
+        me={t.me}
         canManage={canManageTeam(t.me.role)}
         view={view}
         form={o.form ?? BLANK}
@@ -167,12 +170,12 @@ export function teamRoutes(r: Hono<AppEnv>) {
       { ...META, title: 'Confirm it’s you | NaiView' },
       <ConfirmPage
         about={`Make ${to.name} the owner of ${t.vendor.name}`}
-        detail="You become an admin. The new owner can change or remove your place, and only they can hand it over again."
+        detail={`Next, ${to.name} gets a link to accept. When they do, you become an admin: the new owner can change or remove your place, and only they can hand it over again.`}
         masked={view.masked}
         action={`${base(t)}/handover/${view.id}`}
         resendAction={`${base(t)}/handover/${view.id}/resend`}
         cancelHref={`${base(t)}/people/${to.id}`}
-        button={{ label: 'Hand it over', icon: 'users' }}
+        button={{ label: 'Send the offer', icon: 'users' }}
         resendAt={view.resendAt}
         error={msg.error}
         info={msg.info}
@@ -211,7 +214,7 @@ export function teamRoutes(r: Hono<AppEnv>) {
     const code = parseCode(str(await c.req.parseBody(), 'code', 20));
     if (!code) return handoverPage(c, t, id, { error: 'Enter all 6 digits of the code.' }, 422);
     const res = await team.confirmHandover(c.var.deps, c.var.viewer!, id, code);
-    if (res.kind === 'done') return done(c, t, 'handover');
+    if (res.kind === 'done') return done(c, t, 'offered');
     if (res.kind === 'refused') return teamPage(c, t, { refused: res.message }, 422);
     if (res.kind === 'gone') return c.redirect(base(t), 303);
     return handoverPage(c, t, id, { error: res.message }, res.kind === 'wrong' ? 422 : 410);
@@ -226,6 +229,54 @@ export function teamRoutes(r: Hono<AppEnv>) {
     if (sent.kind === 'gone') return c.redirect(base(t), 303);
     if (sent.kind === 'error') return handoverPage(c, t, id, { info: sent.message }, 429);
     return handoverPage(c, t, id, { info: `New code sent to ${c.var.viewer!.emailMasked}. Use the newest code; older ones no longer work.` });
+  });
+
+  r.post('/business/team/:vendorId/offer/cancel', requireViewer('business'), async (c) => {
+    const t = await load(c);
+    if (!t || t.me.role !== 'owner') return notFound(c);
+    const step = await stepFirst(c, base(t));
+    if (step) return step;
+    if (!(await team.cancelHandover(c.var.deps, t))) return c.redirect(base(t), 303);
+    return done(c, t, 'stopped');
+  });
+
+  // ---- The admin's side of a handover: the link works once, for 7 days, and only for them ----
+
+  async function offer(c: Ctx): Promise<team.HandoverLanding | Response> {
+    const deps = c.var.deps;
+    const token = c.req.param('token') ?? '';
+    const found = TOKEN.test(token) ? await team.handoverByToken(deps, token) : null;
+    if (found) return found;
+    const hit = await hitLimit(deps.db, `team-handover-miss:${await deps.keys.hash('ip-prefix', ipPrefix(clientIp(c)))}`, MISSES, 15 * 60, deps.now());
+    return hit.ok ? notFound(c) : tooMany(c, hit.retryAfterSec);
+  }
+
+  function offerPage(c: Ctx, o: team.HandoverLanding, forYou: boolean, status: Status = 200) {
+    c.header('Cache-Control', 'private, no-store');
+    return render(
+      c,
+      { ...META, title: `Become the owner of ${o.business} | NaiView` },
+      <HandoverPage offer={o} signedIn={!!c.var.viewer} forYou={forYou} next={c.req.path} csrf={csrfToken(c)} />,
+      o.state === 'open' ? status : 410,
+    );
+  }
+
+  r.get('/business/handover/:token', async (c) => {
+    const o = await offer(c);
+    if (o instanceof Response) return o;
+    return offerPage(c, o, c.var.viewer?.id === o.to);
+  });
+
+  r.post('/business/handover/:token', requireViewer('business'), async (c) => {
+    const o = await offer(c);
+    if (o instanceof Response) return o;
+    if (o.state !== 'open' || o.to !== c.var.viewer!.id) return offerPage(c, o, false, 403);
+    const step = await stepFirst(c, c.req.path);
+    if (step) return step;
+    const res = await team.acceptHandover(c.var.deps, c.var.viewer!.id, c.req.param('token'));
+    if (res.kind === 'not_for_you') return offerPage(c, o, false, 403);
+    if (res.kind === 'ended') return offerPage(c, { ...o, state: 'cancelled' }, false);
+    return c.redirect(`/business/team/${res.vendorId}?done=owner`, 303);
   });
 
   // ---- The invited person's side ----

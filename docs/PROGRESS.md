@@ -813,6 +813,9 @@ Sources of truth:
 - [x] Security reports from the trust center (J10), 2026-12-27.
   - Anyone can report a security problem at `/trust/security/report`, linked from the footer, `/trust/security` and security.txt. It gets a case number like SEC-0001, and an email given gets J10 with the reply date, 3 working days out, as `/trust/security` already promised (at most 3 a day to one address; 3 reports an hour from one connection). No rewards are promised.
   - Trust leads and admins read reports on the desk under Control › Security reports, shown as text and never as links, and close each with a note in the audit log. The reporter's email goes 30 days after closing, the report a year after; open ones stay.
+- [x] Handing a business over now waits for the new owner (F11, F12), 2026-12-27.
+  - The owner still picks an admin and confirms with a code from their inbox. Then the admin gets a link that works once, for 7 days, and only for them (F11); the Team page shows the offer waiting, and the owner can cancel it. Changing either person's role, or removing them, ends it. Before, the roles swapped at once.
+  - When the admin accepts, both roles are read again under a lock, they swap, and both get F12. Ended offers are deleted 30 days later (`vendors.team_handovers`).
 
 ## Module wiring plan (no import cycles)
 

@@ -172,15 +172,15 @@ const F10 = define({
 });
 
 const F11 = define({
-  ...row('F11', 'Take over {business}', 'Later', 'New owner', 'The owner hands over ownership'),
-  sample: { firstName: 'Priya', from: 'Nikhil Rao', business: 'Brightdesk Labs', expires: '28 Dec 2026', path: '/business/handover/H3D7' },
+  ...row('F11', 'Take over {business}', 'Now', 'The admin chosen', 'The owner confirms a handover with their code'),
+  sample: { firstName: 'Priya', from: 'Nikhil Rao', business: 'Brightdesk Labs', expires: '28 Dec 2026', path: '/business/handover/q7Hk2Lw9xPb4Zt1cRm8N' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.from} wants to hand ${v.business} over to you`,
     preheader: `Accept by ${v.expires}. Nothing changes until you do.`,
     blocks: [
       { kind: 'h', text: `Become the owner of ${v.business}` },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.from} wants to make you the owner of ${v.business} on NaiView. As owner, you’ll manage billing, the team and the business pages.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.from} wants to make you the owner of ${v.business} on NaiView. As owner, you’ll run the team and the business pages, and ${v.from} becomes an admin.` },
       { kind: 'button', label: 'Accept ownership', href: at(ctx.siteUrl, v.path) },
       { kind: 'small', text: md`Nothing changes until you accept. The offer ends on ${v.expires}.` },
     ],
@@ -188,7 +188,7 @@ const F11 = define({
 });
 
 const F12 = define({
-  ...row('F12', 'Ownership transferred', 'Later', 'Old and new owner', 'The handover finishes'),
+  ...row('F12', 'Ownership transferred', 'Now', 'Old and new owner', 'The admin accepts the handover'),
   sample: { business: 'Brightdesk Labs', from: 'Nikhil Rao', to: 'Priya Menon', date: '22 Dec 2026' },
   build: (v) => ({
     stream: 'business',
@@ -196,7 +196,7 @@ const F12 = define({
     preheader: `Handed over by ${v.from} on ${v.date}.`,
     blocks: [
       { kind: 'h', text: 'Ownership has moved' },
-      { kind: 'p', text: md`${v.business} on NaiView moved from ${v.from} to ${v.to} on ${v.date}. Billing, the team and the business pages are now in ${v.to}’s hands.` },
+      { kind: 'p', text: md`${v.business} on NaiView moved from ${v.from} to ${v.to} on ${v.date}. The team and the business pages are now in ${v.to}’s hands.` },
       { kind: 'small', text: 'Didn’t agree to this? Write to security@naiview.com today.' },
     ],
   }),
