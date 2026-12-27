@@ -278,36 +278,36 @@ const B15 = define({
 });
 
 const B16 = define({
-  ...row('B16', 'Terms or privacy notice changing (proposed)', 'Later', 'Every account', '30 days before a change takes effect'),
+  ...row('B16', 'Terms or privacy notice changing', 'Now', 'Every active account', 'A second person on the desk approves the change, 30 days or more before it takes effect'),
   sample: {
     firstName: 'Aarav',
     doc: 'privacy notice',
     date: '20 Jan 2027',
-    changes: ['We now keep sign-in history for 12 months, down from 24.', 'Proof files are stored in India.'],
-    docPath: '/legal/privacy',
+    changes: ['Backups are kept for 14 days, down from 30.', 'Scam reports are kept for 6 months, down from a year.'],
+    docPath: '/privacy',
   },
   build: (v, ctx) => ({
     stream: 'account',
-    subject: `Our ${v.doc} changes on ${v.date}`,
+    subject: `Changes to our ${v.doc} on ${v.date}`,
     preheader: 'What’s changing, in short.',
     blocks: [
-      { kind: 'h', text: `Our ${v.doc} is changing` },
+      { kind: 'h', text: `Changes to our ${v.doc}` },
       { kind: 'p', text: md`Hi ${v.firstName}, from ${v.date}, these changes apply:` },
       { kind: 'list', items: v.changes.map(lit) },
-      { kind: 'button', label: `Read the new ${v.doc}`, href: at(ctx.siteUrl, v.docPath) },
-      { kind: 'small', text: md`Using NaiView after ${v.date} means you accept the change. If you don’t, you can ${link('delete your account', at(ctx.siteUrl, '/account'))} before then.` },
+      { kind: 'button', label: `Read the ${v.doc}`, href: at(ctx.siteUrl, `${v.docPath}#changes`) },
+      { kind: 'small', text: md`Using NaiView after ${v.date} means you accept the change. If you don’t, you can ${link('delete your account', at(ctx.siteUrl, '/account/privacy#delete'))} before then.` },
     ],
   }),
 });
 
 const B17 = define({
-  ...row('B17', 'New subprocessor', 'Later', 'Trust center subscribers', '30 days before a company is added; how to object'),
-  sample: { company: 'Mailrelay Systems', purpose: 'Sends NaiView’s emails', data: 'Email addresses and email content', region: 'India and Singapore', date: '20 Jan 2027', stopPath: '/emails/stop/sample-token' },
+  ...row('B17', 'New subprocessor', 'Now', 'Confirmed followers of the subprocessors page', 'A second person on the desk approves a new subprocessor, 30 days or more before it starts'),
+  sample: { company: 'Mailrelay Systems', purpose: 'Sends NaiView’s emails', data: 'Email addresses and email content', region: 'India', date: '20 Jan 2027', stopPath: '/trust/subprocessors/stop/sample-token' },
   build: (v, ctx) => ({
     stream: 'news',
     subject: `NaiView will add a subprocessor on ${v.date}`,
     preheader: `${v.company}. ${v.purpose}.`,
-    why: 'You get this because you follow changes on the NaiView trust center. Unsubscribe turns this off in one click.',
+    why: 'You get this because you asked for it on NaiView’s subprocessors page. Unsubscribe turns it off in one click.',
     unsubscribeHref: at(ctx.siteUrl, v.stopPath),
     blocks: [
       { kind: 'h', text: 'A new subprocessor' },
@@ -368,4 +368,21 @@ const B20 = define({
   }),
 });
 
-export const emailsB = { B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19, B20 };
+const B21 = define({
+  ...row('B21', 'Confirm subprocessor emails', 'Now', 'An address given on the subprocessors page', 'Someone asks for subprocessor emails with an address that doesn’t get them yet'),
+  sample: { path: '/trust/subprocessors/confirm/sample-token', days: '3' },
+  build: (v, ctx) => ({
+    stream: 'news',
+    subject: 'Confirm your NaiView subprocessor emails',
+    preheader: 'Confirm, and we’ll tell you before a new company handles personal data for us.',
+    why: 'You get this because someone gave this address on NaiView’s subprocessors page. Nothing more comes unless you confirm.',
+    blocks: [
+      { kind: 'h', text: 'Confirm your address' },
+      { kind: 'p', text: 'You asked to hear from us at least 30 days before a new company starts handling personal data for NaiView. Confirm, and we’ll email you each time.' },
+      { kind: 'button', label: 'Confirm', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: md`The link works for ${v.days} days. Didn’t ask? Ignore this email and we’ll delete the address.` },
+    ],
+  }),
+});
+
+export const emailsB = { B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19, B20, B21 };

@@ -25,6 +25,7 @@ import { moveRoutes } from './move-routes';
 import { sanctionRoutes } from './sanction-routes';
 import { privacyDeskRoutes } from './privacy-routes';
 import { legalRoutes } from './legal-routes';
+import { noticeDeskRoutes } from './notice-routes';
 import { supportDeskRoutes } from './support-routes';
 import { linkBurstRoutes } from './link-routes';
 import { scamRoutes } from './scam-routes';
@@ -326,6 +327,7 @@ export function deskRoutes() {
   r.route('/', fixDeskRoutes());
   r.route('/', changeDeskRoutes());
   r.route('/', statusDeskRoutes());
+  r.route('/', noticeDeskRoutes());
   r.route('/', linkBurstRoutes());
   r.route('/', grievanceRoutes());
   r.route('/', disputeDeskRoutes());

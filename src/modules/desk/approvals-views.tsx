@@ -19,6 +19,7 @@ const NEEDS_TWO = [
   'Showing reviews in India again when an order ends',
   'Locking a review ring’s accounts or taking down its reviews: trust leads only',
   'Closing a business’s review collection or showing a consumer alert: trust leads only',
+  'Announcing a change to the terms, the privacy notice or the subprocessors',
 ];
 
 export function ApprovalsPage(props: { items: Approval[]; now: Date }) {

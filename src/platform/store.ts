@@ -47,6 +47,11 @@ export async function emit(db: Db, topic: string, payload: Record<string, unknow
   await db.insert(outbox).values({ id: uuidv7(now.getTime()), topic, payload, createdAt: now });
 }
 
+/** One event per payload, in a single statement: a batch of emails queued at once. */
+export async function emitMany(db: Db, topic: string, payloads: Record<string, unknown>[], now: Date): Promise<void> {
+  if (payloads.length) await db.insert(outbox).values(payloads.map((payload) => ({ id: uuidv7(now.getTime()), topic, payload, createdAt: now })));
+}
+
 /** JSON with object keys sorted at every level, so PostgreSQL's jsonb key order can't change a hash. */
 function canonicalJson(v: unknown): string {
   if (v === null || typeof v !== 'object') return JSON.stringify(v ?? null);

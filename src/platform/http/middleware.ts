@@ -105,7 +105,7 @@ export const csrfProtection = (site: 'public' | 'desk') => createMiddleware<AppE
   if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return next();
   // One-click stop links: mail providers POST them from elsewhere (RFC 8058). The signed token in the path is the only
   // key and the route checks it, so a forged request without it can change nothing.
-  if (m === 'POST' && /^\/(emails|invites)\/stop\//.test(c.req.path)) return next();
+  if (m === 'POST' && /^\/(emails|invites|trust\/subprocessors)\/stop\//.test(c.req.path)) return next();
   const expected = new URL(site === 'desk' ? c.var.deps.config.adminUrl : c.var.deps.config.siteUrl).origin;
   const origin = c.req.header('origin');
   const referer = c.req.header('referer');

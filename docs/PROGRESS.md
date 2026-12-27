@@ -839,6 +839,9 @@ Sources of truth:
   - Someone with a work email at a claimed page's domain, not on its team, can dispute who owns it from the claim page. Both sides send encrypted documents within 7 days at /business/claims/{ref}; each side sees only its own files, and the business learns only the claimant's email domain.
   - A senior moderator or trust lead decides on /ownership-disputes, never someone linked to either side: keep the team, or move the page to the claimant (old team removed; invites, handovers and proved domains cancelled; one audited transaction). Documents are deleted at the decision.
   - One open dispute per business, 2 per person in 30 days, a 90-day wait after a decision; the record goes a year after it ends, and with the claimant's account. Migration 0075. Tests: test/routes/ownership-disputes.test.ts (17).
+- [x] Policy notices (B16, B17, B21), 2026-12-27.
+  - Desk /policy-notices, for trust leads and admins: a change to the terms, the privacy notice or the subprocessors is announced at least 30 days ahead, and someone else approves it from Approvals (the database refuses the same person). B16 goes to every active member account and B17 to confirmed followers, 250 per outbox run. /privacy and /terms show the coming change until its date; the page's own text still has to be updated by then.
+  - New /trust/subprocessors: who handles data, what's coming, how to object, and an email sign-up confirmed by B21. Emails are stored encrypted, limits are 5 an hour per connection and 3 a day per address, the answer never shows whether an address already follows, stop works in one click, and unconfirmed addresses go after 3 days. Migration 0076. Tests: test/routes/policy-notices.test.ts (12) and e2e/policy-notices.spec.ts on both sizes.
 
 ## Module wiring plan (no import cycles)
 

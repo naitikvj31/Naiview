@@ -158,6 +158,8 @@ export const EDGE_TAG = {
   status: 'status',
   /** The awards page, and every award badge picture: they change when a list is approved or an award is taken away. */
   awards: 'awards',
+  /** The terms and privacy pages: they change when a coming change is approved. */
+  policies: 'policies',
 } as const;
 
 export function tagEdge(c: Ctx, tags: string[]): void {

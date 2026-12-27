@@ -539,6 +539,20 @@ export async function signInNumbers(db: Db, from: Date): Promise<{ methods: Reco
   return { methods, leaksBlocked: Number(b?.n ?? 0) };
 }
 
+/**
+ * Active member accounts after `after` in id order, a batch at a time: who hears about a change to the terms or the
+ * privacy notice. Staff accounts are left out; their work rules aren't the terms of use.
+ */
+export async function activeUserIdsAfter(db: Db, after: string | null, limit: number): Promise<string[]> {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.state, 'active'), eq(users.kind, 'member'), after ? gt(users.id, after) : undefined))
+    .orderBy(users.id)
+    .limit(limit);
+  return rows.map((r) => r.id);
+}
+
 export async function memberCounts(db: Db): Promise<{ members: number; twoStep: number }> {
   const live = and(eq(users.kind, 'member'), ne(users.state, 'banned'));
   const [[m], [t]] = await Promise.all([

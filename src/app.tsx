@@ -20,6 +20,7 @@ import { safetyHandlers, safetyRoutes, sweepSafety } from './modules/safety';
 import { statusRoutes, sweepStatus } from './modules/status';
 import { shortlistRoutes } from './modules/shortlists';
 import { supportHandlers, supportRoutes, sweepSupport } from './modules/support';
+import { noticeHandlers, noticeRoutes, sendNotices, sweepNotices } from './modules/notices';
 import { pageRoutes } from './modules/pages';
 import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPrivacy } from './modules/privacy';
 import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
@@ -79,7 +80,7 @@ export function createEventBus(): EventBus {
     .on('category.changed', purgeCategory)
     .on('listing.moved', listingMoved);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, deskHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, deskHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -113,6 +114,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sendWeeklies(deps)),
     ...(await checkDomains(deps)),
     ...(await sweepTrustMaps(deps)),
+    ...(await sweepNotices(deps)),
     leadDetails: await sweepLeads(deps),
     declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)),
     rateLimits: await sweepRateLimits(deps.db, now),
@@ -130,6 +132,9 @@ export async function runScheduled(deps: Deps, cron: string): Promise<void> {
     return;
   }
   if (cron !== CRONS.deliver) deps.log('warn', 'unknown cron, delivering events', { cron });
+  // A problem queueing notices must not hold up every other email.
+  const queued = await sendNotices(deps).catch((err) => deps.log('error', 'queueing notices failed', { error: String(err) }));
+  if (queued && queued.policyEmails + queued.subprocessorEmails) deps.log('info', 'notices queued', queued);
   await createEventBus().drainAll(deps);
 }
 
@@ -285,6 +290,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', helpRoutes());
   app.route('/', promiseRoutes());
   app.route('/', pageRoutes());
+  app.route('/', noticeRoutes());
 
   handleErrors(app, deps);
   return app;

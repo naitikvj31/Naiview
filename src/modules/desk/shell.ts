@@ -74,6 +74,8 @@ export const GRIEVANCES: readonly StaffRole[] = GRIEVANCE_DESK;
 export const LEGAL_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Privacy requests from members: support answers them, with the trust lead. */
 export const PRIVACY_DESK: readonly StaffRole[] = ['support', 'trust_lead'];
+/** Who announces a change to the terms, the privacy notice or the subprocessors (B16, B17). A second one of them approves. */
+export const POLICY_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
 
 /** Who posts problems and planned maintenance on the public status page (Q03). */
 export const STATUS_POSTERS: readonly StaffRole[] = ['admin', 'trust_lead'];
@@ -98,6 +100,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Lock or unlock a member account, and decide appeals against another person’s lock', LOCK],
   ['Decide grievances', GRIEVANCES],
   ['Log and decide legal requests, and approve another person’s decision', LEGAL_DESK],
+  ['Announce a change to the terms, privacy notice or subprocessors, and approve another person’s', POLICY_DESK],
   ['Post problems and maintenance on the status page', STATUS_POSTERS],
   ['See review sources and the watch list', SOURCE_VIEW],
   ['Read the SEO console', SEO],
@@ -201,6 +204,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (GRIEVANCES.includes(role)) legal.push({ label: 'Grievances', href: '/grievances', icon: 'file', count: (await grievanceCounts(c.var.deps)).open });
   if (LEGAL_DESK.includes(role)) legal.push({ label: 'Legal requests', href: '/legal-requests', icon: 'file', count: (await legalCounts(c.var.deps)).active });
   if (PRIVACY_DESK.includes(role)) legal.push({ label: 'Privacy requests', href: '/privacy-requests', icon: 'file', count: (await askCounts(c.var.deps)).open });
+  if (POLICY_DESK.includes(role)) legal.push({ label: 'Policy notices', href: '/policy-notices', icon: 'file' });
   if (legal.length) nav.push({ title: 'Legal and policy', items: legal });
   const control: DeskShell['nav'][number]['items'] = [];
   if (APPROVERS.includes(role)) control.push({ label: 'Approvals', href: '/approvals', icon: 'check', count: await approvalCount(c.var.deps, c.var.staff!.memberId, role) });
