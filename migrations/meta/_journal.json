@@ -456,6 +456,13 @@
       "when": 1798325083094,
       "tag": "0064_kept_badges",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798325223457,
+      "tag": "0065_outbox_handled",
+      "breakpoints": true
     }
   ]
 }

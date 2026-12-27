@@ -1,7 +1,8 @@
 /**
  * Outbox delivery (section 12). Services write events in their own transaction with `emit`;
  * this drains them to handlers after each write request and on a schedule in production.
- * Handlers must be safe to run twice: a crash between "handled" and "marked sent" repeats the event.
+ * Handlers must be safe to run twice: a crash between "handled" and "marked sent" repeats the event. When one handler
+ * fails, the ones before it are counted, so a retry runs only the rest.
  */
 import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
@@ -52,15 +53,17 @@ export class EventBus {
 
     let done = 0;
     for (const ev of claimed) {
+      const handlers = this.handlers.get(ev.topic) ?? [];
+      let at = ev.handled;
       try {
-        for (const h of this.handlers.get(ev.topic) ?? []) await h(deps, ev.payload);
+        for (; at < handlers.length; at++) await handlers[at]!(deps, ev.payload);
         await db.update(outbox).set({ sentAt: deps.now(), claimedUntil: null }).where(eq(outbox.id, ev.id));
         done++;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         await db
           .update(outbox)
-          .set({ attempts: ev.attempts + 1, lastError: message.slice(0, 500), claimedUntil: null })
+          .set({ attempts: ev.attempts + 1, handled: at, lastError: message.slice(0, 500), claimedUntil: null })
           .where(eq(outbox.id, ev.id));
         deps.log(ev.attempts + 1 >= MAX_ATTEMPTS ? 'error' : 'warn', 'event handler failed', { topic: ev.topic, event: ev.id, attempt: ev.attempts + 1, error: message });
       }

@@ -796,6 +796,9 @@ Sources of truth:
   - Two days before a grievance's 15-day limit, the hourly run sends K14 once to every trust lead (the Grievance Officer role). A grievance decided before the email goes gets nothing.
   - A court order or government notice logged on the desk sends K13 to the trust leads with who sent it, what it's about and the 36-hour deadline in India time, except to whoever logged it. Other kinds keep their own clocks on the desk.
   - Both buttons open the real desk pages (`/grievances/{case}`, `/legal-requests/{n}`); the old `/staff/...` addresses didn't exist. The desk's Grievances page and these emails read one role list, so they can't drift apart.
+- [x] A promise badge earned is emailed once (G08), and a failed event no longer repeats its earlier emails, 2026-12-27.
+  - When reviewers first confirm a promise (5 answers or more, 80% saying it works), the owners and admins get G08 with the count, and its button opens the product's promises page, where the badge code is. A promise that lapses and comes back isn't announced again. The old `/business/badges` link didn't exist.
+  - Each event's handlers run in order. Before, when one failed, the retry ran all of them again, so the emails before it went twice. Now the outbox counts the handlers that finished (`handled`), and a retry starts at the one that failed. Nothing extra is written when every handler succeeds.
 
 ## Module wiring plan (no import cycles)
 
@@ -833,7 +836,7 @@ Sources of truth:
 - Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepTeam`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
 ## Next
 
-0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J: J01 to J08, J12 and J13 are sent; J09 and J10 stay Later (an unconfirmed address); J11 and J14 are sent since H04. G11 and G12 are sent since K06.
+0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J: J01 to J09, J12 and J13 are sent (J09 at most 3 a day to one address); J10 stays Later, with no security report form yet; J11 and J14 are sent since H04. G11 and G12 are sent since K06.
 1. The loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)

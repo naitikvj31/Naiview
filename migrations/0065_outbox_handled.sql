@@ -1,0 +1,1 @@
+ALTER TABLE "platform"."outbox" ADD COLUMN "handled" integer DEFAULT 0 NOT NULL;

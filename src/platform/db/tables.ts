@@ -16,6 +16,8 @@ export const outbox = platform.table(
     sentAt: ts('sent_at'),
     /** Failed handler runs; after MAX_ATTEMPTS the event waits for a person (dead letter). */
     attempts: integer('attempts').notNull().default(0),
+    /** Handlers that finished before one failed. A retry starts after them, so their emails don't go twice. */
+    handled: integer('handled').notNull().default(0),
     lastError: text('last_error'),
     /** A worker holds the event until this time, so two workers never run it at once. */
     claimedUntil: ts('claimed_until'),
