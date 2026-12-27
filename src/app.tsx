@@ -250,7 +250,7 @@ function handleErrors(app: Hono<AppEnv>, deps: Deps): void {
   });
 }
 
-function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
+export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   const app = new Hono<AppEnv>();
 
   app.use('*', provideDeps(deps, opts.defer));

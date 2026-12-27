@@ -853,6 +853,9 @@ Sources of truth:
 - [x] Every page in the sitemaps checked for search, 2026-12-27.
   - A new test opens every address the sitemaps list and checks it answers 200, is indexable under its own canonical address, and has a title of 30 to 60 characters and a description of 70 to 155.
   - It found the 21 help articles listed in the sitemap but marked noindex (the page default), and three titles out of range: the help center (21), awards (66) and the scam check (70). All fixed. Tests: test/routes/sitemap-pages.test.ts.
+- [x] Every link in a sent email goes to a real page, 2026-12-28.
+  - A new test renders each email that real actions or the desk send and matches every site link against the site's own routes, so a link to a page that doesn't exist fails the build.
+  - It found B10 (privacy request answered) sending people to /grievance; the page is /trust/grievance. Fixed, along with two sample links that didn't have the shape of real ones (A02, B21). Tests: test/routes/email-links.test.ts.
 
 ## Module wiring plan (no import cycles)
 

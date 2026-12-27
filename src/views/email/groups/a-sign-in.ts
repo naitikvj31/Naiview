@@ -34,7 +34,7 @@ const A01hi = define({
 
 const A02 = define({
   ...row('A02', 'New sign-in', 'Live', 'Account holder', 'Someone signs in from a browser not used before'),
-  sample: { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Chrome on Windows', place: 'India', securePath: '/account/secure', confirmPath: '/account/this-was-me' },
+  sample: { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Chrome on Windows', place: 'India', securePath: '/account/secure/0190b2c4-7d1e-7a3f-9c2b-5e8d1f4a6b3c.1766290920000.5f2a9c1e7b3d4f6a8c0e2b4d6f8a0c2e', confirmPath: '/account/this-was-me' },
   build: (v, ctx) => ({
     stream: 'security',
     subject: 'New sign-in to your NaiView account',
