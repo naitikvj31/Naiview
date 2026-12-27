@@ -744,6 +744,7 @@ export function discoveryRoutes() {
     c.header('Cache-Control', 'public, max-age=86400');
     return c.text(
       [
+        `Contact: ${site}/trust/security/report`,
         'Contact: mailto:security@naiview.com',
         `Expires: ${expires.toISOString()}`,
         'Preferred-Languages: en, hi',

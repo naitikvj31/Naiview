@@ -3,7 +3,7 @@ import type { Ctx } from '../../platform/http/context';
 import type { DeskShell } from '../../views/desk';
 import { openReviewAppealCount, queueCounts, reportCounts, type Decider } from '../reviews';
 import { unreadNoCount } from '../help';
-import { GRIEVANCE_DESK, grievanceCounts, incidentCounts, legalCounts, scamReportCounts } from '../safety';
+import { GRIEVANCE_DESK, grievanceCounts, incidentCounts, legalCounts, scamReportCounts, securityReportCounts } from '../safety';
 import { burstCount } from '../invites';
 import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
@@ -27,7 +27,7 @@ export const CLUSTER_CLOSERS: readonly StaffRole[] = ['senior_moderator', 'trust
 
 /** Who reads the audit log (A08). */
 export const AUDIT: readonly StaffRole[] = ['trust_lead', 'admin'];
-/** Security incidents and their legal clocks (X06). */
+/** Security incidents and their legal clocks (X06), and security reports from the public (J10). */
 export const SECURITY: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Review sources (Z07): reading the split and the watch list. */
 export const SOURCE_VIEW: readonly StaffRole[] = ['trust_lead', 'admin'];
@@ -91,6 +91,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Read every email template', EMAIL_VIEW],
   ['Build an award season’s draft, hold a product, approve another person’s draft and take an award away', AWARDS_RUN],
   ['Correct a review’s source, with a reason', SOURCE_FIXERS],
+  ['Read security reports and run security incidents', SECURITY],
   ['Read the audit log', AUDIT],
   ['Add staff, change roles and confirm each person’s access every quarter', TEAM],
 ];
@@ -182,7 +183,10 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (APPROVERS.includes(role)) control.push({ label: 'Approvals', href: '/approvals', icon: 'check', count: await approvalCount(c.var.deps, c.var.staff!.memberId, role) });
   if (STATUS_POSTERS.includes(role)) control.push({ label: 'Status page', href: '/incidents', icon: 'alert' });
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
-  if (SECURITY.includes(role)) control.push({ label: 'Security incidents', href: '/security-incidents', icon: 'shield', count: (await incidentCounts(c.var.deps)).active });
+  if (SECURITY.includes(role)) {
+    const [incidents, reports] = await Promise.all([incidentCounts(c.var.deps), securityReportCounts(c.var.deps)]);
+    control.push({ label: 'Security incidents', href: '/security-incidents', icon: 'shield', count: incidents.active }, { label: 'Security reports', href: '/security-reports', icon: 'flag', count: reports.open });
+  }
   if (AUDIT.includes(role)) control.push({ label: 'Audit log', href: '/audit', icon: 'lock' }, { label: 'Sign-in rules', href: '/sign-in-rules', icon: 'key' });
   if (EMAIL_VIEW.includes(role)) control.push({ label: 'Email templates', href: '/emails', icon: 'mail' });
   if (control.length) nav.push({ title: 'Control', items: control });

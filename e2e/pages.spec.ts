@@ -28,6 +28,7 @@ const PAGES: { path: string; status?: number; indexable?: boolean }[] = [
   { path: '/trust/how-we-check', indexable: true },
   { path: '/trust/guidelines', indexable: true },
   { path: '/trust/security', indexable: true },
+  { path: '/trust/security/report', indexable: true },
   { path: '/join', indexable: true },
   { path: '/privacy', indexable: true },
   { path: '/terms', indexable: true },

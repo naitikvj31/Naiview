@@ -117,7 +117,9 @@ export function pageRoutes() {
           <li>Certifications such as ISO 27001 and SOC 2 are planned, not yet held.</li>
         </ul>
         <h2 class="h2">Report a problem</h2>
-        <p class="p">Email security@naiview.com with steps to reproduce. Please don’t access other people’s data or disrupt the service. We reply within 3 working days and won’t take legal action against good-faith research.</p>
+        <p class="p">
+          Use our <a href="/trust/security/report">security report form</a>, or email security@naiview.com, with the steps to see it. Please don’t access other people’s data or disrupt the service. We reply within 3 working days and won’t take legal action against good-faith research.
+        </p>
       </Article>,
     ),
   );
@@ -153,6 +155,7 @@ export function pageRoutes() {
           <li>If you ask a business for a demo or a pricing call: your name, your email, and the company, phone and message you add. Stored encrypted, and shared only with that business’s owners and admins, after you tick the box.</li>
           <li>Only if you turn on a public profile: a page with your name as you show it, when you joined, and the reviews you wrote under that name. Search engines are asked not to list it, and turning it off takes it down at once.</li>
           <li>If you report a scam: what you wrote, and your email if you give it. Stored encrypted; only NaiView staff read it.</li>
+          <li>If you report a security problem: what you wrote, the page you name, and your email if you give it. The email is stored encrypted; only our security team reads the report.</li>
           <li>If you ask about a Trust Map: the product, what you wrote and your work email. The email is stored encrypted; only NaiView staff read it, to reply to you.</li>
           <li>If you contact support: what you write on the case, any files you attach, the business and product it’s about, and your rating of our reply. Only NaiView staff read it.</li>
         </ul>
@@ -181,6 +184,7 @@ export function pageRoutes() {
           <li>Fixes you suggest: kept for the listing’s history, but no longer linked to you once you delete your account.</li>
           <li>A request to a business: your details until you withdraw it, delete your account, or a year passes. The business keeps that a request came, and what it did with it. What it copied into its own tools is up to the business.</li>
           <li>Scam reports: one year.</li>
+          <li>Security reports: one year after we close them. Your email: 30 days after we close it.</li>
           <li>Trust Map questions: one year.</li>
           <li>Grievances: your name, email and complaint, until one year after our decision.</li>
           <li>An appeal against a locked account: until one year after our decision, or until you delete your account.</li>

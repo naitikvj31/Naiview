@@ -8,6 +8,7 @@ import { activeStaffByEmail, activeWith, contactOf } from '../staff';
 import { answerBy, DOMAIN, GRIEVANCE, GRIEVANCE_DESK, type Grievance, readPasted, reportNumber, SCAM, topicLabel, type Verdict, verdictOf } from './domain';
 import { INCIDENT } from './incident-domain';
 import { LEGAL } from './legal-domain';
+import { securityReportHandlers, sweepSecurityReports } from './security-reports';
 import { grievances, legalRequests, scamReports, securityIncidents } from './tables';
 
 const DAY = 86_400_000;
@@ -168,6 +169,7 @@ async function grievanceById(deps: Deps, id: string): Promise<GrievanceView | nu
 }
 
 export const safetyHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
+  ...securityReportHandlers,
   // K14: decided since, it says nothing.
   'grievance.due_soon': async (deps, p) => {
     const [g] = await deps.db.select().from(grievances).where(eq(grievances.id, String(p.id))).limit(1);
@@ -236,7 +238,7 @@ async function officers(deps: Deps, except?: string): Promise<{ name: string; em
 
 export async function sweepSafety(
   deps: Deps,
-): Promise<{ scamReports: number; grievances: number; grievancesDueSoon: number; securityIncidents: number; legalRequests: number }> {
+): Promise<{ scamReports: number; grievances: number; grievancesDueSoon: number; securityIncidents: number; legalRequests: number; securityReports: number; securityReportEmails: number }> {
   const now = deps.now().getTime();
   const gone = await deps.db.delete(scamReports).where(lt(scamReports.createdAt, new Date(now - SCAM.keepDays * DAY))).returning({ id: scamReports.id });
   const decided = await deps.db
@@ -251,5 +253,12 @@ export async function sweepSafety(
     .delete(legalRequests)
     .where(and(eq(legalRequests.status, 'answered'), lt(legalRequests.answeredAt, new Date(now - LEGAL.keepDays * DAY))))
     .returning({ id: legalRequests.id });
-  return { scamReports: gone.length, grievances: decided.length, grievancesDueSoon: await remindGrievances(deps), securityIncidents: closed.length, legalRequests: answered.length };
+  return {
+    scamReports: gone.length,
+    grievances: decided.length,
+    grievancesDueSoon: await remindGrievances(deps),
+    securityIncidents: closed.length,
+    legalRequests: answered.length,
+    ...(await sweepSecurityReports(deps)),
+  };
 }

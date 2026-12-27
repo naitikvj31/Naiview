@@ -3,6 +3,7 @@ import type { Child } from 'hono/jsx';
 import { num } from '../../platform/text';
 import { Alert, Button, Card, CsrfField, ErrorSummary, errFor, type FieldError, type HumanAsk, HumanCheck, Icon, KeyValue, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
 import { ASKS, GRIEVANCE, GRIEVANCE_TOPICS, type GrievanceForm, reportNumber, SCAM, type Verdict } from './domain';
+import { SEC_REPORT, SECURITY_REPORT_PATH, type SecurityReportForm } from './security-domain';
 
 export const PATH = '/trust/is-this-naiview';
 
@@ -248,6 +249,78 @@ export function GrievancePage(props: {
             <h2 class="h2">If you disagree</h2>
             <p class="p">You can appeal our decision to the Grievance Appellate Committee at gac.gov.in within 30 days.</p>
             <p class="p">About your personal data, you can also complain to the Data Protection Board of India.</p>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export interface SecuritySent {
+  caseId: string;
+  due: string;
+}
+
+/** The trust center's form for security problems (J10). */
+export function SecurityReportPage(props: { csrf: string; form: SecurityReportForm; errors: FieldError[]; sent?: SecuritySent; refused?: string }) {
+  const f = props.form;
+  return (
+    <div class="wrap">
+      <div class="stack stack-sm">
+        <h1 class="h1">Report a security problem</h1>
+        <p class="sub">Found a weakness in NaiView? Tell us here. A person on our security team reads every report and, if you leave an email, replies within {SEC_REPORT.answerWorkingDays} working days.</p>
+      </div>
+      <div class="two-col">
+        <div class="main">
+          <Card label="Send a report" id="report">
+            <h2 class="h2">Send a report</h2>
+            {props.sent ? (
+              <Alert tone="ok" role="status" title={`Thank you. Your case is ${props.sent.caseId}.`}>
+                If you left an email, we’ve sent the case number there and will reply by {props.sent.due}.
+              </Alert>
+            ) : null}
+            {props.refused ? (
+              <Alert tone="bad" role="alert">
+                {props.refused}
+              </Alert>
+            ) : null}
+            <ErrorSummary errors={props.errors} />
+            <form method="post" action={`${SECURITY_REPORT_PATH}#report`} class="stack" id="security-form" novalidate>
+              <CsrfField token={props.csrf} />
+              <TextField id="title" label="The problem in one line" hint="Like “Stored script in a business name field”." value={f.title} error={errFor(props.errors, 'title')} maxlength={SEC_REPORT.titleMax} autocomplete="off" />
+              <TextArea
+                id="body"
+                label="What you found"
+                hint={`The steps to see it, what you expected and what happened. Leave out other people’s data. ${SEC_REPORT.bodyMin} to ${num(SEC_REPORT.bodyMax)} characters.`}
+                value={f.body}
+                error={errFor(props.errors, 'body')}
+                rows={8}
+                maxlength={SEC_REPORT.bodyMax}
+              />
+              <TextField id="place" label="Page or URL" optional hint="Where it happens, if it’s one place." value={f.place} error={errFor(props.errors, 'place')} maxlength={SEC_REPORT.placeMax} autocomplete="off" />
+              <TextField id="email" label="Your email" optional type="email" hint="For the case number and our reply." value={f.email} error={errFor(props.errors, 'email')} maxlength={254} autocomplete="email" inputmode="email" />
+              <div>
+                <Button icon="mail">Send the report</Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+        <div class="side">
+          <Card label="Before you test">
+            <h2 class="h2">Before you test</h2>
+            <ul class="list">
+              <li>Use only accounts you own, and don’t open, change or delete other people’s data.</li>
+              <li>Don’t slow down or break the service, and don’t send spam.</li>
+              <li>Keep the details private until we’ve fixed it.</li>
+            </ul>
+            <p class="p">We won’t take legal action against research done this way. We don’t pay rewards for reports.</p>
+          </Card>
+          <Card label="Other ways to reach us">
+            <h2 class="h2">Other ways to reach us</h2>
+            <p class="p">Email security@naiview.com. For a scam using our name, use “Is this really NaiView?” instead.</p>
+            <LinkButton href={PATH} kind="ghost" iconRight="arrow">
+              Check a message
+            </LinkButton>
           </Card>
         </div>
       </div>
