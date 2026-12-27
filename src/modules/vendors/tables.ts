@@ -107,3 +107,13 @@ export const vendorSecurity = vendorSchema.table(
     check('vendor_security_idle_ck', sql`${t.idleMinutes} is null or ${t.idleMinutes} between 15 and 240`),
   ],
 );
+
+/** Each product's Monday summary (G03), once a week. Kept five weeks, enough to know a week was done. */
+export const weeklyDigests = vendorSchema.table(
+  'weekly_digests',
+  {
+    listingId: uuid('listing_id').notNull(),
+    weekStart: ts('week_start').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.listingId, t.weekStart] })],
+);

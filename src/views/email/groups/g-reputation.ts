@@ -31,7 +31,7 @@ const G01 = define({
 
 const OWNER = { firstName: 'Nikhil', business: 'Brightdesk Labs', product: 'LedgerLeaf' };
 /** Optional business emails: the footer says why, and one click turns them off. */
-const optional = (ctx: EmailContext, why: string) => ({ why: `${why} Unsubscribe turns this off in one click.`, unsubscribeHref: at(ctx.siteUrl, '/emails/stop/sample-token') });
+const optional = (ctx: EmailContext, why: string, stopPath: string) => ({ why: `${why} Unsubscribe turns this off in one click.`, unsubscribeHref: at(ctx.siteUrl, stopPath) });
 
 const G02 = define({
   ...row('G02', 'Urgent review alert', 'Later', 'Opted-in teammates', 'A low rating with the Reply Assistant add-on on'),
@@ -42,12 +42,13 @@ const G02 = define({
     excerpt: 'Since the last update, our e-invoices won’t generate. Two days and no answer from support. We have month-end filings due.',
     by: 'Sana K. · Accounts manager · 51–200 employees · Verified · invoice',
     draftPath: '/business/listings/ledgerleaf/reviews/R-3J7V/reply',
+    stopPath: '/emails/stop/sample-token',
   },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `A ${v.stars}-star review of ${v.product} needs a reply`,
     preheader: `“${v.title}”`,
-    ...optional(ctx, 'You asked for alerts about low ratings.'),
+    ...optional(ctx, 'You asked for alerts about low ratings.', v.stopPath),
     blocks: [
       { kind: 'h', text: 'A low rating just came in' },
       { kind: 'quote', stars: v.stars, title: v.title, body: v.excerpt, by: v.by },
@@ -58,17 +59,17 @@ const G02 = define({
 });
 
 const G03 = define({
-  ...row('G03', 'Your week on NaiView (optional)', 'Later', 'Opted-in teammates', 'Mondays: new reviews, rating, replies waiting'),
-  sample: { ...OWNER, week: '14–20 Dec', fresh: 6, rating: '4.3', before: '4.2', waiting: 2 },
+  ...row('G03', 'Your week on NaiView (optional)', 'Now', 'Opted-in teammates', 'Mondays from 9:00 in the business’s time zone: new reviews, rating, replies waiting'),
+  sample: { ...OWNER, week: '14–20 Dec', fresh: 6, rating: '4.3', before: '4.2', waiting: 2, reviewsPath: '/business/listings/ledgerleaf/reviews', stopPath: '/emails/stop/sample-token' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.product} this week: ${plural(v.fresh, 'new review')}`,
     preheader: `${plural(v.waiting, 'review')} waiting for a reply.`,
-    ...optional(ctx, 'You asked for a weekly summary.'),
+    ...optional(ctx, 'You asked for a weekly summary.', v.stopPath),
     blocks: [
       { kind: 'h', text: `${v.product}, ${v.week}` },
       { kind: 'facts', rows: [['New reviews', String(v.fresh)], ['Average rating', `${v.rating} (was ${v.before})`], ['Waiting for a reply', String(v.waiting)]] },
-      { kind: 'button', label: 'Reply to reviews', href: at(ctx.siteUrl, '/business/reviews?filter=unanswered') },
+      { kind: 'button', label: 'Reply to reviews', href: at(ctx.siteUrl, v.reviewsPath) },
     ],
   }),
 });

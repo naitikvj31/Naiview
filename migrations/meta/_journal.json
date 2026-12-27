@@ -463,6 +463,13 @@
       "when": 1798325223457,
       "tag": "0065_outbox_handled",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798337516319,
+      "tag": "0066_weekly_summaries",
+      "breakpoints": true
     }
   ]
 }

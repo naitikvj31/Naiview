@@ -299,7 +299,7 @@ export function AccountPage(props: {
   viewer: Viewer;
   sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null; signInMethod: SignInMethod | null }[];
   /** `business` decides whether the new review box shows, and how it starts when the person hasn't chosen. */
-  emails: { replies: boolean; reviews: boolean | null; business: BusinessRole };
+  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; business: BusinessRole };
   /** The name the public profile shows. */
   profileName: string;
   passwordSetAt: Date | null;
@@ -467,7 +467,10 @@ export function AccountPage(props: {
               <CsrfField token={props.csrf} />
               <Checkbox id="replies" checked={props.emails.replies} label="Email me when a business replies to my review" />
               {props.emails.business ? (
-                <Checkbox id="reviews" checked={props.emails.reviews ?? props.emails.business === 'lead'} label="Email me about each new review of my business’s products" />
+                <>
+                  <Checkbox id="reviews" checked={props.emails.reviews ?? props.emails.business === 'lead'} label="Email me about each new review of my business’s products" />
+                  <Checkbox id="weekly" checked={props.emails.weekly} label="Email me a summary of my business’s products each Monday" />
+                </>
               ) : null}
               <div>
                 <Button kind="secondary">Save email choices</Button>
@@ -628,8 +631,8 @@ export function ThisWasMePage() {
   );
 }
 
-export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails' };
-export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped' };
+export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails', weekly: 'Stop weekly summaries' };
+export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped', weekly: 'Weekly summaries stopped' };
 const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
   replies: {
     ask: 'We email you when a business replies to one of your reviews. Emails about your sign-in, your reviews and your reports still come.',
@@ -638,6 +641,10 @@ const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
   reviews: {
     ask: 'We email you each time a product of your business gets a new review. Emails about your sign-in and your business’s account still come.',
     done: 'We won’t email you about new reviews. They still show on your business pages, and you can turn these emails back on in your account.',
+  },
+  weekly: {
+    ask: 'We email you each Monday with your products’ new reviews, rating and replies waiting. Emails about your sign-in and your business’s account still come.',
+    done: 'We won’t send you weekly summaries. Your dashboard still has the numbers, and you can turn them back on in your account.',
   },
 };
 

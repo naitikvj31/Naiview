@@ -488,8 +488,11 @@ export function identityRoutes(feeds: IdentityFeeds) {
     const body = await c.req.parseBody();
     const id = c.var.viewer!.id;
     await svc.setEmailChoice(c.var.deps, id, 'replies', bool(body, 'replies'), 'account');
-    // Only someone on a business team sees the box, so only their save says anything about it.
-    if (await feeds.businessRole(c.var.deps, id)) await svc.setEmailChoice(c.var.deps, id, 'reviews', bool(body, 'reviews'), 'account');
+    // Only someone on a business team sees these boxes, so only their save says anything about them.
+    if (await feeds.businessRole(c.var.deps, id)) {
+      await svc.setEmailChoice(c.var.deps, id, 'reviews', bool(body, 'reviews'), 'account');
+      await svc.setEmailChoice(c.var.deps, id, 'weekly', bool(body, 'weekly'), 'account');
+    }
     setFlash(c, 'emails_saved');
     return c.redirect('/account#emails', 303);
   });

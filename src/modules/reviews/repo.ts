@@ -476,6 +476,21 @@ export async function reviewPulse(db: Db, listingId: string, now: Date): Promise
   return { live: Number(t?.live ?? 0), ratingSum: Number(t?.ratingSum ?? 0), verified: Number(t?.verified ?? 0), last30: Number(t?.last30 ?? 0), prev30: Number(t?.prev30 ?? 0), last90: Number(t?.last90 ?? 0), weeks };
 }
 
+/** A product's week for G03: reviews that went live in it, and the live reviews' rating now and before it. */
+export async function weekFacts(db: Db, listingId: string, from: Date, to: Date): Promise<{ fresh: number; live: number; ratingSum: number; before: number; ratingBefore: number }> {
+  const [t] = await db
+    .select({
+      fresh: sql<number>`count(*) filter (where ${reviews.publishedAt} >= ${from} and ${reviews.publishedAt} < ${to})::int`,
+      live: sql<number>`count(*)::int`,
+      ratingSum: sql<number>`coalesce(sum(${reviews.rating}), 0)::int`,
+      before: sql<number>`count(*) filter (where ${reviews.publishedAt} < ${from})::int`,
+      ratingBefore: sql<number>`coalesce(sum(${reviews.rating}) filter (where ${reviews.publishedAt} < ${from}), 0)::int`,
+    })
+    .from(reviews)
+    .where(and(eq(reviews.listingId, listingId), inArray(reviews.status, LIVE)));
+  return { fresh: Number(t?.fresh ?? 0), live: Number(t?.live ?? 0), ratingSum: Number(t?.ratingSum ?? 0), before: Number(t?.before ?? 0), ratingBefore: Number(t?.ratingBefore ?? 0) };
+}
+
 /**
  * Reviews from a network that `network` or more accounts used, or a device `device` or more accounts used, since a
  * time (F02). Drafts and withdrawn reviews don't count. The Trust desk groups them; see trust's `findClusters`.

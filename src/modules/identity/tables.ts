@@ -28,6 +28,8 @@ export const users = identity.table(
     replyEmails: boolean('reply_emails').notNull().default(true),
     /** Email about each new review of a business's products (G01). Unset: on for owners and admins, off for editors. */
     reviewEmails: boolean('review_emails'),
+    /** A Monday summary of each product's week (G03). Off until the person turns it on. */
+    weeklyEmails: boolean('weekly_emails').notNull().default(false),
     termsAcceptedAt: ts('terms_accepted_at'),
     /** When the person asked us to delete the account, we erase it at this time; null when nothing is waiting. */
     deleteAt: ts('delete_at'),

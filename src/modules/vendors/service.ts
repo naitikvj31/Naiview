@@ -15,6 +15,7 @@ import { provedFor, securityEmailHandlers } from './security';
 import * as repo from './repo';
 import { fixEmailHandlers } from './fix-mail';
 import { reviewMailHandlers } from './review-mail';
+import { weeklyHandlers } from './weekly';
 import { teamEmailHandlers } from './team';
 
 export type ClaimResult =
@@ -191,6 +192,7 @@ export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, 
   ...securityEmailHandlers,
   ...fixEmailHandlers,
   ...reviewMailHandlers,
+  ...weeklyHandlers,
 };
 
 

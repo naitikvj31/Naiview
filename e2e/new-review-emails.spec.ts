@@ -1,4 +1,4 @@
-/** G01's choice: an owner sees it on their account, on until they turn it off, and the choice is kept. */
+/** G01 and G03's choices: an owner sees both on their account; new reviews start on, the weekly summary off. */
 import { expect, test } from '@playwright/test';
 import { asNewVisitor, checkPage, signIn, watch } from './helpers';
 
@@ -12,6 +12,8 @@ test('an owner turns new review emails off and on again', async ({ page }, info)
   await page.goto('/account#emails');
   const box = page.getByLabel('Email me about each new review of my business’s products');
   await expect(box).toBeChecked();
+  // The weekly summary is off until someone turns it on.
+  await expect(page.getByLabel('Email me a summary of my business’s products each Monday')).not.toBeChecked();
   await checkPage(page);
   await box.uncheck();
   await page.getByRole('button', { name: 'Save email choices' }).click();

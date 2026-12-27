@@ -799,6 +799,9 @@ Sources of truth:
 - [x] A promise badge earned is emailed once (G08), and a failed event no longer repeats its earlier emails, 2026-12-27.
   - When reviewers first confirm a promise (5 answers or more, 80% saying it works), the owners and admins get G08 with the count, and its button opens the product's promises page, where the badge code is. A promise that lapses and comes back isn't announced again. The old `/business/badges` link didn't exist.
   - Each event's handlers run in order. Before, when one failed, the retry ran all of them again, so the emails before it went twice. Now the outbox counts the handlers that finished (`handled`), and a retry starts at the one that failed. Nothing extra is written when every handler succeeds.
+- [x] A Monday summary for business teammates who ask for it (G03), 2026-12-27.
+  - Off until someone who can reply to reviews ticks "Email me a summary of my business’s products each Monday" on their account. From 9:00 on Monday in the business’s time zone (from its country), they get one email per claimed product: last week’s new reviews, the average rating then and a week before, and replies waiting, with a button to the reviews page.
+  - A product with nothing new and nothing waiting gets no email. Each week goes once (`vendors.weekly_digests`, rows kept 35 days), and its unsubscribe link stops only the summary.
 
 ## Module wiring plan (no import cycles)
 
@@ -833,7 +836,7 @@ Sources of truth:
 - privacy imports catalog for the fixes a person suggested to listings (download and erase).
 - Events: services `emit()` outbox rows in their transaction. `src/platform/events.ts` drains the outbox after each write request, and on a cron in production. `app.ts` registers the handlers, e.g. `review.published` triggers `discovery.refreshListingStats`.
 - Trailing slash: `canonicalPaths` sends 301s to the version without the slash.
-- Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepTeam`, `sweepRateLimits`, `sweepSentEvents`). New personal data needs its own sweep there.
+- Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepTeam`, `sweepRateLimits`, `sweepSentEvents`) and sends what’s due by the clock, like `sendWeeklies`. New personal data needs its own sweep there.
 ## Next
 
 0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J: J01 to J09, J12 and J13 are sent (J09 at most 3 a day to one address); J10 stays Later, with no security report form yet; J11 and J14 are sent since H04. G11 and G12 are sent since K06.

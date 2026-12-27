@@ -4,6 +4,7 @@ export { businessesOf, insiderOf, leadHandlers, leaveAllTeams, ownedAlone, prove
 export { forgetTeamInvites, leadIds, ownerIds, sweepTeam, teamFor, teamPeople } from './team';
 export { ROLE_NAMES } from './domain';
 export { businessRoleOf } from './review-mail';
+export { sendWeeklies } from './weekly';
 export { checkDomains } from './security';
 export { businessUsers } from './repo';
 export { SECURITY } from './security-rules';
