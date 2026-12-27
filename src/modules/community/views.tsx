@@ -1,0 +1,440 @@
+/** Questions and answers pages: a product's questions, one question with its answers, and reporting a post. */
+import type { FieldError } from '../../platform/forms';
+import { formatDate, plural } from '../../platform/text';
+import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, RadioList, TextArea } from '../../views/ui';
+import type { ListingRow } from '../catalog';
+import { cut, QA, type QuestionForm, REPORT_REASONS, standingLine } from './domain';
+import type { AnswerRow, QuestionLine, QuestionRow } from './repo';
+import type { PostKind } from './tables';
+
+/** What the person reading may do on this product's questions. */
+export type Standing =
+  | { kind: 'closed' }
+  | { kind: 'guest' }
+  | { kind: 'staff' }
+  /** On the business's team with a role that answers for it. */
+  | { kind: 'business' }
+  | { kind: 'insider'; why: 'domain' | 'team' }
+  | { kind: 'member' };
+
+const base = (l: ListingRow) => `/products/${l.slug}/questions`;
+const initials = (name: string) => {
+  const parts = name.replace(/\./g, '').split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || 'NV';
+};
+
+function crumbs(l: ListingRow, last?: string) {
+  return <Crumbs items={[{ name: 'Home', href: '/' }, { name: l.name, href: `/products/${l.slug}/reviews` }, { name: 'Questions', href: base(l) }, ...(last ? [{ name: last }] : [])]} />;
+}
+
+/** Why someone signed in can't post here, or null when they can. */
+function cannotPost(can: Standing, l: ListingRow, emailDomain: string): string | null {
+  if (can.kind === 'closed') return 'This page isn’t taking new questions or answers right now.';
+  if (can.kind === 'staff') return 'Staff accounts can’t ask or answer questions.';
+  if (can.kind === 'insider') {
+    return can.why === 'domain'
+      ? `You’re signed in with an email at ${emailDomain}, which is ${l.companyName}’s own domain, so you can’t ask or answer here.`
+      : `You’re on ${l.companyName}’s team on NaiView, or asking to join it. Its owners, admins and editors answer here for ${l.companyName}.`;
+  }
+  return null;
+}
+
+function Pager(props: { page: number; pages: number; href: (page: number) => string }) {
+  if (props.pages < 2) return null;
+  return (
+    <nav class="pager" aria-label="Pages of questions">
+      {props.page > 1 ? (
+        <a class="btn btn-secondary btn-sm" href={props.href(props.page - 1)} rel="prev">
+          Previous
+        </a>
+      ) : null}
+      <span class="small">
+        Page {props.page} of {props.pages}
+      </span>
+      {props.page < props.pages ? (
+        <a class="btn btn-secondary btn-sm" href={props.href(props.page + 1)} rel="next">
+          Next
+        </a>
+      ) : null}
+    </nav>
+  );
+}
+
+function AskBox(props: { listing: ListingRow; can: Standing; signIn: string; emailDomain: string; name: string; csrf: string | null; form: QuestionForm; errors: FieldError[] }) {
+  const l = props.listing;
+  if (props.can.kind === 'guest') {
+    return (
+      <Card id="ask">
+        <h2 class="h2">Ask a question</h2>
+        <p class="p">Sign in to ask. We email you when someone answers.</p>
+        <LinkButton href={props.signIn}>Sign in to ask</LinkButton>
+      </Card>
+    );
+  }
+  if (props.can.kind === 'business') {
+    return (
+      <Card id="ask">
+        <h2 class="h2">You answer for {l.companyName}</h2>
+        <p class="p">Open a question to answer it. Your answers show as “Answer from {l.companyName}”. You can’t ask about your own product.</p>
+      </Card>
+    );
+  }
+  const why = cannotPost(props.can, l, props.emailDomain);
+  if (why || !props.csrf) {
+    return (
+      <Card id="ask">
+        <h2 class="h2">Ask a question</h2>
+        <p class="p">{why}</p>
+      </Card>
+    );
+  }
+  return (
+    <Card id="ask">
+      <h2 class="h2">Ask a question</h2>
+      <form method="post" action={base(l)} class="stack" novalidate>
+        <CsrfField token={props.csrf} />
+        <ErrorSummary errors={props.errors} />
+        <TextArea
+          id="question"
+          label="Your question"
+          rows={2}
+          maxlength={QA.questionMax}
+          minChars={QA.questionMin}
+          value={props.form.question}
+          hint="For example: Can two people use one account?"
+          error={errFor(props.errors, 'question')}
+        />
+        <TextArea
+          id="details"
+          label="Details"
+          optional
+          rows={4}
+          maxlength={QA.detailsMax}
+          value={props.form.details}
+          hint="What you use now, your team size, or what you need it for."
+          error={errFor(props.errors, 'details')}
+        />
+        <p class="small">Shown under the name {props.name}. No phone numbers, emails or links.</p>
+        <Button>Post question</Button>
+      </form>
+    </Card>
+  );
+}
+
+export function QuestionsPage(props: {
+  listing: ListingRow;
+  items: QuestionLine[];
+  total: number;
+  page: number;
+  pages: number;
+  can: Standing;
+  signIn: string;
+  emailDomain: string;
+  name: string;
+  csrf: string | null;
+  form: QuestionForm;
+  errors: FieldError[];
+}) {
+  const l = props.listing;
+  const asks = props.can.kind === 'guest' || props.can.kind === 'member';
+  return (
+    <div class="wrap wrap-narrow">
+      {crumbs(l)}
+      <div class="list-head">
+        <div class="stack stack-sm">
+          <h1 class="h1">Questions about {l.name}</h1>
+          <p class="sub">Ask what you want to know before you buy. {l.vendorId ? `Other members and ${l.companyName}’s team can answer.` : 'Other members can answer.'}</p>
+        </div>
+        {asks ? (
+          <LinkButton href="#ask" kind="secondary" icon="plus">
+            Ask a question
+          </LinkButton>
+        ) : null}
+      </div>
+      <div class="two-col">
+        <div class="main">
+          {props.items.length ? (
+            <Card label="Questions">
+              <ul class="versions">
+                {props.items.map(({ q, answers, business }) => (
+                  <li>
+                    <a href={`${base(l)}/${q.publicId}`} class="strong scam-body">
+                      {q.body}
+                    </a>
+                    <Chip tone={answers ? 'ok' : 'neutral'}>{answers ? plural(answers, 'answer') : 'No answers yet'}</Chip>
+                    <span class="small">
+                      {q.authorName} · {formatDate(q.createdAt)}
+                      {business ? ` · ${l.companyName} answered` : ''}
+                      {q.acceptedAnswerId ? ' · An answer helped the asker' : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : (
+            <Card>
+              <p class="p">No questions about {l.name} yet. Ask the first one.</p>
+            </Card>
+          )}
+          <Pager page={props.page} pages={props.pages} href={(p) => (p > 1 ? `${base(l)}?page=${p}` : base(l))} />
+        </div>
+        <div class="side">
+          <AskBox listing={l} can={props.can} signIn={props.signIn} emailDomain={props.emailDomain} name={props.name} csrf={props.csrf} form={props.form} errors={props.errors} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AnswerCard(props: {
+  answer: AnswerRow;
+  n: number;
+  listing: ListingRow;
+  accepted: boolean;
+  reviewed: boolean;
+  path: string;
+  /** The reader asked the question, so may mark this answer as the one that helped. */
+  asker: boolean;
+  csrf: string | null;
+  reported: boolean;
+  own: boolean;
+}) {
+  const a = props.answer;
+  const l = props.listing;
+  const fromBusiness = !!a.vendorId && a.vendorId === l.vendorId;
+  const line = standingLine({ fromBusiness, reviewed: props.reviewed }, { company: l.companyName, product: l.name });
+  const who = `answer ${props.n}, by ${a.authorName}`;
+  return (
+    <article class="card review" id={`a-${a.publicId}`}>
+      <div class="review-head">
+        <div class="who">
+          <span class="avatar" aria-hidden="true">
+            {initials(a.authorName)}
+          </span>
+          <div class="stack stack-xs">
+            <span class="who-name">{a.authorName}</span>
+            <span class="small">{formatDate(a.createdAt)}</span>
+          </div>
+        </div>
+        <div class="chips">
+          {props.accepted ? (
+            <Chip tone="ok" icon="check">
+              Helped the asker
+            </Chip>
+          ) : null}
+          {line ? (
+            <Chip tone={fromBusiness ? 'teal' : 'blue'} icon={fromBusiness ? 'shop' : 'star'}>
+              {line}
+            </Chip>
+          ) : null}
+        </div>
+      </div>
+      <p class="reply-body">{a.body}</p>
+      {props.own ? null : (
+        <div class="review-foot">
+          {props.asker && !props.accepted && props.csrf ? (
+            <form method="post" action={`${props.path}/accept`}>
+              <CsrfField token={props.csrf} />
+              <input type="hidden" name="answer" value={a.publicId} />
+              <Button kind="secondary" size="sm" icon="check" label={`This answer helped: ${who}`}>
+                This answer helped
+              </Button>
+            </form>
+          ) : null}
+          {props.reported ? (
+            <span class="small">You reported this answer.</span>
+          ) : (
+            <a href={`${props.path}/answers/${a.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report ${who}`}>
+              <Icon name="flag" size={14} /> Report
+            </a>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function AnswerBox(props: {
+  listing: ListingRow;
+  question: QuestionRow;
+  can: Standing;
+  viewerId: string | null;
+  mine: AnswerRow | undefined;
+  reviewed: boolean;
+  signIn: string;
+  emailDomain: string;
+  name: string;
+  csrf: string | null;
+  answer: string;
+  errors: FieldError[];
+  path: string;
+}) {
+  const l = props.listing;
+  if (props.can.kind === 'guest') {
+    return (
+      <Card id="answer">
+        <h2 class="h2">Know {l.name}?</h2>
+        <p class="p">Sign in to share what you know. Answers show under your name.</p>
+        <LinkButton href={props.signIn}>Sign in to answer</LinkButton>
+      </Card>
+    );
+  }
+  const why = cannotPost(props.can, l, props.emailDomain);
+  const note =
+    why ??
+    (props.question.authorId === props.viewerId
+      ? 'You asked this. When answers come, mark the one that helped and it shows first.'
+      : props.mine?.status === 'live'
+        ? `You answered this on ${formatDate(props.mine.createdAt)}.`
+        : props.mine
+          ? 'A moderator removed your answer here, so you can’t answer this question again.'
+          : null);
+  if (note || !props.csrf) {
+    return (
+      <Card id="answer">
+        <p class="p">{note}</p>
+      </Card>
+    );
+  }
+  const line = props.can.kind === 'business' ? `Answer from ${l.companyName}` : props.reviewed ? `Reviewed ${l.name}` : null;
+  return (
+    <Card id="answer">
+      <h2 class="h2">Your answer</h2>
+      <form method="post" action={`${props.path}/answers`} class="stack" novalidate>
+        <CsrfField token={props.csrf} />
+        <ErrorSummary errors={props.errors} />
+        <TextArea
+          id="answer"
+          label="What you know about this"
+          rows={5}
+          maxlength={QA.answerMax}
+          minChars={QA.answerMin}
+          value={props.answer}
+          hint="Say how you use it, so the asker can judge your answer."
+          error={errFor(props.errors, 'answer')}
+        />
+        <p class="small">
+          Shown under the name {props.name}
+          {line ? `, marked “${line}”` : ''}. No phone numbers, emails or links.
+        </p>
+        <Button>Post answer</Button>
+      </form>
+    </Card>
+  );
+}
+
+export function QuestionPage(props: {
+  listing: ListingRow;
+  question: QuestionRow;
+  answers: AnswerRow[];
+  /** Writers with a live review of this product. */
+  reviewed: Set<string>;
+  can: Standing;
+  viewerId: string | null;
+  mine: AnswerRow | undefined;
+  /** Posts on this page the reader reported. */
+  reported: Set<string>;
+  signIn: string;
+  emailDomain: string;
+  name: string;
+  csrf: string | null;
+  answer: string;
+  errors: FieldError[];
+  done?: string;
+}) {
+  const l = props.listing;
+  const q = props.question;
+  const path = `${base(l)}/${q.publicId}`;
+  const asker = props.viewerId !== null && props.viewerId === q.authorId;
+  return (
+    <div class="wrap wrap-slim">
+      {crumbs(l, cut(q.body, 40))}
+      {props.done ? (
+        <Alert tone="ok" role="status">
+          {props.done}
+        </Alert>
+      ) : null}
+      <div class="stack" id="question">
+        <h1 class="h1 scam-body">{q.body}</h1>
+        {q.details ? <p class="reply-body">{q.details}</p> : null}
+        <div class="row row-between">
+          <p class="small">
+            Asked by {q.authorName} on {formatDate(q.createdAt)} · {l.name} by {l.companyName}
+          </p>
+          {asker ? null : props.reported.has(q.id) ? (
+            <span class="small">You reported this question.</span>
+          ) : (
+            <a href={`${path}/report`} rel="nofollow" class="small link-quiet">
+              <Icon name="flag" size={14} /> Report this question
+            </a>
+          )}
+        </div>
+      </div>
+      <section class="stack" aria-labelledby="answers-h">
+        <h2 class="h2" id="answers-h">
+          {props.answers.length ? plural(props.answers.length, 'answer') : 'No answers yet'}
+        </h2>
+        {props.answers.map((a, i) => (
+          <AnswerCard
+            answer={a}
+            n={i + 1}
+            listing={l}
+            accepted={a.id === q.acceptedAnswerId}
+            reviewed={props.reviewed.has(a.authorId)}
+            path={path}
+            asker={asker}
+            csrf={props.csrf}
+            reported={props.reported.has(a.id)}
+            own={a.authorId === props.viewerId}
+          />
+        ))}
+      </section>
+      <AnswerBox
+        listing={l}
+        question={q}
+        can={props.can}
+        viewerId={props.viewerId}
+        mine={props.mine}
+        reviewed={props.viewerId !== null && props.reviewed.has(props.viewerId)}
+        signIn={props.signIn}
+        emailDomain={props.emailDomain}
+        name={props.name}
+        csrf={props.csrf}
+        answer={props.answer}
+        errors={props.errors}
+        path={path}
+      />
+      <p class="small">
+        <a href={base(l)}>All questions about {l.name}</a> · <a href="/trust/guidelines#questions">What isn’t allowed</a>
+      </p>
+    </div>
+  );
+}
+
+export function ReportPostPage(props: { kind: PostKind; listing: ListingRow; body: string; by: string; action: string; back: string; reason: string; errors: FieldError[]; csrf: string }) {
+  const what = props.kind === 'question' ? 'question' : 'answer';
+  return (
+    <div class="wrap wrap-slim">
+      {crumbs(props.listing, `Report this ${what}`)}
+      <div class="stack stack-sm">
+        <h1 class="h1">Report this {what}</h1>
+        <p class="sub">A moderator reads every report. The writer isn’t told who sent it.</p>
+      </div>
+      <Card>
+        <figure class="quote stack">
+          <blockquote class="reply-body">{props.body}</blockquote>
+          <figcaption class="small">{props.by}</figcaption>
+        </figure>
+      </Card>
+      <form method="post" action={props.action} class="stack" novalidate>
+        <CsrfField token={props.csrf} />
+        <ErrorSummary errors={props.errors} />
+        <RadioList id="reason" legend="What’s wrong with it?" options={REPORT_REASONS} value={props.reason} error={errFor(props.errors, 'reason')} />
+        <div class="row">
+          <Button icon="flag">Send report</Button>
+          <a href={props.back}>Back to the question</a>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -15,6 +15,7 @@ const KEEPS: [string, string, string, string][] = [
   ['Helpful votes', 'To order reviews by “Most helpful”', 'Until you take a vote back. Its network and device: 30 days', 'Everyone sees only the counts'],
   ['Sign-in records and device signals', 'To stop fake reviews and account theft', 'Devices: 30 days after you sign out. The rest: until you delete your account', 'Our checks. Never businesses'],
   ['Review drafts you saved', 'To let you finish a review later', '30 days after you last save it', 'Only you'],
+  ['Questions you ask and answers you write', 'To help buyers decide', 'Until a moderator removes them or you delete your account. Kept under “Former member” if you keep your reviews', 'Everyone, under the name you chose'],
   ['Review invites a business sent you', 'To send the invite and tell if a review came from it', '30 days after the invite ends', 'The business that invited you: whether you opened it and reviewed'],
 ];
 

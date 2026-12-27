@@ -438,6 +438,16 @@ export async function liveListingIdsOf(db: Db, authorId: string): Promise<string
   return rows.map((r) => r.id);
 }
 
+/** Which of these people have a live review of the listing, for "Reviewed {product}" beside their answers. */
+export async function liveReviewersOf(db: Db, listingId: string, authorIds: string[]): Promise<Set<string>> {
+  if (!authorIds.length) return new Set();
+  const rows = await db
+    .selectDistinct({ id: reviews.authorId })
+    .from(reviews)
+    .where(and(eq(reviews.listingId, listingId), inArray(reviews.authorId, authorIds), inArray(reviews.status, LIVE)));
+  return new Set(rows.map((r) => r.id));
+}
+
 /** The business dashboard's review numbers (screen S03), from two small grouped counts over live reviews. */
 export interface ReviewPulse {
   live: number;

@@ -36,9 +36,10 @@ export const INDEX_RULES = {
 
 /**
  * A sitemap file may hold 50,000 addresses. A product has up to 3 pages, and 20 products make 190 pairs, so product
- * files stay under it and the compare file does up to 260 categories.
+ * files stay under it and the compare file does up to 260 categories. The questions file takes the most recently
+ * answered questions, each with at most one product list beside it.
  */
-export const SITEMAP = { listingsPerFile: 15_000, comparedPerCategory: 20 };
+export const SITEMAP = { listingsPerFile: 15_000, comparedPerCategory: 20, questionsPerFile: 20_000 };
 
 const YEAR_MONTH = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', timeZone: 'UTC' });
 
