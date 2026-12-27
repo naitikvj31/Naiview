@@ -14,7 +14,7 @@ import { reportSecurity, securityReportDue } from './security-reports';
 import { GRIEVANCE_EMAIL, GRIEVANCE_PATH, GrievancePage, type GrievanceSent, PATH, type ReportValues, ScamCheckPage, SecurityReportPage, type SecuritySent } from './views';
 
 const META = {
-  title: 'Is this really NaiView? Check an email, link or phone number | NaiView',
+  title: 'Is this really NaiView? Check a link or email | NaiView',
   description: 'Check whether an email, link or phone number is really NaiView, see what NaiView never asks for, and report a scam.',
 };
 const BLANK: ReportValues = { text: '', email: '', asked: [] };

@@ -35,7 +35,7 @@ export function helpRoutes() {
     return render(
       c,
       {
-        title: searching ? `“${q}” in Help | NaiView` : 'Help center | NaiView',
+        title: searching ? `“${q}” in Help | NaiView` : 'Help center for reviewers and businesses | NaiView',
         description: 'Short answers about writing and editing reviews, your data, and running your business page on NaiView.',
         canonical: absUrl(c, PATH),
         robots: plain ? 'index, follow' : NOINDEX,
@@ -47,7 +47,7 @@ export function helpRoutes() {
   r.get(`${PATH}/:slug`, (c) => {
     const a = articleBySlug(c.req.param('slug'));
     if (!a) return notFound(c);
-    return render(c, { title: `${a.title} | NaiView`, description: articleDescription(a), canonical: absUrl(c, `${PATH}/${a.slug}`) }, <ArticlePage a={a} csrf={csrfToken(c)} />);
+    return render(c, { title: `${a.title} | NaiView`, description: articleDescription(a), canonical: absUrl(c, `${PATH}/${a.slug}`), robots: 'index, follow' }, <ArticlePage a={a} csrf={csrfToken(c)} />);
   });
 
   r.get(`${PATH}/:slug/feedback`, (c) => {

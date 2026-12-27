@@ -850,6 +850,9 @@ Sources of truth:
 - [x] Help articles for this week's features, and help page descriptions fixed, 2026-12-27.
   - New articles: saving a review as a draft, naming a nominee, disputing who owns a page, and hearing about policy and subprocessor changes; the invites article says when owners are emailed about the month's limit. Every number in them is checked against the code.
   - 14 of the 17 older help pages had a search description under 70 characters (it was the first step alone). The description is now whole sentences from the steps, 70 to 155 characters, and a test checks every article's title and description. Tests: test/unit/help.test.ts.
+- [x] Every page in the sitemaps checked for search, 2026-12-27.
+  - A new test opens every address the sitemaps list and checks it answers 200, is indexable under its own canonical address, and has a title of 30 to 60 characters and a description of 70 to 155.
+  - It found the 21 help articles listed in the sitemap but marked noindex (the page default), and three titles out of range: the help center (21), awards (66) and the scam check (70). All fixed. Tests: test/routes/sitemap-pages.test.ts.
 
 ## Module wiring plan (no import cycles)
 

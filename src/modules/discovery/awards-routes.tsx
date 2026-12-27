@@ -24,7 +24,7 @@ export function awardRoutes(r: Hono<AppEnv>): void {
     return render(
       c,
       {
-        title: 'NaiView awards: earned from verified reviews, never sold | NaiView',
+        title: 'Awards earned from verified reviews, never sold | NaiView',
         description: 'How NaiView awards are won: fixed rules over verified reviews, one season a quarter, approved by two people. No plan or payment changes who wins.',
         canonical: absUrl(c, '/awards'),
         robots: asked === undefined ? 'index, follow' : 'noindex, follow',
