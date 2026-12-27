@@ -9,9 +9,10 @@ import { isZone } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { isListed, listingById, type ListingRow, listingsByIds } from '../catalog';
 import { emailKey, emailKeyOf, recipientOf } from '../identity';
+import { closedAmong, collectionClosedUntil } from '../vendors';
 import { countLive, markInvited } from '../reviews';
 import { checkMessage, type Customer, daytimeIn, fillMessage, INVITE, type Message, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
-import { invitesPausedUntil, pauseHandlers } from './pauses';
+import { inviteStop, pauseHandlers } from './pauses';
 import { attachReview, endShareLinks, shareById, shareHandlers } from './share-service';
 import { inviteBatches, inviteMessages, invitePauses, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
 
@@ -161,8 +162,8 @@ export type InviteResult = { kind: 'sent' } | { kind: 'refused'; message: string
 /** One customer, from the form. */
 export async function inviteOne(deps: Deps, o: Owner, person: Customer, days: number): Promise<InviteResult> {
   const now = deps.now();
-  const paused = await invitesPausedUntil(deps.db, o.vendorId, now);
-  if (paused) return { kind: 'refused', message: MSG.paused(emailDate(paused)) };
+  const stop = await inviteStop(deps.db, o.vendorId, now);
+  if (stop) return { kind: 'refused', message: MSG[stop.kind](emailDate(stop.until)) };
   const hash = await emailKey(deps, person.email);
   const use = await monthUse(deps.db, o.vendorId, now);
   if (use.left < 1) return { kind: 'refused', message: MSG.none(emailDate(use.next)) };
@@ -310,8 +311,8 @@ export async function draftCheck(deps: Deps, o: Owner, id: string): Promise<Chec
 export async function sendDraft(deps: Deps, o: Owner, id: string): Promise<{ kind: 'sent'; count: number } | { kind: 'gone' } | { kind: 'refused'; message: string }> {
   const d = await openDraft(deps, o, id);
   if (!d) return (await sentBefore(deps, o, id)) ? { kind: 'sent', count: 0 } : { kind: 'gone' };
-  const paused = await invitesPausedUntil(deps.db, o.vendorId, deps.now());
-  if (paused) return { kind: 'refused', message: MSG.paused(emailDate(paused)) };
+  const stop = await inviteStop(deps.db, o.vendorId, deps.now());
+  if (stop) return { kind: 'refused', message: MSG[stop.kind](emailDate(stop.until)) };
   const s = await sortOut(deps, o, d.customers);
   if (s.use.left < 1) return { kind: 'refused', message: MSG.none(emailDate(s.use.next)) };
   if (!s.ready.length) return { kind: 'refused', message: MSG.fileNothing };
@@ -434,8 +435,8 @@ export async function resend(deps: Deps, o: Owner, id: string): Promise<InviteRe
   const link = await linkOfListing(deps.db, o.listing.id, id);
   if (!link || shownStatus(link, now) === 'ended' || link.status !== 'open' || !link.emailHash) return null;
   if (link.resends >= INVITE.resendsMax) return { kind: 'refused', message: 'This invite has been sent twice, the most it can be.' };
-  const paused = await invitesPausedUntil(deps.db, o.vendorId, now);
-  if (paused) return { kind: 'refused', message: MSG.paused(emailDate(paused)) };
+  const stop = await inviteStop(deps.db, o.vendorId, now);
+  if (stop) return { kind: 'refused', message: MSG[stop.kind](emailDate(stop.until)) };
   const { stopped, full } = await blocked(deps.db, [link.emailHash], now);
   if (stopped.has(link.emailHash)) return { kind: 'refused', message: MSG.stopped };
   if (full.has(link.emailHash)) return { kind: 'refused', message: MSG.tooMany };
@@ -470,7 +471,7 @@ export interface Opened {
   listing: ListingRow;
   email: string;
   /** What the page shows: the invite, or why it can't be used. */
-  state: 'open' | 'used' | 'ended' | 'cancelled';
+  state: 'open' | 'used' | 'ended' | 'cancelled' | 'closed';
 }
 
 /** Finds a link by its code, newest or the one before. */
@@ -489,7 +490,8 @@ async function describe(deps: Deps, link: LinkRow): Promise<Opened | null> {
   const listing = await listingById(deps.db, link.listingId);
   if (!listing || !link.emailEnc) return null;
   const s = shownStatus(link, deps.now());
-  const state = s === 'sent' || s === 'opened' ? 'open' : s;
+  const open = s === 'sent' || s === 'opened';
+  const state = !open ? s : listing.vendorId && (await collectionClosedUntil(deps.db, listing.vendorId, deps.now())) ? 'closed' : 'open';
   return { link, listing, email: await deps.keys.decrypt(link.emailEnc), state };
 }
 
@@ -524,9 +526,10 @@ export async function waitingFor(deps: Deps, userId: string): Promise<Waiting[]>
     .orderBy(desc(reviewLinks.createdAt))
     .limit(INVITE.waitingShown);
   const byId = new Map((await listingsByIds(deps.db, [...new Set(rows.map((r) => r.listingId))])).map((l) => [l.id, l]));
+  const closed = await closedAmong(deps.db, [...new Set(rows.map((r) => r.vendorId))], deps.now());
   return rows.flatMap((r) => {
     const l = byId.get(r.listingId);
-    return l && isListed(l) ? [{ id: r.id, product: l.name, company: l.companyName, invitedAt: r.createdAt, expiresAt: r.expiresAt }] : [];
+    return l && isListed(l) && !closed.has(r.vendorId) ? [{ id: r.id, product: l.name, company: l.companyName, invitedAt: r.createdAt, expiresAt: r.expiresAt }] : [];
   });
 }
 
@@ -680,11 +683,13 @@ export const invitesHandlers: Record<string, Handler> = {
     const [link] = await deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, p.invite)).limit(1);
     if (!link) {
       const share = await shareById(deps, p.invite);
-      if (share && share.listingId === p.listingId) await attachReview(deps, share, p.reviewId);
+      if (share && share.listingId === p.listingId && !(await collectionClosedUntil(deps.db, share.vendorId, deps.now()))) await attachReview(deps, share, p.reviewId);
       return;
     }
     if (link.listingId !== p.listingId || !(await isFor(deps, link, p.authorId))) return;
     const now = deps.now();
+    // Sent after collection closed, from a page opened before: the review stands, but not as invited.
+    if (link.status === 'open' && (await collectionClosedUntil(deps.db, link.vendorId, now))) return;
     if (link.status === 'open' && link.expiresAt > now) {
       const took = await deps.db
         .update(reviewLinks)
@@ -726,9 +731,10 @@ export async function sweepInvites(deps: Deps): Promise<Record<string, number>> 
       .limit(500);
     const { stopped, full } = await blocked(db, due.map((l) => l.emailHash!).filter(Boolean), now);
     const paused = new Set((await db.select({ v: invitePauses.vendorId }).from(invitePauses).where(gt(invitePauses.until, now))).map((r) => r.v));
+    for (const v of await closedAmong(db, [...new Set(due.map((l) => l.vendorId))], now)) paused.add(v);
     for (const link of due) {
       const h = link.emailHash;
-      // A paused business's reminder is dropped, not kept for later: the invite was sent before the ring was found.
+      // A paused or closed business's reminder is dropped, not kept for later: the invite went out before the case.
       if (!h || stopped.has(h) || full.has(h) || paused.has(link.vendorId)) {
         await db.update(reviewLinks).set({ remindedAt: now }).where(eq(reviewLinks.id, link.id));
         continue;

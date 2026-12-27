@@ -228,9 +228,9 @@ export async function publicIdsOf(db: Db, ids: string[]): Promise<{ id: string; 
 }
 
 /** The reviews these public ids name, with where each stands. Unknown ids are left out. */
-export async function byPublicIds(db: Db, publicIds: string[]): Promise<{ publicId: string; status: ReviewStatus }[]> {
+export async function byPublicIds(db: Db, publicIds: string[]): Promise<{ publicId: string; status: ReviewStatus; listingId: string }[]> {
   if (!publicIds.length) return [];
-  return db.select({ publicId: reviews.publicId, status: reviews.status }).from(reviews).where(inArray(reviews.publicId, publicIds));
+  return db.select({ publicId: reviews.publicId, status: reviews.status, listingId: reviews.listingId }).from(reviews).where(inArray(reviews.publicId, publicIds));
 }
 
 /** Which of these reviews are live now. */

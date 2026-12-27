@@ -48,6 +48,7 @@ export const MSG = {
   tooMany: 'This person can’t get another invite this month. Nobody gets more than 2 in 30 days.',
   none: (until: string) => `You’ve used this month’s invites. More on ${until}.`,
   paused: (until: string) => `Review invites are paused until ${until}: our checks linked a group of fake accounts to reviews of your products. Your page and reviews stay up.`,
+  closed: (until: string) => `Review collection is closed until ${until}, so invites, review links and QR codes don’t work. Your page and published reviews stay up.`,
   fileEmpty: 'Choose a CSV file.',
   fileBig: 'The file is over 500 KB. Split it and check each part.',
   fileType: 'Choose a CSV file. To use an Excel file, save it as CSV first.',

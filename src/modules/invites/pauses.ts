@@ -9,7 +9,7 @@ import { audit, emit } from '../../platform/store';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { listingById } from '../catalog';
 import { recipientOf } from '../identity';
-import { ownerIds } from '../vendors';
+import { collectionClosedUntil, ownerIds } from '../vendors';
 import { INVITE } from './domain';
 import { invitePauses } from './tables';
 
@@ -31,9 +31,17 @@ export async function pauseInvites(tx: Db, a: { vendorId: string; listingId: str
   return row!.until;
 }
 
-export async function invitesPausedUntil(db: Db, vendorId: string, now: Date): Promise<Date | null> {
+async function invitesPausedUntil(db: Db, vendorId: string, now: Date): Promise<Date | null> {
   const [row] = await db.select({ until: invitePauses.until }).from(invitePauses).where(and(eq(invitePauses.vendorId, vendorId), gt(invitePauses.until, now))).limit(1);
   return row?.until ?? null;
+}
+
+/** Why no invite can go out now. A closed collection (G17) wins over a pause: it's the longer and the later step. */
+export async function inviteStop(db: Db, vendorId: string, now: Date): Promise<{ kind: 'closed' | 'paused'; until: Date } | null> {
+  const closed = await collectionClosedUntil(db, vendorId, now);
+  if (closed) return { kind: 'closed', until: closed };
+  const paused = await invitesPausedUntil(db, vendorId, now);
+  return paused ? { kind: 'paused', until: paused } : null;
 }
 
 export const pauseHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {

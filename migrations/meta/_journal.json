@@ -498,6 +498,13 @@
       "when": 1798344537167,
       "tag": "0070_ownership_handovers",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798392442486,
+      "tag": "0071_sanctions",
+      "breakpoints": true
     }
   ]
 }

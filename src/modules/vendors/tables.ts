@@ -140,3 +140,39 @@ export const weeklyDigests = vendorSchema.table(
   },
   (t) => [primaryKey({ columns: [t.listingId, t.weekStart] })],
 );
+
+/**
+ * The sanction ladder: a warning (G14), a strike (G15), review collection closed (G17) and a consumer alert (G18).
+ * The first two take effect when opened; the other two wait for a second person. `until` is set when it takes effect.
+ */
+export const sanctions = vendorSchema.table(
+  'sanctions',
+  {
+    id: uuid('id').primaryKey(),
+    caseId: text('case_id').notNull().unique(),
+    vendorId: uuid('vendor_id').notNull(),
+    /** The product the case is about: its page gets the alert, and its name is the one the owners read. */
+    listingId: uuid('listing_id').notNull(),
+    step: text('step').notNull(),
+    /** Ends the sentence “we found that …”, as the business reads it. */
+    finding: text('finding').notNull(),
+    removed: smallint('removed').notNull().default(0),
+    status: text('status').notNull().default('waiting'),
+    until: ts('until'),
+    openedBy: uuid('opened_by').notNull(),
+    openedAt: ts('opened_at').notNull(),
+    approvedBy: uuid('approved_by'),
+    approvedAt: ts('approved_at'),
+    endedAt: ts('ended_at'),
+  },
+  (t) => [
+    index('sanctions_vendor_idx').on(t.vendorId, t.status),
+    index('sanctions_due_idx').on(t.status, t.until),
+    // One closure per business and one alert per product at a time, waiting or running.
+    uniqueIndex('sanctions_one_closed').on(t.vendorId).where(sql`${t.step} = 'closed' and ${t.status} in ('waiting','active')`),
+    uniqueIndex('sanctions_one_alert').on(t.listingId).where(sql`${t.step} = 'alert' and ${t.status} in ('waiting','active')`),
+    check('sanctions_step_ck', sql`${t.step} in ('warning','strike','closed','alert')`),
+    check('sanctions_status_ck', sql`${t.status} in ('waiting','active','ended','sent_back')`),
+    check('sanctions_active_ck', sql`${t.status} <> 'active' or ${t.until} is not null`),
+  ],
+);

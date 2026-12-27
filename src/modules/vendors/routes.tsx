@@ -8,7 +8,7 @@ import { formatDate } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, Icon, LinkButton, LogoTile } from '../../views/ui';
-import { categoryById, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, MAX_PLANS, openFixesFor, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
+import { categoryById, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, listingsByIds, MAX_PLANS, openFixesFor, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
 import { businessGraceEnds, requireViewer, takeFlash, twoStepSince } from '../identity';
 import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesFor, replyCounts, replyRateFor, REPLY_MAX, ReportPage, ReportSentPage, reportOf, reviewPulse, saveReply, STATUS_LABEL, statusCounts, VENDOR_REASONS } from '../reviews';
 import { healthOf } from './dashboard';
@@ -23,6 +23,8 @@ import { companyStepDue } from './security';
 import { companyStepGate, securityRoutes } from './security-routes';
 import { teamRoutes } from './team-routes';
 import { firstJoinedAt, vendorById } from './repo';
+import { activeSanctions } from './sanctions';
+import { SanctionNotices } from './sanction-views';
 import * as svc from './service';
 import { type DetailsValues, ForBusinessesPage, type InboxTab, ListingDetailsPage, type PlanValues, ReviewsInboxPage } from './views';
 
@@ -311,20 +313,24 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
     const role = await svc.roleFor(deps, c.var.viewer!.id, l);
     if (!role) return notFound(c);
     const now = deps.now();
-    const [allCounts, replies, pulse, replyRate, buyers, fixes] = await Promise.all([
+    const [allCounts, replies, pulse, replyRate, buyers, fixes, sanctions] = await Promise.all([
       statusCounts(deps.db, [l.id]),
       replyCounts(deps.db, l.id),
       reviewPulse(deps.db, l.id, now),
       replyRateFor(deps, l),
       feeds.buyers ? feeds.buyers(deps.db, l.id, now) : Promise.resolve(null),
       openFixesFor(deps.db, [l.id]),
+      l.vendorId ? activeSanctions(deps.db, l.vendorId, now) : [],
     ]);
+    const others = [...new Set(sanctions.map((s) => s.listingId))].filter((id) => id !== l.id);
+    const products = new Map([[l.id, l.name], ...(others.length ? (await listingsByIds(deps.db, others)).map((x): [string, string] => [x.id, x.name]) : [])]);
     const counts = allCounts[l.id] ?? {};
     const d: DashboardData = { pulse, replyRate, waiting: replies.needs, buyers, fixes: fixes.length, health: healthOf(pulse, replyRate, l, now), now };
     return render(
       c,
       { ...META, title: `${l.name} dashboard | NaiView` },
       <div class="wrap">
+        <SanctionNotices items={sanctions} products={products} now={now} />
         <div class="row row-between">
           <div class="row">
             <LogoTile name={l.name} color={l.logoColor} />

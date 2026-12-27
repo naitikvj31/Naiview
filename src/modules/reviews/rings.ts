@@ -1,7 +1,7 @@
 /**
- * A review ring's reviews, taken down once a second trust lead approves (O04). Run inside the ring case's approval, so
- * the case and the takedowns are one transaction. Each one is a decision like a moderator's: the writer is told why
- * and can appeal.
+ * Reviews taken down by a case: a review ring once a second trust lead approves (O04), or a business's strike (G15).
+ * Run inside the case's own transaction. Each one is a decision like a moderator's: the writer is told why and can
+ * appeal.
  */
 import { eq, inArray } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
@@ -17,8 +17,13 @@ import { reviewDecisions, reviewQueue, reviews } from './tables';
 
 const HELD = new Set(['submitted', 'screening', 'in_review', 'needs_info']);
 
+type TakeDownReason = 'fake' | 'conflict' | 'incentive_hidden';
+type Why = { reason: TakeDownReason; teamNote: string; detail: Record<string, string> };
+
+export const takeDownRing = (tx: Db, staffId: string, publicIds: string[], ref: string, now: Date) => takeDown(tx, staffId, publicIds, { reason: 'fake', teamNote: `Review ring ${ref}`, detail: { ring: ref } }, now);
+
 /** Held ones aren't published; live or hidden ones are removed with a note on the page. One with an appeal waiting is left to it. */
-export async function takeDownRing(tx: Db, staffId: string, publicIds: string[], ref: string, now: Date): Promise<{ rejected: number; removed: number; left: number }> {
+export async function takeDown(tx: Db, staffId: string, publicIds: string[], why: Why, now: Date): Promise<{ rejected: number; removed: number; left: number }> {
   const out = { rejected: 0, removed: 0, left: 0 };
   if (!publicIds.length) return out;
   const rows = await tx.select().from(reviews).where(inArray(reviews.publicId, publicIds)).for('update');
@@ -37,14 +42,14 @@ export async function takeDownRing(tx: Db, staffId: string, publicIds: string[],
       continue;
     }
     const status = live ? 'removed' : 'rejected';
-    await repo.updateReview(tx, r.id, { status, publicNote: live ? publicNote('fake', product.get(r.listingId) ?? 'this product', emailDate(now)) : null, updatedAt: now });
+    await repo.updateReview(tx, r.id, { status, publicNote: live ? publicNote(why.reason, product.get(r.listingId) ?? 'this product', emailDate(now)) : null, updatedAt: now });
     if (live) await closeOpenEdit(tx, r.id, now);
-    await repo.recordStatus(tx, { reviewId: r.id, from: r.status, to: status, actorId: staffId, actorKind: 'staff', reasonCode: 'fake' }, now);
+    await repo.recordStatus(tx, { reviewId: r.id, from: r.status, to: status, actorId: staffId, actorKind: 'staff', reasonCode: why.reason }, now);
     const decisionId = uuidv7(now.getTime());
-    await tx.insert(reviewDecisions).values({ id: decisionId, publicId: randomId(8), reviewId: r.id, action: live ? 'remove' : 'reject', reason: 'fake', teamNote: `Review ring ${ref}`, decidedBy: staffId, decidedAt: now });
+    await tx.insert(reviewDecisions).values({ id: decisionId, publicId: randomId(8), reviewId: r.id, action: live ? 'remove' : 'reject', reason: why.reason, teamNote: why.teamNote, decidedBy: staffId, decidedAt: now });
     await tx.delete(reviewQueue).where(eq(reviewQueue.reviewId, r.id));
     const files = await dropProofOf(tx, r.id, now);
-    await audit(tx, { actorId: staffId, actorKind: 'staff', action: 'review.decided', target: `review:${r.id}`, detail: { action: live ? 'remove' : 'reject', reason: 'fake', ring: ref, filesDeleted: files } }, now);
+    await audit(tx, { actorId: staffId, actorKind: 'staff', action: 'review.decided', target: `review:${r.id}`, detail: { action: live ? 'remove' : 'reject', reason: why.reason, ...why.detail, filesDeleted: files } }, now);
     if (live) await emit(tx, 'review.status_changed', { reviewId: r.id, listingId: r.listingId }, now);
     await emit(tx, 'review.decided', { decisionId }, now);
     out[live ? 'removed' : 'rejected']++;
