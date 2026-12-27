@@ -39,6 +39,12 @@ export async function refreshListingStats(deps: Deps, listingId: string): Promis
   if (listing) await rerankCategory(db, listing.primaryCategoryId);
 }
 
+/** A listing moved category: its scores join the new category's, and the old one's are measured against a new mean. */
+export async function rerankMoved(deps: Deps, listingId: string, fromCategoryId: string): Promise<void> {
+  await refreshListingStats(deps, listingId);
+  await rerankCategory(deps.db, fromCategoryId);
+}
+
 /** Recomputes the adjusted score of every listing in a category against the category mean, in one write. */
 async function rerankCategory(db: Db, categoryId: string): Promise<void> {
   const stats = await db

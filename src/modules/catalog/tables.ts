@@ -115,6 +115,41 @@ export const listingRequests = catalog.table(
   (t) => [index('listing_requests_by_idx').on(t.requestedBy), index('listing_requests_created_idx').on(t.createdAt)],
 );
 
+/**
+ * A business asking to rename a product or move it to another category (G13). The desk approves or refuses, and only
+ * one waits per listing. The asker's id goes when their account does; the request stays for the listing's history.
+ */
+export const listingChanges = catalog.table(
+  'listing_changes',
+  {
+    id: uuid('id').primaryKey(),
+    listingId: uuid('listing_id').notNull(),
+    /** The business that asked. If another one runs the listing by the time the desk looks, nothing is applied. */
+    vendorId: uuid('vendor_id').notNull(),
+    askedBy: uuid('asked_by'),
+    what: text('what').notNull().$type<'name' | 'category'>(),
+    /** The name, or the category's name, when it was asked: the email says what it changed from. */
+    fromText: text('from_text').notNull(),
+    toName: text('to_name'),
+    toCategoryId: uuid('to_category_id'),
+    reason: text('reason').notNull(),
+    status: text('status').notNull().default('open').$type<'open' | 'approved' | 'refused'>(),
+    decidedBy: uuid('decided_by'),
+    decidedAt: ts('decided_at'),
+    /** Why the desk said no, as it reads after "because". */
+    answer: text('answer'),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    check('listing_changes_what_ck', sql`${t.what} in ('name','category')`),
+    check('listing_changes_status_ck', sql`${t.status} in ('open','approved','refused')`),
+    check('listing_changes_to_ck', sql`(${t.what} = 'name' and ${t.toName} is not null) or (${t.what} = 'category' and ${t.toCategoryId} is not null)`),
+    uniqueIndex('listing_changes_open_ux').on(t.listingId).where(sql`${t.status} = 'open'`),
+    index('listing_changes_listing_idx').on(t.listingId, t.createdAt),
+    index('listing_changes_asker_idx').on(t.askedBy),
+  ],
+);
+
 /** Old slugs keep answering with a 301 forever (section 16). */
 export const slugHistory = catalog.table('slug_history', {
   oldSlug: text('old_slug').primaryKey(),

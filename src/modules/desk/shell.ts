@@ -7,7 +7,7 @@ import { GRIEVANCE_DESK, grievanceCounts, incidentCounts, legalCounts, scamRepor
 import { burstCount } from '../invites';
 import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
-import { fixesToCheckCount } from '../catalog';
+import { changesToDecideCount, fixesToCheckCount } from '../catalog';
 import { openLockAppealCount } from '../identity';
 import { askCounts } from '../privacy';
 import { ROLE_NAME, type StaffRole } from '../staff';
@@ -80,7 +80,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Decide high-risk reviews, appeals and questions from moderators', DECIDERS.filter((r) => r !== 'moderator')],
   ['Mark a fraud-signal cluster normal', CLUSTER_CLOSERS],
   ['See proof files while deciding', DECIDERS],
-  ['Suspend a listing, add or edit a category and its needs, and check suggested fixes', CATALOG],
+  ['Suspend a listing, add or edit a category and its needs, check suggested fixes, and rename or move a listing when its business asks', CATALOG],
   ['Answer Trust Map questions and fix a map', RESEARCH],
   ['Read scam reports and help feedback', SAFETY],
   ['Answer support cases', SUPPORT_DESK],
@@ -147,7 +147,11 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     });
   }
   if (CATALOG.includes(role)) {
-    const [maps, fixes] = await Promise.all([RESEARCH.includes(role) ? mapQuestionCounts(c.var.deps.db) : null, fixesToCheckCount(c.var.deps.db, c.var.deps.now())]);
+    const [maps, fixes, changes] = await Promise.all([
+      RESEARCH.includes(role) ? mapQuestionCounts(c.var.deps.db) : null,
+      fixesToCheckCount(c.var.deps.db, c.var.deps.now()),
+      changesToDecideCount(c.var.deps.db),
+    ]);
     nav.push({
       title: 'Catalog',
       items: [
@@ -155,6 +159,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
         { label: 'Categories', href: '/categories', icon: 'list' },
         { label: 'Needs', href: '/needs', icon: 'grid' },
         { label: 'Listing fixes', href: '/listing-fixes', icon: 'check', count: fixes },
+        { label: 'Listing changes', href: '/listing-changes', icon: 'list', count: changes },
         ...(maps ? [{ label: 'Trust Map questions', href: '/map-questions', icon: 'chart' as const, count: maps.open }] : []),
       ],
     });
