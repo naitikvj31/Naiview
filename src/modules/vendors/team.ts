@@ -83,6 +83,9 @@ export async function teamPeople(deps: Pick<Deps, 'db' | 'keys'>, vendorId: stri
 /** A business's active owners: who may let support in, and who hears about it. */
 export const ownerIds = (deps: Pick<Deps, 'db'>, vendorId: string) => repo.activeOwners(deps.db, vendorId);
 
+/** Its active owners and admins: who hears a badge was earned. */
+export const leadIds = (deps: Pick<Deps, 'db'>, vendorId: string) => repo.activeWithRoles(deps.db, vendorId, ['owner', 'admin']);
+
 /** Join requests waiting, for the businesses this person runs the team of. */
 export async function requestsWaiting(deps: Pick<Deps, 'db'>, userId: string): Promise<{ vendorId: string; name: string; n: number }[]> {
   const runs = (await repo.membershipsOf(deps.db, userId)).filter((m) => m.status === 'active' && canManageTeam(m.role as VendorRole));

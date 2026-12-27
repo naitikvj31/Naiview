@@ -158,8 +158,8 @@ const G07 = define({
 });
 
 const G08 = define({
-  ...row('G08', 'Product badge earned', 'Later', 'Owner and admins', 'A product badge is earned'),
-  sample: { ...OWNER, badge: 'Promise kept: GST returns', basis: '18 of 20 reviewers saying it works' },
+  ...row('G08', 'Product badge earned', 'Now', 'Owner and admins', 'Reviewers first confirm a promise: 5 answers or more, 80% saying it works'),
+  sample: { ...OWNER, badge: 'Promise kept: GST returns', basis: '18 of 20 reviewers saying it works', kitPath: '/business/listings/ledgerleaf/promises' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.product} earned a badge: ${v.badge}`,
@@ -168,7 +168,7 @@ const G08 = define({
       { kind: 'h', text: 'A new badge for your page' },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.product} earned “${v.badge}” with ${v.basis}. It shows on your page now.` },
       { kind: 'p', text: 'You can add it to your website. It links to your NaiView page and updates itself.' },
-      { kind: 'button', label: 'Get the badge', href: at(ctx.siteUrl, '/business/badges') },
+      { kind: 'button', label: 'Get the badge', href: at(ctx.siteUrl, v.kitPath) },
     ],
   }),
 });

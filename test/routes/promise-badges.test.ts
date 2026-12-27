@@ -1,0 +1,74 @@
+/** G08: the first time reviewers confirm a promise, the business's owners and admins hear once, with where to get the badge. */
+import { and, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createEventBus } from '../../src/app';
+import { needsOf } from '../../src/modules/catalog';
+import { listings } from '../../src/modules/catalog/tables';
+import { NEEDS, promiseState, statsFor } from '../../src/modules/discovery';
+import { users } from '../../src/modules/identity/tables';
+import { reviews } from '../../src/modules/reviews/tables';
+import { vendorMembers } from '../../src/modules/vendors/tables';
+import { uuidv7 } from '../../src/platform/crypto';
+import { emit } from '../../src/platform/store';
+import { Browser, makeEnv, type TestEnv } from '../helpers';
+
+const OWNER = 'riya@patangcrm.example';
+const ADMIN = 'asha@patangcrm.example';
+const EDITOR = 'kunal@patangcrm.example';
+
+let env: TestEnv;
+let listing: typeof listings.$inferSelect;
+let writers = 0;
+const idOf = async (email: string) => (await env.deps.db.select({ id: users.id }).from(users).where(eq(users.emailHash, await env.deps.keys.hash('email', email))))[0]!.id;
+const g08 = () => env.mailer.sent.filter((m) => m.kind === 'G08');
+
+/** `n` more live reviews that say the need works, then the event one of them going live sends. */
+async function confirm(needId: string, n: number) {
+  const [base] = await env.deps.db.select().from(reviews).where(and(eq(reviews.listingId, listing.id), eq(reviews.status, 'published'))).limit(1);
+  let last = base!.id;
+  for (let i = 0; i < n; i++) {
+    // A real person each: one review per person per product, and the writer gets notes about it.
+    const email = `writer${++writers}@chaiwala.example`;
+    await new Browser(env).signIn(email, 'member', `Writer ${writers}`);
+    last = uuidv7();
+    await env.deps.db.insert(reviews).values({ ...base!, id: last, publicId: last.replace(/-/g, '').slice(-8), authorId: await idOf(email), needAnswers: { [needId]: true }, publishedAt: env.deps.now() });
+  }
+  await emit(env.deps.db, 'review.published', { reviewId: last, listingId: listing.id }, env.deps.now());
+  await createEventBus().drainAll(env.deps);
+}
+
+beforeAll(async () => {
+  env = await makeEnv();
+  for (const [email, name] of [[OWNER, 'Riya Kapoor'], [ADMIN, 'Asha Menon'], [EDITOR, 'Kunal Shah']] as const) await new Browser(env).signIn(email, 'business', name);
+  listing = (await env.deps.db.select().from(listings).where(eq(listings.slug, 'patang-crm')))[0]!;
+  await env.deps.db.insert(vendorMembers).values([
+    { vendorId: listing.vendorId!, userId: await idOf(ADMIN), role: 'admin', status: 'active' },
+    { vendorId: listing.vendorId!, userId: await idOf(EDITOR), role: 'editor', status: 'active' },
+  ]);
+});
+afterAll(() => env.close());
+
+describe('a promise badge earned', () => {
+  it('is emailed once, to the owners and admins, when reviewers first confirm it', async () => {
+    const answers = (await statsFor(env.deps.db, [listing.id])).get(listing.id)?.needs ?? {};
+    const need = (await needsOf(env.deps.db, listing.primaryCategoryId)).find((n) => promiseState(answers[n.id]) !== 'kept')!;
+    // Only this promise, so the email is about it alone.
+    await env.deps.db.update(listings).set({ promises: [need.id] }).where(eq(listings.id, listing.id));
+    const { yes, total } = answers[need.id] ?? { yes: 0, total: 0 };
+    let k = 0;
+    while (total + k < NEEDS.promiseAnswers || (yes + k) / (total + k) < NEEDS.kept) k++;
+
+    await confirm(need.id, k - 1);
+    expect(g08()).toHaveLength(0);
+
+    await confirm(need.id, 1);
+    expect(g08().map((m) => m.to).sort()).toEqual([ADMIN, OWNER]);
+    const [mail] = g08();
+    expect(mail!.subject).toBe(`Patang CRM earned a badge: Promise kept: ${need.name}`);
+    expect(mail!.text).toContain(`${yes + k} of ${total + k} reviewers saying it works`);
+    expect(mail!.text).toContain('/business/listings/patang-crm/promises');
+
+    await confirm(need.id, 1);
+    expect(g08()).toHaveLength(2);
+  });
+});

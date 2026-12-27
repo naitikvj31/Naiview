@@ -22,7 +22,7 @@ import { shortlistRoutes } from './modules/shortlists';
 import { supportHandlers, supportRoutes, sweepSupport } from './modules/support';
 import { pageRoutes } from './modules/pages';
 import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPrivacy } from './modules/privacy';
-import { awardHandlers, promiseRoutes } from './modules/promises';
+import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
 import { accessGate, staffRoutes, sweepStaff } from './modules/staff';
 import { businessRoleOf, checkDomains, insiderOf, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
@@ -64,7 +64,7 @@ export function createEventBus(): EventBus {
     .on('profile.changed', purgeAuthor)
     .on('category.changed', purgeCategory);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
