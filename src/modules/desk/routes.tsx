@@ -25,6 +25,7 @@ import { legalRoutes } from './legal-routes';
 import { supportDeskRoutes } from './support-routes';
 import { linkBurstRoutes } from './link-routes';
 import { scamRoutes } from './scam-routes';
+import { securityReportRoutes } from './security-report-routes';
 import { mapQuestionRoutes } from './map-routes';
 import { clusterRoutes } from './cluster-routes';
 import { trustRuleRoutes } from './rule-routes';
@@ -305,6 +306,7 @@ export function deskRoutes() {
   r.route('/', homeRoutes());
   r.route('/', catalogRoutes());
   r.route('/', scamRoutes());
+  r.route('/', securityReportRoutes());
   r.route('/', mapQuestionRoutes());
   r.route('/', clusterRoutes());
   r.route('/', trustRuleRoutes());

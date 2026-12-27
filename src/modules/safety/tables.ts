@@ -39,6 +39,31 @@ export const grievances = safety.table(
   ],
 );
 
+/**
+ * Security problems reported from the trust center (J10). The reporter’s email is optional and encrypted; it goes 30
+ * days after the report closes, and the report a year after.
+ */
+export const securityReports = safety.table(
+  'security_reports',
+  {
+    id: uuid('id').primaryKey(),
+    /** Shown as SEC-0001. */
+    number: integer('number').generatedAlwaysAsIdentity({ startWith: 1 }).notNull().unique(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    /** The page or URL they named. Shown to staff as text, never as a link. */
+    place: text('place'),
+    emailEnc: text('email_enc'),
+    status: text('status').notNull().default('open').$type<'open' | 'closed'>(),
+    note: text('note'),
+    closedBy: uuid('closed_by'),
+    createdAt: ts('created_at').notNull(),
+    dueAt: ts('due_at').notNull(),
+    closedAt: ts('closed_at'),
+  },
+  (t) => [check('security_reports_status_ck', sql`${t.status} in ('open','closed')`), index('security_reports_open_idx').on(t.createdAt).where(sql`${t.status} = 'open'`)],
+);
+
 /** Reports of scams and lookalikes (section 63). The reporter’s email is optional and encrypted. Kept a year. */
 export const scamReports = safety.table(
   'scam_reports',

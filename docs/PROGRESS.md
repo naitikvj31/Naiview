@@ -810,6 +810,9 @@ Sources of truth:
   - On their privacy page, a signed-in person can ask for what the page can't do: correct something, say what we hold or who we shared it with, delete something specific, or something else. They get a number by email (B09) and see it waiting on the page. At most 2 wait at once, and 3 a day.
   - Support and the trust lead answer on the desk (Legal and policy › Privacy requests), soonest deadline first, within 15 days, as the page already promised. The answer goes to them word for word (B10) and shows on their page. Answered requests are deleted after a year, with the account, and are in the data download.
   - The page and B10 now name "your data protection authority: in India, the Data Protection Board", since people write from anywhere.
+- [x] Security reports from the trust center (J10), 2026-12-27.
+  - Anyone can report a security problem at `/trust/security/report`, linked from the footer, `/trust/security` and security.txt. It gets a case number like SEC-0001, and an email given gets J10 with the reply date, 3 working days out, as `/trust/security` already promised (at most 3 a day to one address; 3 reports an hour from one connection). No rewards are promised.
+  - Trust leads and admins read reports on the desk under Control › Security reports, shown as text and never as links, and close each with a note in the audit log. The reporter's email goes 30 days after closing, the report a year after; open ones stay.
 
 ## Module wiring plan (no import cycles)
 
@@ -847,7 +850,7 @@ Sources of truth:
 - Housekeeping: `runHousekeeping` in `src/app.tsx` calls each owner's sweep (`sweepIdentity`, `sweepPrivacy`, `sweepInvites`, `sweepTeam`, `sweepRateLimits`, `sweepSentEvents`) and sends what’s due by the clock, like `sendWeeklies`. New personal data needs its own sweep there.
 ## Next
 
-0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J: J01 to J09, J12 and J13 are sent (J09 at most 3 a day to one address); J10 stays Later, with no security report form yet; J11 and J14 are sent since H04. G11 and G12 are sent since K06.
+0. Emails: all 191 designed and coded (see Done). Still to do: Hindi for each, and sending each Later email when its feature is built (E02 waits for reward campaigns; E04 is Off; H04 to H09 wait for calendar booking). Group J: J01 to J09, J12 and J13 are sent (J09 at most 3 a day to one address); J10 is sent from the trust center's security form; J11 and J14 are sent since H04. G11 and G12 are sent since K06.
 1. The loop backlog below, re-running `npm run check` and `npm run e2e` after each change.
 
 ## Loop backlog (after the first slice)

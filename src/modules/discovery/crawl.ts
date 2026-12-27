@@ -55,7 +55,7 @@ export async function sitemapUrls(deps: Pick<Deps, 'db' | 'config' | 'now'>, nam
   const site = deps.config.siteUrl;
   if (name === 'core') {
     const help = ['/help', ...ARTICLES.map((a) => `/help/${a.slug}`)];
-    return ['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/is-this-naiview', '/trust/reviewer-badges', '/awards', '/awards/badge-guidelines', '/trust/grievance', '/status', '/join', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }));
+    return ['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/security/report', '/trust/is-this-naiview', '/trust/reviewer-badges', '/awards', '/awards/badge-guidelines', '/trust/grievance', '/status', '/join', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }));
   }
   const file = /^products-([1-9][0-9]{0,3})$/.exec(name);
   if (!file && name !== 'categories' && name !== 'best-for' && name !== 'compare') return null;

@@ -9,7 +9,9 @@ import type { HumanAsk } from '../../views/ui';
 import { absUrl, render } from '../../views/render';
 import { checkGrievance, checkReport, GRIEVANCE, type GrievanceForm, SCAM } from './domain';
 import * as svc from './service';
-import { GRIEVANCE_EMAIL, GRIEVANCE_PATH, GrievancePage, type GrievanceSent, PATH, type ReportValues, ScamCheckPage } from './views';
+import { checkSecurityReport, SECURITY_REPORT_PATH, type SecurityReportForm, securityRef } from './security-domain';
+import { reportSecurity, securityReportDue } from './security-reports';
+import { GRIEVANCE_EMAIL, GRIEVANCE_PATH, GrievancePage, type GrievanceSent, PATH, type ReportValues, ScamCheckPage, SecurityReportPage, type SecuritySent } from './views';
 
 const META = {
   title: 'Is this really NaiView? Check an email, link or phone number | NaiView',
@@ -56,6 +58,28 @@ async function grievancePage(c: Ctx, o: { form?: GrievanceForm; errors?: { field
   );
 }
 
+const SECURITY_META = {
+  title: 'Report a security problem | NaiView',
+  description: 'Tell NaiView’s security team about a weakness in the site. A person reads every report and replies within 3 working days if you leave an email.',
+};
+const NO_SECURITY: SecurityReportForm = { title: '', body: '', place: '', email: '' };
+
+async function securityPage(c: Ctx, o: { form?: SecurityReportForm; errors?: { field: string; message: string }[]; refused?: string } = {}, status: Status = 200) {
+  const deps = c.var.deps;
+  const sentQ = Number(c.req.query('sent'));
+  let sent: SecuritySent | undefined;
+  if (Number.isSafeInteger(sentQ) && (await deps.keys.verify('security-sent', String(sentQ), c.req.query('sig') ?? ''))) {
+    const due = await securityReportDue(deps, sentQ);
+    if (due) sent = { caseId: securityRef(sentQ), due: formatDate(due) };
+  }
+  return render(
+    c,
+    { ...SECURITY_META, canonical: absUrl(c, SECURITY_REPORT_PATH), robots: c.req.query('sent') ? 'noindex, nofollow' : 'index, follow' },
+    <SecurityReportPage csrf={csrfToken(c)} form={o.form ?? NO_SECURITY} errors={o.errors ?? []} sent={sent} refused={o.refused} />,
+    status,
+  );
+}
+
 export function safetyRoutes() {
   const r = new Hono<AppEnv>();
 
@@ -71,6 +95,19 @@ export function safetyRoutes() {
     if (number === null) return page(c, { report: values, refused: 'Too many reports from this connection. Try again in an hour, or write to trust@naiview.com.' }, 429);
     const sig = await c.var.deps.keys.sign('scam-sent', String(number));
     return c.redirect(`${PATH}?sent=${number}&sig=${sig}#report`, 303);
+  });
+
+  r.get(SECURITY_REPORT_PATH, (c) => securityPage(c));
+
+  r.post(SECURITY_REPORT_PATH, async (c) => {
+    const body = await c.req.parseBody();
+    const form: SecurityReportForm = { title: str(body, 'title', 600), body: str(body, 'body', 24_000), place: str(body, 'place', 1200), email: str(body, 'email', 320) };
+    const checked = checkSecurityReport(form);
+    if (!checked.ok) return securityPage(c, { form, errors: checked.errors }, 422);
+    const number = await reportSecurity(c.var.deps, clientIp(c), checked.value);
+    if (number === null) return securityPage(c, { form, refused: 'Too many reports from this connection. Try again in an hour, or write to security@naiview.com.' }, 429);
+    const sig = await c.var.deps.keys.sign('security-sent', String(number));
+    return c.redirect(`${SECURITY_REPORT_PATH}?sent=${number}&sig=${sig}#report`, 303);
   });
 
   r.get(GRIEVANCE_PATH, (c) => grievancePage(c));

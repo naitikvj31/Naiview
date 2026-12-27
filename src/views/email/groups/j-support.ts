@@ -155,8 +155,8 @@ const J09 = define({
 });
 
 const J10 = define({
-  ...row('J10', 'Security report received', 'Later', 'Reporter', 'A bug report from the trust center'),
-  sample: { firstName: 'Dev', caseId: 'SEC-0117', title: 'Stored script in a business name field', due: 'Tue 23 Dec 2026' },
+  ...row('J10', 'Security report received', 'Now', 'Reporter, if they left an email', 'A report is sent from the trust center’s security form; a reply within 3 working days'),
+  sample: { firstName: 'there', caseId: 'SEC-0117', title: 'Stored script in a business name field', due: '24 Dec 2026' },
   build: (v) => ({
     stream: 'support',
     label: `Case ${v.caseId}`,
