@@ -519,6 +519,13 @@
       "when": 1798392796734,
       "tag": "0073_nominees",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798393085285,
+      "tag": "0074_sanctions",
+      "breakpoints": true
     }
   ]
 }

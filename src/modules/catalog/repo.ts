@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, s
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import { type CategoryInput, type ListingDetails, MAX_NEEDS, type NeedInput, type NewListing, needSlug } from './domain';
-import { categories, listingRequests, listings, MAX_PROMISES, needs, slugHistory } from './tables';
+import { categories, type ListingAlert, listingRequests, listings, MAX_PROMISES, needs, slugHistory } from './tables';
 
 export type CategoryRow = typeof categories.$inferSelect;
 export type ListingRow = typeof listings.$inferSelect;
@@ -188,6 +188,17 @@ export async function markClaimed(db: Db, listingId: string, vendorId: string, n
     .set({ vendorId, state: 'claimed', claimedAt: now, updatedAt: now })
     .where(and(eq(listings.id, listingId), eq(listings.state, 'unclaimed')))
     .returning({ id: listings.id });
+  return rows.length === 1;
+}
+
+/** A business sanction's consumer alert (G18). `updatedAt` stays: a business's open details form shouldn't go stale. */
+export async function putAlert(db: Db, listingId: string, alert: ListingAlert): Promise<void> {
+  await db.update(listings).set({ alert }).where(eq(listings.id, listingId));
+}
+
+/** Only this case's alert comes down, never a later one. */
+export async function clearAlert(db: Db, listingId: string, caseId: string): Promise<boolean> {
+  const rows = await db.update(listings).set({ alert: null }).where(and(eq(listings.id, listingId), sql`${listings.alert}->>'caseId' = ${caseId}`)).returning({ id: listings.id });
   return rows.length === 1;
 }
 

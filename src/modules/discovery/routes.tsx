@@ -460,6 +460,7 @@ export function discoveryRoutes() {
         hiddenHere={list.hiddenHere}
         checked={checked.flatMap((x) => (x.note ? [x.note] : []))}
         subset={subset}
+        alert={l.alert && new Date(l.alert.until) > deps.now() ? l.alert.text : undefined}
       />,
     );
   });

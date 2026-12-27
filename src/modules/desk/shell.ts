@@ -57,6 +57,9 @@ export const LOCK: readonly StaffRole[] = ['trust_lead'];
 /** Who sees the Appeals page (O03): seniors decide review appeals, trust leads also the appeals against a lock. */
 export const APPEALS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
 
+/** Who opens a sanction on a business (G14, G15, G17, G18). Closing collection or an alert also needs a second trust lead (LOCK). */
+export const SANCTIONS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
+
 /** Who answers support cases (H04). */
 export const SUPPORT_DESK: readonly StaffRole[] = ['support', 'trust_lead'];
 
@@ -79,6 +82,8 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Decide new reviews and reports, and check review link bursts', DECIDERS],
   ['Decide high-risk reviews, appeals and questions from moderators', DECIDERS.filter((r) => r !== 'moderator')],
   ['Mark a fraud-signal cluster normal', CLUSTER_CLOSERS],
+  ['Warn or strike a business, and ask to close its review collection or show a consumer alert', SANCTIONS],
+  ['Approve another person’s request to close a business’s review collection or show a consumer alert', LOCK],
   ['See proof files while deciding', DECIDERS],
   ['Suspend a listing, add or edit a category and its needs, check suggested fixes, and rename or move a listing when its business asks', CATALOG],
   ['Answer Trust Map questions and fix a map', RESEARCH],
@@ -142,6 +147,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
         { label: 'Reports', href: '/reports', icon: 'flag', count: rep.open },
         { label: 'Review link bursts', href: '/review-links', icon: 'link', count: bursts },
         { label: 'Fraud signals', href: '/clusters', icon: 'shield', count: clusters.filter((x) => x.state === 'look').length },
+        ...(SANCTIONS.includes(role) ? [{ label: 'Business sanctions', href: '/sanctions', icon: 'alert' as const }] : []),
         { label: 'Trust rules', href: '/trust-rules', icon: 'list' },
       ],
     });

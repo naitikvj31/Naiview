@@ -25,7 +25,7 @@ import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPr
 import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
 import { accessGate, askAccessReview, staffHandlers, staffRoutes, sweepStaff } from './modules/staff';
-import { businessRoleOf, checkDomains, insiderOf, sendWeeklies, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
+import { businessRoleOf, checkDomains, endSanctions, insiderOf, sendWeeklies, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
@@ -108,6 +108,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepHelp(deps)),
     ...(await sweepSupport(deps)),
     ...(await sweepTeam(deps)),
+    ...(await endSanctions(deps)),
     ...(await sendWeeklies(deps)),
     ...(await checkDomains(deps)),
     ...(await sweepTrustMaps(deps)),

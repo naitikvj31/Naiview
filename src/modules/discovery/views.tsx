@@ -870,6 +870,8 @@ export function ProductPage(props: {
   subset?: Tally;
   /** NaiView's notes where a buyer showed the page was wrong (K06), until the business updates its details. */
   checked?: string[];
+  /** A consumer alert from a business sanction (G18), while it lasts. */
+  alert?: string;
 }) {
   const l = props.listing;
   const s = props.stats;
@@ -896,6 +898,7 @@ export function ProductPage(props: {
     <div class="wrap">
       <Crumbs items={[{ name: 'Home', href: '/' }, { name: props.category.name, href: `/categories/${props.category.slug}` }, { name: l.name }]} />
       {l.state === 'suspended' ? <Alert tone="bad" title="This listing is under review">NaiView is checking this business. Its reviews stay visible, and new reviews are paused.</Alert> : null}
+      {props.alert ? <Alert tone="warn" title="Consumer alert">{props.alert}</Alert> : null}
       {l.state === 'discontinued' ? (
         <Alert tone="warn" title="No longer sold">
           <p>Its reviews stay for reference. It’s left out of rankings and search.</p>

@@ -15,6 +15,7 @@ import { provedFor, securityEmailHandlers } from './security';
 import * as repo from './repo';
 import { fixEmailHandlers } from './fix-mail';
 import { reviewMailHandlers } from './review-mail';
+import { sanctionHandlers } from './sanctions';
 import { weeklyHandlers } from './weekly';
 import { changeMailHandlers } from './change-mail';
 import { teamEmailHandlers } from './team';
@@ -195,6 +196,7 @@ export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, 
   ...reviewMailHandlers,
   ...weeklyHandlers,
   ...changeMailHandlers,
+  ...sanctionHandlers,
 };
 
 

@@ -831,6 +831,10 @@ Sources of truth:
   - Your data and privacy has a "Your nominee" card: a name and an email, 3 changes in 30 days, never your own email. The nominee gets B07 with a signed link to say no without an account; saying no deletes their name and email and tells the person on NaiView.
   - A nominee asks from /account/privacy/act-as-nominee, signed in with the named email, to delete the account or get a copy. The page reads the same whether or not that account exists or named them; only the real nominee gets B08 and sees the request. They send proof (PDF, JPG or PNG, 5 MB, sealed).
   - The privacy desk opens the proof (audited, as an attachment) and answers with what it did: deletion gets the owner's usual 30 days and B03, so an owner who can still act keeps the account; a copy can be downloaded only by the nominee, and the owner's page says one was made. The proof is deleted with the answer. Migration 0073. Tests: test/routes/nominees.test.ts (8) and e2e/nominees.spec.ts on both sizes.
+- [x] Business sanctions (G14, G15, G17, G18), 2026-12-27.
+  - A senior moderator or trust lead opens a warning or a strike on the desk (/sanctions) with a finding written to the business. A strike takes down the listed reviews of the business's own products, each with a public note, and their reviewers get C19 and can appeal. Both start at once and stay on record for a year.
+  - Closing review collection for a year, or a 90-day consumer alert on the product page, needs a warning or strike in force and a second trust lead's approval (Approvals). While closed, invites, resends, reminders and links stop, QR codes open the page instead of the form, and published reviews stay. The banner adds bytes only to a product page that has an alert.
+  - Owners and admins get an email for each step, see what's in force on the product dashboard, and appeal by replying with the case number. Housekeeping ends expired cases and takes the banner down. Migration 0074. Tests: test/routes/sanctions.test.ts (7).
 
 ## Module wiring plan (no import cycles)
 

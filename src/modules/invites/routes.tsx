@@ -10,12 +10,12 @@ import { render } from '../../views/render';
 import { Button, CsrfField, LinkButton } from '../../views/ui';
 import { isPublicListing, type ListingRow, listingBySlug } from '../catalog';
 import { requireViewer, setFlash, signInWithCode } from '../identity';
-import { canEditListing, provedDomain, roleFor } from '../vendors';
+import { canEditListing, collectionClosedUntil, provedDomain, roleFor } from '../vendors';
 import { qrSvg } from '../../platform/qr';
 import { currentZone } from '../../platform/zone';
 import { asForm, checkEmail, checkMessage, checkWording, cleanFirstName, CODE, fillMessage, INVITE, LINK_ID, type MessageForm, MSG, type PrintLang, starterMessage } from './domain';
 import { MessagePage } from './message-views';
-import { invitesPausedUntil } from './pauses';
+import { inviteStop } from './pauses';
 import { type Design, PrintKitPage, PrintSheetPage } from './print-views';
 import * as svc from './service';
 import { isShareCode, shareOpen, shareRoutes, shareStart } from './share-routes';
@@ -71,11 +71,11 @@ export function invitesRoutes() {
   async function page(c: Ctx, t: Team, o: { form?: OneForm; errors?: FieldError[]; refused?: string; fileError?: string; flash?: string }, status: Status = 200) {
     const deps = c.var.deps;
     const now = deps.now();
-    const [links, stats, use, paused] = await Promise.all([
+    const [links, stats, use, stop] = await Promise.all([
       svc.linksOf(deps, t.listing.id),
       svc.statsOf(deps.db, t.listing.id, now),
       svc.monthUse(deps.db, t.owner.vendorId, now),
-      invitesPausedUntil(deps.db, t.owner.vendorId, now),
+      inviteStop(deps.db, t.owner.vendorId, now),
     ]);
     return render(
       c,
@@ -86,7 +86,7 @@ export function invitesRoutes() {
         links={links}
         stats={stats}
         use={use}
-        paused={paused}
+        stop={stop}
         form={o.form ?? BLANK}
         errors={o.errors ?? []}
         refused={o.refused}
@@ -307,6 +307,7 @@ export function invitesRoutes() {
     if (o.state === 'ended') {
       return state(c, `This link ended on ${formatDate(link.expiresAt)}`, { icon: 'clock', tone: 'warn', text: `You can still review ${l.name} from its page, or ask ${l.companyName} for a new link.`, actions: review }, 410);
     }
+    if (o.state === 'closed') return state(c, 'This link doesn’t work now', { icon: 'clock', tone: 'warn', text: `You can still review ${l.name} from its page.`, actions: review }, 410);
     const title = link.cancelledBy === 'business' ? `${l.companyName} cancelled this link` : 'This link was cancelled';
     return state(c, title, { icon: 'x', tone: 'warn', text: `You can still review ${l.name} from its page.`, actions: review }, 410);
   }
@@ -375,7 +376,9 @@ export function invitesRoutes() {
     if (!l || !isPublicListing(l)) return notFound(c);
     c.header('X-Robots-Tag', 'noindex');
     cachePublic(c, 300, [EDGE_TAG.listing(l.id)]);
-    return c.redirect(l.state === 'claimed' || l.state === 'unclaimed' ? `/products/${l.slug}/write` : `/products/${l.slug}/reviews`, 302);
+    // Closed collection (G17): the code still finds the page, but not the review form.
+    const closed = l.vendorId ? await collectionClosedUntil(c.var.deps.db, l.vendorId, c.var.deps.now()) : null;
+    return c.redirect((l.state === 'claimed' || l.state === 'unclaimed') && !closed ? `/products/${l.slug}/write` : `/products/${l.slug}/reviews`, 302);
   });
 
   // Opening the link changes nothing: mail scanners open links too. Start does the work.

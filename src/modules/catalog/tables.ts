@@ -64,6 +64,12 @@ export interface ListingAttributes {
   city?: string;
 }
 
+export interface ListingAlert {
+  text: string;
+  until: string;
+  caseId: string;
+}
+
 export const listings = catalog.table(
   'listings',
   {
@@ -84,6 +90,8 @@ export const listings = catalog.table(
     logoColor: text('logo_color').notNull().default('indigo'),
     /** Needs the business promises this product meets. Reviewers' answers decide whether it keeps them. */
     promises: uuid('promises').array().notNull().default(sql`'{}'::uuid[]`),
+    /** A consumer alert from a business sanction (G18), shown until `until`. Kept here so the page needs no other query. */
+    alert: jsonb('alert').$type<ListingAlert | null>(),
     /** When a business first proved it runs this listing. Replies only count from here (reply rate). */
     claimedAt: ts('claimed_at'),
     createdAt: ts('created_at').notNull().defaultNow(),

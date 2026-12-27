@@ -1,4 +1,4 @@
-import type { EmailContext } from '../layout';
+import type { Block, EmailContext } from '../layout';
 import { appeal, at, define, guidelines, inventory, link, lit, md, only, plural, sign } from '../kit';
 
 const row = inventory('G');
@@ -265,38 +265,42 @@ const G13 = define({
 });
 
 const sanction = (id: string, name: string, when: string) => row(id, name, 'Desk', 'Owner', when);
+/** The sanction ladder goes to owners and admins, from the desk action itself. */
+const ladder = (id: string, name: string, when: string) => row(id, name, 'Now', 'Owner and admins', when);
+// No appeal page for a business case yet, so a reply to the Trust team's address carries it, as in G16 and G19.
+const replyAppeal = (caseId: string): Block => ({ kind: 'p', text: md`Think we got this wrong? Reply to this email within 30 days with case ${caseId}. Someone who wasn’t involved will decide within 5 working days.` });
 
 const G14 = define({
-  ...sanction('G14', 'Warning', 'The first step of the sanction ladder'),
-  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', finding: 'your December invites went only to customers who rated you 4 or 5 in your own survey', appealPath: '/appeals/new?c=S-2A9K', caseId: 'S-2A9K' },
+  ...ladder('G14', 'Warning', 'A senior moderator or trust lead warns the business on the desk'),
+  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', finding: 'your December invites went only to customers who rated you 4 or 5 in your own survey', caseId: 'S-2A9K7Q' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `A warning about how ${v.business} collects reviews`,
     preheader: 'Nothing on your page has changed.',
     blocks: [
       { kind: 'h', text: 'A warning about how you collect reviews' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we found that ${v.finding}. That’s review gating, and our ${guidelines(ctx)} don’t allow it.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, we found that ${v.finding}. Our ${guidelines(ctx)} don’t allow that.` },
       { kind: 'notice', tone: 'warn', text: 'This is a warning. Nothing on your page has changed, but if it happens again we’ll remove the reviews involved.' },
-      { kind: 'p', text: 'To fix it, invite every customer, happy or not. Invites sent through NaiView always go to your whole list.' },
-      appeal(ctx, v.appealPath),
+      { kind: 'p', text: 'To put it right, ask every customer the same way, happy or not, and offer nothing for a review.' },
+      replyAppeal(v.caseId),
       sign(`Case ${v.caseId}`),
     ],
   }),
 });
 
 const G15 = define({
-  ...sanction('G15', 'Strike', 'The incentive policy is broken'),
-  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', finding: 'customers were offered a $10 gift card for a 5-star review', removed: 9, appealPath: '/appeals/new?c=S-4F1Z', caseId: 'S-4F1Z' },
+  ...ladder('G15', 'Strike', 'A senior moderator or trust lead gives a strike on the desk; the reviews involved come down with it'),
+  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', finding: 'customers were offered a $10 gift card for a 5-star review', removed: 9, until: '21 Dec 2027', caseId: 'S-4F1Z8M' },
   build: (v, ctx) => ({
     stream: 'trust',
-    subject: `A strike for ${v.business}: rewards for reviews`,
-    preheader: `We’ve removed the ${v.removed} reviews involved.`,
+    subject: `A strike for ${v.business}`,
+    preheader: v.removed ? `We’ve removed the ${plural(v.removed, 'review')} involved.` : `It stays on record until ${v.until}.`,
     blocks: [
-      { kind: 'h', text: 'A strike for offering rewards for reviews' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we found that ${v.finding}. You can’t offer anything in return for a review, let alone a good one.` },
-      { kind: 'facts', rows: [['What we did', `Removed ${v.removed} reviews, each with a public note`], ['Case', v.caseId]] },
-      { kind: 'notice', tone: 'bad', text: 'If it happens again, we’ll suspend your awards and badges for 12 months.' },
-      appeal(ctx, v.appealPath),
+      { kind: 'h', text: 'A strike on your record' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we found that ${v.finding}. Our ${guidelines(ctx)} don’t allow that.` },
+      { kind: 'facts', rows: [...(v.removed ? [['What we did', `Removed ${plural(v.removed, 'review')}, each with a public note`] as [string, string]] : []), ['On record until', v.until], ['Case', v.caseId]] },
+      { kind: 'notice', tone: 'bad', text: 'If it happens again, we can close your review collection for a year.' },
+      replyAppeal(v.caseId),
       sign(`Case ${v.caseId}`),
     ],
   }),
@@ -313,49 +317,50 @@ const G16 = define({
       { kind: 'h', text: 'Your review invites are paused' },
       { kind: 'p', text: md`Hi ${v.firstName}, our checks linked a group of fake accounts to reviews of ${v.business}, so we’ve paused your review invites until ${v.until}.` },
       { kind: 'p', text: 'Your page and published reviews stay up, and you can still reply. Review links and QR codes keep working.' },
-      // Like G19: no appeal page for a business case yet, so a reply carries it.
-      { kind: 'p', text: md`Think we got this wrong? Reply to this email within 30 days with case ${v.caseId}. Someone who wasn’t involved will decide within 5 working days.` },
+      replyAppeal(v.caseId),
       sign(`Case ${v.caseId}`),
     ],
   }),
 });
 
 const G17 = define({
-  ...sanction('G17', 'Review collection closed for a year', 'A second fraud case'),
-  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', until: '21 Dec 2027', appealPath: '/appeals/new?c=S-9P5L', caseId: 'S-9P5L' },
-  build: (v, ctx) => ({
+  ...ladder('G17', 'Review collection closed for a year', 'A second trust lead approves it, while a warning or strike is on record'),
+  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', finding: 'five new accounts reviewed you from your own office network', until: '21 Dec 2027', caseId: 'S-9P5L2D' },
+  build: (v) => ({
     stream: 'trust',
     subject: `Review collection for ${v.business} is closed until ${v.until}`,
     preheader: 'Customers can still review you on their own.',
     blocks: [
       { kind: 'h', text: 'Review collection is closed for 12 months' },
-      { kind: 'p', text: md`Hi ${v.firstName}, this is the second fraud case linked to ${v.business}, so we’ve closed review collection until ${v.until}. That means:` },
-      { kind: 'list', items: ['Invites, review links and QR codes stop working.', 'Customers can still find your page and review you on their own.', 'Published reviews stay up, and you can still reply.'] },
-      appeal(ctx, v.appealPath),
+      { kind: 'p', text: md`Hi ${v.firstName}, we found that ${v.finding}. ${v.business} already has a case on record, so we’ve closed review collection until ${v.until}. That means:` },
+      { kind: 'list', items: ['Invites and review links stop working, and QR codes open your page instead of the review form.', 'Customers can still find your page and review you on their own.', 'Published reviews stay up, and you can still reply.'] },
+      replyAppeal(v.caseId),
       sign(`Case ${v.caseId}`),
     ],
   }),
 });
 
 const G18 = define({
-  ...sanction('G18', 'Consumer alert on your page', 'A 90-day public banner'),
+  ...ladder('G18', 'Consumer alert on your page', 'A second trust lead approves a 90-day alert on the product page, while a warning or strike is on record'),
   sample: {
     firstName: 'Nikhil',
     business: 'Brightdesk Labs',
+    product: 'Brightdesk',
+    finding: 'reviews of Brightdesk were bought again after your strike',
     until: '21 Mar 2027',
-    alert: 'Consumer alert: we found and removed fake reviews linked to this company. Read its reviews with care.',
-    appealPath: '/appeals/new?c=S-1D8X',
-    caseId: 'S-1D8X',
+    alert: 'On 21 Dec 2026, NaiView found that Brightdesk Labs broke the review guidelines. Read its reviews with care.',
+    caseId: 'S-1D8X4R',
   },
-  build: (v, ctx) => ({
+  build: (v) => ({
     stream: 'trust',
     subject: 'A consumer alert is now on your NaiView page',
     preheader: `It stays until ${v.until}.`,
     blocks: [
       { kind: 'h', text: 'A consumer alert is on your page' },
-      { kind: 'p', text: md`Hi ${v.firstName}, because of repeated review fraud, the ${v.business} page will show this alert until ${v.until}:` },
+      { kind: 'p', text: md`Hi ${v.firstName}, we found that ${v.finding}. ${v.business} already has a case on record, so the ${v.product} page shows this alert until ${v.until}:` },
       { kind: 'quote', body: v.alert },
-      appeal(ctx, v.appealPath),
+      { kind: 'p', text: 'Your reviews stay up, and you can still reply.' },
+      replyAppeal(v.caseId),
       sign(`Case ${v.caseId}`),
     ],
   }),
@@ -372,7 +377,7 @@ const G19 = define({
       { kind: 'h', text: 'Your page is suspended' },
       { kind: 'p', text: md`Hi ${v.firstName}, we’ve suspended the ${v.product} page because ${v.reason}. While it’s suspended:` },
       { kind: 'list', items: ['The page stays public, with a suspension notice.', 'Published reviews stay up.', 'New reviews, the website button and paid tools stop.'] },
-      { kind: 'p', text: md`Think we got this wrong? Reply to this email within 30 days with case ${v.caseId}. Someone who wasn’t involved will decide within 5 working days.` },
+      replyAppeal(v.caseId),
       sign(`Case ${v.caseId}`),
     ],
   }),

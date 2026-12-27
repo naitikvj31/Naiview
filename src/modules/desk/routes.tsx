@@ -21,6 +21,7 @@ import { teamRoutes } from './team-routes';
 import { helpDeskRoutes } from './help-routes';
 import { grievanceRoutes } from './grievance-routes';
 import { moveRoutes } from './move-routes';
+import { sanctionRoutes } from './sanction-routes';
 import { privacyDeskRoutes } from './privacy-routes';
 import { legalRoutes } from './legal-routes';
 import { supportDeskRoutes } from './support-routes';
@@ -329,6 +330,7 @@ export function deskRoutes() {
   r.route('/', legalRoutes());
   r.route('/', privacyDeskRoutes());
   r.route('/', moveRoutes());
+  r.route('/', sanctionRoutes());
   r.route('/', supportDeskRoutes());
   r.route('/', helpDeskRoutes());
   r.route('/', auditRoutes());

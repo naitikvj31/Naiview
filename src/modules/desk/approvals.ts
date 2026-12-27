@@ -3,8 +3,10 @@ import type { Deps } from '../../platform/deps';
 import { plural } from '../../platform/text';
 import { awardDraftWaiting } from '../discovery';
 import { decisionName, legalRef, legalWaiting } from '../safety';
+import { listingsByIds } from '../catalog';
 import { namesOf, type StaffRole } from '../staff';
 import { clusterRef, ringsWaiting } from '../trust';
+import { sanctionsWaiting, STEP_NAME, type Step } from '../vendors';
 import type { Approval } from './approvals-views';
 import { LOCK } from './shell';
 
@@ -23,7 +25,7 @@ const ringWhat = (g: { lockAccounts: boolean; takeDown: boolean; pauseFor: strin
 };
 
 async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting[]> {
-  const [draft, legal, rings] = await Promise.all([awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db)]);
+  const [draft, legal, rings, sanctions] = await Promise.all([awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db), sanctionsWaiting(deps.db)]);
   const items: Waiting[] = legal.map((l) => ({
     ref: legalRef(l.number),
     kind: l.what === 'lift' ? 'Show again in India' : 'Legal request',
@@ -36,6 +38,10 @@ async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting
   for (const g of rings) {
     const what = ringWhat(g);
     items.push({ ref: `Cluster ${clusterRef(g.kind, g.hash)}`, kind: 'Review ring', what, by: g.askedBy, at: g.askedAt, href: `/clusters/${g.kind}/${g.hash}`, only: LOCK });
+  }
+  const company = new Map((await listingsByIds(deps.db, [...new Set(sanctions.map((x) => x.listingId))])).map((l) => [l.id, l.companyName]));
+  for (const x of sanctions) {
+    items.push({ ref: x.caseId, kind: 'Business sanction', what: `${STEP_NAME[x.step as Step]}: ${company.get(x.listingId) ?? 'a business'}`, by: x.openedBy, at: x.openedAt, href: `/sanctions/${x.caseId}`, only: LOCK });
   }
   return items.filter((a) => !a.only || a.only.includes(role));
 }

@@ -11,7 +11,7 @@ import { render } from '../../views/render';
 import { LinkButton } from '../../views/ui';
 import { isPublicListing, type ListingRow } from '../catalog';
 import { requireViewer } from '../identity';
-import { roleFor } from '../vendors';
+import { collectionClosedUntil, roleFor } from '../vendors';
 import { checkShareForm, INVITE, LINK_ID, readShareCode, SHARE, SHARE_CODE, type ShareForm } from './domain';
 import * as share from './share-service';
 import { NewShareLinkPage, ShareLanding, ShareLinkPage, ShareLinksPage } from './share-views';
@@ -172,6 +172,9 @@ async function blocked(c: Ctx, o: Found | 'paused'): Promise<Response | null> {
     return state(c, 'You can’t review this product', { icon: 'user', tone: 'warn', text, actions: page }, 403);
   }
   const writable = l.state === 'claimed' || l.state === 'unclaimed';
+  if (writable && l.vendorId && (await collectionClosedUntil(c.var.deps.db, l.vendorId, c.var.deps.now()))) {
+    return state(c, 'This link doesn’t work now', { icon: 'clock', tone: 'warn', text: `You can still review ${l.name} from its page.`, actions: page }, 410);
+  }
   if (o.state === 'ended' || !writable) {
     return state(c, 'This link has ended', { icon: 'clock', tone: 'warn', text: writable ? `It worked until ${formatDate(link.endedAt ?? link.expiresAt)}. You can still review ${l.name} from its page.` : `${l.name} isn’t taking reviews now.`, actions: page }, 410);
   }
