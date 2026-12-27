@@ -299,7 +299,7 @@ export function AccountPage(props: {
   viewer: Viewer;
   sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null; signInMethod: SignInMethod | null }[];
   /** `business` decides whether the new review box shows, and how it starts when the person hasn't chosen. */
-  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; business: BusinessRole };
+  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; business: BusinessRole };
   /** The name the public profile shows. */
   profileName: string;
   passwordSetAt: Date | null;
@@ -466,6 +466,7 @@ export function AccountPage(props: {
             <form method="post" action="/account/emails" class="stack">
               <CsrfField token={props.csrf} />
               <Checkbox id="replies" checked={props.emails.replies} label="Email me when a business replies to my review" />
+              <Checkbox id="drafts" checked={props.emails.drafts} label="Remind me once about a review I saved as a draft" />
               {props.emails.business ? (
                 <>
                   <Checkbox id="reviews" checked={props.emails.reviews ?? props.emails.business === 'lead'} label="Email me about each new review of my business’s products" />
@@ -631,8 +632,8 @@ export function ThisWasMePage() {
   );
 }
 
-export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails', weekly: 'Stop weekly summaries' };
-export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped', weekly: 'Weekly summaries stopped' };
+export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails', weekly: 'Stop weekly summaries', drafts: 'Stop draft reminders' };
+export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped', weekly: 'Weekly summaries stopped', drafts: 'Draft reminders stopped' };
 const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
   replies: {
     ask: 'We email you when a business replies to one of your reviews. Emails about your sign-in, your reviews and your reports still come.',
@@ -645,6 +646,10 @@ const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
   weekly: {
     ask: 'We email you each Monday with your products’ new reviews, rating and replies waiting. Emails about your sign-in and your business’s account still come.',
     done: 'We won’t send you weekly summaries. Your dashboard still has the numbers, and you can turn them back on in your account.',
+  },
+  drafts: {
+    ask: 'We email you once when a review you saved as a draft has waited 3 days. Emails about your sign-in, your reviews and your reports still come.',
+    done: 'We won’t remind you about drafts. They stay saved for 30 days, and you can turn reminders back on in your account.',
   },
 };
 

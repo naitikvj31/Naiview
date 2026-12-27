@@ -140,6 +140,7 @@ export function pageRoutes() {
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
           <li>Earlier versions of a review you edit. Only you and our moderators see them.</li>
           <li>If the review form stops you because you’ve used a product for under a month: which product, and when, so we can email you once 30 days later. It goes when that email does, or when you write the review.</li>
+          <li>A review you save as a draft, to finish later. Only you see it. It goes 30 days after you last save it, or when you send the review; we remind you once after 3 days unless you turn that off.</li>
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
           <li>A shortened IP address and a device cookie. We use them to stop fake reviews and abuse, and to count a website visit only once.</li>
           <li>The kind of network a review comes from, as Cloudflare reports it (for example a data centre or Tor). We don’t keep it; only the check’s result stays with the review.</li>

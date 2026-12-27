@@ -165,6 +165,8 @@ export function WritePage(props: {
   at?: number;
   /** The review invite this came through (its link id). */
   invite?: string | null;
+  /** When the draft shown was saved. */
+  draftAt?: Date;
 }) {
   const { listing: l, form: f, errors: e, fix } = props;
   const bad = new Set(e.map((x) => x.step));
@@ -191,13 +193,13 @@ export function WritePage(props: {
           You’re reviewing {l.name} through {owns(l.companyName)} invite. Your review shows “Invited by the business”. {l.companyName} can’t see it before it’s published.
         </Alert>
       ) : null}
-      {props.notice}
+      {props.notice ?? (props.draftAt && !fix ? <Alert tone="info">Your draft from {formatDate(props.draftAt)} is back. The honesty tick is asked again when you send it.</Alert> : null)}
       <div class="two-col">
         <div class="main">
           <Card>
             <Stepper bad={bad} />
             <ErrorSummary errors={e} title={e.length ? `Fix ${e.length === 1 ? '1 thing' : `${e.length} things`} before you send:` : undefined} />
-            <form method="post" action={action} class="stack stack-lg" enctype="multipart/form-data" data-open={props.at} novalidate>
+            <form method="post" action={action} id="write-form" class="stack stack-lg" enctype="multipart/form-data" data-open={props.at} novalidate>
               <CsrfField token={props.csrf} />
               <input type="hidden" name="t" value={props.startToken} />
               {props.invite && !fix ? <input type="hidden" name="invite" value={props.invite} /> : null}
@@ -385,6 +387,22 @@ export function WritePage(props: {
               </div>
             </div>
             <Suggestions form={f} />
+            {fix ? null : (
+              <div class="stack stack-sm">
+                <h2 class="h3">Finish later</h2>
+                <p class="small">Only you can see a draft. It stays for 30 days after you save it.</p>
+                <div class="row">
+                  <Button kind="secondary" size="sm" name="intent" value="save" form="write-form" icon="file">
+                    Save draft
+                  </Button>
+                  {props.draftAt ? (
+                    <Button kind="ghost" size="sm" name="intent" value="discard" form="write-form">
+                      Delete draft
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            )}
             <div class="stack">
               <h2 class="h3">Not allowed</h2>
               <ul class="checklist cons">

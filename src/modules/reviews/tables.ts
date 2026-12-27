@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, index, integer, jsonb, numeric, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { ReviewForm } from './domain';
 
 export const reviewsSchema = pgSchema('reviews');
 
@@ -402,4 +403,20 @@ export const writeReminders = reviewsSchema.table(
     dueAt: ts('due_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.listingId] }), index('write_reminders_due_idx').on(t.dueAt)],
+);
+
+/** Reviews saved to finish later (C11): the form as it was, kept 30 days after the last save, with one reminder after 3. */
+export const reviewDrafts = reviewsSchema.table(
+  'drafts',
+  {
+    authorId: uuid('author_id').notNull(),
+    listingId: uuid('listing_id').notNull(),
+    form: jsonb('form').notNull().$type<ReviewForm>(),
+    /** Seconds spent on the form so far, so a finished draft isn't read as typed too fast. */
+    seconds: integer('seconds').notNull().default(0),
+    invite: uuid('invite'),
+    savedAt: ts('saved_at').notNull(),
+    remindedAt: ts('reminded_at'),
+  },
+  (t) => [primaryKey({ columns: [t.authorId, t.listingId] }), index('review_drafts_due_idx').on(t.savedAt).where(sql`${t.remindedAt} is null`)],
 );

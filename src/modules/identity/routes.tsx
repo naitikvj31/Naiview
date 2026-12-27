@@ -58,6 +58,8 @@ const FLASHES: Record<string, string> = {
   email_move_none: 'No move was waiting.',
   invite_declined: 'Thanks. Nobody can use that invite now, and the business sees it as cancelled.',
   review_deleted: 'Review deleted. The product page and its rating update within 15 minutes.',
+  draft_saved: 'Draft saved. Only you can see it, and it stays for 30 days.',
+  draft_deleted: 'Draft deleted.',
   name_saved: 'Saved. New reviews use this name; reviews you already sent keep theirs.',
   name_same: 'Nothing changed.',
 };
@@ -488,6 +490,7 @@ export function identityRoutes(feeds: IdentityFeeds) {
     const body = await c.req.parseBody();
     const id = c.var.viewer!.id;
     await svc.setEmailChoice(c.var.deps, id, 'replies', bool(body, 'replies'), 'account');
+    await svc.setEmailChoice(c.var.deps, id, 'drafts', bool(body, 'drafts'), 'account');
     // Only someone on a business team sees these boxes, so only their save says anything about them.
     if (await feeds.businessRole(c.var.deps, id)) {
       await svc.setEmailChoice(c.var.deps, id, 'reviews', bool(body, 'reviews'), 'account');

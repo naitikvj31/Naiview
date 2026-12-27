@@ -16,7 +16,7 @@ import {
   accountExport, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
 import { eraseLeadsOf, leadsExport } from '../commerce';
-import { badgesExport, eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, remindersExport, reportsExport, reviewsExport, votesExport } from '../reviews';
+import { badgesExport, draftsExport, eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, remindersExport, reportsExport, reviewsExport, votesExport } from '../reviews';
 import { forgetInvitee, invitesExport } from '../invites';
 import { forgetShortlist, hiddenSuggestionsExport, shortlistExport } from '../shortlists';
 import { fixesBy, forgetChangeAsker, forgetFixer } from '../catalog';
@@ -174,6 +174,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'reviews.json', data: json(await reviewsExport(deps.db, row.userId)) });
       entries.push({ name: 'badges.json', data: json(await badgesExport(deps.db, row.userId)) });
       entries.push({ name: 'review-reminders.json', data: json(await remindersExport(deps.db, row.userId)) });
+      entries.push({ name: 'review-drafts.json', data: json(await draftsExport(deps.db, row.userId)) });
     }
     if (part === 'reports') {
       entries.push({ name: 'reports.json', data: json(await reportsExport(deps.db, row.userId)) });

@@ -16,6 +16,7 @@ import {
 import { closeUnanswered, enqueue, moderationHandlers, remindProof, settleQueue, stopClock } from './moderation';
 import { editHandlers } from './edits';
 import { deleteHandlers } from './privacy';
+import { draftHandlers, sendDraftReminders, sweepDrafts } from './drafts';
 import { moveHandlers } from './moves';
 import { reminderHandlers, sendWriteReminders } from './reminders';
 import { attachProof, dropProofOf, proofHandlers, sweepProofs } from './proofs';
@@ -371,6 +372,7 @@ export const reviewHandlers: Record<string, EmailHandler> = {
   ...deleteHandlers,
   ...reminderHandlers,
   ...moveHandlers,
+  ...draftHandlers,
 
   // C01 Review received. Checks may already have published it (C02 then) or turned it down, so look first.
   'review.submitted': async (deps, p) => {
@@ -461,5 +463,7 @@ export async function sweepReviews(deps: Deps): Promise<Record<string, number>> 
     voteSignals: await sweepVoteSignals(deps.db, deps.now()),
     badgesEnded: await sweepBadges(deps),
     writeReminders: await sendWriteReminders(deps),
+    draftReminders: await sendDraftReminders(deps),
+    reviewDrafts: await sweepDrafts(deps.db, deps.now()),
   };
 }

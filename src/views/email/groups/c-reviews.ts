@@ -217,17 +217,17 @@ const C10 = define({
 });
 
 const C11 = define({
-  ...row('C11', 'Finish your review (proposed, optional)', 'Later', 'Reviewer', 'A draft has waited 3 days'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', words: 140, draftPath: '/products/ledgerleaf/write?draft=DR-6P1A', stopPath: '/emails/stop/sample-token' },
+  ...row('C11', 'Finish your review', 'Now', 'Reviewer', 'A draft has waited 3 days'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', words: 140, until: '23 Jan 2027', draftPath: '/products/ledgerleaf/write', stopPath: '/emails/stop/sample-token' },
   build: (v, ctx) => ({
     stream: 'account',
     subject: `Your ${v.product} review is saved as a draft`,
-    preheader: `${plural(v.words, 'word')} so far.`,
+    preheader: v.words ? `${plural(v.words, 'word')} so far.` : 'Pick up where you left off.',
     why: 'We remind you once about a saved draft. Unsubscribe turns this off in one click.',
     unsubscribeHref: at(ctx.siteUrl, v.stopPath),
     blocks: [
       { kind: 'h', text: 'Your draft is waiting' },
-      { kind: 'p', text: md`Hi ${v.firstName}, your review of ${v.product} is saved, ${plural(v.words, 'word')} so far. Pick up where you left off.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, your review of ${v.product} is saved${v.words ? `, ${plural(v.words, 'word')} so far` : ''}. We keep it until ${v.until}.` },
       { kind: 'button', label: 'Finish your review', href: at(ctx.siteUrl, v.draftPath) },
     ],
   }),

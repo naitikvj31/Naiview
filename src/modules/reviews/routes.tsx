@@ -15,6 +15,7 @@ import { REASON_TEXT } from '../trust';
 import { type EditForm, EMPTY_FORM, isOwnCompany, isPublicId, MEMBER_REASONS, PARTS, REPORT_REASON_TEXT, type ReviewForm, type StepError, validateReview } from './domain';
 import { editState, sendEdit } from './edits';
 import { decisionFor, fileAppeal, reviewByDecision } from './moderation';
+import { draftOf, dropDraft, saveDraft } from './drafts';
 import { draftProof, dropDraftProof, proofFor, saveDraftProof } from './proofs';
 import { answerRequest, requestToAnswer } from './reports';
 import { canDelete, deleteOwnReview } from './privacy';
@@ -39,8 +40,9 @@ function deviceId(c: Ctx): string {
   return id;
 }
 
-async function startToken(c: Ctx): Promise<string> {
-  const ms = String(c.var.deps.now().getTime());
+/** `spent`: seconds already spent on a saved draft, so they count as time on the form. */
+async function startToken(c: Ctx, spent = 0): Promise<string> {
+  const ms = String(c.var.deps.now().getTime() - spent * 1000);
   const sig = await c.var.deps.keys.sign('form-start', `${c.var.viewer!.id}:${ms}`);
   return `${ms}.${sig}`;
 }
@@ -244,19 +246,21 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     if (done) return c.redirect(`/reviews/sent/${done.publicId}`, 303);
     deviceId(c);
     const flash = takeFlash(c);
+    const draft = await draftOf(c.var.deps.db, viewer.id, l.id);
     return render(
       c,
       meta(l.name),
       <WritePage
         listing={sum}
         needs={needs}
-        form={EMPTY_FORM}
+        form={draft?.form ?? EMPTY_FORM}
         errors={[]}
         csrf={csrfToken(c)}
-        startToken={await startToken(c)}
+        startToken={await startToken(c, draft?.seconds)}
         proof={await draftProof(c.var.deps.db, viewer.id, l.id)}
         notice={flash ? <Alert tone="ok" role="status">{flash}</Alert> : undefined}
-        invite={inviteIn(c.req.query('invite'))}
+        invite={inviteIn(c.req.query('invite')) ?? draft?.invite ?? null}
+        draftAt={draft?.savedAt}
       />,
     );
   });
@@ -294,9 +298,22 @@ export function reviewRoutes(feeds: ReviewFeeds) {
       await dropDraftProof(deps, viewer.id, l.id);
       return again([], { at: 5 });
     }
+    const back = `/products/${l.slug}/write`;
+    if (intent === 'discard' && !fix) {
+      await dropDraft(deps.db, viewer.id, l.id);
+      await dropDraftProof(deps, viewer.id, l.id);
+      setFlash(c, 'draft_deleted');
+      return c.redirect(back, 303);
+    }
     // The file is kept first: whatever else is wrong with the form, nobody has to choose it twice.
     const file = fileIn(body);
     const fileError = file ? await saveDraftProof(deps, { authorId: viewer.id, listingId: l.id }, file) : null;
+    if (intent === 'save' && !fix) {
+      await saveDraft(deps.db, viewer.id, l.id, { form, seconds: (await formSeconds(c, token)) ?? 0, invite }, deps.now());
+      if (fileError) return again([{ step: 5, field: 'proof', message: fileError }], { at: 5 });
+      setFlash(c, 'draft_saved');
+      return c.redirect(back, 303);
+    }
     const checked = validateReview(form, { product: l.name, company: l.companyName }, needs.map((n) => n.id), sum.features);
     // A review sent back for changes already exists, so only a new one gets the reminder, and the promise.
     const tooSoon = !fix && form.duration === 'lt1m';
@@ -326,6 +343,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     // A double click sends the file twice; the review already has the first one.
     if (result.kind === 'already') await dropDraftProof(deps, viewer.id, l.id);
     await dropReminder(deps.db, viewer.id, l.id);
+    await dropDraft(deps.db, viewer.id, l.id);
     return c.redirect(`/reviews/sent/${result.publicId}`, 303);
   }
 

@@ -16,6 +16,7 @@ import {
 } from './domain';
 import { editsExport, eraseEdits } from './edits';
 import { readProof } from './proofs';
+import { eraseDrafts } from './drafts';
 import { eraseReminders } from './reminders';
 import { isLive, LIVE, repliesFor } from './repo';
 import {
@@ -218,6 +219,7 @@ export async function eraseAuthor(tx: Db, authorId: string, keepLive: boolean, n
   }
   await eraseEdits(tx, authorId);
   await eraseReminders(tx, authorId);
+  await eraseDrafts(tx, authorId);
   await tx.delete(reviewerBadges).where(eq(reviewerBadges.userId, authorId));
   // Every proof file this person added, sent or not: the rows hold the only keys, and the files follow.
   const files = await tx.delete(reviewProofs).where(eq(reviewProofs.authorId, authorId)).returning({ storeKey: reviewProofs.storeKey });
