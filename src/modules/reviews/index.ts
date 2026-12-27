@@ -7,7 +7,7 @@ export { awardFacts, byPublicIds, monthReviews, countLive, findByPublicId, isLiv
 export { fileReport, markInvited, replyRateFor, reportOf, reviewHandlers, saveReply, sweepReviews } from './service';
 export {
   decidedToday, decideReview, type Decider, type HeldReview, heldReview, openProof, previewDecision, putBack, type QueueCounts, queueCounts, type QueueItem, queuePage, takeNext,
-  openReviewAppealCount, type ReviewAppealLine, reviewAppealList, takeReview,
+  openReviewAppealCount, type ReviewAppealLine, reviewAppealList, takeReview, appealForTeam,
 } from './moderation';
 export {
   decideReport, openCaseProof, previewReportDecision, type ReportCase, reportCase, type ReportCaseRow, reportCases, type ReportCounts, reportCounts, type ReportShow, whoHears,

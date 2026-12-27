@@ -819,6 +819,8 @@ Sources of truth:
 - [x] Moving a review to the right product (C17), 2026-12-27.
   - A trust lead opens Move a review on the desk, gives the review ID, the right product's address and why. Only a published review moves, only between one company's products, and not onto a product the reviewer already reviewed. Its words, rating, proof, votes and reply go with it.
   - Both products' numbers and cached pages update, the audit log keeps the reason, and the reviewer gets C17 with a link to the review in its new place. C18 stays off: incentive labels come only from reward campaigns, which aren't built.
+- [x] A new review appeal is emailed to the people who may decide it (K11), 2026-12-27.
+  - Every active senior moderator and trust lead except the one who made the first decision gets K11 with the appeal, what was decided, the product and the deadline in India time, and a button to the Appeals list, where they take it. The copy says "you can decide this one", since nobody is assigned.
 
 ## Module wiring plan (no import cycles)
 

@@ -10,7 +10,7 @@ import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
 import { listingById, sweepDeclinedDrafts } from './modules/catalog';
 import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
-import { deskRoutes } from './modules/desk';
+import { deskHandlers, deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats, sweepTrustMaps } from './modules/discovery';
 import { emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
@@ -72,7 +72,7 @@ export function createEventBus(): EventBus {
     .on('profile.changed', purgeAuthor)
     .on('category.changed', purgeCategory);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, deskHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;

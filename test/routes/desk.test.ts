@@ -404,6 +404,11 @@ describe('one appeal', () => {
 
     // The Appeals page lists it for seniors (O03); the first decider sees it is not theirs to decide.
     const appealRef = /P-[0-9A-Z]{8}/.exec(env.mailer.lastTo(email, 'C20')!.subject)![0];
+    // Everyone else who may decide it hears of it (K11); the first decider doesn't.
+    const told = env.mailer.sent.filter((m) => m.subject === `Appeal ${appealRef} needs a decision`);
+    expect(told.map((m) => m.to)).toContain('tara@naiview.com');
+    expect(told.map((m) => m.to)).not.toContain('asha2@naiview.com');
+    expect(told[0]!.text).toContain('Review not published · Taara CRM');
     const listed = await page(senior, '/appeals');
     expect(listed).toContain(appealRef);
     expect(listed).toContain('Review not published · Taara CRM');

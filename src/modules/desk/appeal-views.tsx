@@ -5,7 +5,7 @@ import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, L
 import { LOCK_APPEAL, type LockAppealLine } from '../identity';
 import type { ReviewAppealLine } from '../reviews';
 
-const FIRST: Record<ReviewAppealLine['firstAction'], string> = {
+export const FIRST: Record<ReviewAppealLine['firstAction'], string> = {
   publish: 'Review published',
   fix: 'Change asked for',
   reject: 'Review not published',

@@ -107,6 +107,18 @@ export interface ReviewAppealLine {
   outcome: 'accepted' | 'upheld' | null;
 }
 
+/** One appeal, for the email to the people who may decide it (K11). */
+export async function appealForTeam(db: Db, appealId: string): Promise<Pick<ReviewAppealLine, 'ref' | 'listingId' | 'dueAt' | 'firstAction' | 'firstBy'> | null> {
+  const [row] = await db
+    .select({ publicId: reviewAppeals.publicId, listingId: reviews.listingId, dueAt: reviewAppeals.dueAt, firstAction: reviewDecisions.action, firstBy: reviewDecisions.decidedBy })
+    .from(reviewAppeals)
+    .innerJoin(reviews, eq(reviews.id, reviewAppeals.reviewId))
+    .innerJoin(reviewDecisions, eq(reviewDecisions.id, reviewAppeals.decisionId))
+    .where(and(eq(reviewAppeals.id, appealId), isNull(reviewAppeals.outcome)))
+    .limit(1);
+  return row ? { ref: appealRef(row.publicId), listingId: row.listingId, dueAt: row.dueAt, firstAction: row.firstAction, firstBy: row.firstBy } : null;
+}
+
 /** Open appeals, soonest deadline first; or the latest 100 decided, newest first. */
 export async function reviewAppealList(db: Db, show: 'open' | 'decided', limit = 100): Promise<ReviewAppealLine[]> {
   const rows = await db

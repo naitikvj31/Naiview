@@ -178,17 +178,17 @@ const K10 = define({
 });
 
 const K11 = define({
-  ...team('K11', 'Appeal assigned to you', 'Appeals officer', 'A different person must decide'),
-  sample: { firstName: 'Farah', appealId: 'P-6W4D', about: 'A review rejected for a conflict of interest', due: '30 Dec 2026', path: '/staff/appeals/P-6W4D' },
+  ...row('K11', 'Appeal waiting', 'Now', 'Senior moderators and trust leads, not the first decider', 'A reviewer appeals a decision'),
+  sample: { firstName: 'Farah', appealId: 'P-6W4DK2QX', about: 'Review not published · LedgerLeaf', due: '30 Dec 2026', path: '/appeals' },
   build: (v, ctx) => ({
     stream: 'team',
-    subject: `Appeal ${v.appealId} is yours to decide`,
+    subject: `Appeal ${v.appealId} needs a decision`,
     preheader: `Decide by ${v.due}.`,
     blocks: [
-      { kind: 'h', text: 'An appeal is waiting for you' },
-      { kind: 'p', text: md`Hi ${v.firstName}, you weren’t part of the first decision, so this appeal is yours.` },
+      { kind: 'h', text: 'An appeal is waiting' },
+      { kind: 'p', text: md`Hi ${v.firstName}, you weren’t part of the first decision, so you can decide this one. Take it from the Appeals list.` },
       { kind: 'facts', rows: [['Appeal', v.appealId], ['About', v.about], ['Decide by', v.due]] },
-      { kind: 'button', label: 'Open the appeal', href: at(ctx.adminUrl, v.path) },
+      { kind: 'button', label: 'Open the Appeals list', href: at(ctx.adminUrl, v.path) },
     ],
   }),
 });
