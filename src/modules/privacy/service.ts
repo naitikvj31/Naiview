@@ -2,7 +2,7 @@
  * Your data and privacy (screen Y02, section 59): download a copy, delete the account with 30 days to change your mind,
  * and the erasure itself. Every step that takes data out or deletes it needs a fresh code first (section 58).
  */
-import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -13,7 +13,7 @@ import { currentZone, zoneLabel } from '../../platform/zone';
 import { zip, type ZipEntry } from '../../platform/zip';
 import { emailDate, sendEmail } from '../../views/email/send';
 import {
-  accountExport, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
+  accountExport, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, notify, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
 import { eraseLeadsOf, leadsExport } from '../commerce';
 import { badgesExport, draftsExport, eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, remindersExport, reportsExport, reviewsExport, votesExport } from '../reviews';
@@ -23,8 +23,9 @@ import { fixesBy, forgetChangeAsker, forgetFixer } from '../catalog';
 import { casesForExport, forgetRequester } from '../support';
 import { forgetUser } from '../trust';
 import { forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
-import { DAY_MS, DELETION, EXPORT, type ExportPart, fileSize, partsOf } from './domain';
+import { DAY_MS, DELETION, EXPORT, EXPORT_PARTS, type ExportPart, fileSize, partsOf } from './domain';
 import { askHandlers, type AskRow, asksExport, asksOf, forgetAsks, sweepAsks } from './asks';
+import { forgetNominees, type Nominee, nomineeExport, nomineeHandlers, nomineeOf, sweepNominees } from './nominees';
 import { finishRecoveries, forgetRecoveries, recoveryHandlers } from './recovery';
 import { dataExports } from './tables';
 
@@ -37,6 +38,11 @@ const since = (now: Date) => new Date(now.getTime() - EXPORT.windowDays * DAY_MS
 
 async function recentCopies(db: Db, userId: string, now: Date): Promise<ExportRow[]> {
   return db.select().from(dataExports).where(and(eq(dataExports.userId, userId), gte(dataExports.createdAt, since(now)))).orderBy(desc(dataExports.createdAt));
+}
+
+/** Copies the desk made for this person as someone's nominee. */
+async function copiesForNominee(db: Db, userId: string, now: Date): Promise<ExportRow[]> {
+  return db.select().from(dataExports).where(and(eq(dataExports.toUserId, userId), gte(dataExports.createdAt, since(now)))).orderBy(desc(dataExports.createdAt));
 }
 
 /** When this person may ask for another copy, or null when they may now. */
@@ -54,18 +60,22 @@ export interface PrivacyFacts {
   ownedAlone: string[];
   deletion: { at: Date; keepReviews: boolean } | null;
   asks: AskRow[];
+  nominee: Nominee | null;
+  nomineeCopies: ExportRow[];
 }
 
 export async function privacyFacts(deps: Deps, viewer: Viewer): Promise<PrivacyFacts> {
   const now = deps.now();
-  const [copies, liveReviews, alone, deletion, asks] = await Promise.all([
+  const [copies, liveReviews, alone, deletion, asks, nominee, nomineeCopies] = await Promise.all([
     recentCopies(deps.db, viewer.id, now),
     liveReviewCount(deps.db, viewer.id),
     ownedAlone(deps, viewer.id),
     viewer.deleteAt ? pendingDeletion(deps, viewer.id) : null,
     asksOf(deps.db, viewer.id),
+    nomineeOf(deps, viewer.id),
+    copiesForNominee(deps.db, viewer.id, now),
   ]);
-  return { copies, askAgainOn: nextAskOn(copies, now), liveReviews, ownedAlone: alone, deletion: deletion ?? null, asks };
+  return { copies, askAgainOn: nextAskOn(copies, now), liveReviews, ownedAlone: alone, deletion: deletion ?? null, asks, nominee, nomineeCopies };
 }
 
 type Started = { kind: 'sent'; id: string } | { kind: 'error'; message: string };
@@ -98,22 +108,39 @@ export async function confirm(deps: Deps, viewer: Viewer, id: string, code: stri
   }
 }
 
-async function startCopy(tx: Db, userId: string, parts: ExportPart[], now: Date): Promise<void> {
+/** `nominee`: the desk makes it for someone's nominee, who alone may download it. */
+async function startCopy(tx: Db, userId: string, parts: ExportPart[], now: Date, nominee?: { staffId: string; toUserId: string }): Promise<void> {
   if (!parts.length) throw new Refused('Choose at least one part to download.');
   // Counted again here, inside the transaction, so two confirm pages open at once can't make a third copy.
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`export:${userId}`}))`);
   const on = nextAskOn(await recentCopies(tx, userId, now), now);
-  if (on) throw new Refused(limitMessage(on));
+  if (on) throw new Refused(nominee ? `This account already had ${EXPORT.perWindow} copies in ${EXPORT.windowDays} days. Another can start on ${formatMoment(on)}.` : limitMessage(on));
   const id = uuidv7(now.getTime());
-  await tx.insert(dataExports).values({ id, userId, parts, status: 'preparing', createdAt: now });
-  await audit(tx, { actorId: userId, actorKind: 'user', action: 'data.requested', target: `user:${userId}`, detail: { parts } }, now);
+  await tx.insert(dataExports).values({ id, userId, toUserId: nominee?.toUserId ?? null, parts, status: 'preparing', createdAt: now });
+  const actor = nominee ? { actorId: nominee.staffId, actorKind: 'staff' as const } : { actorId: userId, actorKind: 'user' as const };
+  await audit(tx, { ...actor, action: 'data.requested', target: `user:${userId}`, detail: nominee ? { parts, forNominee: nominee.toUserId } : { parts } }, now);
   await emit(tx, 'privacy.copy_asked', { exportId: id }, now);
 }
 
-async function scheduleDeletion(tx: Db, userId: string, keepReviews: boolean, now: Date): Promise<void> {
+async function scheduleDeletion(tx: Db, userId: string, keepReviews: boolean, now: Date, staffId?: string): Promise<void> {
   const at = new Date(now.getTime() + DELETION.graceDays * DAY_MS);
-  if (!(await markDeletion(tx, userId, at, keepReviews, now))) throw new Refused('Your account is already set to be deleted.');
+  if (!(await markDeletion(tx, userId, at, keepReviews, now, staffId))) throw new Refused(staffId ? 'This account is already set to be deleted.' : 'Your account is already set to be deleted.');
   await emit(tx, 'privacy.delete_scheduled', { userId }, now);
+}
+
+/**
+ * The desk accepted a nominee's proof. Deleting gives the account the usual 30 days and emails its owner (B03), so an
+ * owner who can still act can keep it. Null when done, or why not.
+ */
+export async function actForNominee(tx: Db, a: { act: 'delete' | 'copy'; subjectId: string; nomineeId: string; staffId: string }, now: Date): Promise<string | null> {
+  try {
+    if (a.act === 'copy') await startCopy(tx, a.subjectId, [...EXPORT_PARTS], now, { staffId: a.staffId, toUserId: a.nomineeId });
+    else await scheduleDeletion(tx, a.subjectId, false, now, a.staffId);
+    return null;
+  } catch (err) {
+    if (err instanceof Refused) return err.message;
+    throw err;
+  }
 }
 
 /** "Keep my account". False when nothing was waiting. */
@@ -129,12 +156,14 @@ export async function keepAccount(deps: Deps, viewer: Viewer): Promise<boolean> 
 /** The copy, when it belongs to this person and its link still works. */
 export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; createdAt: Date } | null> {
   const now = deps.now();
-  const [row] = await deps.db.select().from(dataExports).where(and(eq(dataExports.id, id), eq(dataExports.userId, viewer.id))).limit(1);
+  // A copy made for a nominee is theirs alone: its owner didn't confirm it with a code.
+  const mine = or(and(eq(dataExports.userId, viewer.id), isNull(dataExports.toUserId)), eq(dataExports.toUserId, viewer.id));
+  const [row] = await deps.db.select().from(dataExports).where(and(eq(dataExports.id, id), mine)).limit(1);
   if (!row || row.status !== 'ready' || !row.storeKey || !row.keyBox || !row.expiresAt || row.expiresAt <= now) return null;
   const sealed = await deps.files.get(row.storeKey);
   if (!sealed) return null;
   const bytes = await deps.keys.openFile(sealed, row.keyBox);
-  await deps.db.transaction((tx) => audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'data.downloaded', target: `user:${viewer.id}`, detail: { exportId: id } }, now));
+  await deps.db.transaction((tx) => audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'data.downloaded', target: `user:${row.userId}`, detail: { exportId: id } }, now));
   return { bytes, createdAt: row.createdAt };
 }
 
@@ -168,6 +197,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'suggestions-hidden.json', data: json(await hiddenSuggestionsExport(deps.db, row.userId)) });
       entries.push({ name: 'listing-fixes.json', data: json(await fixesExport(deps, row.userId)) });
       entries.push({ name: 'support-cases.json', data: json(await casesForExport(deps, row.userId)) });
+      entries.push({ name: 'nominee.json', data: json(await nomineeExport(deps, row.userId)) });
       entries.push({ name: 'privacy-requests.json', data: json(await asksExport(deps.db, row.userId)) });
     }
     if (part === 'reviews') {
@@ -203,6 +233,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
 export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
   ...recoveryHandlers,
   ...askHandlers,
+  ...nomineeHandlers,
   'privacy.copy_asked': async (deps, p) => {
     const [row] = await deps.db.select().from(dataExports).where(eq(dataExports.id, String(p.exportId))).limit(1);
     if (!row || row.status !== 'preparing') return;
@@ -229,6 +260,10 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
   'privacy.copy_ready': async (deps, p) => {
     const [row] = await deps.db.select().from(dataExports).where(eq(dataExports.id, String(p.exportId))).limit(1);
     if (row?.status !== 'ready' || !row.expiresAt) return;
+    if (row.toUserId) {
+      await notify(deps.db, row.toUserId, { key: `nominee-copy:${row.id}`, kind: 'account', text: 'The copy you asked for as a nominee is ready to download.', href: '/account/privacy#nominee-copies' }, deps.now());
+      return;
+    }
     const to = await recipientOf(deps, row.userId);
     if (to) await sendEmail(deps, to.email, 'B02', { firstName: to.firstName, size: fileSize(row.size ?? 0), expires: `${formatMoment(row.expiresAt)} IST`, downloadPath: `/account/privacy/copies/${row.id}` });
   },
@@ -313,8 +348,9 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     await forgetInvitee(tx, user.emailHash, now);
     await forgetTeamInvites(tx, user.emailHash);
     await forgetRecoveries(tx, user.id);
-    await forgetAsks(tx, user.id);
-    const copies = await tx.delete(dataExports).where(eq(dataExports.userId, user.id)).returning({ storeKey: dataExports.storeKey });
+    await forgetAsks(tx, user.id, now);
+    await forgetNominees(tx, user.id);
+    const copies = await tx.delete(dataExports).where(or(eq(dataExports.userId, user.id), eq(dataExports.toUserId, user.id))).returning({ storeKey: dataExports.storeKey });
     for (const { storeKey } of copies) if (storeKey) await emit(tx, 'privacy.copy_dropped', { storeKey }, now);
     await eraseAccount(tx, user, { keptReviews: reviews.kept, deletedReviews: reviews.deleted, leftTeams: teams }, now);
     if (to) await emit(tx, 'privacy.erased', { to: await deps.keys.encrypt(JSON.stringify({ email: to.email, firstName: to.firstName })), keepReviews: keep, reviews: live }, now);
@@ -322,7 +358,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
 }
 
 /** Hourly: reminders 3 days before, erasures that are due, and copies whose link has ended. */
-export async function sweepPrivacy(deps: Deps): Promise<{ deletionReminders: number; erased: number; copiesEnded: number; copyRows: number; recovered: number; privacyAsks: number }> {
+export async function sweepPrivacy(deps: Deps): Promise<{ deletionReminders: number; erased: number; copiesEnded: number; copyRows: number; recovered: number; privacyAsks: number; nominees: number }> {
   const now = deps.now();
   const recovered = await finishRecoveries(deps);
   let deletionReminders = 0;
@@ -352,5 +388,5 @@ export async function sweepPrivacy(deps: Deps): Promise<{ deletionReminders: num
   }
   const old = await deps.db.delete(dataExports).where(lt(dataExports.createdAt, new Date(now.getTime() - EXPORT.keepRowDays * DAY_MS))).returning({ storeKey: dataExports.storeKey });
   for (const o of old) if (o.storeKey) await deps.files.delete(o.storeKey);
-  return { deletionReminders, erased, copiesEnded: ended.length, copyRows: old.length, recovered, privacyAsks: await sweepAsks(deps.db, now) };
+  return { deletionReminders, erased, copiesEnded: ended.length, copyRows: old.length, recovered, privacyAsks: await sweepAsks(deps.db, now), nominees: await sweepNominees(deps.db, now) };
 }

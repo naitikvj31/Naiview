@@ -1,7 +1,10 @@
 /** Privacy requests from members' privacy pages (B09, B10): answered within 15 days, word for word by email. */
 import type { FieldError } from '../../platform/forms';
 import { formatDate, maskEmail, num } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, TextArea } from '../../views/ui';
+
+const KIND_NAME: Record<string, string> = { 'application/pdf': 'PDF', 'image/png': 'PNG picture', 'image/jpeg': 'JPG picture' };
+const size = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
+import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, RadioList, TextArea } from '../../views/ui';
 import { ASK, askLabel, type DeskAsk } from '../privacy';
 
 const DAY = 86_400_000;
@@ -56,7 +59,9 @@ export function PrivacyAsksPage(props: { items: DeskAsk[]; counts: { open: numbe
                   <Deadline a={a} now={props.now} />
                 </div>
                 <p class="small">
+                  {a.nominee ? 'Nominee: ' : ''}
                   {askLabel(a.kind)} · from {from(a)} · sent {formatDate(a.createdAt)}
+                  {a.nominee && a.status === 'open' ? (a.nominee.proof ? ' · proof sent' : ' · waiting for proof') : ''}
                 </p>
               </Card>
             </li>
@@ -68,7 +73,7 @@ export function PrivacyAsksPage(props: { items: DeskAsk[]; counts: { open: numbe
   );
 }
 
-export function PrivacyAskPage(props: { a: DeskAsk; now: Date; answer: string; errors: FieldError[]; csrf: string }) {
+export function PrivacyAskPage(props: { a: DeskAsk; now: Date; answer: string; act: string; errors: FieldError[]; csrf: string }) {
   const a = props.a;
   return (
     <div class="stack stack-lg">
@@ -90,13 +95,43 @@ export function PrivacyAskPage(props: { a: DeskAsk; now: Date; answer: string; e
           ]}
         />
         <h2 class="h3">What they wrote</h2>
-        <p class="p pre scam-body">{a.body}</p>
+        <p class="p pre scam-body">{a.body || 'Nothing.'}</p>
       </Card>
+      {a.nominee ? (
+        <Card>
+          <h2 class="h2">Nominee</h2>
+          <p class="p">They say the person below named them as nominee and has died or can’t act for themselves. We checked that this account named their email.</p>
+          <KeyValue
+            rows={[
+              ['About', a.nominee.about ? `${a.nominee.about.firstName} · ${maskEmail(a.nominee.about.email)}` : 'An account that’s been deleted'],
+              ['Proof', a.nominee.proof ? `${KIND_NAME[a.nominee.proof.type] ?? 'File'}, ${size(a.nominee.proof.size)}, sent ${formatDate(a.nominee.proof.at)}` : a.status === 'open' ? 'Not sent yet' : 'Deleted with the answer'],
+            ]}
+          />
+          {a.nominee.proof ? (
+            <p class="p">
+              <a href={`/privacy-requests/${a.ref}/proof`}>Download the proof</a>. Opening it is written to the audit log. Check it shows the death or the incapacity of the person named.
+            </p>
+          ) : null}
+        </Card>
+      ) : null}
       {a.status === 'open' ? (
         <Card>
           <h2 class="h2">Answer</h2>
           <form method="post" action={`/privacy-requests/${a.ref}/answer`} class="stack">
             <CsrfField token={props.csrf} />
+            {a.nominee ? (
+              <RadioList
+                id="act"
+                legend="What did you do?"
+                options={[
+                  ['delete', 'The proof is good: set their account to be deleted. Its owner gets the usual 30 days and an email.'],
+                  ['copy', 'The proof is good: make a copy of their data that only the nominee can download.'],
+                  ['none', 'Nothing: the proof isn’t enough, or none came.'],
+                ]}
+                value={props.act}
+                error={errFor(props.errors, 'act')}
+              />
+            ) : null}
             <TextArea
               id="answer"
               label="Your answer, as they will read it"

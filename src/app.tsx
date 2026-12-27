@@ -157,7 +157,7 @@ const fileBodies = bodyLimit({
       413,
     ),
 });
-const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/(fix|respond)|appeals\/new)$/;
+const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/(fix|respond)|account\/privacy\/requests\/PR-[0-9A-Z]{6}\/proof|appeals\/new)$/;
 
 /** A support case: up to 3 files of 10 MB each, and room for the text around them. */
 const supportBodies = bodyLimit({

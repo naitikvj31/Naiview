@@ -16,6 +16,8 @@ export const dataExports = privacy.table(
   {
     id: uuid('id').primaryKey(),
     userId: uuid('user_id').notNull(),
+    /** A nominee the desk sent this copy to, instead of the account's owner. */
+    toUserId: uuid('to_user_id'),
     parts: jsonb('parts').notNull().$type<ExportPart[]>(),
     status: text('status').notNull().$type<'preparing' | 'ready' | 'expired'>(),
     storeKey: text('store_key'),
@@ -78,6 +80,13 @@ export const privacyAsks = privacy.table(
     kind: text('kind').notNull(),
     body: text('body').notNull(),
     status: text('status').notNull().$type<'open' | 'answered'>().default('open'),
+    /** A nominee's request: the account it is about, and the proof they sent, sealed until the answer deletes it. */
+    aboutUserId: uuid('about_user_id'),
+    proofKey: text('proof_key'),
+    proofBox: text('proof_box'),
+    proofType: text('proof_type'),
+    proofSize: integer('proof_size'),
+    proofAt: ts('proof_at'),
     answer: text('answer'),
     answeredBy: uuid('answered_by'),
     createdAt: ts('created_at').notNull(),
@@ -89,5 +98,27 @@ export const privacyAsks = privacy.table(
     index('privacy_asks_user_idx').on(t.userId, t.createdAt),
     index('privacy_asks_open_idx').on(t.dueAt).where(sql`${t.status} = 'open'`),
     check('privacy_asks_status_ck', sql`${t.status} in ('open','answered')`),
+  ],
+);
+
+/**
+ * Nominees (B07, B08). One current nominee per account. An ended row keeps only its dates, for 31 days, so the
+ * "3 in 30 days" rule can count it; the name and email go the moment it ends.
+ */
+export const nominees = privacy.table(
+  'nominees',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').notNull(),
+    name: text('name'),
+    emailEnc: text('email_enc'),
+    emailHash: text('email_hash'),
+    namedAt: ts('named_at').notNull(),
+    endedAt: ts('ended_at'),
+  },
+  (t) => [
+    uniqueIndex('nominees_current_uq').on(t.userId).where(sql`${t.endedAt} is null`),
+    index('nominees_email_idx').on(t.emailHash).where(sql`${t.endedAt} is null`),
+    index('nominees_user_idx').on(t.userId, t.namedAt),
   ],
 );

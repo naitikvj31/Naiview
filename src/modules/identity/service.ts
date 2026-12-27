@@ -384,6 +384,11 @@ export async function emailKeyOf(deps: Pick<Deps, 'db'>, userId: string): Promis
   return (await repo.findUserById(deps.db, userId))?.emailHash ?? null;
 }
 
+/** The account an email address belongs to, for a nominee's request. Never shown to the person asking. */
+export async function accountIdOf(deps: Pick<Deps, 'db' | 'keys'>, email: string): Promise<string | null> {
+  return (await repo.findUserByEmailHash(deps.db, await deps.keys.hash('email', email)))?.id ?? null;
+}
+
 /** Optional emails a person can stop with one click. */
 export type EmailTopic = 'replies' | 'reviews' | 'weekly' | 'drafts';
 const TOPICS: EmailTopic[] = ['replies', 'reviews', 'weekly', 'drafts'];
@@ -592,9 +597,11 @@ export async function useConfirmation(
 // ---- Deleting an account (section 59). The privacy module runs the flow; the account's own state lives here. ----
 
 /** Starts the wait before erasure. False when a delete was already waiting. */
-export async function markDeletion(tx: Deps['db'], userId: string, at: Date, keepReviews: boolean, now: Date): Promise<boolean> {
+/** `staffId`: the desk set it, for a nominee who sent proof. */
+export async function markDeletion(tx: Deps['db'], userId: string, at: Date, keepReviews: boolean, now: Date, staffId?: string): Promise<boolean> {
   if (!(await repo.setDeletion(tx, userId, { at, keepReviews }, now))) return false;
-  await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.delete_scheduled', target: `user:${userId}`, detail: { at: at.toISOString(), keepReviews } }, now);
+  const actor = staffId ? { actorId: staffId, actorKind: 'staff' as const } : { actorId: userId, actorKind: 'user' as const };
+  await audit(tx, { ...actor, action: 'account.delete_scheduled', target: `user:${userId}`, detail: { at: at.toISOString(), keepReviews } }, now);
   return true;
 }
 

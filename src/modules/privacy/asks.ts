@@ -1,5 +1,5 @@
 /** Privacy requests (B09, B10): what someone can't do on their privacy page themselves, answered on the desk. */
-import { and, asc, count, desc, eq, lt } from 'drizzle-orm';
+import { and, asc, count, desc, eq, isNull, lt } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -54,8 +54,9 @@ export async function asksExport(db: Db, userId: string) {
   }));
 }
 
-export async function forgetAsks(tx: Db, userId: string): Promise<void> {
-  await tx.delete(privacyAsks).where(eq(privacyAsks.userId, userId));
+export async function forgetAsks(tx: Db, userId: string, now: Date): Promise<void> {
+  const gone = await tx.delete(privacyAsks).where(eq(privacyAsks.userId, userId)).returning({ proofKey: privacyAsks.proofKey });
+  for (const { proofKey } of gone) if (proofKey) await emit(tx, 'privacy.copy_dropped', { storeKey: proofKey }, now);
 }
 
 export async function sweepAsks(db: Db, now: Date): Promise<number> {
@@ -77,11 +78,25 @@ export interface DeskAsk {
   answeredAt: Date | null;
   /** Null once their account is gone. */
   who: { firstName: string; email: string } | null;
+  /** A nominee's request: the account it's about, and their proof until the answer deletes it. */
+  nominee: { about: { firstName: string; email: string } | null; proof: { type: string; size: number; at: Date } | null } | null;
 }
 
 async function deskView(deps: Deps, a: AskRow): Promise<DeskAsk> {
-  const to = await recipientOf(deps, a.userId);
-  return { ref: a.ref, kind: a.kind, body: a.body, status: a.status, answer: a.answer, createdAt: a.createdAt, dueAt: a.dueAt, answeredAt: a.answeredAt, who: to ? { firstName: to.firstName, email: to.email } : null };
+  const [to, about] = await Promise.all([recipientOf(deps, a.userId), a.aboutUserId ? recipientOf(deps, a.aboutUserId) : null]);
+  const proof = a.proofKey && a.proofType && a.proofAt ? { type: a.proofType, size: a.proofSize ?? 0, at: a.proofAt } : null;
+  return {
+    ref: a.ref,
+    kind: a.kind,
+    body: a.body,
+    status: a.status,
+    answer: a.answer,
+    createdAt: a.createdAt,
+    dueAt: a.dueAt,
+    answeredAt: a.answeredAt,
+    who: to ? { firstName: to.firstName, email: to.email } : null,
+    nominee: a.aboutUserId ? { about: about ? { firstName: about.firstName, email: about.email } : null, proof } : null,
+  };
 }
 
 export async function askCounts(deps: Deps): Promise<{ open: number; answered: number }> {
@@ -110,7 +125,7 @@ export async function answerAsk(deps: Deps, staffId: string, ref: string, answer
     const rows = await tx
       .update(privacyAsks)
       .set({ status: 'answered', answer, answeredBy: staffId, answeredAt: now })
-      .where(and(eq(privacyAsks.ref, ref), eq(privacyAsks.status, 'open')))
+      .where(and(eq(privacyAsks.ref, ref), eq(privacyAsks.status, 'open'), isNull(privacyAsks.aboutUserId)))
       .returning({ id: privacyAsks.id, dueAt: privacyAsks.dueAt });
     const row = rows[0];
     if (!row) return false;

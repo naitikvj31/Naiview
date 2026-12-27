@@ -1,9 +1,10 @@
 /** Screen Y02, your data and privacy, as built: what we keep, a copy to download, and deleting the account. */
 import type { FieldError } from '../../platform/forms';
-import { formatDate, formatMoment, num } from '../../platform/text';
-import { Alert, Button, Card, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
+import { formatDate, formatMoment, maskEmail, num } from '../../platform/text';
+import { StatusPage } from '../../views/errors';
+import { Alert, Button, Card, Crumbs, CsrfField, ErrorSummary, errFor, FileField, Icon, KeyValue, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
 import { DeleteWaiting } from '../identity';
-import { ASK, ASK_KINDS, askLabel, EXPORT_PARTS, type ExportPart, PART_LABEL, reviewsFate } from './domain';
+import { ASK, ASK_KINDS, askLabel, EXPORT_PARTS, type ExportPart, isNomineeKind, NOMINEE, NOMINEE_KINDS, PART_LABEL, reviewsFate } from './domain';
 import type { PrivacyFacts } from './service';
 
 /** What we keep, why, for how long and who sees it. Only what the code really does: the privacy notice says the same. */
@@ -14,6 +15,7 @@ const KEEPS: [string, string, string, string][] = [
   ['Reports you sent', 'To check reviews people flag', 'Kept as our record of the decision', 'Our moderators'],
   ['Helpful votes', 'To order reviews by “Most helpful”', 'Until you take a vote back. Its network and device: 30 days', 'Everyone sees only the counts'],
   ['Sign-in records and device signals', 'To stop fake reviews and account theft', 'Devices: 30 days after you sign out. The rest: until you delete your account', 'Our checks. Never businesses'],
+  ['Your nominee, if you name one', 'So they can use your data rights if you die or can’t act for yourself', 'Until you remove them or they say no', 'Only you and our privacy team'],
   ['Review drafts you saved', 'To let you finish a review later', '30 days after you last save it', 'Only you'],
   ['Review invites a business sent you', 'To send the invite and tell if a review came from it', '30 days after the invite ends', 'The business that invited you: whether you opened it and reviewed'],
 ];
@@ -30,9 +32,14 @@ export interface PrivacyForms {
   askBody: string;
   askErrors: FieldError[];
   askNote?: string;
+  nomineeName: string;
+  nomineeEmail: string;
+  nomineeErrors: FieldError[];
 }
 
-export const freshForms = (): PrivacyForms => ({ parts: [...EXPORT_PARTS], keep: 'keep', word: '', downloadErrors: [], deleteErrors: [], askKind: '', askBody: '', askErrors: [] });
+export const freshForms = (): PrivacyForms => ({
+  parts: [...EXPORT_PARTS], keep: 'keep', word: '', downloadErrors: [], deleteErrors: [], askKind: '', askBody: '', askErrors: [], nomineeName: '', nomineeEmail: '', nomineeErrors: [],
+});
 
 function AskCard(props: { facts: PrivacyFacts; forms: PrivacyForms; csrf: string }) {
   const f = props.forms;
@@ -47,9 +54,13 @@ function AskCard(props: { facts: PrivacyFacts; forms: PrivacyForms; csrf: string
           {props.facts.asks.map((a) => (
             <li>
               <p class="p strong">
-                {a.ref} · {askLabel(a.kind)}
+                {a.ref} · {isNomineeKind(a.kind) ? `As a nominee: ${askLabel(a.kind)}` : askLabel(a.kind)}
               </p>
-              {a.status === 'open' ? (
+              {a.status === 'open' && isNomineeKind(a.kind) && !a.proofAt ? (
+                <p class="small">
+                  We need proof before we can act. <a href={`/account/privacy/requests/${a.ref}/proof`}>Send proof for {a.ref}</a>
+                </p>
+              ) : a.status === 'open' ? (
                 <p class="small">
                   Sent {formatDate(a.createdAt)}. We’ll answer by {formatDate(a.dueAt)}.
                 </p>
@@ -84,6 +95,70 @@ function AskCard(props: { facts: PrivacyFacts; forms: PrivacyForms; csrf: string
   );
 }
 
+function NomineeCard(props: { facts: PrivacyFacts; forms: PrivacyForms; csrf: string }) {
+  const n = props.facts.nominee;
+  const f = props.forms;
+  return (
+    <Card id="nominee" label="Your nominee">
+      <div>
+        <h2 class="h2">Your nominee</h2>
+        <p class="p">If you die or can’t act for yourself, the person you name can ask us to delete your account or send them a copy of your data. We ask them for proof first.</p>
+      </div>
+      {n ? (
+        <>
+          {f.nomineeErrors.length ? <Alert tone="warn">{f.nomineeErrors.map((e) => e.message).join(' ')}</Alert> : null}
+          <KeyValue rows={[['Name', n.name], ['Email', maskEmail(n.email)], ['Named', formatDate(n.namedAt)]]} />
+          <form method="post" action="/account/privacy/nominee/remove" class="stack">
+            <CsrfField token={props.csrf} />
+            <p class="small">To name someone else, remove them first.</p>
+            <div>
+              <Button kind="secondary">Remove nominee</Button>
+            </div>
+          </form>
+        </>
+      ) : (
+        <form method="post" action="/account/privacy/nominee" class="stack" novalidate>
+          <CsrfField token={props.csrf} />
+          <ErrorSummary errors={f.nomineeErrors} />
+          <TextField id="nomineeName" label="Their full name" value={f.nomineeName} error={errFor(f.nomineeErrors, 'nomineeName')} maxlength={NOMINEE.nameMax} autocomplete="off" />
+          <TextField id="nomineeEmail" type="email" label="Their email" hint="We email them once to say you named them, with a link to say no." value={f.nomineeEmail} error={errFor(f.nomineeErrors, 'nomineeEmail')} autocomplete="off" />
+          <div>
+            <Button>Name nominee</Button>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
+
+/** Copies the desk made for this person as someone else's nominee. */
+function NomineeCopies(props: { facts: PrivacyFacts; now: Date }) {
+  if (!props.facts.nomineeCopies.length) return null;
+  return (
+    <Card id="nominee-copies" label="Copies for you as a nominee">
+      <h2 class="h2">Copies for you as a nominee</h2>
+      <ul class="copies">
+        {props.facts.nomineeCopies.map((c) => {
+          const live = c.status === 'ready' && c.expiresAt && c.expiresAt > props.now;
+          return (
+            <li>
+              <div class="stack-xs stack">
+                <strong>Made {formatDate(c.createdAt)}</strong>
+                <span class="p">{c.status === 'preparing' ? 'Getting it ready.' : live ? `Ready until ${formatMoment(c.expiresAt!)}` : `The link ended on ${formatDate(c.expiresAt ?? c.createdAt)}`}</span>
+              </div>
+              {live ? (
+                <LinkButton href={`/account/privacy/copies/${c.id}`} kind="secondary" icon="download" label={`Download the copy made ${formatDate(c.createdAt)}`}>
+                  Download
+                </LinkButton>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
 function Copies(props: { facts: PrivacyFacts; now: Date }) {
   if (!props.facts.copies.length) return null;
   return (
@@ -91,7 +166,17 @@ function Copies(props: { facts: PrivacyFacts; now: Date }) {
       <h3 class="h3">Your copies</h3>
       <ul class="copies">
         {props.facts.copies.map((c) => {
-          const live = c.status === 'ready' && c.expiresAt && c.expiresAt > props.now;
+          const live = !c.toUserId && c.status === 'ready' && c.expiresAt && c.expiresAt > props.now;
+          if (c.toUserId) {
+            return (
+              <li>
+                <div class="stack-xs stack">
+                  <strong>Made for your nominee {formatDate(c.createdAt)}</strong>
+                  <span class="p">Your nominee sent us proof, so we made a copy only they can download. Not you? Write to privacy@naiview.com today.</span>
+                </div>
+              </li>
+            );
+          }
           return (
             <li>
               <div class="stack-xs stack">
@@ -217,6 +302,10 @@ function Rights() {
         </li>
         <li>
           <Icon name="check" size={16} />
+          Name a nominee to use these rights if you die or can’t act for yourself
+        </li>
+        <li>
+          <Icon name="check" size={16} />
           Ask us on this page or at privacy@naiview.com. We reply within 15 days
         </li>
         <li>
@@ -298,6 +387,8 @@ export function PrivacyPage(props: { facts: PrivacyFacts; forms: PrivacyForms; f
           <DownloadCard facts={facts} forms={props.forms} csrf={props.csrf} now={props.now} />
           {facts.deletion ? null : <DeleteCard facts={facts} forms={props.forms} csrf={props.csrf} />}
           <AskCard facts={facts} forms={props.forms} csrf={props.csrf} />
+          <NomineeCard facts={facts} forms={props.forms} csrf={props.csrf} />
+          <NomineeCopies facts={facts} now={props.now} />
         </div>
         <div class="side">
           <Rights />
@@ -320,6 +411,86 @@ export function KeepPage(props: { at: Date; csrf: string }) {
         <Button size="lg">Keep my account</Button>
         <a href="/account/privacy">Not now</a>
       </form>
+    </div>
+  );
+}
+
+/** Someone named as a nominee asks us to act. */
+export function NomineeAskPage(props: { email: string; kind: string; body: string; errors: FieldError[]; csrf: string }) {
+  return (
+    <div class="wrap wrap-narrow stack stack-lg">
+      <div class="stack-sm stack">
+        <h1 class="h1">Act as someone’s nominee</h1>
+        <p class="sub">If someone named you as their nominee and has died or can’t act for themselves, you can ask us to delete their NaiView account or send you a copy of their data.</p>
+      </div>
+      <Card>
+        <form method="post" action="/account/privacy/act-as-nominee" class="stack" novalidate>
+          <CsrfField token={props.csrf} />
+          <ErrorSummary errors={props.errors} />
+          <TextField id="theirEmail" type="email" label="The email address of their NaiView account" value={props.email} error={errFor(props.errors, 'theirEmail')} autocomplete="off" />
+          <RadioList id="kind" legend="What would you like us to do?" options={NOMINEE_KINDS.map(([k, l]): [string, string] => [k, l])} value={props.kind} error={errFor(props.errors, 'kind')} />
+          <TextArea id="body" label="Anything we should know (optional)" value={props.body} error={errFor(props.errors, 'body')} rows={4} maxlength={NOMINEE.bodyMax} />
+          <p class="small">Next, we email you a link to send proof, such as a death certificate. We reply within {NOMINEE.replyDays} days of getting it.</p>
+          <div>
+            <Button>Send request</Button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+/** The same page whether or not that account named them, so nobody can test which addresses have accounts. */
+export function NomineeSentPage(props: { email: string }) {
+  return (
+    <StatusPage icon="mail" tone="teal" title="Request sent" actions={<LinkButton href="/account/privacy#ask" kind="secondary">Your requests</LinkButton>}>
+      <p class="sub">If {props.email} named you as its nominee, we’ve emailed you how to send proof, and the request is on your privacy page. If you get no email, that account didn’t name your email address.</p>
+    </StatusPage>
+  );
+}
+
+export function NomineeDeclinePage(props: { token: string; done: boolean; current: boolean; csrf: string }) {
+  if (props.done || !props.current) {
+    return (
+      <StatusPage icon="check" tone="teal" title="You’re not their nominee">
+        <p class="sub">We’ve deleted your name and email from their account and told them, so they can name someone else.</p>
+      </StatusPage>
+    );
+  }
+  return (
+    <StatusPage icon="user" tone="teal" title="Stop being a nominee?">
+      <p class="sub">Someone named you as their nominee on NaiView. If you say no, we delete your name and email from their account and let them know.</p>
+      <form method="post" action="/privacy/nominee/decline">
+        <CsrfField token={props.csrf} />
+        <input type="hidden" name="t" value={props.token} />
+        <Button>I don’t want to be a nominee</Button>
+      </form>
+    </StatusPage>
+  );
+}
+
+export function NomineeProofPage(props: { ref: string; kind: string; proofAt: Date | null; answered: boolean; error?: string; csrf: string }) {
+  return (
+    <div class="wrap wrap-narrow stack stack-lg">
+      <div class="stack-sm stack">
+        <h1 class="h1">Send proof for {props.ref}</h1>
+        <p class="sub">{askLabel(props.kind)}. Before we act, we need proof that the person has died or can’t act for themselves, such as a death certificate or a court or medical document.</p>
+      </div>
+      {props.answered ? (
+        <Alert tone="info">We’ve answered this request. Its answer is on your privacy page.</Alert>
+      ) : (
+        <Card>
+          {props.proofAt ? <Alert tone="ok">We got your proof on {formatDate(props.proofAt)}. Send another file only to replace it.</Alert> : null}
+          <form method="post" action={`/account/privacy/requests/${props.ref}/proof`} class="stack" enctype="multipart/form-data" novalidate>
+            <CsrfField token={props.csrf} />
+            <ErrorSummary errors={props.error ? [{ field: 'proof', message: props.error }] : []} />
+            <FileField id="proof" label="Proof file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hint="PDF, JPG or PNG, up to 5 MB. Only our privacy team can open it, and we delete it once we answer." error={props.error} />
+            <div>
+              <Button icon="upload">Send proof</Button>
+            </div>
+          </form>
+        </Card>
+      )}
     </div>
   );
 }

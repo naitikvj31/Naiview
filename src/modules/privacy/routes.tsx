@@ -4,12 +4,14 @@ import { str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { formatDate } from '../../platform/text';
+import { notFound } from '../../views/errors';
 import { render } from '../../views/render';
 import { ConfirmPage, confirmationView, parseCode, requireViewer, resendConfirmation } from '../identity';
 import { askPrivacy } from './asks';
-import { ASK, checkAsk, checkDelete, checkParts, DAY_MS, DELETION, partList, partsOf, reviewsFate } from './domain';
+import { askAsNominee, declineNominee, nameNominee, nomineeAskOf, readDecline, removeNominee, saveNomineeProof } from './nominees';
+import { ASK, checkAsk, checkDelete, checkNominee, checkNomineeAsk, checkParts, DAY_MS, DELETION, NOMINEE, partList, partsOf, reviewsFate } from './domain';
 import * as svc from './service';
-import { freshForms, KeepPage, PrivacyPage, type PrivacyForms } from './views';
+import { freshForms, KeepPage, NomineeAskPage, NomineeDeclinePage, NomineeProofPage, NomineeSentPage, PrivacyPage, type PrivacyForms } from './views';
 
 const PAGE = { title: 'Your data and privacy | NaiView', robots: 'noindex, nofollow' as const, tab: 'account' as const };
 const CONFIRM = { title: 'Confirm it’s you | NaiView', robots: 'noindex, nofollow' as const, tab: 'account' as const };
@@ -19,7 +21,11 @@ const DONE: Record<string, string> = {
   delete: 'Your account is set to be deleted. We’ve emailed you the date.',
   kept: 'Your account is kept. Nothing was deleted.',
   asked: 'Request sent. We’ve emailed you its number.',
+  nominee: 'Nominee saved. We’ve emailed them to say so.',
+  nominee_removed: 'Nominee removed.',
+  proof: 'Proof sent. We’ll answer within 30 days.',
 };
+const NOMINEE_PAGE = { title: 'Act as someone’s nominee | NaiView', robots: 'noindex, nofollow' as const };
 
 async function privacyPage(c: Ctx, forms: PrivacyForms, status: 200 | 409 | 422 | 429 = 200) {
   const viewer = c.var.viewer!;
@@ -103,6 +109,79 @@ export function privacyRoutes() {
     const asked = await askPrivacy(c.var.deps, c.var.viewer!, checked.value);
     if (asked.kind === 'error') return privacyPage(c, { ...forms, askNote: asked.message }, 429);
     return c.redirect('/account/privacy?done=asked#ask', 303);
+  });
+
+  r.post('/account/privacy/nominee', requireViewer('member', { evenLocked: true }), async (c) => {
+    const body = await c.req.parseBody();
+    const input = { name: str(body, 'nomineeName', NOMINEE.nameMax * 4), email: str(body, 'nomineeEmail', 320) };
+    const forms = { ...freshForms(), nomineeName: input.name, nomineeEmail: input.email };
+    const checked = checkNominee(input);
+    if (!checked.ok) return privacyPage(c, { ...forms, nomineeErrors: checked.errors }, 422);
+    const named = await nameNominee(c.var.deps, c.var.viewer!, checked.value);
+    if (named.kind === 'error') return privacyPage(c, { ...forms, nomineeErrors: [{ field: named.field, message: named.message }] }, 422);
+    return c.redirect('/account/privacy?done=nominee#nominee', 303);
+  });
+
+  r.post('/account/privacy/nominee/remove', requireViewer('member', { evenLocked: true }), async (c) => {
+    await removeNominee(c.var.deps, c.var.viewer!);
+    return c.redirect('/account/privacy?done=nominee_removed#nominee', 303);
+  });
+
+  r.get('/account/privacy/act-as-nominee', requireViewer('member'), (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return render(c, NOMINEE_PAGE, <NomineeAskPage email="" kind="" body="" errors={[]} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/account/privacy/act-as-nominee', requireViewer('member'), async (c) => {
+    const body = await c.req.parseBody();
+    const input = { email: str(body, 'theirEmail', 320), kind: str(body, 'kind', 20), body: str(body, 'body', NOMINEE.bodyMax * 4) };
+    c.header('Cache-Control', 'private, no-store');
+    const checked = checkNomineeAsk(input);
+    if (!checked.ok) return render(c, NOMINEE_PAGE, <NomineeAskPage {...input} errors={checked.errors} csrf={csrfToken(c)} />, 422);
+    const asked = await askAsNominee(c.var.deps, c.var.viewer!, checked.value);
+    if (asked.kind === 'limit') {
+      return render(c, NOMINEE_PAGE, <NomineeAskPage {...input} errors={[{ field: 'theirEmail', message: `That’s ${NOMINEE.asksPerDay} requests today. You can send another tomorrow.` }]} csrf={csrfToken(c)} />, 429);
+    }
+    return render(c, NOMINEE_PAGE, <NomineeSentPage email={checked.value.email} />);
+  });
+
+  // From B07. The signed token is the only key, so the nominee needs no account to say no.
+  const DECLINE = { title: 'Stop being a nominee | NaiView', robots: 'noindex, nofollow' as const };
+  r.get('/privacy/nominee/decline', async (c) => {
+    const token = c.req.query('t') ?? '';
+    const found = await readDecline(c.var.deps, token);
+    if (!found) return notFound(c);
+    return render(c, DECLINE, <NomineeDeclinePage token={token} done={false} current={found.current} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/privacy/nominee/decline', async (c) => {
+    const token = str(await c.req.parseBody(), 't', 80);
+    const found = await readDecline(c.var.deps, token);
+    if (!found) return notFound(c);
+    await declineNominee(c.var.deps, found.id);
+    return render(c, DECLINE, <NomineeDeclinePage token="" done current={false} csrf="" />);
+  });
+
+  const proofPage = async (c: Ctx, error?: string) => {
+    const a = await nomineeAskOf(c.var.deps.db, c.var.viewer!, c.req.param('ref') ?? '');
+    if (!a) return notFound(c);
+    c.header('Cache-Control', 'private, no-store');
+    return render(
+      c,
+      { title: `Send proof for ${a.ref} | NaiView`, robots: 'noindex, nofollow', tab: 'account' },
+      <NomineeProofPage ref={a.ref} kind={a.kind} proofAt={a.proofAt} answered={a.status === 'answered'} error={error} csrf={csrfToken(c)} />,
+      error ? 422 : 200,
+    );
+  };
+
+  r.get('/account/privacy/requests/:ref/proof', requireViewer('member'), (c) => proofPage(c));
+
+  r.post('/account/privacy/requests/:ref/proof', requireViewer('member'), async (c) => {
+    const file = (await c.req.parseBody()).proof;
+    if (!(file instanceof File) || file.size === 0) return proofPage(c, 'Choose a file to send.');
+    const why = await saveNomineeProof(c.var.deps, c.var.viewer!, c.req.param('ref'), file);
+    if (why) return proofPage(c, why);
+    return c.redirect('/account/privacy?done=proof#ask', 303);
   });
 
   r.get('/account/privacy/confirm/:id', requireViewer('member', { evenLocked: true }), (c) => {

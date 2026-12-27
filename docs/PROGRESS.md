@@ -827,6 +827,10 @@ Sources of truth:
 - [x] Review drafts (C11), 2026-12-27.
   - The review form's "Finish later" box has Save draft. It keeps what's typed without checking it, brings it back on the next visit and asks the honesty tick again. Delete draft removes it and any file added. Minutes already spent still count toward the form's typing-speed check.
   - One reminder, C11, 3 days after the last save, unless the person turned it off in their account or used the email's stop link. A draft goes 30 days after its last save or when the review is sent; it is in the data download and goes with the account. Migration 0072. Tests: test/routes/review-drafts.test.ts (8) and e2e/review-drafts.spec.ts on both sizes.
+- [x] Nominees (B07, B08; India's DPDP Act, section 14), 2026-12-27.
+  - Your data and privacy has a "Your nominee" card: a name and an email, 3 changes in 30 days, never your own email. The nominee gets B07 with a signed link to say no without an account; saying no deletes their name and email and tells the person on NaiView.
+  - A nominee asks from /account/privacy/act-as-nominee, signed in with the named email, to delete the account or get a copy. The page reads the same whether or not that account exists or named them; only the real nominee gets B08 and sees the request. They send proof (PDF, JPG or PNG, 5 MB, sealed).
+  - The privacy desk opens the proof (audited, as an attachment) and answers with what it did: deletion gets the owner's usual 30 days and B03, so an owner who can still act keeps the account; a copy can be downloaded only by the nominee, and the owner's page says one was made. The proof is deleted with the answer. Migration 0073. Tests: test/routes/nominees.test.ts (8) and e2e/nominees.spec.ts on both sizes.
 
 ## Module wiring plan (no import cycles)
 

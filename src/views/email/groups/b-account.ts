@@ -119,8 +119,8 @@ const B06 = define({
 });
 
 const B07 = define({
-  ...row('B07', 'You were named as a nominee', 'Later', 'Nominee', 'Someone names a nominee'),
-  sample: { firstName: 'Kabir', person: 'Aarav Shah', declinePath: '/privacy/nominee/decline?t=N4Q8' },
+  ...row('B07', 'You were named as a nominee', 'Now', 'Nominee', 'Someone names a nominee'),
+  sample: { firstName: 'Kabir', person: 'Aarav Shah', declinePath: '/privacy/nominee/decline?t=sample-token' },
   build: (v, ctx) => ({
     stream: 'account',
     subject: `${v.person} named you as their nominee on NaiView`,
@@ -129,15 +129,15 @@ const B07 = define({
     blocks: [
       { kind: 'h', text: 'You’re a nominee' },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.person} named you as their nominee. If they die or can’t act for themselves, you can ask us to download or delete their NaiView data.` },
-      { kind: 'p', text: 'There’s nothing to do now. Before acting on any request, we’ll ask you for proof, such as a death certificate.' },
+      { kind: 'p', text: md`There’s nothing to do now. When the time comes, ask us from ${link('this page', at(ctx.siteUrl, '/account/privacy/act-as-nominee'))}, signed in with this email address. We’ll ask you for proof, such as a death certificate.` },
       { kind: 'button2', label: 'I don’t want to be a nominee', href: at(ctx.siteUrl, v.declinePath) },
     ],
   }),
 });
 
 const B08 = define({
-  ...row('B08', 'Nominee request received', 'Later', 'Nominee', 'A nominee asks for a download or deletion; proof needed first'),
-  sample: { firstName: 'Kabir', person: 'Aarav Shah', ask: 'Delete their account', requestId: 'PR-3M8T', proofPath: '/privacy/requests/PR-3M8T/proof' },
+  ...row('B08', 'Nominee request received', 'Now', 'Nominee', 'A nominee asks for a download or deletion; proof needed first'),
+  sample: { firstName: 'Kabir', person: 'Aarav', ask: 'Delete their account', requestId: 'PR-3M8TQ2', proofPath: '/account/privacy/requests/PR-3M8TQ2/proof' },
   build: (v, ctx) => ({
     stream: 'account',
     subject: `We got your request about ${v.person}’s NaiView account`,

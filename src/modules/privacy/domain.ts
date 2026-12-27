@@ -1,6 +1,6 @@
 /** Rules for a person's own data (section 59): what a download holds, how often, and how deleting works. Pure. */
 import type { FieldError } from '../../platform/forms';
-import { charCount, num, tidyText } from '../../platform/text';
+import { charCount, normalizeEmail, num, tidyText } from '../../platform/text';
 
 export const EXPORT_PARTS = ['account', 'reviews', 'reports', 'signins', 'proofs'] as const;
 export type ExportPart = (typeof EXPORT_PARTS)[number];
@@ -74,7 +74,52 @@ export const ASK_KINDS = [
 ] as const;
 export type AskKind = (typeof ASK_KINDS)[number][0];
 
-export const askLabel = (k: string): string => ASK_KINDS.find(([x]) => x === k)?.[1] ?? 'Something else about my data';
+/**
+ * A nominee (India's DPDP Act, section 14): someone a person names to use their data rights if they die or can't act
+ * for themselves. They ask us here; a person on the desk checks the proof before anything happens.
+ */
+export const NOMINEE = { nameMin: 2, nameMax: 80, perWindow: 3, windowDays: 30, asksPerDay: 3, replyDays: 30, proofMaxBytes: 5 * 1024 * 1024, bodyMax: 2000 };
+
+export const NOMINEE_KINDS = [
+  ['nominee_delete', 'Delete their account'],
+  ['nominee_copy', 'Send me a copy of their data'],
+] as const;
+export type NomineeKind = (typeof NOMINEE_KINDS)[number][0];
+export const isNomineeKind = (k: string): k is NomineeKind => NOMINEE_KINDS.some(([x]) => x === k);
+
+export const askLabel = (k: string): string => [...ASK_KINDS, ...NOMINEE_KINDS].find(([x]) => x === k)?.[1] ?? 'Something else about my data';
+
+export function checkNominee(f: { name: string; email: string }): { ok: true; value: { name: string; email: string } } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const name = tidyText(f.name).replace(/\s+/g, ' ');
+  const n = charCount(name);
+  if (n < NOMINEE.nameMin || n > NOMINEE.nameMax) errors.push({ field: 'nomineeName', message: 'Enter their full name.' });
+  const email = normalizeEmail(f.email);
+  if (!email) errors.push({ field: 'nomineeEmail', message: 'Enter an email address like name@example.com.' });
+  return email && !errors.length ? { ok: true, value: { name, email } } : { ok: false, errors };
+}
+
+export function checkNomineeAsk(f: { email: string; kind: string; body: string }): { ok: true; value: { email: string; kind: NomineeKind; body: string } } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const email = normalizeEmail(f.email);
+  if (!email) errors.push({ field: 'theirEmail', message: 'Enter the email address of their NaiView account.' });
+  const kind = NOMINEE_KINDS.find(([k]) => k === f.kind)?.[0];
+  if (!kind) errors.push({ field: 'kind', message: 'Choose what you’d like us to do.' });
+  const body = tidyText(f.body);
+  if (charCount(body) > NOMINEE.bodyMax) errors.push({ field: 'body', message: `Use up to ${num(NOMINEE.bodyMax)} characters.` });
+  return email && kind && !errors.length ? { ok: true, value: { email, kind, body } } : { ok: false, errors };
+}
+
+export type ProofType = 'application/pdf' | 'image/png' | 'image/jpeg';
+
+/** What a file really is, from its first bytes. A name or a declared type can say anything. */
+export function proofTypeOf(b: Uint8Array): ProofType | null {
+  const starts = (sig: number[]) => sig.every((v, i) => b[i] === v);
+  if (starts([0x25, 0x50, 0x44, 0x46, 0x2d])) return 'application/pdf';
+  if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  if (starts([0xff, 0xd8, 0xff])) return 'image/jpeg';
+  return null;
+}
 
 export function checkAsk(f: { kind: string; body: string }): { ok: true; value: { kind: AskKind; body: string } } | { ok: false; errors: FieldError[] } {
   const errors: FieldError[] = [];

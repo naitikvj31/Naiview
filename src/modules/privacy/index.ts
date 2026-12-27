@@ -5,4 +5,6 @@ export { recoveryRoutes, mayUploadProof } from './recovery-routes';
 export { deskDecline, type DeskRecovery, deskStartWait, openRecoveryOf } from './recovery';
 export { RECOVERY } from './recovery-domain';
 export { answerAsk, askByRef, askCounts, askList, type DeskAsk } from './asks';
+export { answerNominee, type NomineeAct } from './nominee-desk';
+export { nomineeProof } from './nominees';
 export { ASK, askLabel } from './domain';
