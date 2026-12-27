@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 /** Businesses and who may act for them. One PostgreSQL schema per module (section 13). */
 export const vendorSchema = pgSchema('vendors');
@@ -139,4 +139,60 @@ export const weeklyDigests = vendorSchema.table(
     weekStart: ts('week_start').notNull(),
   },
   (t) => [primaryKey({ columns: [t.listingId, t.weekStart] })],
+);
+
+/**
+ * Someone with a work email at a claimed page's domain says the page is theirs (F03-F05). Both sides send documents,
+ * and a senior moderator or trust lead decides. The row goes a year after it ends.
+ */
+export const ownershipDisputes = vendorSchema.table(
+  'ownership_disputes',
+  {
+    id: uuid('id').primaryKey(),
+    ref: text('ref').notNull().unique(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    /** The page it was opened from, so both sides know it by the same name. */
+    listingId: uuid('listing_id').notNull(),
+    claimantId: uuid('claimant_id').notNull(),
+    /** Only the desk reads it. */
+    reason: text('reason').notNull(),
+    status: text('status').notNull().default('open'),
+    createdAt: ts('created_at').notNull(),
+    docsDueAt: ts('docs_due_at').notNull(),
+    endedAt: ts('ended_at'),
+    decidedBy: uuid('decided_by'),
+    note: text('note'),
+  },
+  (t) => [
+    check('ownership_disputes_status_ck', sql`${t.status} in ('open','kept','moved','withdrawn')`),
+    // A decision can move the whole team, so a business faces one dispute at a time.
+    uniqueIndex('ownership_disputes_open_uq').on(t.vendorId).where(sql`${t.status} = 'open'`),
+    index('ownership_disputes_claimant_idx').on(t.claimantId),
+  ],
+);
+
+/** A dispute's documents, each encrypted with its own key, as proof of use is. They go when the dispute ends. */
+export const disputeFiles = vendorSchema.table(
+  'dispute_files',
+  {
+    id: uuid('id').primaryKey(),
+    disputeId: uuid('dispute_id')
+      .notNull()
+      .references(() => ownershipDisputes.id, { onDelete: 'cascade' }),
+    side: text('side').notNull(),
+    uploadedBy: uuid('uploaded_by').notNull(),
+    contentType: text('content_type').notNull().$type<'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp'>(),
+    size: integer('size').notNull(),
+    storeKey: text('store_key').notNull().unique(),
+    /** The file's own key, encrypted with ENC_KEY. */
+    keyBox: text('key_box').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    check('dispute_files_side_ck', sql`${t.side} in ('claimant','business')`),
+    check('dispute_files_type_ck', sql`${t.contentType} in ('application/pdf','image/png','image/jpeg','image/webp')`),
+    index('dispute_files_dispute_idx').on(t.disputeId),
+  ],
 );

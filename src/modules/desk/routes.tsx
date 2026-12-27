@@ -20,6 +20,7 @@ import { appealRoutes } from './appeal-routes';
 import { teamRoutes } from './team-routes';
 import { helpDeskRoutes } from './help-routes';
 import { grievanceRoutes } from './grievance-routes';
+import { disputeDeskRoutes } from './dispute-routes';
 import { moveRoutes } from './move-routes';
 import { privacyDeskRoutes } from './privacy-routes';
 import { legalRoutes } from './legal-routes';
@@ -324,6 +325,7 @@ export function deskRoutes() {
   r.route('/', statusDeskRoutes());
   r.route('/', linkBurstRoutes());
   r.route('/', grievanceRoutes());
+  r.route('/', disputeDeskRoutes());
   r.route('/', legalRoutes());
   r.route('/', privacyDeskRoutes());
   r.route('/', moveRoutes());

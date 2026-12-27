@@ -25,7 +25,7 @@ import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPr
 import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
 import { accessGate, askAccessReview, staffHandlers, staffRoutes, sweepStaff } from './modules/staff';
-import { businessRoleOf, checkDomains, insiderOf, sendWeeklies, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
+import { businessRoleOf, checkDomains, insiderOf, sendWeeklies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
@@ -101,6 +101,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepHelp(deps)),
     ...(await sweepSupport(deps)),
     ...(await sweepTeam(deps)),
+    ...(await sweepDisputes(deps)),
     ...(await sendWeeklies(deps)),
     ...(await checkDomains(deps)),
     ...(await sweepTrustMaps(deps)),
@@ -150,7 +151,7 @@ const fileBodies = bodyLimit({
       413,
     ),
 });
-const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/(fix|respond)|appeals\/new)$/;
+const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/(fix|respond)|appeals\/new|business\/claims\/CL-[0-9A-Z]{6}\/files)$/;
 
 /** A support case: up to 3 files of 10 MB each, and room for the text around them. */
 const supportBodies = bodyLimit({
