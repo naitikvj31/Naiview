@@ -363,6 +363,13 @@ export async function recipientOf(
   return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails, reviewEmails: user.reviewEmails, weeklyEmails: user.weeklyEmails, draftEmails: user.draftEmails };
 }
 
+/** Where an issue of NaiView news goes, checked again as it is sent: null once they stopped it, or the account closed or is going. */
+export async function newsAddressOf(deps: Pick<Deps, 'db' | 'keys'>, userId: string): Promise<string | null> {
+  const user = await repo.findUserById(deps.db, userId);
+  if (!user || user.state !== 'active' || user.kind !== 'member' || !user.newsletter || user.deleteAt) return null;
+  return deps.keys.decrypt(user.emailEnc);
+}
+
 /** What a moderator may know about a reviewer's account. Never the address itself, only its domain. */
 export async function accountFacts(deps: Pick<Deps, 'db'>, userId: string): Promise<{ createdAt: Date; emailDomain: string } | null> {
   const user = await repo.findUserById(deps.db, userId);
@@ -370,9 +377,9 @@ export async function accountFacts(deps: Pick<Deps, 'db'>, userId: string): Prom
 }
 
 /** `reviews` is null until the person chooses: their business role decides until then. */
-export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean }> {
+export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; news: boolean }> {
   const user = await repo.findUserById(deps.db, userId);
-  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null, weekly: user?.weeklyEmails ?? false, drafts: user?.draftEmails ?? true };
+  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null, weekly: user?.weeklyEmails ?? false, drafts: user?.draftEmails ?? true, news: user?.newsletter ?? false };
 }
 
 /** The hash that stands for an email everywhere, the same one an account carries, so others can match without the address. */
@@ -390,9 +397,9 @@ export async function accountIdOf(deps: Pick<Deps, 'db' | 'keys'>, email: string
 }
 
 /** Optional emails a person can stop with one click. */
-export type EmailTopic = 'replies' | 'reviews' | 'weekly' | 'drafts';
-const TOPICS: EmailTopic[] = ['replies', 'reviews', 'weekly', 'drafts'];
-const CHOICE = { replies: 'replyEmails', reviews: 'reviewEmails', weekly: 'weeklyEmails', drafts: 'draftEmails' } as const;
+export type EmailTopic = 'replies' | 'reviews' | 'weekly' | 'drafts' | 'news';
+const TOPICS: EmailTopic[] = ['replies', 'reviews', 'weekly', 'drafts', 'news'];
+const CHOICE = { replies: 'replyEmails', reviews: 'reviewEmails', weekly: 'weeklyEmails', drafts: 'draftEmails', news: 'newsletter' } as const;
 
 /** A per-person link that stops one optional email without signing in. The signature is the only key. */
 export async function emailStopPath(deps: Pick<Deps, 'keys'>, userId: string, topic: EmailTopic): Promise<string> {

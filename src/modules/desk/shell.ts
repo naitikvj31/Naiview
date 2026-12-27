@@ -76,6 +76,8 @@ export const LEGAL_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
 export const PRIVACY_DESK: readonly StaffRole[] = ['support', 'trust_lead'];
 /** Who announces a change to the terms, the privacy notice or the subprocessors (B16, B17). A second one of them approves. */
 export const POLICY_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
+/** Who writes the newsletter and starts a transparency report (M01, M03). A second one of them approves. */
+export const NEWS_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
 
 /** Who posts problems and planned maintenance on the public status page (Q03). */
 export const STATUS_POSTERS: readonly StaffRole[] = ['admin', 'trust_lead'];
@@ -101,6 +103,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Decide grievances', GRIEVANCES],
   ['Log and decide legal requests, and approve another person’s decision', LEGAL_DESK],
   ['Announce a change to the terms, privacy notice or subprocessors, and approve another person’s', POLICY_DESK],
+  ['Write the newsletter or start a transparency report, and approve another person’s', NEWS_DESK],
   ['Post problems and maintenance on the status page', STATUS_POSTERS],
   ['See review sources and the watch list', SOURCE_VIEW],
   ['Read the SEO console', SEO],
@@ -186,6 +189,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     ...(SOURCE_FIXERS.includes(role) ? [{ label: 'Move a review', href: '/review-moves', icon: 'arrow' as const }] : []),
     ...(SEO.includes(role) ? [{ label: 'SEO console', href: '/seo', icon: 'search' as const }] : []),
     ...(AWARDS_RUN.includes(role) ? [{ label: 'Award season', href: '/awards', icon: 'award' as const }] : []),
+    ...(NEWS_DESK.includes(role) ? [{ label: 'Newsletter', href: '/newsletter', icon: 'mail' as const }] : []),
   ];
   if (growth.length) nav.push({ title: 'Growth', items: growth });
   if (SAFETY.includes(role)) {
@@ -205,6 +209,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (LEGAL_DESK.includes(role)) legal.push({ label: 'Legal requests', href: '/legal-requests', icon: 'file', count: (await legalCounts(c.var.deps)).active });
   if (PRIVACY_DESK.includes(role)) legal.push({ label: 'Privacy requests', href: '/privacy-requests', icon: 'file', count: (await askCounts(c.var.deps)).open });
   if (POLICY_DESK.includes(role)) legal.push({ label: 'Policy notices', href: '/policy-notices', icon: 'file' });
+  if (NEWS_DESK.includes(role)) legal.push({ label: 'Transparency reports', href: '/transparency-reports', icon: 'chart' });
   if (legal.length) nav.push({ title: 'Legal and policy', items: legal });
   const control: DeskShell['nav'][number]['items'] = [];
   if (APPROVERS.includes(role)) control.push({ label: 'Approvals', href: '/approvals', icon: 'check', count: await approvalCount(c.var.deps, c.var.staff!.memberId, role) });

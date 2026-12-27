@@ -189,6 +189,16 @@ export async function legalQuarter(deps: Deps): Promise<LegalQuarter> {
   };
 }
 
+/** Requests received in a half-year, by kind, for its transparency report (M03). Answered or not, every one counts. */
+export async function legalTally(db: Db, from: Date, to: Date): Promise<[LegalKind, number][]> {
+  const rows = await db
+    .select({ kind: legalRequests.kind, n: count() })
+    .from(legalRequests)
+    .where(and(gte(legalRequests.receivedAt, from), lt(legalRequests.receivedAt, to)))
+    .groupBy(legalRequests.kind);
+  return LEGAL_KINDS.map(([k]): [LegalKind, number] => [k, rows.find((r) => r.kind === k)?.n ?? 0]).filter(([, n]) => n > 0);
+}
+
 /** What waits for a second person (Z05): decisions to approve, and asks to show hidden reviews in India again. */
 interface LegalWaiting {
   number: number;

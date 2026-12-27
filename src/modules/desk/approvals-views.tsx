@@ -20,6 +20,7 @@ const NEEDS_TWO = [
   'Locking a review ring’s accounts or taking down its reviews: trust leads only',
   'Closing a business’s review collection or showing a consumer alert: trust leads only',
   'Announcing a change to the terms, the privacy notice or the subprocessors',
+  'Sending the newsletter, and publishing a transparency report',
 ];
 
 export function ApprovalsPage(props: { items: Approval[]; now: Date }) {

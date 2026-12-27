@@ -5,7 +5,7 @@ export { answerBy, ASKS, GRIEVANCE, GRIEVANCE_DESK, reportNumber, topicLabel } f
 export { closeSecurityReport, securityReportByNumber, securityReportCounts, securityReportList, type SecurityReportView } from './security-reports';
 export { checkClose, SEC_REPORT, securityRef } from './security-domain';
 export { addStep, assessIncident, closeIncident, containIncident, type IncidentFile, type IncidentLine, incidentByNumber, incidentCounts, incidentList, openIncident, recordNotice, reopenIncident, setRoles } from './incidents';
-export { approveLegal, approveLift, askLift, decideLegal, dropLift, legalByNumber, legalCounts, type LegalFile, legalList, type LegalQuarter, legalQuarter, type LegalRequest, legalWaiting, logLegal, sendBackLegal } from './legal';
+export { approveLegal, approveLift, askLift, decideLegal, dropLift, legalByNumber, legalCounts, type LegalFile, legalList, type LegalQuarter, legalQuarter, type LegalRequest, legalTally, legalWaiting, logLegal, sendBackLegal } from './legal';
 export { canLift, checkDecide, checkLift, checkLog, type LiftForm, type DecideForm, decisionName, DECISIONS, isOfficial, kindName, LEGAL, LEGAL_KINDS, legalRef, type LogForm, STATUS_NAME as LEGAL_STATUS } from './legal-domain';
 export {
   type AssessForm,

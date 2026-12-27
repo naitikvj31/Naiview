@@ -553,6 +553,25 @@ export async function activeUserIdsAfter(db: Db, after: string | null, limit: nu
   return rows.map((r) => r.id);
 }
 
+/** Who reads NaiView news: active members who turned it on and haven't asked to delete their account. */
+const newsReader = () => and(eq(users.state, 'active'), eq(users.kind, 'member'), eq(users.newsletter, true), isNull(users.deleteAt));
+
+/** The next readers after `after`, by id: one batch of an issue. */
+export async function newsReadersAfter(db: Db, after: string | null, limit: number): Promise<string[]> {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(newsReader(), after ? gt(users.id, after) : undefined))
+    .orderBy(users.id)
+    .limit(limit);
+  return rows.map((r) => r.id);
+}
+
+export async function newsReaderCount(db: Db): Promise<number> {
+  const [r] = await db.select({ n: count() }).from(users).where(newsReader());
+  return Number(r?.n ?? 0);
+}
+
 export async function memberCounts(db: Db): Promise<{ members: number; twoStep: number }> {
   const live = and(eq(users.kind, 'member'), ne(users.state, 'banned'));
   const [[m], [t]] = await Promise.all([

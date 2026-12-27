@@ -17,10 +17,10 @@ export { sendResetByStaff } from './passwords';
 export { identityRoutes, requireViewer, setFlash, signInWithCode, takeFlash, withViewer } from './routes';
 export {
   accountExport, accountFacts, accountIdOf, clearDeletion, clearSecondStep, placeOf, secureAccount, summariseAgent, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, lockAccount, lockAccounts,
-  markDeletion, markReminded, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
+  markDeletion, markReminded, newsAddressOf, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
   sweepIdentity, teammates, unlockAccount, useConfirmation, type ConfirmResult,
 } from './service';
-export { activeUserIdsAfter, memberCounts, setSessionRules, signInNumbers } from './repo';
+export { activeUserIdsAfter, memberCounts, newsReaderCount, newsReadersAfter, setSessionRules, signInNumbers } from './repo';
 export { twoStepSince, twoStepUsers } from './two-step';
 export { businessGraceEnds, businessSecondStep, dropPendingSignIn, pendingSignIn, twoStepRoutes } from './two-step-routes';
 export { ConfirmPage, DeleteWaiting } from './views';

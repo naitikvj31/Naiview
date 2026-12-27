@@ -6,7 +6,7 @@ const row = inventory('M');
 const NEWS = { stopPath: '/emails/stop/sample-token' };
 
 const M01 = define({
-  ...row('M01', 'NaiView newsletter', 'Later', 'Subscribers', 'Monthly'),
+  ...row('M01', 'NaiView newsletter', 'Now', 'Members who turned on NaiView news', 'A second person on the desk approves the month’s issue'),
   sample: {
     ...NEWS,
     month: 'December 2026',
@@ -47,7 +47,7 @@ const M02 = define({
 });
 
 const M03 = define({
-  ...row('M03', 'Transparency report published', 'Later', 'Subscribers', 'Every six months'),
+  ...row('M03', 'Transparency report published', 'Now', 'Members who turned on NaiView news', 'A second person on the desk approves the report for a half-year that has ended'),
   sample: { ...NEWS, period: 'July to December 2026', checked: '18,420', removed: '1,236', fake: '412', orders: '3', path: '/trust/transparency/2026-h2' },
   build: (v, ctx) => ({
     stream: 'news',
