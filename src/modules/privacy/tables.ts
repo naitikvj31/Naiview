@@ -66,3 +66,28 @@ export const recoveries = privacy.table(
     check('recoveries_wrong_ck', sql`${t.wrong} between 0 and 2`),
   ],
 );
+
+/** Privacy requests (B09, B10), sent from the privacy page and answered on the desk. Deleted a year after the answer. */
+export const privacyAsks = privacy.table(
+  'asks',
+  {
+    id: uuid('id').primaryKey(),
+    /** Like PR-5H2C: what the person and the desk call it. */
+    ref: text('ref').notNull(),
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull(),
+    body: text('body').notNull(),
+    status: text('status').notNull().$type<'open' | 'answered'>().default('open'),
+    answer: text('answer'),
+    answeredBy: uuid('answered_by'),
+    createdAt: ts('created_at').notNull(),
+    dueAt: ts('due_at').notNull(),
+    answeredAt: ts('answered_at'),
+  },
+  (t) => [
+    uniqueIndex('privacy_asks_ref_uq').on(t.ref),
+    index('privacy_asks_user_idx').on(t.userId, t.createdAt),
+    index('privacy_asks_open_idx').on(t.dueAt).where(sql`${t.status} = 'open'`),
+    check('privacy_asks_status_ck', sql`${t.status} in ('open','answered')`),
+  ],
+);

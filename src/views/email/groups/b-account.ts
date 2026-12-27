@@ -154,8 +154,8 @@ const B08 = define({
 });
 
 const B09 = define({
-  ...row('B09', 'Privacy request received', 'Later', 'Requester', 'Access, correction or erasure asked for; answered within 30 days'),
-  sample: { firstName: 'Aarav', requestId: 'PR-5H2C', ask: 'Correct my job title', due: '20 Jan 2027' },
+  ...row('B09', 'Privacy request received', 'Now', 'Requester', 'Sent from the privacy page; answered within 15 days'),
+  sample: { firstName: 'Aarav', requestId: 'PR-5H2C', ask: 'Correct something you hold about me', due: '5 Jan 2027' },
   build: (v) => ({
     stream: 'account',
     subject: `We got your privacy request ${v.requestId}`,
@@ -163,25 +163,25 @@ const B09 = define({
     why: 'You get this because you sent NaiView a privacy request.',
     blocks: [
       { kind: 'h', text: 'Your privacy request is in' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we’ll answer your request within 30 days. We may first ask you to confirm it’s you.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, we’ll answer your request within 15 days, by email and on your privacy page.` },
       { kind: 'facts', rows: [['Request', v.requestId], ['Asked for', v.ask], ['Answer by', v.due]] },
     ],
   }),
 });
 
 const B10 = define({
-  ...row('B10', 'Privacy request completed', 'Later', 'Requester', 'The request is done'),
+  ...row('B10', 'Privacy request answered', 'Now', 'Requester', 'The desk answers the request'),
   sample: { firstName: 'Aarav', requestId: 'PR-5H2C', outcome: 'Your job title now reads “Finance lead” on your profile and your reviews.' },
   build: (v, ctx) => ({
     stream: 'account',
-    subject: `Your privacy request ${v.requestId} is done`,
-    preheader: 'Here’s what we did.',
+    subject: `We answered your privacy request ${v.requestId}`,
+    preheader: 'Here’s our answer.',
     why: 'You get this because you sent NaiView a privacy request.',
     blocks: [
-      { kind: 'h', text: 'Your privacy request is done' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we’ve done what you asked.` },
-      { kind: 'notice', tone: 'ok', text: lit(v.outcome) },
-      { kind: 'small', text: md`Not happy with the answer? Write to our ${link('Grievance Officer', at(ctx.siteUrl, '/grievance'))}. After that, you can complain to the Data Protection Board of India.` },
+      { kind: 'h', text: 'We answered your privacy request' },
+      { kind: 'p', text: md`Hi ${v.firstName}, here’s our answer. It’s also on your privacy page.` },
+      { kind: 'quote', body: v.outcome, by: 'NaiView privacy team' },
+      { kind: 'small', text: md`Not happy with the answer? Write to our ${link('Grievance Officer', at(ctx.siteUrl, '/grievance'))}. After that, you can complain to your data protection authority: in India, the Data Protection Board.` },
     ],
   }),
 });

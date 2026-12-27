@@ -1,9 +1,9 @@
 /** Screen Y02, your data and privacy, as built: what we keep, a copy to download, and deleting the account. */
 import type { FieldError } from '../../platform/forms';
-import { formatDate, formatMoment } from '../../platform/text';
-import { Alert, Button, Card, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, RadioList, TextField } from '../../views/ui';
+import { formatDate, formatMoment, num } from '../../platform/text';
+import { Alert, Button, Card, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
 import { DeleteWaiting } from '../identity';
-import { EXPORT_PARTS, type ExportPart, PART_LABEL, reviewsFate } from './domain';
+import { ASK, ASK_KINDS, askLabel, EXPORT_PARTS, type ExportPart, PART_LABEL, reviewsFate } from './domain';
 import type { PrivacyFacts } from './service';
 
 /** What we keep, why, for how long and who sees it. Only what the code really does: the privacy notice says the same. */
@@ -25,9 +25,63 @@ export interface PrivacyForms {
   deleteErrors: FieldError[];
   /** A request turned down before the code step, such as too many copies. */
   downloadNote?: string;
+  askKind: string;
+  askBody: string;
+  askErrors: FieldError[];
+  askNote?: string;
 }
 
-export const freshForms = (): PrivacyForms => ({ parts: [...EXPORT_PARTS], keep: 'keep', word: '', downloadErrors: [], deleteErrors: [] });
+export const freshForms = (): PrivacyForms => ({ parts: [...EXPORT_PARTS], keep: 'keep', word: '', downloadErrors: [], deleteErrors: [], askKind: '', askBody: '', askErrors: [] });
+
+function AskCard(props: { facts: PrivacyFacts; forms: PrivacyForms; csrf: string }) {
+  const f = props.forms;
+  return (
+    <Card id="ask" label="Ask us about your data">
+      <div>
+        <h2 class="h2">Ask us about your data</h2>
+        <p class="p">For anything you can’t do on this page. We answer within {ASK.days} days, by email and here.</p>
+      </div>
+      {props.facts.asks.length ? (
+        <ul class="job-rows stack stack-sm">
+          {props.facts.asks.map((a) => (
+            <li>
+              <p class="p strong">
+                {a.ref} · {askLabel(a.kind)}
+              </p>
+              {a.status === 'open' ? (
+                <p class="small">
+                  Sent {formatDate(a.createdAt)}. We’ll answer by {formatDate(a.dueAt)}.
+                </p>
+              ) : (
+                <p class="small pre">
+                  Answered {a.answeredAt ? formatDate(a.answeredAt) : ''}: {a.answer}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <form method="post" action="/account/privacy/ask" class="stack" novalidate>
+        <CsrfField token={props.csrf} />
+        <ErrorSummary errors={f.askErrors} />
+        {f.askNote ? <Alert tone="warn">{f.askNote}</Alert> : null}
+        <RadioList id="kind" legend="What would you like us to do?" options={ASK_KINDS.map(([k, l]): [string, string] => [k, l])} value={f.askKind} error={errFor(f.askErrors, 'kind')} />
+        <TextArea
+          id="body"
+          label="Tell us more"
+          hint={`What it is and where you saw it. ${ASK.bodyMin} to ${num(ASK.bodyMax)} characters.`}
+          value={f.askBody}
+          error={errFor(f.askErrors, 'body')}
+          rows={5}
+          maxlength={ASK.bodyMax}
+        />
+        <div>
+          <Button>Send request</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
 
 function Copies(props: { facts: PrivacyFacts; now: Date }) {
   if (!props.facts.copies.length) return null;
@@ -162,11 +216,11 @@ function Rights() {
         </li>
         <li>
           <Icon name="check" size={16} />
-          Ask us anything at privacy@naiview.com. We reply within 15 days
+          Ask us on this page or at privacy@naiview.com. We reply within 15 days
         </li>
         <li>
           <Icon name="check" size={16} />
-          Not happy with our answer? Complain to the Data Protection Board of India
+          Not happy with our answer? Complain to your data protection authority: in India, the Data Protection Board
         </li>
       </ul>
       <div class="link-list">
@@ -242,6 +296,7 @@ export function PrivacyPage(props: { facts: PrivacyFacts; forms: PrivacyForms; f
           </Card>
           <DownloadCard facts={facts} forms={props.forms} csrf={props.csrf} now={props.now} />
           {facts.deletion ? null : <DeleteCard facts={facts} forms={props.forms} csrf={props.csrf} />}
+          <AskCard facts={facts} forms={props.forms} csrf={props.csrf} />
         </div>
         <div class="side">
           <Rights />

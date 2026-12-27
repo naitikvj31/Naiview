@@ -1,5 +1,6 @@
 /** Rules for a person's own data (section 59): what a download holds, how often, and how deleting works. Pure. */
 import type { FieldError } from '../../platform/forms';
+import { charCount, num, tidyText } from '../../platform/text';
 
 export const EXPORT_PARTS = ['account', 'reviews', 'reports', 'signins', 'proofs'] as const;
 export type ExportPart = (typeof EXPORT_PARTS)[number];
@@ -60,4 +61,27 @@ export function reviewsFate(keep: boolean, live: number): string | null {
 export function fileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Privacy requests (B09, B10): what someone can't do on their privacy page. Answered within 15 days, as the page says. */
+export const ASK = { days: 15, bodyMin: 20, bodyMax: 2000, answerMin: 20, answerMax: 1000, openMax: 2, perDay: 3, keepDays: 365 };
+
+export const ASK_KINDS = [
+  ['correct', 'Correct something you hold about me'],
+  ['access', 'Tell me what you hold or who you shared it with'],
+  ['erase', 'Delete something specific'],
+  ['other', 'Something else about my data'],
+] as const;
+export type AskKind = (typeof ASK_KINDS)[number][0];
+
+export const askLabel = (k: string): string => ASK_KINDS.find(([x]) => x === k)?.[1] ?? 'Something else about my data';
+
+export function checkAsk(f: { kind: string; body: string }): { ok: true; value: { kind: AskKind; body: string } } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const kind = ASK_KINDS.find(([k]) => k === f.kind)?.[0];
+  if (!kind) errors.push({ field: 'kind', message: 'Choose what you’d like us to do.' });
+  const body = tidyText(f.body);
+  const n = charCount(body);
+  if (n < ASK.bodyMin || n > ASK.bodyMax) errors.push({ field: 'body', message: `Use ${ASK.bodyMin} to ${num(ASK.bodyMax)} characters.` });
+  return kind && !errors.length ? { ok: true, value: { kind, body } } : { ok: false, errors };
 }

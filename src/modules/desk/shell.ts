@@ -9,6 +9,7 @@ import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
 import { fixesToCheckCount } from '../catalog';
 import { openLockAppealCount } from '../identity';
+import { askCounts } from '../privacy';
 import { ROLE_NAME, type StaffRole } from '../staff';
 import { approvalCount } from './approvals';
 import { loadClusters } from './clusters';
@@ -64,6 +65,8 @@ export const GRIEVANCES: readonly StaffRole[] = GRIEVANCE_DESK;
 
 /** Who logs and decides court orders, government notices and police requests (Y07). A second one of them approves. */
 export const LEGAL_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
+/** Privacy requests from members: support answers them, with the trust lead. */
+export const PRIVACY_DESK: readonly StaffRole[] = ['support', 'trust_lead'];
 
 /** Who posts problems and planned maintenance on the public status page (Q03). */
 export const STATUS_POSTERS: readonly StaffRole[] = ['admin', 'trust_lead'];
@@ -177,6 +180,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   const legal: DeskShell['nav'][number]['items'] = [];
   if (GRIEVANCES.includes(role)) legal.push({ label: 'Grievances', href: '/grievances', icon: 'file', count: (await grievanceCounts(c.var.deps)).open });
   if (LEGAL_DESK.includes(role)) legal.push({ label: 'Legal requests', href: '/legal-requests', icon: 'file', count: (await legalCounts(c.var.deps)).active });
+  if (PRIVACY_DESK.includes(role)) legal.push({ label: 'Privacy requests', href: '/privacy-requests', icon: 'file', count: (await askCounts(c.var.deps)).open });
   if (legal.length) nav.push({ title: 'Legal and policy', items: legal });
   const control: DeskShell['nav'][number]['items'] = [];
   if (APPROVERS.includes(role)) control.push({ label: 'Approvals', href: '/approvals', icon: 'check', count: await approvalCount(c.var.deps, c.var.staff!.memberId, role) });

@@ -6,7 +6,8 @@ import { csrfToken } from '../../platform/http/middleware';
 import { formatDate } from '../../platform/text';
 import { render } from '../../views/render';
 import { ConfirmPage, confirmationView, parseCode, requireViewer, resendConfirmation } from '../identity';
-import { checkDelete, checkParts, DAY_MS, DELETION, partList, partsOf, reviewsFate } from './domain';
+import { askPrivacy } from './asks';
+import { ASK, checkAsk, checkDelete, checkParts, DAY_MS, DELETION, partList, partsOf, reviewsFate } from './domain';
 import * as svc from './service';
 import { freshForms, KeepPage, PrivacyPage, type PrivacyForms } from './views';
 
@@ -17,6 +18,7 @@ const DONE: Record<string, string> = {
   copy: 'We’re getting your copy ready. We’ll email you when it is, within 24 hours.',
   delete: 'Your account is set to be deleted. We’ve emailed you the date.',
   kept: 'Your account is kept. Nothing was deleted.',
+  asked: 'Request sent. We’ve emailed you its number.',
 };
 
 async function privacyPage(c: Ctx, forms: PrivacyForms, status: 200 | 409 | 422 | 429 = 200) {
@@ -90,6 +92,17 @@ export function privacyRoutes() {
     const started = await svc.askToDelete(c.var.deps, viewer, checked.keepReviews, facts.liveReviews);
     if (started.kind === 'error') return privacyPage(c, { ...freshForms(), ...input, deleteErrors: [{ field: 'word', message: started.message }] }, 429);
     return c.redirect(`/account/privacy/confirm/${started.id}`, 303);
+  });
+
+  r.post('/account/privacy/ask', requireViewer('member', { evenLocked: true }), async (c) => {
+    const body = await c.req.parseBody();
+    const input = { kind: str(body, 'kind', 20), body: str(body, 'body', ASK.bodyMax * 4) };
+    const forms = { ...freshForms(), askKind: input.kind, askBody: input.body };
+    const checked = checkAsk(input);
+    if (!checked.ok) return privacyPage(c, { ...forms, askErrors: checked.errors }, 422);
+    const asked = await askPrivacy(c.var.deps, c.var.viewer!, checked.value);
+    if (asked.kind === 'error') return privacyPage(c, { ...forms, askNote: asked.message }, 429);
+    return c.redirect('/account/privacy?done=asked#ask', 303);
   });
 
   r.get('/account/privacy/confirm/:id', requireViewer('member', { evenLocked: true }), (c) => {

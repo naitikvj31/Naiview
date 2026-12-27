@@ -806,6 +806,10 @@ Sources of truth:
   - The first housekeeping run of each quarter emails every admin how many other people still need their access confirmed, with the due date and a button to the Team page. It waits until there is an admin and one more person, and each quarter is asked once (`staff.review_notices`).
   - When an admin removes the access of someone who had joined, every admin gets K10: who removed whose access, and what was done (signed out everywhere, passkeys deleted, past actions kept in the audit log). The person removed gets nothing.
   - Checks for C10 to K10 together: 1,238 tests (124 files), 632 browser tests (320 desktop, 312 phone), Selenium Firefox 556 and Chrome 681, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB and script 16.3 KB. Worker 954.4 KiB gzip.
+- [x] Privacy requests (B09, B10), 2026-12-27.
+  - On their privacy page, a signed-in person can ask for what the page can't do: correct something, say what we hold or who we shared it with, delete something specific, or something else. They get a number by email (B09) and see it waiting on the page. At most 2 wait at once, and 3 a day.
+  - Support and the trust lead answer on the desk (Legal and policy › Privacy requests), soonest deadline first, within 15 days, as the page already promised. The answer goes to them word for word (B10) and shows on their page. Answered requests are deleted after a year, with the account, and are in the data download.
+  - The page and B10 now name "your data protection authority: in India, the Data Protection Board", since people write from anywhere.
 
 ## Module wiring plan (no import cycles)
 
