@@ -177,6 +177,7 @@ export function catalogRoutes() {
         errors={o.errors ?? []}
         csrf={csrfToken(c)}
         done={o.done}
+        siteUrl={deps.config.siteUrl}
       />,
       { shell: await shell(c, '/listings'), status: o.errors?.length ? 422 : 200 },
     );

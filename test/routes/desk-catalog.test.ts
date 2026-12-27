@@ -41,6 +41,8 @@ describe('listings', () => {
     const l = await listing('patang-crm');
     const before = await page(lead, '/listings/patang-crm');
     expect(before).toContain('Claimed by Patang Labs');
+    // The desk has an address of its own, so the link goes to the public site.
+    expect(before).toContain(`href="${env.deps.config.siteUrl}/products/patang-crm/reviews"`);
 
     const short = await setState(lead, 'patang-crm', { standing: 'suspended', reason: 'bad' });
     expect(short.status).toBe(422);

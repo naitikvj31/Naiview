@@ -156,6 +156,8 @@ export function ListingPage(props: {
   errors: FieldError[];
   csrf: string;
   done?: string;
+  /** The public site: the desk runs on its own address, where /products leads nowhere. */
+  siteUrl: string;
 }) {
   const { listing: l, form, errors } = props;
   const owner = l.vendorId ? `Claimed by ${l.companyName}` : `${l.companyName}, not claimed`;
@@ -169,7 +171,7 @@ export function ListingPage(props: {
             {owner} · {plural(props.published, 'published review')} · {props.category}
           </p>
         </div>
-        <a href={`/products/${l.slug}/reviews`} class="btn btn-secondary" target="_blank" rel="noopener">
+        <a href={`${props.siteUrl}/products/${l.slug}/reviews`} class="btn btn-secondary" target="_blank" rel="noopener">
           See the page
           <Icon name="external" size={16} />
         </a>
