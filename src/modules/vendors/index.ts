@@ -1,6 +1,14 @@
+import { disputeHandlers } from './disputes';
+import { vendorEmailHandlers as serviceHandlers } from './service';
+
 export { vendorRoutes } from './routes';
 export { canEditListing } from './domain';
-export { businessesOf, insiderOf, leadHandlers, leaveAllTeams, ownedAlone, provedDomain, roleFor, teamsOf, vendorEmailHandlers } from './service';
+export { businessesOf, insiderOf, leadHandlers, leaveAllTeams, ownedAlone, provedDomain, roleFor, teamsOf } from './service';
+// Disputes need the claim check from service, so their handlers join here rather than there.
+export const vendorEmailHandlers = { ...serviceHandlers, ...disputeHandlers };
+export {
+  conflictOf, decideDispute, type DeskDispute, DISPUTE, disputeByRef, disputeCounts, type DisputeLine, disputeList, disputesExport, forgetDisputer, isDisputeRef, openDisputeFile, sweepDisputes,
+} from './disputes';
 export { forgetTeamInvites, leadIds, ownerIds, sweepTeam, teamFor, teamPeople } from './team';
 export { ROLE_NAMES } from './domain';
 export { businessRoleOf } from './review-mail';

@@ -1,5 +1,5 @@
 import type { EmailContext } from '../layout';
-import { appeal, at, codeBlocks, define, inventory, link, md, only, sign } from '../kit';
+import { at, codeBlocks, define, inventory, link, md, only, sign } from '../kit';
 
 const row = inventory('F');
 
@@ -36,33 +36,33 @@ const OWNER = { firstName: 'Nikhil', business: 'Brightdesk Labs', product: 'Ledg
 const team = (ctx: EmailContext) => at(ctx.siteUrl, '/business/team');
 
 const F03 = define({
-  ...row('F03', 'We need ownership documents', 'Later', 'Both claimants', 'Two parties claim one listing'),
-  sample: { ...OWNER, claimId: 'CL-4R8V', due: '4 Jan 2027', path: '/business/claims/CL-4R8V/documents' },
+  ...row('F03', 'We need ownership documents', 'Now', 'The claimant, and the owners and admins', 'Someone disputes who owns a claimed page; documents are due in 7 days'),
+  sample: { ...OWNER, claimId: 'CL-4R8V2K', due: '4 Jan 2027', path: '/business/claims/CL-4R8V2K' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `Two claims for ${v.product}: please send proof`,
     preheader: `Send documents by ${v.due}.`,
     blocks: [
       { kind: 'h', text: 'We need proof that the page is yours' },
-      { kind: 'p', text: md`Hi ${v.firstName}, someone else has also asked to manage the ${v.product} page. A senior moderator will decide, and needs documents from both of you by ${v.due}. Any of these helps:` },
-      { kind: 'list', items: ['The company’s certificate of incorporation or GST registration', 'A letter on company letterhead naming you as its representative', 'A bill for the product’s domain or trademark in the company’s name'] },
+      { kind: 'p', text: md`Hi ${v.firstName}, two sides say the ${v.product} page is theirs to manage. A senior moderator will decide, and needs documents from both by ${v.due}. Any of these helps:` },
+      { kind: 'list', items: ['The company’s certificate of incorporation or tax registration', 'A letter on company letterhead naming you as its representative', 'A bill for the product’s domain or trademark in the company’s name'] },
       { kind: 'facts', rows: [['Claim', v.claimId], ['Send by', v.due]] },
       { kind: 'button', label: 'Send documents', href: at(ctx.siteUrl, v.path) },
-      { kind: 'small', text: 'We don’t tell either side who the other is.' },
+      { kind: 'small', text: 'We don’t tell either side who the other is. The documents are deleted once it’s decided.' },
     ],
   }),
 });
 
 const F04 = define({
-  ...row('F04', 'Someone else claimed your page', 'Later', 'Current owner', 'A second claim on an owned listing'),
-  sample: { ...OWNER, claimId: 'CL-4R8V', path: '/business/claims/CL-4R8V' },
+  ...row('F04', 'Someone else claimed your page', 'Now', 'Owners and admins', 'Someone with a work email at the page’s domain disputes who owns it'),
+  sample: { ...OWNER, claimId: 'CL-4R8V2K', path: '/business/claims/CL-4R8V2K' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `Someone else asked to manage ${v.product}`,
     preheader: 'Nothing changes unless a senior moderator decides so.',
     blocks: [
       { kind: 'h', text: 'A second claim on your page' },
-      { kind: 'p', text: md`Hi ${v.firstName}, someone has asked to manage ${v.product}, which ${v.business} already owns. Nothing changes unless a senior moderator decides otherwise, and we’ll ask you for documents first.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, someone has asked to manage ${v.product}, which ${v.business} already owns. Nothing changes unless a senior moderator decides otherwise, and we’ve asked both sides for documents.` },
       { kind: 'button', label: 'See the claim', href: at(ctx.siteUrl, v.path) },
       { kind: 'small', text: md`If it’s a colleague, you can ${link('add them to your team', team(ctx))} instead.` },
     ],
@@ -70,8 +70,8 @@ const F04 = define({
 });
 
 const F05 = define({
-  ...row('F05', 'Ownership decided', 'Later', 'Both parties', 'A senior moderator decides'),
-  sample: { ...OWNER, claimId: 'CL-4R8V', yours: true, appealPath: '/appeals/new?c=CL-4R8V' },
+  ...row('F05', 'Ownership decided', 'Now', 'The claimant, and the owners and admins at the time', 'A senior moderator or trust lead decides a dispute'),
+  sample: { ...OWNER, claimId: 'CL-4R8V2K', yours: true, hadAccess: true, listingPath: '/business/listings/ledgerleaf' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `Ownership of ${v.product} is decided`,
@@ -81,10 +81,11 @@ const F05 = define({
       {
         kind: 'p',
         text: v.yours
-          ? md`Hi ${v.firstName}, a senior moderator checked the documents from both sides and decided the page belongs to ${v.business}.`
-          : md`Hi ${v.firstName}, a senior moderator checked the documents from both sides and decided the page belongs to the other claimant. Your access to it has ended.`,
+          ? md`Hi ${v.firstName}, we checked the documents from both sides and decided you manage the page for ${v.business}.`
+          : md`Hi ${v.firstName}, we checked the documents from both sides and decided the page belongs to the other claimant.${v.hadAccess ? ' Your access to it has ended.' : ''}`,
       },
-      ...only(!v.yours, appeal(ctx, v.appealPath)),
+      ...only(v.yours, { kind: 'button', label: 'Go to your business page', href: at(ctx.siteUrl, v.listingPath) }),
+      { kind: 'small', text: 'We’ve deleted the documents both sides sent.' },
       sign(`Claim ${v.claimId}`),
     ],
   }),

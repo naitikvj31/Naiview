@@ -10,6 +10,7 @@ import { mapQuestionCounts } from '../discovery';
 import { changesToDecideCount, fixesToCheckCount } from '../catalog';
 import { openLockAppealCount } from '../identity';
 import { askCounts } from '../privacy';
+import { disputeCounts } from '../vendors';
 import { ROLE_NAME, type StaffRole } from '../staff';
 import { approvalCount } from './approvals';
 import { loadClusters } from './clusters';
@@ -25,6 +26,9 @@ export const RESEARCH: readonly StaffRole[] = ['trust_lead', 'admin'];
 
 /** Who marks a fraud-signal cluster normal (F02). Moderators read clusters; a senior decides they are ordinary. */
 export const CLUSTER_CLOSERS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
+
+/** Who decides who owns a business page when two sides claim it (F03-F05). */
+export const DISPUTE_DESK: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
 
 /** Who reads the audit log (A08). */
 export const AUDIT: readonly StaffRole[] = ['trust_lead', 'admin'];
@@ -84,6 +88,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Mark a fraud-signal cluster normal', CLUSTER_CLOSERS],
   ['Warn or strike a business, and ask to close its review collection or show a consumer alert', SANCTIONS],
   ['Approve another person’s request to close a business’s review collection or show a consumer alert', LOCK],
+  ['Decide who owns a business page when two sides claim it', DISPUTE_DESK],
   ['See proof files while deciding', DECIDERS],
   ['Suspend a listing, add or edit a category and its needs, check suggested fixes, and rename or move a listing when its business asks', CATALOG],
   ['Answer Trust Map questions and fix a map', RESEARCH],
@@ -131,13 +136,14 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     const who = decider(c);
     const now = c.var.deps.now();
     const appeals = APPEALS.includes(role);
-    const [q, rep, bursts, clusters, nReviewAppeals, nLockAppeals] = await Promise.all([
+    const [q, rep, bursts, clusters, nReviewAppeals, nLockAppeals, disputes] = await Promise.all([
       queueCounts(c.var.deps.db, who, now),
       reportCounts(c.var.deps.db, who, now),
       burstCount(c.var.deps),
       loadClusters(c.var.deps),
       appeals ? openReviewAppealCount(c.var.deps.db) : 0,
       LOCK.includes(role) ? openLockAppealCount(c.var.deps.db) : 0,
+      DISPUTE_DESK.includes(role) ? disputeCounts(c.var.deps.db) : null,
     ]);
     nav.push({
       title: 'Reviews and trust',
@@ -148,6 +154,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
         { label: 'Review link bursts', href: '/review-links', icon: 'link', count: bursts },
         { label: 'Fraud signals', href: '/clusters', icon: 'shield', count: clusters.filter((x) => x.state === 'look').length },
         ...(SANCTIONS.includes(role) ? [{ label: 'Business sanctions', href: '/sanctions', icon: 'alert' as const }] : []),
+        ...(disputes ? [{ label: 'Ownership disputes', href: '/ownership-disputes', icon: 'shop' as const, count: disputes.open }] : []),
         { label: 'Trust rules', href: '/trust-rules', icon: 'list' },
       ],
     });

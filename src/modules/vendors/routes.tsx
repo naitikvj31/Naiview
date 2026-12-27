@@ -23,6 +23,8 @@ import { requestsWaiting } from './team';
 import { companyStepDue } from './security';
 import { companyStepGate, securityRoutes } from './security-routes';
 import { teamRoutes } from './team-routes';
+import { disputeRoutes } from './dispute-routes';
+import { disputesOf, openDisputeOf } from './disputes';
 import { firstJoinedAt, vendorById } from './repo';
 import { activeSanctions } from './sanctions';
 import { SanctionNotices } from './sanction-views';
@@ -66,6 +68,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
   securityRoutes(r);
   fixRoutes(r);
   changeRoutes(r);
+  disputeRoutes(r);
 
   // Public and cacheable, so it lives apart from /business, which is private to each signed-in person.
   r.get('/for-businesses', (c) => {
@@ -85,13 +88,14 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
 
   r.get('/business', requireViewer('business'), async (c) => {
     const id = c.var.viewer!.id;
-    const [mine, asked, waiting, twoStepOn, joinedAt, companyDue] = await Promise.all([
+    const [mine, asked, waiting, twoStepOn, joinedAt, companyDue, disputes] = await Promise.all([
       svc.myListings(c.var.deps, id),
       requestsBy(c.var.deps.db, id),
       requestsWaiting(c.var.deps, id),
       twoStepSince(c.var.deps.db, id),
       firstJoinedAt(c.var.deps.db, id),
       companyStepDue(c.var.deps.db, id, c.var.deps.now()),
+      disputesOf(c.var.deps, id),
     ]);
     const firstDue = [...companyDue].sort((a, b) => a.due.getTime() - b.due.getTime())[0];
     const requests = new Map(asked.map((a) => [a.listing.id, a.request]));
@@ -112,6 +116,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
         {waiting.map((w) => (
           <Alert tone="info" title={`${w.n === 1 ? '1 person is' : `${w.n} people are`} asking to join ${w.name}`}>
             <a href={`/business/team/${w.vendorId}`}>Let them in or turn them down</a>
+          </Alert>
+        ))}
+        {disputes.map((d) => (
+          <Alert tone="warn" title={d.side === 'business' ? `Someone disputes who owns ${d.product}` : `Your dispute about ${d.product} is open`}>
+            Send documents by {formatDate(d.dueAt)}. <a href={`/business/claims/${d.ref}`}>See claim {d.ref}</a>
           </Alert>
         ))}
         <div class="row row-between">
@@ -279,6 +288,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
                 <CsrfField token={csrfToken(c)} />
                 <Button size="lg">{l.state === 'claimed' ? 'Ask to join' : `Claim ${l.name}`}</Button>
               </form>
+              {l.state === 'claimed' ? (
+                <p class="small">
+                  Think the wrong people manage it? <a href={`/business/claim/${l.slug}/dispute`}>Dispute ownership</a>
+                </p>
+              ) : null}
             </>
           ) : (
             <>
@@ -317,7 +331,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
     const role = await svc.roleFor(deps, c.var.viewer!.id, l);
     if (!role) return notFound(c);
     const now = deps.now();
-    const [allCounts, replies, pulse, replyRate, buyers, fixes, changes, sanctions] = await Promise.all([
+    const [allCounts, replies, pulse, replyRate, buyers, fixes, changes, sanctions, dispute] = await Promise.all([
       statusCounts(deps.db, [l.id]),
       replyCounts(deps.db, l.id),
       reviewPulse(deps.db, l.id, now),
@@ -326,6 +340,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
       openFixesFor(deps.db, [l.id]),
       changesOf(deps.db, l.id),
       l.vendorId ? activeSanctions(deps.db, l.vendorId, now) : [],
+      (role === 'owner' || role === 'admin') && l.vendorId ? openDisputeOf(deps.db, l.vendorId) : undefined,
     ]);
     const recent = changes.last?.decidedAt && now.getTime() - changes.last.decidedAt.getTime() < CHANGE_NEWS_DAYS * 86_400_000 ? changes.last : null;
     const cats = changes.open || recent ? await allCategories(deps.db) : [];
@@ -339,6 +354,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
       { ...META, title: `${l.name} dashboard | NaiView` },
       <div class="wrap">
         <SanctionNotices items={sanctions} products={products} now={now} />
+        {dispute ? (
+          <Alert tone="warn" title={`Someone disputes who owns ${l.name}`}>
+            Send documents by {formatDate(dispute.docsDueAt)}. <a href={`/business/claims/${dispute.ref}`}>See claim {dispute.ref}</a>
+          </Alert>
+        ) : null}
         <div class="row row-between">
           <div class="row">
             <LogoTile name={l.name} color={l.logoColor} />

@@ -835,6 +835,10 @@ Sources of truth:
   - A senior moderator or trust lead opens a warning or a strike on the desk (/sanctions) with a finding written to the business. A strike takes down the listed reviews of the business's own products, each with a public note, and their reviewers get C19 and can appeal. Both start at once and stay on record for a year.
   - Closing review collection for a year, or a 90-day consumer alert on the product page, needs a warning or strike in force and a second trust lead's approval (Approvals). While closed, invites, resends, reminders and links stop, QR codes open the page instead of the form, and published reviews stay. The banner adds bytes only to a product page that has an alert.
   - Owners and admins get an email for each step, see what's in force on the product dashboard, and appeal by replying with the case number. Housekeeping ends expired cases and takes the banner down. Migration 0074. Tests: test/routes/sanctions.test.ts (7).
+- [x] Ownership disputes (F03, F04, F05), 2026-12-27.
+  - Someone with a work email at a claimed page's domain, not on its team, can dispute who owns it from the claim page. Both sides send encrypted documents within 7 days at /business/claims/{ref}; each side sees only its own files, and the business learns only the claimant's email domain.
+  - A senior moderator or trust lead decides on /ownership-disputes, never someone linked to either side: keep the team, or move the page to the claimant (old team removed; invites, handovers and proved domains cancelled; one audited transaction). Documents are deleted at the decision.
+  - One open dispute per business, 2 per person in 30 days, a 90-day wait after a decision; the record goes a year after it ends, and with the claimant's account. Migration 0075. Tests: test/routes/ownership-disputes.test.ts (17).
 
 ## Module wiring plan (no import cycles)
 
