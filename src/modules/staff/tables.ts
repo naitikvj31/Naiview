@@ -107,6 +107,12 @@ export const staffAccessReviews = staff.table(
   (t) => [uniqueIndex('staff_access_reviews_member_quarter_uq').on(t.memberId, t.quarter)],
 );
 
+/** Quarters whose access review the admins were emailed about (K05), so each quarter is asked once. */
+export const staffReviewNotices = staff.table('review_notices', {
+  quarter: text('quarter').primaryKey(),
+  sentAt: ts('sent_at').notNull(),
+});
+
 /**
  * Where in the audit log this person last looked at My work (Z09), and the look before it. "Since you last looked"
  * counts what others did after the earlier mark, so a refresh soon after doesn't empty it.

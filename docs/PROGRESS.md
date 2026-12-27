@@ -802,6 +802,9 @@ Sources of truth:
 - [x] A Monday summary for business teammates who ask for it (G03), 2026-12-27.
   - Off until someone who can reply to reviews ticks "Email me a summary of my business’s products each Monday" on their account. From 9:00 on Monday in the business’s time zone (from its country), they get one email per claimed product: last week’s new reviews, the average rating then and a week before, and replies waiting, with a button to the reviews page.
   - A product with nothing new and nothing waiting gets no email. Each week goes once (`vendors.weekly_digests`, rows kept 35 days), and its unsubscribe link stops only the summary.
+- [x] Team emails: the quarter's access review (K05) and a finished offboarding (K10), 2026-12-27.
+  - The first housekeeping run of each quarter emails every admin how many other people still need their access confirmed, with the due date and a button to the Team page. It waits until there is an admin and one more person, and each quarter is asked once (`staff.review_notices`).
+  - When an admin removes the access of someone who had joined, every admin gets K10: who removed whose access, and what was done (signed out everywhere, passkeys deleted, past actions kept in the audit log). The person removed gets nothing.
 
 ## Module wiring plan (no import cycles)
 

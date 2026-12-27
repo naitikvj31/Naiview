@@ -77,8 +77,8 @@ const K04 = define({
 });
 
 const K05 = define({
-  ...team('K05', 'Quarterly access review', 'Managers', 'Every quarter'),
-  sample: { firstName: 'Ishaan', quarter: 'January to March 2027', people: 6, due: '15 Jan 2027', path: '/staff/access-review/2027-Q1' },
+  ...row('K05', 'Quarterly access review', 'Now', 'Admins', 'Each quarter, while anyone’s access is unconfirmed'),
+  sample: { firstName: 'Ishaan', quarter: 'January to March 2027', people: 6, due: '31 Mar 2027', path: '/team' },
   build: (v, ctx) => ({
     stream: 'team',
     subject: `Access review for ${v.quarter}: ${plural(v.people, 'person', 'people')} to check`,
@@ -157,15 +157,21 @@ const K09 = define({
 });
 
 const K10 = define({
-  ...team('K10', 'Offboarding done', 'Manager', 'A last day: access removed, cases moved'),
-  sample: { firstName: 'Ishaan', person: 'Imran Sheikh', date: '21 Dec 2026', steps: ['Staff console access and passkeys removed', '3 open cases moved to Neha Pillai', 'Google Workspace account suspended'] },
+  ...row('K10', 'Offboarding done', 'Now', 'Admins', 'An admin removes someone’s access on the Team page'),
+  sample: {
+    firstName: 'Ishaan',
+    by: 'Farah Khan',
+    person: 'Imran Sheikh',
+    date: '21 Dec 2026',
+    steps: ['Signed out of the staff console on every device', 'Passkeys deleted, so they can’t sign back in', 'Their past actions kept in the audit log'],
+  },
   build: (v) => ({
     stream: 'team',
     subject: `${v.person}’s access is removed`,
-    preheader: `Offboarding finished on ${v.date}.`,
+    preheader: `Done on ${v.date}.`,
     blocks: [
       { kind: 'h', text: 'Offboarding is done' },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.person}’s last day was ${v.date}. Done so far:` },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} removed ${v.person}’s access to the staff console on ${v.date}. Done:` },
       { kind: 'list', items: v.steps.map((s) => md`${s}`) },
     ],
   }),

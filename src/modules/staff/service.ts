@@ -14,7 +14,7 @@ import { randomToken, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import type { StaffViewer } from '../../platform/http/context';
-import { audit, hitLimit } from '../../platform/store';
+import { audit, emit, hitLimit } from '../../platform/store';
 import { isStaffEmail, quarterOf, STAFF, type StaffRole } from './domain';
 import * as repo from './repo';
 import type { MemberRow } from './repo';
@@ -182,6 +182,7 @@ export async function removeAccess(deps: Deps, by: string, memberId: string): Pr
     await repo.deletePasskeys(tx, memberId);
     await repo.closeInvites(tx, memberId, now);
     await audit(tx, { actorId: by, actorKind: 'staff', action: 'staff.removed', target: `staff:${memberId}`, detail: { roles: m.roles } }, now);
+    if (m.state === 'active') await emit(tx, 'staff.removed', { memberId, by, at: now.toISOString() }, now);
   });
   return { ok: true };
 }

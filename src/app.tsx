@@ -24,7 +24,7 @@ import { pageRoutes } from './modules/pages';
 import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPrivacy } from './modules/privacy';
 import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
-import { accessGate, staffRoutes, sweepStaff } from './modules/staff';
+import { accessGate, askAccessReview, staffHandlers, staffRoutes, sweepStaff } from './modules/staff';
 import { businessRoleOf, checkDomains, insiderOf, sendWeeklies, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
@@ -64,7 +64,7 @@ export function createEventBus(): EventBus {
     .on('profile.changed', purgeAuthor)
     .on('category.changed', purgeCategory);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -83,6 +83,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     ...(await sweepIdentity(deps)),
     ...(await finishEmailChanges(deps)),
     ...(await sweepStaff(deps)),
+    ...(await askAccessReview(deps)),
     ...(await sweepReviews(deps)),
     ...(await sweepPrivacy(deps)),
     ...(await sweepInvites(deps)),

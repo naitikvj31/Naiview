@@ -61,3 +61,16 @@ export const quarterOf = (d: Date): string => `${d.getUTCFullYear()}-Q${Math.flo
 
 /** Noon UTC on the quarter's last day, when its access review is due: the same date in every time zone people use. */
 export const quarterDue = (d: Date): Date => new Date(Date.UTC(d.getUTCFullYear(), Math.floor(d.getUTCMonth() / 3) * 3 + 3, 0, 12));
+
+/** When a quarter like 2026-Q4 begins, in UTC. */
+export const quarterStart = (q: string): Date => {
+  const [y, n] = q.split('-Q').map(Number) as [number, number];
+  return new Date(Date.UTC(y, (n - 1) * 3, 1));
+};
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** The quarter a date is in, as “October to December 2026”. */
+export const quarterName = (d: Date): string => {
+  const first = Math.floor(d.getUTCMonth() / 3) * 3;
+  return `${MONTHS[first]} to ${MONTHS[first + 2]} ${d.getUTCFullYear()}`;
+};
