@@ -1,7 +1,8 @@
-/** People and accounts (Z02, Z03): find a member, sign them out everywhere, lock or unlock the account. */
-import { formatDate, formatMoment, plural } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, KeyValue, TextArea, TextField } from '../../views/ui';
-import type { PersonLine, PersonView } from '../identity';
+/** People and accounts (Z02, Z03): find a member, sign them out everywhere, lock or unlock the account, ask to ban it. */
+import type { FieldError } from '../../platform/forms';
+import { formatDate, formatMoment, num, plural } from '../../platform/text';
+import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
+import { BAN, BAN_REASONS, type BanLine, type PersonLine, type PersonView } from '../identity';
 import { type DeskRecovery, RECOVERY } from '../privacy';
 
 export const REASON = { min: 10, max: 240 } as const;
@@ -143,14 +144,106 @@ function RecoveryCard(props: { r: DeskRecovery; id: string; forms: PersonForms; 
 }
 
 export interface PersonForms {
-  form: 'signout' | 'lock' | 'unlock' | 'reset' | 'recover' | 'decline' | '';
+  form: 'signout' | 'lock' | 'unlock' | 'reset' | 'recover' | 'decline' | 'ban' | '';
   reason: string;
   error?: string;
+  /** The ban form's own fields: a reason from the list and the note. */
+  ban?: { reason: string; note: string; errors: FieldError[] };
 }
 
-export function PersonPage(props: { person: PersonView; live: number; canLock: boolean; recovery: DeskRecovery | null; forms: PersonForms; csrf: string; done?: string }) {
+function LockCard(props: { id: string; locked: boolean; forms: PersonForms; csrf: string }) {
+  const f = props.forms;
+  return (
+    <Card class="stack stack-sm" label={props.locked ? 'Unlock' : 'Lock account'}>
+      <h2 class="h3">{props.locked ? 'Unlock' : 'Lock account'}</h2>
+      {props.locked ? (
+        <ReasonForm
+          action={`/people/${props.id}/unlock`}
+          id="unlock-reason"
+          label="Reason (for the audit log)"
+          hint="Say what changed."
+          button="Unlock account"
+          kind="secondary"
+          value={f.form === 'unlock' ? f.reason : ''}
+          error={f.form === 'unlock' ? f.error : undefined}
+          csrf={props.csrf}
+        />
+      ) : (
+        <>
+          <p class="small">
+            Every session ends. After signing in they see only the reason below and their data page. Their live reviews stay; remove one from the queue if it breaks the
+            rules.
+          </p>
+          <ReasonForm
+            action={`/people/${props.id}/lock`}
+            id="lock-reason"
+            label="Reason (shown to them)"
+            hint="Write it to them, plainly: “several reviews came from one network and named products you sell.”"
+            button="Lock account"
+            kind="danger"
+            value={f.form === 'lock' ? f.reason : ''}
+            error={f.form === 'lock' ? f.error : undefined}
+            csrf={props.csrf}
+          />
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Banning (B14): a trust lead asks here, and a different trust lead approves it on the ban's own page. */
+function BanCard(props: { p: PersonView; ban: BanLine | null; forms: PersonForms; csrf: string }) {
+  const b = props.ban;
+  const f = props.forms.ban ?? { reason: '', note: '', errors: [] };
+  if (b) {
+    return (
+      <Card class="stack stack-sm" label="Ban">
+        <h2 class="h3">Ban</h2>
+        <p class="small">
+          {b.state === 'waiting'
+            ? `Ban ${b.ref} waits for a second trust lead. Nothing changes until one approves it.`
+            : `Banned with ${b.ref}${b.decidedAt ? ` on ${formatDate(b.decidedAt)}` : ''}. ${b.appealOutcome === 'kept' ? 'Their appeal was turned down.' : b.appealedAt ? 'Their appeal waits for a trust lead who had no part in the ban.' : 'They can appeal once, within 30 days.'}`}
+        </p>
+        <div>
+          <LinkButton href={`/bans/${b.publicId}`} kind="secondary">
+            Open {b.ref}
+          </LinkButton>
+        </div>
+      </Card>
+    );
+  }
+  return (
+    <Card class="stack stack-sm" label="Ban">
+      <h2 class="h3">Ban</h2>
+      <p class="small">
+        A second trust lead approves it. Then every session ends, they can’t sign in again, and they get an email with one appeal. Their published reviews stay; remove one from the queue
+        if it breaks the rules.
+      </p>
+      <ErrorSummary errors={f.errors} />
+      <form method="post" action={`/people/${props.p.id}/ban`} class="stack stack-sm" novalidate>
+        <CsrfField token={props.csrf} />
+        <RadioList id="banReason" legend="Why" options={Object.entries(BAN_REASONS)} value={f.reason} error={errFor(f.errors, 'banReason')} />
+        <TextArea
+          id="banNote"
+          label="What you found (only trust leads see it)"
+          hint={`${BAN.noteMin} to ${num(BAN.noteMax)} characters. Name the reviews, the cluster or the case.`}
+          rows={4}
+          maxlength={BAN.noteMax}
+          value={f.note}
+          error={errFor(f.errors, 'banNote')}
+        />
+        <div>
+          <Button kind="danger">Ask to ban</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+export function PersonPage(props: { person: PersonView; live: number; canLock: boolean; ban: BanLine | null; recovery: DeskRecovery | null; forms: PersonForms; csrf: string; done?: string }) {
   const { person: p, forms } = props;
   const locked = p.state === 'suspended';
+  const banned = p.state === 'banned';
   const err = (f: PersonForms['form']) => (forms.form === f ? forms.error : undefined);
   const val = (f: PersonForms['form']) => (forms.form === f ? forms.reason : '');
   return (
@@ -176,6 +269,11 @@ export function PersonPage(props: { person: PersonView; live: number; canLock: b
           <p>They see this reason when they sign in: “{p.lockReason}”. They can still download or delete their data.</p>
         </Alert>
       ) : null}
+      {banned ? (
+        <Alert tone="bad" title={props.ban?.decidedAt ? `Banned on ${formatDate(props.ban.decidedAt)}` : 'Banned'}>
+          <p>They can’t sign in. Their published reviews stay up, and they can ask for their data at privacy@naiview.com.</p>
+        </Alert>
+      ) : null}
       <div class="desk-grid">
         <div class="stack stack-md">
           {props.recovery ? <RecoveryCard r={props.recovery} id={p.id} forms={forms} csrf={props.csrf} /> : null}
@@ -196,7 +294,9 @@ export function PersonPage(props: { person: PersonView; live: number; canLock: b
           </Card>
           <Card class="stack stack-sm" label="Password">
             <h2 class="h3">Password</h2>
-            {p.hasPassword ? (
+            {banned ? (
+              <p class="small">The account is banned, so no reset link can go.</p>
+            ) : p.hasPassword ? (
               <>
                 <p class="small">There is no “see password” or “set password” here. Send the reset link they could ask for themselves; it goes to their own address.</p>
                 <ReasonForm
@@ -232,44 +332,14 @@ export function PersonPage(props: { person: PersonView; live: number; canLock: b
           </Card>
         </div>
         {props.canLock ? (
-          <Card class="stack stack-sm" label={locked ? 'Unlock' : 'Lock account'}>
-            <h2 class="h3">{locked ? 'Unlock' : 'Lock account'}</h2>
-            {locked ? (
-              <ReasonForm
-                action={`/people/${p.id}/unlock`}
-                id="unlock-reason"
-                label="Reason (for the audit log)"
-                hint="Say what changed."
-                button="Unlock account"
-                kind="secondary"
-                value={val('unlock')}
-                error={err('unlock')}
-                csrf={props.csrf}
-              />
-            ) : (
-              <>
-                <p class="small">
-                  Every session ends. After signing in they see only the reason below and their data page. Their live reviews stay; remove one from the queue if it
-                  breaks the rules.
-                </p>
-                <ReasonForm
-                  action={`/people/${p.id}/lock`}
-                  id="lock-reason"
-                  label="Reason (shown to them)"
-                  hint="Write it to them, plainly: “several reviews came from one network and named products you sell.”"
-                  button="Lock account"
-                  kind="danger"
-                  value={val('lock')}
-                  error={err('lock')}
-                  csrf={props.csrf}
-                />
-              </>
-            )}
-          </Card>
+          <div class="stack stack-md">
+            {banned ? null : <LockCard id={p.id} locked={locked} forms={forms} csrf={props.csrf} />}
+            <BanCard p={p} ban={props.ban} forms={forms} csrf={props.csrf} />
+          </div>
         ) : (
           <Card class="stack stack-sm" label="Lock account">
             <h2 class="h3">Lock account</h2>
-            <p class="small">Only a trust lead can lock or unlock an account.</p>
+            <p class="small">Only a trust lead can lock, unlock or ban an account.</p>
           </Card>
         )}
       </div>

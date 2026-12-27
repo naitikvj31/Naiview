@@ -8,6 +8,7 @@ import {
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
 import type { LockState } from './appeals';
+import type { BanState } from './bans';
 import { type Audience, type BusinessRole, LOCK_APPEAL, SIGNED_IN_WITH, type SignInMethod } from './domain';
 import type { EmailTopic } from './service';
 import type { NoteKind, NoteRow } from './notes';
@@ -793,6 +794,58 @@ export function LockedPage(props: { state: LockState | null; csrf: string; sent?
           <p class="p">The 30 days to appeal ended on {formatDate(st.appealBy)}.</p>
         )}
       </StatusPage>
+    </div>
+  );
+}
+
+/** A banned account (B14): why and since when, and its one appeal on the same page. */
+export function BannedPage(props: { state: BanState; token: string; body: string; errors: FieldError[]; sent: boolean; csrf: string }) {
+  const st = props.state;
+  const a = st.appeal;
+  return (
+    <div class="wrap wrap-narrow stack stack-lg">
+      <StatusPage icon="lock" tone="bad" title="Your account is banned">
+        {props.sent ? (
+          <Alert tone="ok" role="status">
+            Appeal sent. We’ve emailed you a copy.
+          </Alert>
+        ) : null}
+        <p class="p">{st.at && st.reasonText ? `Two people on our Trust team banned it on ${formatDate(st.at)}, because ${st.reasonText}` : 'Our Trust team banned it.'}</p>
+        <p class="p">You can’t sign in or post on NaiView. To get a copy of your data or have it deleted, email privacy@naiview.com.</p>
+        {st.canAppeal && st.appealBy ? (
+          <p class="p">Think we got this wrong? You can appeal once, until {formatDate(st.appealBy)}. A trust lead who had no part in the ban decides within 5 working days.</p>
+        ) : a && !a.outcome ? (
+          <p class="p">Your appeal is with a trust lead who had no part in the ban. You’ll have an answer by {formatDate(a.dueAt)}.</p>
+        ) : a?.outcome === 'kept' ? (
+          <>
+            <p class="p">Your appeal was decided on {a.decidedAt ? formatDate(a.decidedAt) : ''}. The decision stands:</p>
+            <p class="p pre">{a.answer}</p>
+            <p class="small">This was your one appeal, so the decision is final.</p>
+          </>
+        ) : st.appealBy ? (
+          <p class="p">The 30 days to appeal ended on {formatDate(st.appealBy)}.</p>
+        ) : null}
+        {st.ref ? <p class="small">Decision {st.ref}</p> : null}
+      </StatusPage>
+      {st.canAppeal ? (
+        <form method="post" action={`/account/ban/${props.token}`} class="stack" novalidate>
+          <CsrfField token={props.csrf} />
+          <ErrorSummary errors={props.errors} />
+          <TextArea
+            id="body"
+            label="What did we get wrong?"
+            hint={`Say what happened and add what would help us check. ${LOCK_APPEAL.min} to ${num(LOCK_APPEAL.max)} characters.`}
+            value={props.body}
+            error={errFor(props.errors, 'body')}
+            rows={6}
+            maxlength={LOCK_APPEAL.max}
+            minChars={LOCK_APPEAL.min}
+          />
+          <div class="row">
+            <Button>Send appeal</Button>
+          </div>
+        </form>
+      ) : null}
     </div>
   );
 }

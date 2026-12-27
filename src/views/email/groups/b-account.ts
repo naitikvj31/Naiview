@@ -241,25 +241,35 @@ const B13 = define({
   }),
 });
 
+/** Why an account is banned, as B14 and the ban page say it. The keys are the desk's reasons (identity's BAN_REASONS). */
+export const BAN_REASON_TEXT = {
+  fake: 'it was used to post fake reviews.',
+  ring: 'it was part of a group posting fake reviews.',
+  abuse: 'it was used to threaten or abuse people.',
+  impersonation: 'it was used to pretend to be another person or business.',
+  repeated: 'it broke our rules again and again.',
+} as const;
+
 const B14 = define({
-  ...row('B14', 'Account banned', 'Desk', 'Account holder', 'Two staff decide; one appeal to the Trust lead'),
-  sample: { firstName: 'Rohan', reasonText: 'it was part of a group posting fake reviews.', appealPath: '/appeals/new?d=D-9X2C', decisionId: 'D-9X2C' },
+  ...row('B14', 'Account banned', 'Now', 'Account holder', 'A second trust lead approves a ban another asked for; one appeal within 30 days, to a trust lead with no part in it'),
+  sample: { firstName: 'Rohan', reasonText: BAN_REASON_TEXT.ring as string, appealBy: '27 Jan 2027', appealPath: '/account/ban/sample-token', decisionId: 'BN-9X2C7QKD' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: 'Your NaiView account is banned',
-    preheader: 'You can appeal once to our Trust lead within 30 days.',
+    preheader: `You can appeal once, until ${v.appealBy}.`,
     blocks: [
       { kind: 'h', text: 'Your account is banned' },
       hi(v.firstName),
       { kind: 'p', text: md`Two people on our Trust team reviewed your account and banned it because ${v.reasonText} You can no longer sign in or post on NaiView.` },
-      { kind: 'p', text: md`Think we’re wrong? You can ${link('appeal to our Trust lead', at(ctx.siteUrl, v.appealPath))} once within 30 days. They had no part in this decision and will reply within 5 working days.` },
+      { kind: 'p', text: md`Think we’re wrong? You can ${link('appeal once', at(ctx.siteUrl, v.appealPath))}, until ${v.appealBy}. A trust lead who had no part in this decision replies within 5 working days.` },
+      { kind: 'small', text: 'To get a copy of your data or have it deleted, email privacy@naiview.com.' },
       sign(`Decision ${v.decisionId}`),
     ],
   }),
 });
 
 const B15 = define({
-  ...row('B15', 'Account unlocked', 'Now', 'Account holder', 'A trust lead unlocks the account, or an appeal succeeds'),
+  ...row('B15', 'Account unlocked', 'Now', 'Account holder', 'A trust lead unlocks the account, or an appeal against a lock or a ban succeeds'),
   sample: { firstName: 'Rohan', why: 'appeal' as 'appeal' | 'unlocked', answer: 'Your invoices show your company pays for both products, so the reviews are genuine.' },
   build: (v, ctx) => ({
     stream: 'trust',
@@ -334,38 +344,49 @@ const B18 = define({
 });
 
 const B19 = define({
-  ...row('B19', 'Account appeal received', 'Now', 'Account holder', 'The person appeals a lock'),
-  sample: { firstName: 'Rohan', appealId: 'AP-7Q4MX2KD', due: '30 Dec 2026' },
-  build: (v) => ({
-    stream: 'trust',
-    subject: `We’ve got your appeal (${v.appealId})`,
-    preheader: `You’ll hear from us by ${v.due}.`,
-    blocks: [
-      { kind: 'h', text: 'Your appeal is in' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we’ve received your appeal about your locked account.` },
-      { kind: 'facts', rows: [['Appeal', v.appealId], ['Who decides', 'A trust lead who didn’t lock it'], ['Answer by', v.due]] },
-      { kind: 'small', text: 'You don’t need to send anything else. Your account stays locked until then.' },
-      sign(`Appeal ${v.appealId}`),
-    ],
-  }),
+  ...row('B19', 'Account appeal received', 'Now', 'Account holder', 'The person appeals a lock or a ban'),
+  sample: { firstName: 'Rohan', appealId: 'AP-7Q4MX2KD', due: '30 Dec 2026', about: 'lock' as 'lock' | 'ban' },
+  build: (v) => {
+    const ban = v.about === 'ban';
+    return {
+      stream: 'trust',
+      subject: `We’ve got your appeal (${v.appealId})`,
+      preheader: `You’ll hear from us by ${v.due}.`,
+      blocks: [
+        { kind: 'h', text: 'Your appeal is in' },
+        { kind: 'p', text: md`Hi ${v.firstName}, we’ve received your appeal ${ban ? 'against the ban on your account' : 'about your locked account'}.` },
+        { kind: 'facts', rows: [['Appeal', v.appealId], ['Who decides', ban ? 'A trust lead with no part in the ban' : 'A trust lead who didn’t lock it'], ['Answer by', v.due]] },
+        { kind: 'small', text: `You don’t need to send anything else. Your account stays ${ban ? 'banned' : 'locked'} until then.` },
+        sign(`Appeal ${v.appealId}`),
+      ],
+    };
+  },
 });
 
 const B20 = define({
-  ...row('B20', 'Account appeal decided: still locked', 'Now', 'Account holder', 'The appeal is turned down'),
-  sample: { firstName: 'Rohan', appealId: 'AP-7Q4MX2KD', answer: 'The 6 reviews were written from one device for products of a single business, and you didn’t say how you used them.' },
-  build: (v, ctx) => ({
-    stream: 'trust',
-    subject: 'Your NaiView account stays locked',
-    preheader: 'This decision is final.',
-    blocks: [
-      { kind: 'h', text: 'The decision stands' },
-      hi(v.firstName),
-      { kind: 'notice', tone: 'warn', text: 'A trust lead who didn’t lock your account read your appeal.' },
-      { kind: 'quote', body: v.answer },
-      { kind: 'p', text: md`This was your one appeal, so the decision is final. You can still ${link('download or delete your data', at(ctx.siteUrl, '/account/privacy'))}.` },
-      sign(`Appeal ${v.appealId}`),
-    ],
-  }),
+  ...row('B20', 'Account appeal decided: decision stands', 'Now', 'Account holder', 'An appeal against a lock or a ban is turned down'),
+  sample: { firstName: 'Rohan', appealId: 'AP-7Q4MX2KD', answer: 'The 6 reviews were written from one device for products of a single business, and you didn’t say how you used them.', about: 'lock' as 'lock' | 'ban' },
+  build: (v, ctx) => {
+    const ban = v.about === 'ban';
+    return {
+      stream: 'trust',
+      subject: `Your NaiView account stays ${ban ? 'banned' : 'locked'}`,
+      preheader: 'This decision is final.',
+      blocks: [
+        { kind: 'h', text: 'The decision stands' },
+        hi(v.firstName),
+        { kind: 'notice', tone: 'warn', text: ban ? 'A trust lead with no part in the ban read your appeal.' : 'A trust lead who didn’t lock your account read your appeal.' },
+        { kind: 'quote', body: v.answer },
+        {
+          kind: 'p',
+          text: ban
+            ? 'This was your one appeal, so the decision is final. To get a copy of your data or have it deleted, email privacy@naiview.com.'
+            : md`This was your one appeal, so the decision is final. You can still ${link('download or delete your data', at(ctx.siteUrl, '/account/privacy'))}.`,
+        },
+        sign(`Appeal ${v.appealId}`),
+      ],
+    };
+  },
 });
 
 const B21 = define({

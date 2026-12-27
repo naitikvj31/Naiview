@@ -217,6 +217,37 @@ export function checkLockAnswer(outcome: string, answer: string): FieldError[] {
   return errors;
 }
 
+/** Why an account is banned (B14), in the words the desk shows. The email's words for each are in views/email. */
+export const BAN_REASONS = {
+  fake: 'Fake reviews',
+  ring: 'Part of a review ring',
+  abuse: 'Threats or abuse',
+  impersonation: 'Pretending to be someone else',
+  repeated: 'Kept breaking the rules',
+} as const;
+export type BanReason = keyof typeof BAN_REASONS;
+
+/** Banning a member account (B14): the asker's note, and the one appeal, which uses the lock appeal's limits. */
+export const BAN = { noteMin: 20, noteMax: 1000, appealDays: LOCK_APPEAL.days, decideWorkingDays: LOCK_APPEAL.decideWorkingDays, keepDays: 365 } as const;
+
+export const banRef = (publicId: string): string => `BN-${publicId.toUpperCase()}`;
+
+export function checkBanAsk(reason: string, note: string): { ok: true; reason: BanReason; note: string } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  if (!Object.hasOwn(BAN_REASONS, reason)) errors.push({ field: 'banReason', message: 'Choose why.' });
+  const n = charCount(note);
+  if (n < BAN.noteMin || n > BAN.noteMax) errors.push({ field: 'banNote', message: `Write ${BAN.noteMin} to ${num(BAN.noteMax)} characters on what you found. You have ${num(n)}.` });
+  return errors.length ? { ok: false, errors } : { ok: true, reason: reason as BanReason, note };
+}
+
+export function checkBanAnswer(outcome: string, answer: string): FieldError[] {
+  const errors: FieldError[] = [];
+  if (outcome !== 'lifted' && outcome !== 'kept') errors.push({ field: 'outcome', message: 'Choose Lift the ban or Keep the ban.' });
+  const n = charCount(answer);
+  if (n < LOCK_APPEAL.answerMin || n > LOCK_APPEAL.answerMax) errors.push({ field: 'answer', message: `Write ${LOCK_APPEAL.answerMin} to ${num(LOCK_APPEAL.answerMax)} characters.` });
+  return errors;
+}
+
 /** How a sign-in began, as the admin home counts them (Z01). */
 export const SIGN_IN_METHODS = { code: 'Email code', password: 'Password', passkey: 'Passkey' } as const;
 export type SignInMethod = keyof typeof SIGN_IN_METHODS;

@@ -17,6 +17,7 @@ import { homeRoutes } from './home-routes';
 import { auditRoutes } from './audit-routes';
 import { peopleRoutes } from './people-routes';
 import { appealRoutes } from './appeal-routes';
+import { banDeskRoutes } from './ban-routes';
 import { teamRoutes } from './team-routes';
 import { helpDeskRoutes } from './help-routes';
 import { grievanceRoutes } from './grievance-routes';
@@ -341,5 +342,6 @@ export function deskRoutes() {
   r.route('/', teamRoutes());
   r.route('/', peopleRoutes());
   r.route('/', appealRoutes());
+  r.route('/', banDeskRoutes());
   return r;
 }

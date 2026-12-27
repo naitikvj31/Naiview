@@ -203,12 +203,12 @@ export async function requestPasswordReset(deps: Deps, input: { email: string; n
 
 /**
  * Support sends the same reset link the person could ask for themselves (Z02), to their own address. Staff never see
- * or set a password. False when there is no password to reset, the account is locked, or too many links went out.
+ * or set a password. False when there is no password to reset, the account is locked or banned, or too many links went out.
  */
 export async function sendResetByStaff(deps: Deps, a: StaffAct): Promise<boolean> {
   const now = deps.now();
   const user = await repo.findUserById(deps.db, a.userId);
-  if (!user?.passwordHash || user.state === 'suspended') return false;
+  if (!user?.passwordHash || user.state === 'suspended' || user.state === 'banned') return false;
   if (!(await hitLimit(deps.db, `pw-reset:${user.emailHash}`, PASSWORD.resetsPerHourPerEmail, HOUR, now)).ok) return false;
   const token = randomToken(32);
   await deps.db.transaction(async (tx) => {

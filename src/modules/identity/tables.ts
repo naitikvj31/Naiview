@@ -246,6 +246,55 @@ export const accountAppeals = identity.table(
 );
 
 /**
+ * Banning a member account (B14). One trust lead asks, with a reason from a fixed list; another approves, and the
+ * database refuses the same person. The ban allows one appeal within 30 days, decided by a trust lead who neither asked
+ * nor approved. Kept while the ban stands; once it is lifted or sent back, a year after that; always deleted with the
+ * account.
+ */
+export const accountBans = identity.table(
+  'account_bans',
+  {
+    id: uuid('id').primaryKey(),
+    /** The decision id the person reads, as BN-XXXXXX. */
+    publicId: text('public_id').notNull().unique(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull(),
+    /** What the asker found, for the trust leads only. */
+    note: text('note').notNull(),
+    state: text('state').notNull().default('waiting').$type<'waiting' | 'banned' | 'sent_back' | 'lifted'>(),
+    askedBy: uuid('asked_by').notNull(),
+    askedAt: ts('asked_at').notNull(),
+    /** Who approved it or sent it back. */
+    decidedBy: uuid('decided_by'),
+    decidedAt: ts('decided_at'),
+    appealBody: text('appeal_body'),
+    appealedAt: ts('appealed_at'),
+    appealDueAt: ts('appeal_due_at'),
+    appealOutcome: text('appeal_outcome').$type<'lifted' | 'kept'>(),
+    /** Sent to the person word for word. */
+    appealAnswer: text('appeal_answer'),
+    appealDecidedBy: uuid('appeal_decided_by'),
+    appealDecidedAt: ts('appeal_decided_at'),
+  },
+  (t) => [
+    uniqueIndex('account_bans_one_waiting_uq').on(t.userId).where(sql`${t.state} = 'waiting'`),
+    uniqueIndex('account_bans_one_standing_uq').on(t.userId).where(sql`${t.state} = 'banned'`),
+    index('account_bans_appeals_idx').on(t.appealDueAt).where(sql`${t.appealedAt} is not null and ${t.appealOutcome} is null`),
+    check('account_bans_reason_ck', sql`${t.reason} in ('fake','ring','abuse','impersonation','repeated')`),
+    check('account_bans_state_ck', sql`${t.state} in ('waiting','banned','sent_back','lifted')`),
+    check('account_bans_decided_ck', sql`(${t.state} = 'waiting') = (${t.decidedBy} is null)`),
+    check('account_bans_two_people_ck', sql`${t.state} not in ('banned','lifted') or ${t.decidedBy} <> ${t.askedBy}`),
+    check(
+      'account_bans_appeal_ck',
+      sql`${t.appealOutcome} is null or (${t.appealOutcome} in ('lifted','kept') and ${t.appealDecidedBy} is not null and ${t.appealDecidedBy} <> ${t.askedBy} and ${t.appealDecidedBy} <> ${t.decidedBy})`,
+    ),
+    check('account_bans_lifted_ck', sql`${t.state} <> 'lifted' or ${t.appealOutcome} = 'lifted'`),
+  ],
+);
+
+/**
  * Wrong passwords for an email, kept by its keyed hash whether or not an account has it, so the answers are the same
  * either way. After 3 a person check; after 5 password sign-in pauses for 15 minutes. Codes keep working.
  */

@@ -8,7 +8,7 @@ import { burstCount } from '../invites';
 import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
 import { changesToDecideCount, fixesToCheckCount } from '../catalog';
-import { openLockAppealCount } from '../identity';
+import { openBanAppealCount, openLockAppealCount } from '../identity';
 import { askCounts } from '../privacy';
 import { disputeCounts } from '../vendors';
 import { ROLE_NAME, type StaffRole } from '../staff';
@@ -55,10 +55,10 @@ export const SAFETY: readonly StaffRole[] = ['support', 'trust_lead', 'admin'];
 /** Who finds a member and signs them out everywhere (Z02). */
 export const PEOPLE: readonly StaffRole[] = ['support', 'trust_lead'];
 
-/** Who locks and unlocks a member account (Z03). */
+/** Who locks and unlocks a member account (Z03), and who asks for, approves and decides appeals against a ban (B14). */
 export const LOCK: readonly StaffRole[] = ['trust_lead'];
 
-/** Who sees the Appeals page (O03): seniors decide review appeals, trust leads also the appeals against a lock. */
+/** Who sees the Appeals page (O03): seniors decide review appeals, trust leads also the appeals against a lock or a ban. */
 export const APPEALS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
 
 /** Who opens a sanction on a business (G14, G15, G17, G18). Closing collection or an alert also needs a second trust lead (LOCK). */
@@ -98,6 +98,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Answer support cases', SUPPORT_DESK],
   ['Find a member and sign them out everywhere', PEOPLE],
   ['Lock or unlock a member account, and decide appeals against another person’s lock', LOCK],
+  ['Ask to ban a member account, approve another person’s ask, and decide an appeal against a ban they had no part in', LOCK],
   ['Decide grievances', GRIEVANCES],
   ['Log and decide legal requests, and approve another person’s decision', LEGAL_DESK],
   ['Announce a change to the terms, privacy notice or subprocessors, and approve another person’s', POLICY_DESK],
@@ -139,20 +140,21 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     const who = decider(c);
     const now = c.var.deps.now();
     const appeals = APPEALS.includes(role);
-    const [q, rep, bursts, clusters, nReviewAppeals, nLockAppeals, disputes] = await Promise.all([
+    const [q, rep, bursts, clusters, nReviewAppeals, nLockAppeals, nBanAppeals, disputes] = await Promise.all([
       queueCounts(c.var.deps.db, who, now),
       reportCounts(c.var.deps.db, who, now),
       burstCount(c.var.deps),
       loadClusters(c.var.deps),
       appeals ? openReviewAppealCount(c.var.deps.db) : 0,
       LOCK.includes(role) ? openLockAppealCount(c.var.deps.db) : 0,
+      LOCK.includes(role) ? openBanAppealCount(c.var.deps.db) : 0,
       DISPUTE_DESK.includes(role) ? disputeCounts(c.var.deps.db) : null,
     ]);
     nav.push({
       title: 'Reviews and trust',
       items: [
         { label: 'Review queue', href: '/reviews', icon: 'list', count: q.waiting },
-        ...(appeals ? [{ label: 'Appeals', href: '/appeals', icon: 'compare' as const, count: nReviewAppeals + nLockAppeals }] : []),
+        ...(appeals ? [{ label: 'Appeals', href: '/appeals', icon: 'compare' as const, count: nReviewAppeals + nLockAppeals + nBanAppeals }] : []),
         { label: 'Reports', href: '/reports', icon: 'flag', count: rep.open },
         { label: 'Review link bursts', href: '/review-links', icon: 'link', count: bursts },
         { label: 'Fraud signals', href: '/clusters', icon: 'shield', count: clusters.filter((x) => x.state === 'look').length },

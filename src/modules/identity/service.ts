@@ -200,6 +200,11 @@ export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer
   if (!found) return null;
   const { session, user } = found;
   const idle = now.getTime() - session.lastSeenAt.getTime();
+  // A ban ends every session in the same transaction; this only stops one that slipped through.
+  if (user.state === 'banned') {
+    await repo.revokeSessionById(deps.db, user.id, session.id, now);
+    return null;
+  }
   if ((user.idleMinutes && idle > user.idleMinutes * MIN) || (user.sessionDays && now.getTime() - session.createdAt.getTime() > user.sessionDays * DAY)) {
     await repo.revokeSessionById(deps.db, user.id, session.id, now);
     return null;
@@ -335,7 +340,7 @@ export async function clearSecondStep(tx: Deps['db'], userId: string, now: Date,
  * Cancels a waiting change of email inside a bigger change: securing the account or locking it. Someone who got in for a
  * moment could have asked for one, and it must not finish after the owner took the account back.
  */
-export async function dropOpenEmailChange(tx: Deps['db'], userId: string, now: Date, why: 'secured' | 'locked' | 'link' | 'account', actor: { id: string | null; kind: 'user' | 'staff' | 'system' }): Promise<boolean> {
+export async function dropOpenEmailChange(tx: Deps['db'], userId: string, now: Date, why: 'secured' | 'locked' | 'banned' | 'link' | 'account', actor: { id: string | null; kind: 'user' | 'staff' | 'system' }): Promise<boolean> {
   const open = await repo.findOpenEmailChange(tx, userId);
   if (!open || !(await repo.endEmailChange(tx, open.id, 'cancelled', now))) return false;
   await audit(tx, { actorId: actor.id, actorKind: actor.kind, action: 'email.change_cancelled', target: `user:${userId}`, detail: { why } }, now);
@@ -648,6 +653,10 @@ const HISTORY: Record<string, string> = {
   'account.unlocked': 'The NaiView Trust team unlocked the account',
   'account.appealed': 'Appealed the lock',
   'account.appeal_decided': 'The NaiView Trust team decided the appeal',
+  'account.banned': 'The NaiView Trust team banned the account',
+  'account.ban_appealed': 'Appealed the ban',
+  'account.ban_lifted': 'The NaiView Trust team lifted the ban',
+  'account.ban_appeal_decided': 'The NaiView Trust team decided the appeal against the ban',
   'password.added': 'Added a password',
   'password.changed': 'Changed the password',
   'password.reset': 'Chose a new password from an email link',
