@@ -16,6 +16,7 @@ import * as repo from './repo';
 import { fixEmailHandlers } from './fix-mail';
 import { reviewMailHandlers } from './review-mail';
 import { weeklyHandlers } from './weekly';
+import { changeMailHandlers } from './change-mail';
 import { teamEmailHandlers } from './team';
 
 export type ClaimResult =
@@ -193,6 +194,7 @@ export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, 
   ...fixEmailHandlers,
   ...reviewMailHandlers,
   ...weeklyHandlers,
+  ...changeMailHandlers,
 };
 
 

@@ -288,6 +288,8 @@ export interface DetailsValues {
 export function ListingDetailsPage(props: {
   listing: ListingRow;
   categoryName: string;
+  /** A name or category change waiting for the desk, and whether this person may ask for one. */
+  change: { open: string | null; canAsk: boolean };
   values: DetailsValues;
   /** The `updatedAt` this form was drawn from, so a save over someone else's is caught. */
   version: number;
@@ -325,7 +327,18 @@ export function ListingDetailsPage(props: {
         <p>
           <span>Website</span> <strong>{l.websiteDomain}</strong>
         </p>
-        <p class="small">Our team checks these three, so they can’t be changed here.</p>
+        {props.change.open ? (
+          <p class="small">
+            Our team is checking a request to change the {props.change.open}.{' '}
+            {props.change.canAsk ? <a href={`/business/listings/${l.slug}/change`}>See the request</a> : null}
+          </p>
+        ) : props.change.canAsk ? (
+          <p class="small">
+            Our team checks these three. <a href={`/business/listings/${l.slug}/change`}>Ask to change the name or category</a>
+          </p>
+        ) : (
+          <p class="small">Our team checks these three, so they can’t be changed here.</p>
+        )}
       </section>
       <form method="post" action={`/business/listings/${l.slug}/details`} class="stack stack-lg" novalidate>
         {/* Enter in any field saves: the first submit button in a form is the one Enter presses. */}

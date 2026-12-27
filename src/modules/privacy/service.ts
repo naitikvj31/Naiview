@@ -19,7 +19,7 @@ import { eraseLeadsOf, leadsExport } from '../commerce';
 import { badgesExport, eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, remindersExport, reportsExport, reviewsExport, votesExport } from '../reviews';
 import { forgetInvitee, invitesExport } from '../invites';
 import { forgetShortlist, hiddenSuggestionsExport, shortlistExport } from '../shortlists';
-import { fixesBy, forgetFixer } from '../catalog';
+import { fixesBy, forgetChangeAsker, forgetFixer } from '../catalog';
 import { casesForExport, forgetRequester } from '../support';
 import { forgetUser } from '../trust';
 import { forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
@@ -299,6 +299,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     await forgetVoter(tx, user.id);
     await forgetShortlist(tx, user.id);
     await forgetFixer(tx, user.id);
+    await forgetChangeAsker(tx, user.id);
     await forgetRequester(tx, user.id, now);
     await eraseLeadsOf(tx, user.id, now);
     const teams = await leaveAllTeams(tx, user.id);

@@ -36,6 +36,7 @@ import { seoRoutes } from './seo-routes';
 import { sourceRoutes } from './source-routes';
 import { categoryRoutes } from './category-routes';
 import { fixDeskRoutes } from './fix-routes';
+import { changeDeskRoutes } from './change-routes';
 import { signInRuleRoutes } from './signin-rules';
 import { statusDeskRoutes } from './status-routes';
 import { DECIDERS, decider, shell } from './shell';
@@ -317,6 +318,7 @@ export function deskRoutes() {
   r.route('/', adminRoutes());
   r.route('/', categoryRoutes());
   r.route('/', fixDeskRoutes());
+  r.route('/', changeDeskRoutes());
   r.route('/', statusDeskRoutes());
   r.route('/', linkBurstRoutes());
   r.route('/', grievanceRoutes());

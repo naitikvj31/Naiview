@@ -11,7 +11,7 @@ import { sweepTrust } from './modules/trust';
 import { listingById, sweepDeclinedDrafts } from './modules/catalog';
 import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
 import { deskRoutes } from './modules/desk';
-import { discoveryRoutes, refreshListingStats, sweepTrustMaps } from './modules/discovery';
+import { discoveryRoutes, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
 import { emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
@@ -48,6 +48,12 @@ export function createEventBus(): EventBus {
   const purgeCategory = async (deps: Deps, p: Record<string, unknown>) => {
     if (typeof p.categoryId === 'string') await deps.edge.purge([EDGE_TAG.category(p.categoryId), EDGE_TAG.lists]);
   };
+  // A product moved to another category leaves the old one's ranks and pages; listing.changed purges the new one's.
+  const moved = async (deps: Deps, p: Record<string, unknown>) => {
+    if (typeof p.listingId !== 'string' || typeof p.from !== 'string') return;
+    await rerankMoved(deps, p.listingId, p.from);
+    await deps.edge.purge([EDGE_TAG.category(p.from)]);
+  };
   const bus = new EventBus()
     .on('review.published', refresh)
     .on('review.status_changed', refresh)
@@ -62,7 +68,8 @@ export function createEventBus(): EventBus {
     .on('review.erased', purge)
     .on('listing.changed', purge)
     .on('profile.changed', purgeAuthor)
-    .on('category.changed', purgeCategory);
+    .on('category.changed', purgeCategory)
+    .on('listing.moved', moved);
   // Emails go last, after the page data they may link to is up to date.
   for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);

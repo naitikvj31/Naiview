@@ -1,7 +1,7 @@
 /** Public interface of the catalog module: listings and categories. */
 export type { CategoryRow, ListingBrief, ListingRow, ListingStanding, NeedChange, NeedRow } from './repo';
 export {
-  CATEGORY, type CategoryForm, changedParts, checkCategory, checkListingDetails, checkNeed, checkNewListing, detailsOf, LOGO_COLORS, type ListingDetails, MAX_NEEDS, MAX_PLANS, NEW_LISTING_TYPES, type NewListing, type NewListingInput, TEAM_SIZES,
+  CATEGORY, type CategoryForm, CHANGE, changeAnswer, type ChangeForm, changedParts, checkCategory, checkChange, checkListingDetails, checkNeed, checkNewListing, detailsOf, LOGO_COLORS, type ListingDetails, MAX_NEEDS, MAX_PLANS, NEW_LISTING_TYPES, type NewListing, type NewListingInput, TEAM_SIZES,
 } from './domain';
 export {
   addCategory, addNeed, addPromise, allCategories, changeCategory, allNeeds, categoryById, categoryBySlug, categoryListingIds, changeNeed, deleteNeed, deskListings, firstListings, firstNeeds,
@@ -10,6 +10,7 @@ export {
   declineDraft, draftsWaiting, insertDraft, listedAt, listingNamed, publishDraft, requestOf, requestsBy, sweepDeclinedDrafts,
 } from './repo';
 export { MAX_PROMISES, type PricingPlan } from './tables';
+export { applyChange, askChange, changeById, type ChangeRow, changesOf, changesToDecide, changesToDecideCount, decideChange, forgetChangeAsker } from './changes';
 export {
   addFix, answerFix, checkedNotes, checkFix, clearCheckedNotes, decideFix, FIX, FIX_FIELD_LABEL, FIX_FIELDS, type FixForm, type FixRow, fixById, fixByRef, fixesBy,
   fixesToCheck, fixesToCheckCount, forgetFixer, isFixRef, openFixesFor,

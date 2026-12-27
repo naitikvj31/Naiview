@@ -104,6 +104,46 @@ export function checkNewListing(f: NewListingInput, categoryIds: Set<string>): {
   return { ok: true, value: { name, company, domain, categoryId: f.category, type, tagline } };
 }
 
+// ---- A business asking to rename its product or move it to another category (G13) ----
+
+export const CHANGE = { reasonMin: 20, reasonMax: 300, answerMin: 10, answerMax: 300, perDay: 3 } as const;
+
+export interface ChangeForm {
+  what: string;
+  name: string;
+  category: string;
+  reason: string;
+}
+
+export type ChangeInput = { what: 'name'; name: string; reason: string } | { what: 'category'; categoryId: string; reason: string };
+
+/** Each form on the page has its own reason box, so its errors land next to the right one. */
+export function checkChange(f: ChangeForm, now: { name: string; categoryId: string }, categoryIds: Set<string>): { ok: true; value: ChangeInput } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const what = f.what === 'category' ? 'category' : 'name';
+  const reason = tidyText(f.reason);
+  const r = charCount(reason);
+  if (r < CHANGE.reasonMin || r > CHANGE.reasonMax) errors.push({ field: `${what}-reason`, message: `Say why in ${CHANGE.reasonMin} to ${CHANGE.reasonMax} characters.` });
+  if (what === 'name') {
+    const name = oneLine(f.name);
+    const n = charCount(name);
+    if (n < 2 || n > 60) errors.push({ field: 'name', message: 'Use 2 to 60 characters.' });
+    else if (hasContact(name) || !needSlug(name)) errors.push({ field: 'name', message: 'Use the product’s name, in letters or numbers.' });
+    else if (name === now.name) errors.push({ field: 'name', message: 'That’s its name now.' });
+    return errors.length ? { ok: false, errors } : { ok: true, value: { what, name, reason } };
+  }
+  if (!categoryIds.has(f.category)) errors.push({ field: 'category', message: 'Choose a category.' });
+  else if (f.category === now.categoryId) errors.push({ field: 'category', message: 'It’s in that category now.' });
+  return errors.length ? { ok: false, errors } : { ok: true, value: { what, categoryId: f.category, reason } };
+}
+
+/** The desk's reason for saying no, as it reads after "because" in the email; null when it's too short or long. */
+export function changeAnswer(s: string): string | null {
+  const a = oneLine(s).replace(/^because\s+/i, '').replace(/[.\s]+$/, '');
+  const n = charCount(a);
+  return n < CHANGE.answerMin || n > CHANGE.answerMax ? null : a;
+}
+
 // ---- What a business writes on its own listing ----
 
 export const LOGO_COLORS = ['indigo', 'orange', 'green', 'pink', 'blue', 'violet', 'teal'] as const;

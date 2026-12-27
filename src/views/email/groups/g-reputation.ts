@@ -243,8 +243,8 @@ const G12 = define({
 });
 
 const G13 = define({
-  ...row('G13', 'Listing change reviewed', 'Later', 'The requester', 'A name or category change is approved or refused'),
-  sample: { ...OWNER, what: 'category', from: 'Invoicing', to: 'Accounting', approved: false, reason: 'most of its features and reviews are about invoicing, not full accounting' },
+  ...row('G13', 'Listing change reviewed', 'Now', 'The requester', 'The desk approves or refuses a name or category change'),
+  sample: { ...OWNER, what: 'category', from: 'Invoicing', to: 'Accounting', approved: false, reason: 'most of its features and reviews are about invoicing, not full accounting', path: '/business/listings/ledgerleaf/change', promises: false },
   build: (v, ctx) => ({
     stream: 'business',
     subject: v.approved ? `Your change to ${v.product} is live` : `We can’t change the ${v.what} of ${v.product}`,
@@ -254,10 +254,12 @@ const G13 = define({
       {
         kind: 'p',
         text: v.approved
-          ? md`Hi ${v.firstName}, we changed the ${v.what} of ${v.product} from ${v.from} to ${v.to}. It shows on your page now.`
-          : md`Hi ${v.firstName}, we can’t change the ${v.what} of ${v.product} from ${v.from} to ${v.to}, because ${v.reason}.`,
+          ? md`Hi ${v.firstName}, we changed the ${v.what} of ${v.what === 'name' ? 'your product' : v.product} from ${v.from} to ${v.to}. It shows on your page now.`
+          : md`Hi ${v.firstName}, we can’t change the ${v.what} of ${v.what === 'name' ? 'your product' : v.product} from ${v.from} to ${v.to}, because ${v.reason}.`,
       },
-      ...only(!v.approved, { kind: 'small', text: md`You can ask again with more detail from ${link('your page settings', at(ctx.siteUrl, '/business/listings'))}.` }),
+      ...only(v.approved && v.what === 'name', { kind: 'small', text: 'Its web address stays the same, so links to it keep working.' }),
+      ...only(v.approved && v.what === 'category' && v.promises, { kind: 'small', text: 'Promises belong to a category’s needs, so make yours again for the new one.' }),
+      ...only(!v.approved, { kind: 'small', text: md`You can ask again with more detail from ${link('your page settings', at(ctx.siteUrl, v.path))}.` }),
     ],
   }),
 });

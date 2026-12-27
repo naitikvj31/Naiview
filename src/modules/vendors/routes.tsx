@@ -8,13 +8,14 @@ import { formatDate } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, Icon, LinkButton, LogoTile } from '../../views/ui';
-import { categoryById, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, MAX_PLANS, openFixesFor, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
+import { allCategories, categoryById, changesOf, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, MAX_PLANS, openFixesFor, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
 import { businessGraceEnds, requireViewer, takeFlash, twoStepSince } from '../identity';
 import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesFor, replyCounts, replyRateFor, REPLY_MAX, ReportPage, ReportSentPage, reportOf, reviewPulse, saveReply, STATUS_LABEL, statusCounts, VENDOR_REASONS } from '../reviews';
 import { healthOf } from './dashboard';
 import { type Buyers, type DashboardData, HealthCard, KpiTiles, NeedsYou, WeeklyReviews } from './dashboard-views';
 import type { Db } from '../../platform/db/client';
-import { canEditListing } from './domain';
+import { canEditListing, canManageTeam } from './domain';
+import { changeLine, changeRoutes, decisionLine } from './change-routes';
 import { fixRoutes } from './fixes';
 import { draftNote, newListingRoutes } from './new-listing';
 import { stepFirst } from './step-up';
@@ -27,6 +28,8 @@ import * as svc from './service';
 import { type DetailsValues, ForBusinessesPage, type InboxTab, ListingDetailsPage, type PlanValues, ReviewsInboxPage } from './views';
 
 const META = { robots: 'noindex, nofollow' as const, area: 'business' as const };
+/** A name or category decision stays on the dashboard this long. */
+const CHANGE_NEWS_DAYS = 14;
 
 /** Business pages note the team's network, so a review of the business's own product from it gets a person's look. */
 const noteTeamNetwork: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -60,6 +63,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
   teamRoutes(r);
   securityRoutes(r);
   fixRoutes(r);
+  changeRoutes(r);
 
   // Public and cacheable, so it lives apart from /business, which is private to each signed-in person.
   r.get('/for-businesses', (c) => {
@@ -311,14 +315,18 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
     const role = await svc.roleFor(deps, c.var.viewer!.id, l);
     if (!role) return notFound(c);
     const now = deps.now();
-    const [allCounts, replies, pulse, replyRate, buyers, fixes] = await Promise.all([
+    const [allCounts, replies, pulse, replyRate, buyers, fixes, changes] = await Promise.all([
       statusCounts(deps.db, [l.id]),
       replyCounts(deps.db, l.id),
       reviewPulse(deps.db, l.id, now),
       replyRateFor(deps, l),
       feeds.buyers ? feeds.buyers(deps.db, l.id, now) : Promise.resolve(null),
       openFixesFor(deps.db, [l.id]),
+      changesOf(deps.db, l.id),
     ]);
+    const recent = changes.last?.decidedAt && now.getTime() - changes.last.decidedAt.getTime() < CHANGE_NEWS_DAYS * 86_400_000 ? changes.last : null;
+    const cats = changes.open || recent ? await allCategories(deps.db) : [];
+    const changeHref = canManageTeam(role) ? `/business/listings/${l.slug}/change` : null;
     const counts = allCounts[l.id] ?? {};
     const d: DashboardData = { pulse, replyRate, waiting: replies.needs, buyers, fixes: fixes.length, health: healthOf(pulse, replyRate, l, now), now };
     return render(
@@ -344,6 +352,15 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
             </LinkButton>
           </div>
         </div>
+        {changes.open ? (
+          <Alert tone="info">
+            Our team is checking a request to change the {changeLine(changes.open, cats)}. {changeHref ? <a href={changeHref}>See the request</a> : null}
+          </Alert>
+        ) : recent ? (
+          <Alert tone={recent.status === 'approved' ? 'ok' : 'warn'}>
+            {decisionLine(recent, cats)} {changeHref && recent.status === 'refused' ? <a href={changeHref}>Ask again</a> : null}
+          </Alert>
+        ) : null}
         <KpiTiles d={d} />
         <div class="two-col">
           <div class="main">
@@ -494,13 +511,16 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
   }
 
   async function detailsPage(c: Ctx, l: ListingRow, values: DetailsValues, extra: { errors?: FieldError[]; flash?: { tone: 'ok' | 'warn'; text: string } } = {}, status: 200 | 409 | 422 = 200) {
-    const cat = await categoryById(c.var.deps.db, l.primaryCategoryId);
+    const db = c.var.deps.db;
+    const [cat, changes, role] = await Promise.all([categoryById(db, l.primaryCategoryId), changesOf(db, l.id), svc.roleFor(c.var.deps, c.var.viewer!.id, l)]);
+    const change = { open: changes.open ? changeLine(changes.open, await allCategories(db)) : null, canAsk: canManageTeam(role) };
     return render(
       c,
       { ...META, title: `${l.name} details | NaiView` },
       <ListingDetailsPage
         listing={l}
         categoryName={cat?.name ?? ''}
+        change={change}
         values={values}
         version={l.updatedAt.getTime()}
         csrf={csrfToken(c)}
