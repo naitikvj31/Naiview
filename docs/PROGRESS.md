@@ -805,6 +805,7 @@ Sources of truth:
 - [x] Team emails: the quarter's access review (K05) and a finished offboarding (K10), 2026-12-27.
   - The first housekeeping run of each quarter emails every admin how many other people still need their access confirmed, with the due date and a button to the Team page. It waits until there is an admin and one more person, and each quarter is asked once (`staff.review_notices`).
   - When an admin removes the access of someone who had joined, every admin gets K10: who removed whose access, and what was done (signed out everywhere, passkeys deleted, past actions kept in the audit log). The person removed gets nothing.
+  - Checks for C10 to K10 together: 1,238 tests (124 files), 632 browser tests (320 desktop, 312 phone), Selenium Firefox 556 and Chrome 681, Lighthouse 22 of 22 at 100 with the product page at 209.4 KB and script 16.3 KB. Worker 954.4 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
