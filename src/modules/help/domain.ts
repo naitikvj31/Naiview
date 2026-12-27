@@ -92,12 +92,12 @@ export const ARTICLES: Article[] = [
     title: 'Appeal a decision about your review',
     kw: 'removed rejected unfair disagree appeal',
     steps: [
-      'The email about the decision says why we made it.',
+      'The email about the decision says why we made it. Open the review from My reviews and choose Ask us to look again.',
       'You can appeal once, within 30 days.',
       'Someone who wasn’t part of the first decision answers within 5 working days.',
     ],
-    go: { href: '/appeals/new', label: 'Start an appeal' },
-    updated: '2026-12-23',
+    go: { href: '/account/reviews', label: 'My reviews' },
+    updated: '2026-12-28',
   },
   {
     slug: 'download-or-delete-your-data',

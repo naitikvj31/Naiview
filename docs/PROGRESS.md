@@ -856,6 +856,8 @@ Sources of truth:
 - [x] Every link in a sent email goes to a real page, 2026-12-28.
   - A new test renders each email that real actions or the desk send and matches every site link against the site's own routes, so a link to a page that doesn't exist fails the build.
   - It found B10 (privacy request answered) sending people to /grievance; the page is /trust/grievance. Fixed, along with two sample links that didn't have the shape of real ones (A02, B21). Tests: test/routes/email-links.test.ts.
+- [x] Signed-in pages crawled for broken links, 2026-12-28.
+  - A crawl of 900 pages as a business owner and as a member found one dead end: the help article on appeals sent people to /appeals/new without a decision, a 404. It now points to My reviews, where each decision has Ask us to look again. The help test now opens every article's button signed in too, which would have caught it. Tests: test/routes/help.test.ts.
 
 ## Module wiring plan (no import cycles)
 
