@@ -61,11 +61,11 @@ export async function dropPendingSignIn(c: Ctx, id: string): Promise<boolean> {
 const where = (c: Ctx): Where => ({ userAgent: c.req.header('user-agent') ?? '', country: clientNetwork(c).country });
 
 /**
- * Why the second step is asked: one change that counts it once (section 58), or `recent`, a business change that
- * needs one given in the last 12 hours.
+ * Why the second step is asked: one change that counts it once (section 58); `recent`, a business change that needs
+ * one given in the last 12 hours; or `email`, a new sign-in email, which needs one given in the last 10 minutes.
  */
-type Act = 'off' | 'codes' | 'recent' | `passkey:${string}`;
-export const readAct = (v: unknown): Act | null => (typeof v === 'string' && /^(off|codes|recent|passkey:[0-9a-f-]{36})$/.test(v) ? (v as Act) : null);
+type Act = 'off' | 'codes' | 'recent' | 'email' | `passkey:${string}`;
+export const readAct = (v: unknown): Act | null => (typeof v === 'string' && /^(off|codes|recent|email|passkey:[0-9a-f-]{36})$/.test(v) ? (v as Act) : null);
 const DAY = 86_400_000;
 
 /**
@@ -93,6 +93,7 @@ export async function doAct(c: Ctx, act: Act, next: string): Promise<string> {
   const deps = c.var.deps;
   const viewer = c.var.viewer!;
   if (act === 'recent') return next;
+  if (act === 'email') return '/account/email';
   if (act === 'off') return (await turnOff(deps, viewer, where(c))) ? '/account/two-step?done=off' : '/account/two-step';
   if (act === 'codes') return (await startNewCodes(deps, viewer)) ? '/account/two-step/codes' : '/account/two-step';
   const view = await twoStepView(deps, viewer.id);
@@ -172,7 +173,7 @@ export function twoStepRoutes() {
 
   const checkPage = async (c: Ctx, act: Act, next: string, error?: string) => {
     const view = await twoStepView(c.var.deps, c.var.viewer!.id);
-    if (!view.on || !view.method) return c.redirect(act.startsWith('passkey:') ? '/account#passkeys' : '/account/two-step', 303);
+    if (!view.on || !view.method) return c.redirect(act === 'email' ? '/account/email' : act.startsWith('passkey:') ? '/account#passkeys' : '/account/two-step', 303);
     return render(
       c,
       { ...META, title: 'Confirm it’s you | NaiView', passkeys: view.passkeys > 0 },

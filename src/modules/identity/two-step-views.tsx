@@ -235,13 +235,21 @@ export function SecondStepPage(props: { method: TwoStepMethod; passkeys: number;
   );
 }
 
-const ACT_TEXT: Record<string, string> = { off: 'turn off two-step sign-in', codes: 'make new backup codes', passkey: 'remove this passkey', recent: 'make this change' };
+const ACT_TEXT: Record<string, string> = {
+  off: 'turn off two-step sign-in',
+  codes: 'make new backup codes',
+  passkey: 'remove this passkey',
+  recent: 'make this change',
+  email: 'change your sign-in email',
+};
+const LASTS: Record<string, string> = { recent: `It lasts ${TWO_STEP.businessHours} hours on this device.`, email: `It lasts ${TWO_STEP.changeMinutes} minutes.` };
+const BACK: Record<string, string> = { passkey: '/account#passkeys', email: '/account#email' };
 
 /** Confirm it's you with the second step, just before one change such as turning it off (section 58). */
 export function CheckPage(props: { method: TwoStepMethod; passkeys: number; act: string; next: string; error?: string; csrf: string }) {
   const kind = props.act.split(':')[0]!;
-  const back = kind === 'recent' ? props.next : kind === 'passkey' ? '/account#passkeys' : '/account/two-step';
-  const lasts = kind === 'recent' ? `It lasts ${TWO_STEP.businessHours} hours on this device.` : 'It counts for this one change.';
+  const back = kind === 'recent' ? props.next : (BACK[kind] ?? '/account/two-step');
+  const lasts = LASTS[kind] ?? 'It counts for this one change.';
   return (
     <Page title="Confirm it’s you" sub={`Give your second step to ${ACT_TEXT[kind]}. ${lasts}`}>
       <Card class="stack stack-md">

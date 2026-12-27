@@ -21,8 +21,10 @@ export const TWO_STEP = {
   /** How long a sign-in waits for its second step, and how many tries it gets. */
   pendingMin: 10,
   pendingTries: 10,
-  /** A change such as turning it off needs a second step this recent (section 58: “this one change”). */
+  /** “Don’t ask again on this browser” lasts this long. */
   rememberDays: 90,
+  /** With it on, a new sign-in email needs a second step given this recently (section 58). */
+  changeMinutes: 10,
   /** A business's team changes and removal requests need a second step given within this (J08). */
   businessHours: 12,
   /** Days a business team member has, from joining, to turn it on before those changes need it. */

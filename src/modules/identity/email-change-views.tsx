@@ -6,7 +6,7 @@ import { EMAIL_CHANGE } from './email-change';
 
 const WAIT = `${EMAIL_CHANGE.waitHours} hours`;
 
-export function EmailChangePage(props: { current: string; pending: { newMasked: string; dueAt: Date } | null; email?: string; error?: string; csrf: string }) {
+export function EmailChangePage(props: { current: string; pending: { newMasked: string; dueAt: Date } | null; twoStep: boolean; email?: string; error?: string; csrf: string }) {
   return (
     <div class="wrap wrap-narrow">
       <Crumbs items={[{ name: 'Your account', href: '/account' }, { name: 'Email' }]} />
@@ -44,6 +44,7 @@ export function EmailChangePage(props: { current: string; pending: { newMasked: 
       <Card>
         <h2 class="h2">How the move works</h2>
         <ol class="steps-list">
+          {props.twoStep ? <li>You give your second step, because two-step sign-in is on.</li> : null}
           <li>We send a code to the new address, to prove it’s yours.</li>
           <li>
             The move waits {WAIT}, or {EMAIL_CHANGE.newDeviceWaitHours} if this browser signed in to your account for the first time. We email your current

@@ -118,12 +118,12 @@ export const ARTICLES: Article[] = [
     title: 'Change the email you sign in with',
     kw: 'new job work address move account',
     steps: [
-      'Open Your account, then Email, and enter the new address. We send it a code.',
+      'Open Your account, then Email, and enter the new address. We send it a code. With two-step sign-in on, you give your second step first.',
       'After the code, the move waits 72 hours, or 96 from a browser new to your account. Your current address gets a link to cancel it.',
       'Then every device is signed out. Sign in with the new address: your reviews, badges and shortlist stay.',
     ],
     go: { href: '/account/email', label: 'Change your email' },
-    updated: '2026-12-23',
+    updated: '2026-12-27',
   },
   {
     slug: 'is-this-really-naiview',

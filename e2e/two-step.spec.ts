@@ -76,6 +76,12 @@ test('two-step sign-in: set up, second step on a new browser, new codes, then of
   await page.getByRole('button', { name: 'Use the new codes' }).click();
   await expect(page.getByRole('status')).toHaveText('Your new backup codes are saved. The old ones no longer work.');
 
+  // A new sign-in email needs a second step from the last 10 minutes; the backup code just given counts.
+  await page.goto('/account/email');
+  await expect(page.locator('ol.steps-list li').first()).toHaveText('You give your second step, because two-step sign-in is on.');
+  await checkPage(page);
+  await page.goto('/account/two-step');
+
   // Turning it off asks again, for that one change.
   await page.getByRole('link', { name: 'Turn off two-step sign-in' }).click();
   await expect(page.locator('.sub')).toHaveText('Give your second step to turn off two-step sign-in. It counts for this one change.');

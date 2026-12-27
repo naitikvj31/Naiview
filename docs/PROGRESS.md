@@ -845,6 +845,8 @@ Sources of truth:
 - [x] Invite limit emails (G25, G26), 2026-12-27.
   - The Free plan's 50 review invites a month already stopped sends at the limit. Now the owners get G25 when a send reaches 80% and G26 when it uses the last one, each once a month (a file that jumps past both sends only G26). Test sends don't count.
   - The note is written in the send's transaction, so two clicks can't send it twice. Last month's notes go in housekeeping. The plans page now says Free has 50 invites a month, and the button opens it. Migration 0077. Tests: test/routes/invite-usage.test.ts (4).
+- [x] A new sign-in email needs the second step (section 58), 2026-12-27.
+  - With two-step sign-in on, the email page and its form both ask for a passkey, an app code or a backup code given in the last 10 minutes, so a stolen session can't move the account with only a code sent to an address it chose. A move already waiting can still be cancelled without it. The page and the help article say so. Tests: test/routes/two-step.test.ts (1 new), e2e/two-step.spec.ts.
 
 ## Module wiring plan (no import cycles)
 

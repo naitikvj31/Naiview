@@ -9,6 +9,8 @@ import * as ec from './email-change';
 import { EmailCancelDone, EmailCancelEnded, EmailCancelPage, EmailChangePage } from './email-change-views';
 import { forgetSession, requireViewer, setFlash } from './routes';
 import { confirmationView, resendConfirmation } from './service';
+import { steppedWithin, twoStepSince } from './two-step';
+import { TWO_STEP } from './two-step-domain';
 import { ConfirmPage } from './views';
 
 const isId = (v: string) => /^[0-9a-f-]{36}$/.test(v);
@@ -18,15 +20,25 @@ const PAGE = { title: 'Change your email | NaiView', robots: 'noindex, nofollow'
 export function emailChangeRoutes() {
   const r = new Hono<AppEnv>();
 
+  // With two-step sign-in on, a code to the new address isn't enough: a stolen session would have that too (section 58).
+  const stepNeeded = async (c: Ctx): Promise<{ on: boolean; needed: boolean }> => {
+    const on = !!(await twoStepSince(c.var.deps.db, c.var.viewer!.id));
+    return { on, needed: on && !steppedWithin(c.var.viewer!, c.var.deps.now(), TWO_STEP.changeMinutes) };
+  };
+  const CHECK = '/account/two-step/check?do=email';
+
   const formPage = async (c: Ctx, p: { email?: string; error?: string } = {}, status: 200 | 422 | 429 = 200) => {
     const v = c.var.viewer!;
-    const pending = await ec.pendingEmailChange(c.var.deps, v.id);
-    return render(c, PAGE, <EmailChangePage current={v.emailMasked} pending={pending} csrf={csrfToken(c)} {...p} />, status);
+    const [pending, step] = await Promise.all([ec.pendingEmailChange(c.var.deps, v.id), stepNeeded(c)]);
+    // A move already waiting can still be cancelled without it.
+    if (!pending && step.needed) return c.redirect(CHECK, 303);
+    return render(c, PAGE, <EmailChangePage current={v.emailMasked} pending={pending} twoStep={step.on} csrf={csrfToken(c)} {...p} />, status);
   };
 
   r.get('/account/email', requireViewer(), (c) => formPage(c));
 
   r.post('/account/email', requireViewer(), async (c) => {
+    if ((await stepNeeded(c)).needed) return c.redirect(CHECK, 303);
     const raw = str(await c.req.parseBody(), 'email', 320);
     const started = await ec.startEmailChange(c.var.deps, c.var.viewer!, raw);
     if (started.kind === 'error') return formPage(c, { email: raw, error: started.message }, /codes in the last hour/.test(started.message) ? 429 : 422);

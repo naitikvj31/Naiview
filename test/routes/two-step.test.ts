@@ -237,6 +237,28 @@ describe('signing in on a new browser', () => {
 });
 
 describe('confirming it’s you before one change', () => {
+  it('asks for the second step before a new sign-in email, and it lasts 10 minutes', async () => {
+    env.clock.advance(16 * 60_000);
+    const NEW = 'kavya.nair@ledgerly.example';
+    expect((await kavya.get('/account/email')).headers.get('location')).toBe('/account/two-step/check?do=email');
+    expect(await (await kavya.get('/account/two-step/check?do=email')).text()).toContain('Give your second step to change your sign-in email. It lasts 10 minutes.');
+    // A stolen session can't skip the page: the form's own post asks too, and no code goes out.
+    expect((await kavya.post('/account/email', { email: NEW })).headers.get('location')).toBe('/account/two-step/check?do=email');
+    expect(env.mailer.lastTo(NEW, 'A10')).toBeUndefined();
+
+    tick();
+    expect((await kavya.post('/account/two-step/check', { do: 'email', code: await appCode() })).headers.get('location')).toBe('/account/email');
+    const form = await (await kavya.get('/account/email')).text();
+    expect(form).toContain('You give your second step, because two-step sign-in is on.');
+    env.clock.advance(11 * 60_000);
+    expect((await kavya.post('/account/email', { email: NEW })).headers.get('location')).toBe('/account/two-step/check?do=email');
+
+    tick();
+    expect((await kavya.post('/account/two-step/check', { do: 'email', code: await appCode() })).headers.get('location')).toBe('/account/email');
+    expect((await kavya.post('/account/email', { email: NEW })).headers.get('location')).toMatch(/^\/account\/email\/confirm\/[0-9a-f-]{36}$/);
+    expect(env.mailer.lastTo(NEW, 'A10')).toBeDefined();
+  });
+
   it('asks for the second step to turn it off, then turns it off and emails A18', async () => {
     env.clock.advance(16 * 60_000);
     const page = await kavya.get('/account/two-step/check?do=off');
