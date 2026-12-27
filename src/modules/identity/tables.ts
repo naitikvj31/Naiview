@@ -32,6 +32,8 @@ export const users = identity.table(
     weeklyEmails: boolean('weekly_emails').notNull().default(false),
     /** One reminder about a review saved as a draft (C11). */
     draftEmails: boolean('draft_emails').notNull().default(true),
+    /** An answer to the person's question (C26), and their answer marked as the one that helped (C27). */
+    answerEmails: boolean('answer_emails').notNull().default(true),
     termsAcceptedAt: ts('terms_accepted_at'),
     /** When the person asked us to delete the account, we erase it at this time; null when nothing is waiting. */
     deleteAt: ts('delete_at'),

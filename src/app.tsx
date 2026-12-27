@@ -10,6 +10,7 @@ import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
 import { listingById, sweepDeclinedDrafts } from './modules/catalog';
 import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
+import { communityHandlers, communityRoutes } from './modules/community';
 import { deskHandlers, deskRoutes } from './modules/desk';
 import { discoveryRoutes, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
 import { emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
@@ -26,7 +27,7 @@ import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPr
 import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
 import { accessGate, askAccessReview, staffHandlers, staffRoutes, sweepStaff } from './modules/staff';
-import { businessRoleOf, checkDomains, endSanctions, insiderOf, sendWeeklies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
+import { businessRoleOf, canEditListing, checkDomains, endSanctions, insiderOf, roleFor, sendWeeklies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
@@ -80,7 +81,7 @@ export function createEventBus(): EventBus {
     .on('category.changed', purgeCategory)
     .on('listing.moved', listingMoved);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, deskHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, deskHandlers, communityHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -280,6 +281,8 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', privacyRoutes());
   app.route('/', recoveryRoutes());
   app.route('/', reviewRoutes({ teams: insiderOf, invites: waitingFor }));
+  // Owners, admins and editors answer questions for their business, as they reply to reviews.
+  app.route('/', communityRoutes({ teams: insiderOf, speaksFor: async (d, userId, listing) => canEditListing(await roleFor(d, userId, listing)) }));
   app.route('/', vendorRoutes({ buyers: buyerActivity }));
   app.route('/', commerceRoutes());
   app.route('/', invitesRoutes());

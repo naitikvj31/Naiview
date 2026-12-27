@@ -872,6 +872,8 @@ export function ProductPage(props: {
   checked?: string[];
   /** A consumer alert from a business sanction (G18), while it lasts. */
   alert?: string;
+  /** Live questions about it. */
+  questions?: number;
 }) {
   const l = props.listing;
   const s = props.stats;
@@ -971,6 +973,7 @@ export function ProductPage(props: {
         <a href="#ratings" class="on">
           Reviews ({num(count)})
         </a>
+        {props.questions || isListed(l) ? <a href={`/products/${l.slug}/questions`}>Questions ({num(props.questions ?? 0)})</a> : null}
         {plans.length ? <a href="#pricing">Pricing</a> : null}
         {attrs.features?.length ? <a href="#features">Features</a> : null}
         <a href={`/products/${l.slug}/alternatives`}>Alternatives</a>

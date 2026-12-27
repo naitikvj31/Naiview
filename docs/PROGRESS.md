@@ -858,6 +858,12 @@ Sources of truth:
   - It found B10 (privacy request answered) sending people to /grievance; the page is /trust/grievance. Fixed, along with two sample links that didn't have the shape of real ones (A02, B21). Tests: test/routes/email-links.test.ts.
 - [x] Signed-in pages crawled for broken links, 2026-12-28.
   - A crawl of 900 pages as a business owner and as a member found one dead end: the help article on appeals sent people to /appeals/new without a decision, a 404. It now points to My reviews, where each decision has Ask us to look again. The help test now opens every article's button signed in too, which would have caught it. Tests: test/routes/help.test.ts.
+- [x] Questions and answers on product pages (C26, C27, C28), 2026-12-28.
+  - A product page has a "Questions (n)" tab. Signed-in members ask (15 to 200 characters, optional details) and answer (20 to 2,000). The server refuses contact details and mostly-capital text, as the review form does, and limits each person to 5 questions and 20 answers in any 24 hours. One answer per person per question; the asker can't answer their own.
+  - Owners, admins and editors answer for their business, marked "Answer from {company}". Other team members and people with the company's email domain can't ask or answer. An answer from someone with a live review is marked "Reviewed {product}".
+  - The asker marks the answer that helped; it moves to the top. C26 tells the asker about a new answer, at most once a day per question. C27 tells the writer the first time their answer gets the mark. Both stop from the email's link or the account page.
+  - Anyone signed in can report a post once (10 reports a day). The desk's "Questions and answers" page lists reported posts; a moderator keeps one up or removes it with a rule and a note. C28 tells the writer why, who decided, the rule and a reference to quote to the Grievance Officer. Removing a question takes its answers down.
+  - A question page is indexed once it has an answer, with QAPage structured data, and joins a questions sitemap. The data download and account deletion cover questions, answers and reports. Tests: test/routes/questions.test.ts, e2e/questions.spec.ts.
 
 ## Module wiring plan (no import cycles)
 

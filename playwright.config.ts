@@ -44,6 +44,7 @@ const STAFF = [
   ['bharat', 'Bharat Kulkarni', 'trust_lead'],
   ['ritu', 'Ritu Saxena', 'admin'],
   ['yash', 'Yash Verma', 'moderator'],
+  ['qasim', 'Qasim Ali', 'moderator'],
   ['gauri', 'Gauri Nath', 'support'],
   ['leela', 'Leela Pillai', 'trust_lead'],
   ['vivek', 'Vivek Menon', 'admin'],
