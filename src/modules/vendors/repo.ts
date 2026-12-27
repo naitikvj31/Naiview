@@ -1,7 +1,7 @@
 /** Vendors' database access. Only this module touches the vendors schema. */
-import { and, eq, inArray, min } from 'drizzle-orm';
+import { and, eq, inArray, min, or } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { vendorMembers, vendors } from './tables';
+import { teamHandovers, vendorMembers, vendors } from './tables';
 
 export type VendorRow = typeof vendors.$inferSelect;
 export type MemberRow = typeof vendorMembers.$inferSelect;
@@ -78,6 +78,7 @@ export async function hasActiveOwner(db: Db, vendorId: string): Promise<boolean>
 
 /** Erasing an account: the person leaves every business team. The businesses and their pages stay. */
 export async function leaveAllTeams(db: Db, userId: string): Promise<number> {
+  await db.delete(teamHandovers).where(or(eq(teamHandovers.fromUser, userId), eq(teamHandovers.toUser, userId)));
   const gone = await db.delete(vendorMembers).where(eq(vendorMembers.userId, userId)).returning({ v: vendorMembers.vendorId });
   return gone.length;
 }

@@ -67,6 +67,29 @@ export const teamInvites = vendorSchema.table(
   ],
 );
 
+/**
+ * An owner's offer to make an admin the owner (F11): 7 days, used once, and only by that person. Only the token's hash
+ * is kept; the row goes 30 days after the offer ends.
+ */
+export const teamHandovers = vendorSchema.table(
+  'team_handovers',
+  {
+    id: uuid('id').primaryKey(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    fromUser: uuid('from_user').notNull(),
+    toUser: uuid('to_user').notNull(),
+    createdAt: ts('created_at').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+    cancelledAt: ts('cancelled_at'),
+  },
+  // One offer at a time per business.
+  (t) => [uniqueIndex('team_handovers_open_uq').on(t.vendorId).where(sql`${t.usedAt} is null and ${t.cancelledAt} is null`)],
+);
+
 /** Domains a business proved with a DNS record after claiming (Y04). The one it claimed with stays on vendors. */
 export const vendorDomains = vendorSchema.table(
   'vendor_domains',

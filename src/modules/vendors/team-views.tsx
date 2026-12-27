@@ -1,9 +1,9 @@
-/** Screen S11, team part: the business's people, invites and join requests, one person's page, and the invite link. */
+/** Screen S11, team part: the business's people, invites and join requests, one person's page, the invite and handover links. */
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMoment } from '../../platform/text';
 import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, LinkButton, RadioList, SelectField, TextField } from '../../views/ui';
 import { GIVEN_ROLES, type GivenRole, ROLE_HELP, ROLE_NAMES, ROLE_TABLE, TEAM, type TeamInviteForm, type VendorRole } from './domain';
-import type { InviteLanding, TeamView } from './team';
+import type { HandoverLanding, InviteLanding, TeamView } from './team';
 
 const ROLE_OPTIONS: [string, string][] = GIVEN_ROLES.map((r) => [r, ROLE_NAMES[r]]);
 const ROLE_CHOICES: [string, string][] = GIVEN_ROLES.map((r) => [r, `${ROLE_NAMES[r]}: ${ROLE_HELP[r].toLowerCase()}`]);
@@ -38,6 +38,7 @@ function RoleTable() {
 
 export function TeamPage(props: {
   vendor: { id: string; name: string; domain: string };
+  me: { id: string; role: VendorRole };
   canManage: boolean;
   view: TeamView;
   form: TeamInviteForm;
@@ -48,6 +49,7 @@ export function TeamPage(props: {
 }) {
   const { vendor: v, view, form: f, errors: e } = props;
   const base = `/business/team/${v.id}`;
+  const h = view.handover;
   return (
     <div class="wrap">
       <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: 'Team' }]} />
@@ -69,6 +71,24 @@ export function TeamPage(props: {
         <Alert tone="bad" role="alert">
           {props.refused}
         </Alert>
+      ) : null}
+      {h ? (
+        <Card label="Handover waiting">
+          <h2 class="h2">Handover waiting</h2>
+          <p class="p">
+            {h.to === props.me.id
+              ? `${h.fromName} offered you ownership of ${v.name}. Open the link in your email to accept it by ${formatDate(h.expiresAt)}.`
+              : `${h.toName} becomes the owner of ${v.name} if they accept by ${formatDate(h.expiresAt)}. Nothing changes until then.`}
+          </p>
+          {props.me.role === 'owner' ? (
+            <form method="post" action={`${base}/offer/cancel`}>
+              <CsrfField token={props.csrf} />
+              <Button size="sm" kind="secondary">
+                Cancel the handover
+              </Button>
+            </form>
+          ) : null}
+        </Card>
       ) : null}
       {props.canManage && view.requests.length ? (
         <Card label="Asking to join">
@@ -258,7 +278,7 @@ export function TeamPersonPage(props: {
           {p.role === 'admin' ? (
             <>
               <p class="p">
-                {p.name} becomes the owner of {v.name}, and you become an admin. Only the owner can hand it over again. We email you a code to confirm.
+                {p.name} becomes the owner of {v.name}, and you become an admin. We email you a code to confirm, then they get a link to accept. Nothing changes until they do.
               </p>
               <form method="post" action={`${base}/people/${p.id}/owner`}>
                 <CsrfField token={props.csrf} />
@@ -340,6 +360,56 @@ export function JoinPage(props: { invite: InviteLanding; signedIn: boolean; forY
               </p>
               <div class="row">
                 <Button>Join {i.business}</Button>
+              </div>
+            </form>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+const OFFER_ENDED: Record<Exclude<HandoverLanding['state'], 'open'>, (o: HandoverLanding) => string> = {
+  used: () => 'This offer was already accepted.',
+  expired: (o) => `This offer ended on ${formatDate(o.expiresAt)}. Ask ${o.fromName} to send a new one.`,
+  cancelled: (o) => `This offer no longer stands. Ask ${o.fromName} if you still need it.`,
+};
+
+/** The admin's page. Accepting takes a press of the button, so a mail scanner opening the link changes nothing. */
+export function HandoverPage(props: { offer: HandoverLanding; signedIn: boolean; forYou: boolean; next: string; csrf: string }) {
+  const o = props.offer;
+  return (
+    <div class="wrap wrap-narrow">
+      <Card>
+        <div class="stack">
+          <h1 class="h1">Become the owner of {o.business}</h1>
+          {o.state !== 'open' ? (
+            <>
+              <Alert tone="warn">{OFFER_ENDED[o.state](o)}</Alert>
+              <LinkButton href="/business">Open your business account</LinkButton>
+            </>
+          ) : !props.signedIn ? (
+            <>
+              <p class="p">
+                {o.fromName} wants to make you the owner of {o.business}. Sign in with your work email to accept. The offer ends on {formatDate(o.expiresAt)}.
+              </p>
+              <LinkButton href={`/signin?as=business&next=${encodeURIComponent(props.next)}`}>Sign in to accept</LinkButton>
+            </>
+          ) : !props.forYou ? (
+            <>
+              <Alert tone="warn">This offer is for someone else on the {o.business} team. Only they can accept it.</Alert>
+              <LinkButton href="/account" kind="secondary">
+                Your account
+              </LinkButton>
+            </>
+          ) : (
+            <form method="post" action={props.next} class="stack">
+              <CsrfField token={props.csrf} />
+              <p class="p">
+                {o.fromName} wants to make you the owner of {o.business}. You’ll run the team and the business pages, and only you can hand it over again. {o.fromName} becomes an admin.
+              </p>
+              <div class="row">
+                <Button>Accept ownership</Button>
               </div>
             </form>
           )}
