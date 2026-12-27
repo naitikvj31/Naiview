@@ -11,8 +11,9 @@ import { isListed, listingById, type ListingRow, listingsByIds } from '../catalo
 import { emailKey, emailKeyOf, recipientOf } from '../identity';
 import { closedAmong, collectionClosedUntil } from '../vendors';
 import { countLive, markInvited } from '../reviews';
-import { checkMessage, type Customer, daytimeIn, fillMessage, INVITE, type Message, MSG, monthOf, randomSample, readCustomers, shownStatus } from './domain';
+import { checkMessage, type Customer, daytimeIn, fillMessage, INVITE, type Message, MSG, randomSample, readCustomers, shownStatus } from './domain';
 import { inviteStop, pauseHandlers } from './pauses';
+import { monthUse, noteUsage, sweepUsageNotices, usageHandlers } from './usage';
 import { attachReview, endShareLinks, shareById, shareHandlers } from './share-service';
 import { inviteBatches, inviteMessages, invitePauses, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
 
@@ -62,15 +63,7 @@ async function withOpenInvite(db: Db, listingId: string, hashes: string[], now: 
   return open;
 }
 
-export async function monthUse(db: Db, vendorId: string, now: Date): Promise<{ used: number; left: number; next: Date }> {
-  const { start, next } = monthOf(now);
-  const [row] = await db
-    .select({ n: count() })
-    .from(reviewLinks)
-    .where(and(eq(reviewLinks.vendorId, vendorId), eq(reviewLinks.test, false), gte(reviewLinks.createdAt, start)));
-  const used = row?.n ?? 0;
-  return { used, left: Math.max(0, INVITE.perMonth - used), next };
-}
+export { monthUse } from './usage';
 
 // ---- Creating links ---------------------------------------------------------------------------------------
 
@@ -153,6 +146,7 @@ async function insertLinks(deps: Deps, o: Owner, people: (Customer & { hash: str
     }
     for (const r of rows) await emit(tx, 'invite.send', { linkId: r.row.id, code: r.sealed, kind: 'E01' }, now);
     await audit(tx, { actorId: o.by, actorKind: 'user', action: 'invites.sent', target: `listing:${o.listing.id}`, detail: { count: rows.length, batchId } }, now);
+    await noteUsage(tx, { vendorId: o.vendorId, listingId: o.listing.id }, now);
   });
   return rows.map((r) => r.row.id);
 }
@@ -640,6 +634,7 @@ async function messageFor(deps: Deps, link: LinkRow, draft: unknown): Promise<Pi
 export const invitesHandlers: Record<string, Handler> = {
   ...pauseHandlers,
   ...shareHandlers,
+  ...usageHandlers,
   'invite.send': async (deps, p) => {
     const [link] = await deps.db.select().from(reviewLinks).where(eq(reviewLinks.id, String(p.linkId))).limit(1);
     if (!link || !link.emailEnc || !link.firstNameEnc || (link.status !== 'open' && !link.test)) return;
@@ -763,5 +758,13 @@ export async function sweepInvites(deps: Deps): Promise<Record<string, number>> 
     .delete(inviteSends)
     .where(lte(inviteSends.at, new Date(now.getTime() - 31 * DAY)))
     .returning({ one: sql<number>`1` });
-  return { invitesEnded: ended.length, invitesReminded: reminded, invitesScrubbed: scrubbed.length, inviteDrafts: drafts.length, inviteSends: sends.length, reviewLinksEnded: await endShareLinks(deps) };
+  return {
+    invitesEnded: ended.length,
+    invitesReminded: reminded,
+    invitesScrubbed: scrubbed.length,
+    inviteDrafts: drafts.length,
+    inviteSends: sends.length,
+    reviewLinksEnded: await endShareLinks(deps),
+    usageNotices: await sweepUsageNotices(db, now),
+  };
 }

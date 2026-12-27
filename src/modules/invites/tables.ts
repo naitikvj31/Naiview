@@ -194,3 +194,16 @@ export const invitePauses = invites.table('pauses', {
   createdBy: uuid('created_by').notNull(),
   createdAt: ts('created_at').notNull(),
 });
+
+/** The month's invite emails a business was sent about its plan: G25 at 80%, G26 at 100%. Once each a month. */
+export const usageNotices = invites.table(
+  'usage_notices',
+  {
+    vendorId: uuid('vendor_id').notNull(),
+    /** Like 2026-12, in UTC, as the month's count is. */
+    month: text('month').notNull(),
+    level: smallint('level').notNull(),
+    sentAt: ts('sent_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.vendorId, t.month, t.level] }), check('usage_notices_level_ck', sql`${t.level} in (80, 100)`)],
+);

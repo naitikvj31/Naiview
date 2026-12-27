@@ -467,7 +467,7 @@ const G24 = define({
 });
 
 const G25 = define({
-  ...row('G25', '80% of your plan used', 'Later', 'Owner', 'Monthly limit'),
+  ...row('G25', '80% of your plan’s invites used', 'Now', 'Owners', 'A send reaches 80% of the month’s review invites, once a month'),
   sample: { ...OWNER, used: 400, limit: 500, reset: '1 Jan 2027' },
   build: (v, ctx) => ({
     stream: 'business',
@@ -476,13 +476,13 @@ const G25 = define({
     blocks: [
       { kind: 'h', text: '80% of your invites used' },
       { kind: 'p', text: md`Hi ${v.firstName}, you’ve sent ${v.used} of the ${v.limit} review invites in your plan this month. At the limit, new invites wait until ${v.reset}. Reviews never pause.` },
-      { kind: 'button', label: 'See plans', href: at(ctx.siteUrl, '/business/billing/plans') },
+      { kind: 'button', label: 'See plans', href: at(ctx.siteUrl, '/for-businesses#plans') },
     ],
   }),
 });
 
 const G26 = define({
-  ...row('G26', 'Invites paused until the 1st', 'Later', 'Owner', '100% used; reviews never pause'),
+  ...row('G26', 'Invites paused until the 1st', 'Now', 'Owners', 'A send uses the last of the month’s review invites; reviews never pause'),
   sample: { ...OWNER, limit: 500, reset: '1 Jan 2027' },
   build: (v, ctx) => ({
     stream: 'business',
@@ -492,7 +492,7 @@ const G26 = define({
       { kind: 'h', text: 'Invites are paused until the 1st' },
       { kind: 'p', text: md`Hi ${v.firstName}, you’ve sent all ${v.limit} review invites in your plan this month, so new ones wait until ${v.reset}.` },
       { kind: 'p', text: 'Customers can still review you on their own, and every review still goes live after our checks.' },
-      { kind: 'button', label: 'See plans', href: at(ctx.siteUrl, '/business/billing/plans') },
+      { kind: 'button', label: 'See plans', href: at(ctx.siteUrl, '/for-businesses#plans') },
     ],
   }),
 });

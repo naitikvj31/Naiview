@@ -6,8 +6,9 @@ import { REPLY_MAX, REPLY_MIN, type ReplyRow, ReviewCard, type ReviewRow } from 
 
 /** Plans and prices decided for launch (blueprint section 22), in USD a month. Only Free is open today. */
 const PLANS: { name: string; usd: number; line: string }[] = [
-  { name: 'Free', usd: 0, line: 'Claim your page, make promises, get badges and see your clicks.' },
-  { name: 'Starter', usd: 200, line: 'Review invites and a review widget for your website.' },
+  // The invites number is INVITE.perMonth; a test keeps the two the same.
+  { name: 'Free', usd: 0, line: 'Claim your page, make promises, get badges, see your clicks and send 50 review invites a month.' },
+  { name: 'Starter', usd: 200, line: 'More review invites and a review widget for your website.' },
   { name: 'Growth', usd: 600, line: 'Demo booking, buyer interest and the API.' },
   { name: 'Scale', usd: 1000, line: 'Many products, single sign-on and priority help.' },
 ];

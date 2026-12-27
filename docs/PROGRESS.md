@@ -842,6 +842,9 @@ Sources of truth:
 - [x] Policy notices (B16, B17, B21), 2026-12-27.
   - Desk /policy-notices, for trust leads and admins: a change to the terms, the privacy notice or the subprocessors is announced at least 30 days ahead, and someone else approves it from Approvals (the database refuses the same person). B16 goes to every active member account and B17 to confirmed followers, 250 per outbox run. /privacy and /terms show the coming change until its date; the page's own text still has to be updated by then.
   - New /trust/subprocessors: who handles data, what's coming, how to object, and an email sign-up confirmed by B21. Emails are stored encrypted, limits are 5 an hour per connection and 3 a day per address, the answer never shows whether an address already follows, stop works in one click, and unconfirmed addresses go after 3 days. Migration 0076. Tests: test/routes/policy-notices.test.ts (12) and e2e/policy-notices.spec.ts on both sizes.
+- [x] Invite limit emails (G25, G26), 2026-12-27.
+  - The Free plan's 50 review invites a month already stopped sends at the limit. Now the owners get G25 when a send reaches 80% and G26 when it uses the last one, each once a month (a file that jumps past both sends only G26). Test sends don't count.
+  - The note is written in the send's transaction, so two clicks can't send it twice. Last month's notes go in housekeeping. The plans page now says Free has 50 invites a month, and the button opens it. Migration 0077. Tests: test/routes/invite-usage.test.ts (4).
 
 ## Module wiring plan (no import cycles)
 
