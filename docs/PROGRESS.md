@@ -847,6 +847,9 @@ Sources of truth:
   - The note is written in the send's transaction, so two clicks can't send it twice. Last month's notes go in housekeeping. The plans page now says Free has 50 invites a month, and the button opens it. Migration 0077. Tests: test/routes/invite-usage.test.ts (4).
 - [x] A new sign-in email needs the second step (section 58), 2026-12-27.
   - With two-step sign-in on, the email page and its form both ask for a passkey, an app code or a backup code given in the last 10 minutes, so a stolen session can't move the account with only a code sent to an address it chose. A move already waiting can still be cancelled without it. The page and the help article say so. Tests: test/routes/two-step.test.ts (1 new), e2e/two-step.spec.ts.
+- [x] Help articles for this week's features, and help page descriptions fixed, 2026-12-27.
+  - New articles: saving a review as a draft, naming a nominee, disputing who owns a page, and hearing about policy and subprocessor changes; the invites article says when owners are emailed about the month's limit. Every number in them is checked against the code.
+  - 14 of the 17 older help pages had a search description under 70 characters (it was the first step alone). The description is now whole sentences from the steps, 70 to 155 characters, and a test checks every article's title and description. Tests: test/unit/help.test.ts.
 
 ## Module wiring plan (no import cycles)
 

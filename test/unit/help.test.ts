@@ -2,10 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_PROMISES } from '../../src/modules/catalog/tables';
 import { VISITS } from '../../src/modules/commerce/domain';
-import { ARTICLES, type Article, checkFeedback, HELP, readingMinutes, searchArticles } from '../../src/modules/help/domain';
+import { ARTICLES, type Article, articleDescription, checkFeedback, HELP, readingMinutes, searchArticles } from '../../src/modules/help/domain';
 import { EMAIL_CHANGE } from '../../src/modules/identity/email-change';
 import { INVITE } from '../../src/modules/invites/domain';
+import { NOTICE } from '../../src/modules/notices/domain';
 import { DELETION, EXPORT } from '../../src/modules/privacy/domain';
+import { DRAFT } from '../../src/modules/reviews/drafts';
+import { DISPUTE } from '../../src/modules/vendors/disputes';
 import { DESK, EDIT_WINDOW_DAYS, EDITS_ALLOWED, REPLY_MAX, REPLY_MIN, REPLY_RATE, REQUEST } from '../../src/modules/reviews/domain';
 import { num } from '../../src/platform/text';
 
@@ -22,6 +25,16 @@ describe('articles match the rules', () => {
     for (const a of ARTICLES) expect(a.slug).toMatch(/^[a-z0-9-]+$/);
   });
 
+  it('gives each page a title and description of the lengths search shows', () => {
+    for (const a of ARTICLES) {
+      expect(`${a.title} | NaiView`.length, a.slug).toBeGreaterThanOrEqual(30);
+      expect(`${a.title} | NaiView`.length, a.slug).toBeLessThanOrEqual(60);
+      expect(articleDescription(a).length, a.slug).toBeGreaterThanOrEqual(70);
+      expect(articleDescription(a).length, a.slug).toBeLessThanOrEqual(155);
+      expect(a.steps.join(' ').startsWith(articleDescription(a)), a.slug).toBe(true);
+    }
+  });
+
   it('uses the real numbers', () => {
     expect(said('why-is-my-review-being-checked')).toContain(`${DESK.dueHours} hours`);
     expect(said('why-is-my-review-being-checked')).toContain(`${DESK.proofDays} days`);
@@ -35,6 +48,11 @@ describe('articles match the rules', () => {
     expect(said('change-your-email')).toContain(`waits ${EMAIL_CHANGE.waitHours} hours, or ${EMAIL_CHANGE.newDeviceWaitHours} from a browser new`);
     expect(said('invite-customers')).toContain(`up to ${num(INVITE.rowsMax)} rows`);
     expect(said('invite-customers')).toContain(`${INVITE.perMonth} invites a month`);
+    expect(said('finish-a-review-later')).toContain(`within ${DRAFT.keepDays} days`);
+    expect(said('finish-a-review-later')).toContain(`once after ${DRAFT.remindDays} days`);
+    expect(said('dispute-who-owns-a-page')).toContain(`within ${DISPUTE.docDays} days`);
+    expect(said('dispute-who-owns-a-page')).toContain(`open ${DISPUTE.perPerson} disputes in 30 days, and wait ${DISPUTE.againDays} days`);
+    expect(said('hear-about-policy-changes')).toContain(`at least ${NOTICE.leadDays} days before`);
     expect(said('invite-customers')).toContain(`at most ${INVITE.perPersonIn30Days} invite emails in 30 days`);
     expect(said('reply-to-reviews')).toContain(`${REPLY_MIN} to ${num(REPLY_MAX)} characters`);
     expect(said('reply-to-reviews')).toContain(`within ${REPLY_RATE.graceDays} days over the last 12 months`);
