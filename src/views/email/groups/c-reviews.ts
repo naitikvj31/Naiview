@@ -343,8 +343,8 @@ const C16 = define({
 });
 
 const C17 = define({
-  ...row('C17', 'Your review was moved', 'Desk', 'Reviewer', 'Moved to the right listing'),
-  sample: { firstName: 'Aarav', from: 'LedgerLeaf Payroll', to: 'LedgerLeaf', reviewPath: '/products/ledgerleaf/reviews#r-R-8F2K', reviewId: 'R-8F2K' },
+  ...row('C17', 'Your review was moved', 'Now', 'Reviewer', 'A trust lead moves it to the same company’s right product'),
+  sample: { firstName: 'Aarav', from: 'LedgerLeaf Payroll', to: 'LedgerLeaf', reviewPath: '/products/ledgerleaf/reviews#r-8f2kq7wd', reviewId: 'R-8F2KQ7WD' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `We moved your review to ${v.to}`,

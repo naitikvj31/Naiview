@@ -816,6 +816,9 @@ Sources of truth:
 - [x] Handing a business over now waits for the new owner (F11, F12), 2026-12-27.
   - The owner still picks an admin and confirms with a code from their inbox. Then the admin gets a link that works once, for 7 days, and only for them (F11); the Team page shows the offer waiting, and the owner can cancel it. Changing either person's role, or removing them, ends it. Before, the roles swapped at once.
   - When the admin accepts, both roles are read again under a lock, they swap, and both get F12. Ended offers are deleted 30 days later (`vendors.team_handovers`).
+- [x] Moving a review to the right product (C17), 2026-12-27.
+  - A trust lead opens Move a review on the desk, gives the review ID, the right product's address and why. Only a published review moves, only between one company's products, and not onto a product the reviewer already reviewed. Its words, rating, proof, votes and reply go with it.
+  - Both products' numbers and cached pages update, the audit log keeps the reason, and the reviewer gets C17 with a link to the review in its new place. C18 stays off: incentive labels come only from reward campaigns, which aren't built.
 
 ## Module wiring plan (no import cycles)
 

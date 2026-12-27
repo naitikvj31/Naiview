@@ -45,6 +45,13 @@ export function createEventBus(): EventBus {
     const ids = typeof p.userId === 'string' ? await liveListingIdsOf(deps.db, p.userId) : [];
     if (ids.length) await deps.edge.purge(ids.map(EDGE_TAG.listing));
   };
+  // A moved review leaves one product's numbers and pages and joins another's.
+  const moved = async (deps: Deps, p: Record<string, unknown>) => {
+    for (const listingId of [p.fromListingId, p.listingId]) {
+      await refresh(deps, { listingId });
+      await purge(deps, { listingId });
+    }
+  };
   const purgeCategory = async (deps: Deps, p: Record<string, unknown>) => {
     if (typeof p.categoryId === 'string') await deps.edge.purge([EDGE_TAG.category(p.categoryId), EDGE_TAG.lists]);
   };
@@ -60,6 +67,7 @@ export function createEventBus(): EventBus {
     .on('review.source_changed', refresh)
     .on('review.source_changed', purge)
     .on('review.erased', purge)
+    .on('review.moved', moved)
     .on('listing.changed', purge)
     .on('profile.changed', purgeAuthor)
     .on('category.changed', purgeCategory);

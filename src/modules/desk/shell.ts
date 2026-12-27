@@ -162,6 +162,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   // No count: the watch list adds up 90 days of reviews, too much for every page of the desk.
   const growth = [
     ...(SOURCE_VIEW.includes(role) ? [{ label: 'Review sources', href: '/review-sources', icon: 'chart' as const }] : []),
+    ...(SOURCE_FIXERS.includes(role) ? [{ label: 'Move a review', href: '/review-moves', icon: 'arrow' as const }] : []),
     ...(SEO.includes(role) ? [{ label: 'SEO console', href: '/seo', icon: 'search' as const }] : []),
     ...(AWARDS_RUN.includes(role) ? [{ label: 'Award season', href: '/awards', icon: 'award' as const }] : []),
   ];
