@@ -165,3 +165,23 @@ export const awardWins = discovery.table(
     index('award_wins_listing_idx').on(t.listingId, t.removedAt),
   ],
 );
+
+/**
+ * A 301 added by hand on the SEO console (G05), for a page that moved inside naiview.com. It answers only where the
+ * old address would show "page not found", so it never hides a page that works. Both ends are paths on this site.
+ */
+export const redirects = discovery.table(
+  'redirects',
+  {
+    id: uuid('id').primaryKey(),
+    fromPath: text('from_path').notNull().unique(),
+    toPath: text('to_path').notNull(),
+    addedBy: uuid('added_by').notNull(),
+    addedAt: ts('added_at').notNull(),
+  },
+  (t) => [
+    check('redirects_from_ck', sql`left(${t.fromPath}, 1) = '/' and left(${t.fromPath}, 2) <> '//' and ${t.fromPath} <> '/'`),
+    check('redirects_to_ck', sql`left(${t.toPath}, 1) = '/' and left(${t.toPath}, 2) <> '//'`),
+    index('redirects_to_idx').on(t.toPath),
+  ],
+);

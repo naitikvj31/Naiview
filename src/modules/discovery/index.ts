@@ -6,6 +6,7 @@ export { priceFrom, PromiseChip } from './views';
 export { buildTrustMap, closeMapQuestion, checkFix, MAP, mapQuestionCounts, mapQuestionList, type MapQuestionView, questionNumber, sweepTrustMaps } from './trust-map';
 export { seoConsole, type SeoConsole, type SeoIssue } from './crawl';
 export { robotsTxt } from './seo';
+export { addRedirect, keptUntil, listRedirects, manualRedirects, NO_REDIRECT, type RedirectForm, removable, removeRedirect } from './redirects';
 export { approveDraft,
   awardDraftWaiting, type AwardProgress, awardProgress, buildDraft, comingAwardsOf, type DeskSeason, deskSeason, holdProduct, type LiveAward, liveAwardsOf, removeWin, type SeasonWin, seasonWins } from './awards';
 export { awardBadgeCode, awardBadgePath, awardPostPath, awardWording, BADGE_SHAPES, BADGE_SIZE, BADGE_STYLES, type BadgeShape, type BadgeStyle, POST_SIZE } from './awards-badge';

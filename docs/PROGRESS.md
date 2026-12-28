@@ -864,6 +864,9 @@ Sources of truth:
   - The asker marks the answer that helped; it moves to the top. C26 tells the asker about a new answer, at most once a day per question. C27 tells the writer the first time their answer gets the mark. Both stop from the email's link or the account page.
   - Anyone signed in can report a post once (10 reports a day). The desk's "Questions and answers" page lists reported posts; a moderator keeps one up or removes it with a rule and a note. C28 tells the writer why, who decided, the rule and a reference to quote to the Grievance Officer. Removing a question takes its answers down.
   - A question page is indexed once it has an answer, with QAPage structured data, and joins a questions sitemap. The data download and account deletion cover questions, answers and reports. Tests: test/routes/questions.test.ts, e2e/questions.spec.ts.
+- [x] Redirects added by hand on the SEO console (G05), 2026-12-28.
+  - An admin or trust lead gives an old address and where it moved, both on naiview.com; other sites, loops and chains are refused. An older redirect to a page that moves again is pointed at the newest address.
+  - The lookup runs only after a page answers 404, so a page that works is never hidden and never waits for it. A mistake can be removed the same day; after that a redirect stays a year. Adding and removing are in the audit log. Migration 0079. Tests: test/routes/seo-console.test.ts (6 new), e2e/seo-console.spec.ts.
 
 ## Module wiring plan (no import cycles)
 

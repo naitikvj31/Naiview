@@ -1,11 +1,34 @@
 /** The SEO console (G05): what search engines may list, what keeps pages out, moved addresses, and crawling. */
+import type { FieldError } from '../../platform/forms';
 import { formatDate, plural } from '../../platform/text';
-import { Card, Chip, Stat, type Tone } from '../../views/ui';
-import type { SeoConsole, SeoIssue } from '../discovery';
+import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Stat, TextField, type Tone } from '../../views/ui';
+import type { RedirectForm, SeoConsole, SeoIssue } from '../discovery';
+
+/** A redirect added by hand, as the console lists it. */
+export interface RedirectLine {
+  id: string;
+  from: string;
+  to: string;
+  by: string;
+  at: Date;
+  removable: boolean;
+  keptUntil: Date;
+}
 
 const LEVEL: Record<SeoIssue['level'], [string, Tone]> = { high: ['High', 'bad'], medium: ['Medium', 'warn'], low: ['Low', 'neutral'] };
 
-export function SeoConsolePage(props: { d: SeoConsole; moves: { from: string; to: string; at: Date }[]; blocked: string[]; checkedAt: Date; site: string }) {
+export function SeoConsolePage(props: {
+  d: SeoConsole;
+  moves: { from: string; to: string; at: Date }[];
+  redirects: RedirectLine[];
+  blocked: string[];
+  checkedAt: Date;
+  site: string;
+  csrf: string;
+  form: RedirectForm;
+  errors: FieldError[];
+  done?: string;
+}) {
   const d = props.d;
   const indexed = d.types.reduce((t, x) => t + x.indexed, 0);
   const waiting = d.types.reduce((t, x) => t + x.waiting, 0);
@@ -89,9 +112,73 @@ export function SeoConsolePage(props: { d: SeoConsole; moves: { from: string; to
         )}
         <p class="small">Checked {formatDate(props.checkedAt)}.</p>
       </Card>
-      <Card class="stack stack-sm" label="Redirects">
+      <Card class="stack stack-sm" label="Redirects" id="redirects">
         <h2 class="h2">Redirects (301)</h2>
-        <p class="small">Made when a product’s address changes. The old address answers 301 to the new one, inside naiview.com only, and never to another site.</p>
+        <p class="small">
+          For pages that moved inside naiview.com, never to another site. A redirect answers only where the old address would show “page not found”, so it never hides a page that works. It stays at least a year; one added by mistake can be removed the same day.
+        </p>
+        {props.done ? (
+          <Alert tone="ok" role="status">
+            {props.done}
+          </Alert>
+        ) : null}
+        <form method="post" action="/seo/redirects" class="stack stack-sm" novalidate>
+          <CsrfField token={props.csrf} />
+          <ErrorSummary errors={props.errors} />
+          <div class="note-form">
+            <TextField id="from" label="From" value={props.form.from} hint="The old address, like /guides/old-page" maxlength={300} error={errFor(props.errors, 'from')} class="note-field" />
+            <TextField id="to" label="To" value={props.form.to} hint="Where it moved, like /categories/crm" maxlength={300} error={errFor(props.errors, 'to')} class="note-field" />
+            <Button>Add redirect</Button>
+          </div>
+        </form>
+        {props.redirects.length ? (
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <caption class="small">Added by hand</caption>
+              <thead>
+                <tr>
+                  <th>From</th>
+                  <th>To</th>
+                  <th>Added</th>
+                  <th>
+                    <span class="visually-hidden">Action</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {props.redirects.map((x) => (
+                  <tr>
+                    <td>
+                      <code>{x.from}</code>
+                    </td>
+                    <td>
+                      <code>{x.to}</code>
+                    </td>
+                    <td>
+                      {formatDate(x.at)} by {x.by}
+                    </td>
+                    <td>
+                      {x.removable ? (
+                        <form method="post" action={`/seo/redirects/${x.id}/remove`}>
+                          <CsrfField token={props.csrf} />
+                          <Button kind="secondary" size="sm" label={`Remove the redirect from ${x.from}`}>
+                            Remove
+                          </Button>
+                        </form>
+                      ) : (
+                        <span class="small">Stays until {formatDate(x.keptUntil)}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p class="small">No redirects added by hand yet.</p>
+        )}
+        <h3 class="h3">When a product’s address changes</h3>
+        <p class="small">Made on their own: the old address answers 301 to the new one.</p>
         {props.moves.length ? (
           <div class="tbl-wrap">
             <table class="tbl">

@@ -12,7 +12,7 @@ import { listingById, sweepDeclinedDrafts } from './modules/catalog';
 import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
 import { communityHandlers, communityRoutes } from './modules/community';
 import { deskHandlers, deskRoutes } from './modules/desk';
-import { discoveryRoutes, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
+import { discoveryRoutes, manualRedirects, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
 import { emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
@@ -270,6 +270,7 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.use('*', bodyLimits);
   app.use('*', csrfProtection('public'));
   app.use('*', drainAfterWrites(deps, bus));
+  app.use('*', manualRedirects);
 
   app.route('/', discoveryRoutes());
   app.route('/', identityRoutes({ businessRole: businessRoleOf }));
