@@ -5,7 +5,7 @@ import { plural } from '../../platform/text';
 import { Alert, Button, Card, Checkbox, CsrfField, LinkButton, PasskeyButton, RadioList, TextField } from '../../views/ui';
 import { AuthShell } from './views';
 import type { TwoStepView } from './two-step';
-import { showBackupCode, TWO_STEP, type TwoStepMethod } from './two-step-domain';
+import { ACT_TEXT, showBackupCode, TWO_STEP, type TwoStepMethod } from './two-step-domain';
 
 const WHEN_ASKED = [
   'Signing in on a device or browser you haven’t used, with an email code or your password',
@@ -235,13 +235,6 @@ export function SecondStepPage(props: { method: TwoStepMethod; passkeys: number;
   );
 }
 
-const ACT_TEXT: Record<string, string> = {
-  off: 'turn off two-step sign-in',
-  codes: 'make new backup codes',
-  passkey: 'remove this passkey',
-  recent: 'make this change',
-  email: 'change your sign-in email',
-};
 const LASTS: Record<string, string> = { recent: `It lasts ${TWO_STEP.businessHours} hours on this device.`, email: `It lasts ${TWO_STEP.changeMinutes} minutes.` };
 const BACK: Record<string, string> = { passkey: '/account#passkeys', email: '/account#email' };
 

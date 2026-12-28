@@ -867,6 +867,10 @@ Sources of truth:
 - [x] Redirects added by hand on the SEO console (G05), 2026-12-28.
   - An admin or trust lead gives an old address and where it moved, both on naiview.com; other sites, loops and chains are refused. An older redirect to a page that moves again is pointed at the newest address.
   - The lookup runs only after a page answers 404, so a page that works is never hidden and never waits for it. A mistake can be removed the same day; after that a redirect stays a year. Adding and removing are in the audit log. Migration 0079. Tests: test/routes/seo-console.test.ts (6 new), e2e/seo-console.spec.ts.
+- [x] Sign-in history, last 7 days (X07), 2026-12-28.
+  - The account page lists the last 7 days of sign-ins, ended ones too, and each time the person confirmed it was them, with an email code or their second step. Each row shows when (in their time zone), the device, the country, how and the result, and a browser's first sign-in says "new browser". Newest first, 20 at most, only their own.
+  - Sessions now keep the country they signed in from (two letters, never a city). Cloudflare's XX and T1 show as "Not known", in the new-device emails too. A second step given before a change is audited (`confirm.second_step`) in the transaction that marks the session, and `confirm.passed` now names the session. The data download adds each sign-in's country and the second steps; the privacy notice says the country is kept.
+  - Two more queries, run with the page's others: GET /account takes 3.5 to 3.9 ms in tests; the history alone takes 0.3 ms (0.8 ms with 3,000 old audit rows). The card adds 212 B gzip with one row and 386 B with 20. Migration 0080. Tests: test/routes/sign-in-history.test.ts (9) and e2e/sign-in-history.spec.ts on both sizes.
 
 ## Module wiring plan (no import cycles)
 

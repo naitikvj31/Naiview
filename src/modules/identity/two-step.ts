@@ -256,9 +256,16 @@ export async function checkCode(deps: Deps, userId: string, input: string): Prom
   return { kind: 'error', message: TWO_STEP_MSG.codeWrong };
 }
 
-/** Records that this session gave a second step just now. */
-export async function markSecondStep(db: Db, sessionId: string, now: Date): Promise<void> {
-  await db.update(sessions).set({ secondStepAt: now }).where(eq(sessions.id, sessionId));
+/**
+ * Records that this session gave a second step just now, for one change (section 58). The audit row is what the sign-in
+ * history (X07) shows; `act` says what it was for.
+ */
+export async function markSecondStep(deps: Pick<Deps, 'db' | 'now'>, viewer: Signed, via: 'app' | 'backup' | 'passkey', act: string): Promise<void> {
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    await tx.update(sessions).set({ secondStepAt: now }).where(eq(sessions.id, viewer.sessionId));
+    await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'confirm.second_step', target: `user:${viewer.id}`, detail: { via, for: act, session: viewer.sessionId } }, now);
+  });
 }
 
 /** True when the session gave a second step within the last `minutes`. */
