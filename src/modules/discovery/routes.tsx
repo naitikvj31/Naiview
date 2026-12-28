@@ -3,7 +3,7 @@ import { type Context, Hono } from 'hono';
 import { str } from '../../platform/forms';
 import { type AppEnv, type Ctx, cachePublic, clientIp, clientNetwork, EDGE_TAG, tagEdge } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
-import { currentLang, hindiPath, to } from '../../platform/lang';
+import { hindiPath, to } from '../../platform/lang';
 import { formatMonth, formatUsd } from '../../platform/text';
 import { t, tn } from '../../platform/words';
 import { notFound } from '../../views/errors';
