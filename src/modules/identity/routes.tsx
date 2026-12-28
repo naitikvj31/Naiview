@@ -397,7 +397,7 @@ export function identityRoutes(feeds: IdentityFeeds) {
       const title = checked.errors.length > 1 ? MSG.several(checked.errors.length) : undefined;
       return render(c, detailsMeta, <DetailsPage audience={audience} values={values} errors={checked.errors} next={next} csrf={csrfToken(c)} summaryTitle={title} />, 422);
     }
-    await svc.completeDetails(c.var.deps, v.id, checked.value);
+    if (!(await svc.completeDetails(c.var.deps, v.id, checked.value))) return c.redirect(next, 303);
     setFlash(c, `welcome_new:${encodeURIComponent(checked.value.name.split(' ')[0] ?? '')}`);
     return c.redirect(next, 303);
   });

@@ -240,7 +240,7 @@ export const lockEmailHandlers: Record<string, (deps: Deps, p: Record<string, un
   },
   'account.unlocked': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));
-    if (to) await sendEmail(deps, to.email, 'B15', { firstName: to.firstName, why: 'unlocked', answer: '' });
+    if (to) await sendEmail(deps, to.email, 'B15', { firstName: to.firstName, why: 'unlocked', answer: '', about: 'lock' });
   },
   'account.appealed': async (deps, p) => {
     const a = await ofAppeal(deps.db, String(p.appealId));
@@ -251,7 +251,7 @@ export const lockEmailHandlers: Record<string, (deps: Deps, p: Record<string, un
     const a = await ofAppeal(deps.db, String(p.appealId));
     const to = a ? await recipientOf(deps, a.userId) : null;
     if (!a || !to || !a.outcome) return;
-    if (a.outcome === 'unlocked') await sendEmail(deps, to.email, 'B15', { firstName: to.firstName, why: 'appeal', answer: a.answer ?? '' });
+    if (a.outcome === 'unlocked') await sendEmail(deps, to.email, 'B15', { firstName: to.firstName, why: 'appeal', answer: a.answer ?? '', about: 'lock' });
     else await sendEmail(deps, to.email, 'B20', { firstName: to.firstName, appealId: lockAppealRef(a.publicId), answer: a.answer ?? '', about: 'lock' });
   },
 };

@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { asNewVisitor, checkPage, DESK, joinDesk, mailCount, mailOf, pick, signIn, watch } from './helpers';
 
-test('a trust lead asks to ban a member, another approves, and the member can only appeal', async ({ page, browser }, info) => {
+test('a trust lead asks to ban a member, another approves, and the member can only appeal, to a third', async ({ page, browser }, info) => {
   test.setTimeout(120_000);
   const phone = info.project.name === 'phone';
   const fresh = () => browser.newContext(phone ? { viewport: page.viewportSize()!, isMobile: true, hasTouch: true } : {});
@@ -43,6 +43,10 @@ test('a trust lead asks to ban a member, another approves, and the member can on
   await lead.getByRole('link', { name: `Open ${ref}` }).click();
   await expect(lead.getByRole('heading', { level: 1 })).toHaveText(`Ban ${ref}`);
   await checkPage(lead);
+  // Nobody could decide the appeal until a third trust lead has joined.
+  const third = await (await fresh()).newPage();
+  const wt = watch(third);
+  await joinDesk(third, 'Omkar Desai', 'omkar@naiview.com');
   let before = mailCount();
   await lead.getByRole('button', { name: 'Approve: ban the account' }).click();
   await expect(lead.getByRole('status')).toContainText('Banned. Every session ended');
@@ -72,7 +76,20 @@ test('a trust lead asks to ban a member, another approves, and the member can on
   await page.goto(`${DESK}/appeals`);
   await expect(page.getByRole('row').filter({ hasText: ref })).toContainText('Your ban: someone else decides');
   await checkPage(page);
-  for (const w of [wm, wd, wl]) w.expectClean();
+
+  await third.goto(`${DESK}/appeals`);
+  await third.getByRole('link', { name: `Open ${ref}` }).click();
+  await pick(third, 'outcome', 'lifted');
+  await third.getByLabel('Your answer, as they will read it').fill('The invoices match every product you reviewed, so the ban is lifted.');
+  await checkPage(third);
+  before = mailCount();
+  await third.getByRole('button', { name: /^Decide and email/ }).click();
+  await expect(third).toHaveURL(/\/appeals\?done=decided/);
+  expect((await mailOf(email, 'B15', before)).subject).toBe('The ban on your NaiView account is lifted');
+  await signIn(member, email);
+  await expect(member).toHaveURL(/\/account$/);
+  for (const w of [wm, wd, wl, wt]) w.expectClean();
   await member.context().close();
   await lead.context().close();
+  await third.context().close();
 });

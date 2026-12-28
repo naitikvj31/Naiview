@@ -6,7 +6,7 @@ import { csrfToken } from '../../platform/http/middleware';
 import { renderDesk } from '../../views/desk';
 import { notFound } from '../../views/errors';
 import { approveBan, banByRef, decideBanAppeal, LOCK_APPEAL, sendBackBan } from '../identity';
-import { namesOf, requireStaff } from '../staff';
+import { activeWith, namesOf, requireStaff } from '../staff';
 import { type BanAnswerForm, BanDeskPage } from './ban-views';
 import { LOCK, shell } from './shell';
 
@@ -50,7 +50,7 @@ export function banDeskRoutes() {
   r.post('/bans/:id/approve', leads, async (c) => {
     const id = c.req.param('id');
     if (!ID.test(id)) return notFound(c);
-    const res = await approveBan(c.var.deps, id, c.var.staff!.memberId);
+    const res = await approveBan(c.var.deps, id, c.var.staff!.memberId, (await activeWith(c.var.deps, LOCK)).map((m) => m.id));
     if (res.kind === 'same-person') return page(c, { problem: 'You asked for this ban, so a trust lead other than you approves it.' });
     if (res.kind === 'refused') return page(c, { problem: res.message });
     return c.redirect(`/bans/${id}?done=${res.kind === 'ok' ? 'banned' : 'gone'}`, 303);

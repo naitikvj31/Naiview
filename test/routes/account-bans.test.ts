@@ -6,7 +6,10 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus, runHousekeeping } from '../../src/app';
 import { bansOf, eraseAccount } from '../../src/modules/identity';
+import { completeDetails } from '../../src/modules/identity/service';
 import { accountAppeals, accountBans, emailChanges, sessions, users } from '../../src/modules/identity/tables';
+import { reviews } from '../../src/modules/reviews/tables';
+import { staffMembers } from '../../src/modules/staff/tables';
 import { auditLog } from '../../src/platform/db/tables';
 import { deskBrowser } from '../desk';
 import { Browser, makeEnv, type TestEnv } from '../helpers';
@@ -121,6 +124,19 @@ describe('asking for a ban', () => {
 });
 
 describe('approving a ban', () => {
+  it('needs a third active trust lead, who could decide the appeal', async () => {
+    const [ban] = await bansFor(kabirId);
+    const [tara] = await env.deps.db.select().from(staffMembers).where(eq(staffMembers.name, 'Tara Bose'));
+    const setState = (state: 'active' | 'suspended') => env.deps.db.update(staffMembers).set({ state }).where(eq(staffMembers.id, tara!.id));
+    await setState('suspended');
+    const res = await approver.post(`/bans/${ban!.publicId}/approve`, {});
+    await setState('active');
+    expect(res.status).toBe(422);
+    expect(await res.text()).toContain('A ban needs a third active trust lead, to decide an appeal.');
+    expect((await userOf(kabirId)).state).toBe('active');
+    expect((await bansFor(kabirId))[0]!.state).toBe('waiting');
+  });
+
   it('bans the account at once: sessions end, a waiting email move stops, and B14 goes with the appeal link', async () => {
     const move = await kabir.post('/account/email', { email: 'kabir@another.example' });
     expect(move.status).toBe(303);
@@ -277,12 +293,81 @@ describe('the appeal', () => {
     expect((await lastAudit('account.ban_lifted'))?.target).toBe(`user:${iraId}`);
     await deliver();
     const mail = env.mailer.lastTo(email, 'B15');
-    expect(mail?.text).toContain('We read your appeal and agree with you.');
+    expect(mail?.subject).toBe('The ban on your NaiView account is lifted');
+    expect(mail?.text).toContain('We read your appeal and agree with you. The ban on your account is lifted.');
+    expect(mail?.text).not.toContain('unlocked');
     expect(mail?.text).toContain(answer);
     expect((await html(new Browser(env), link)).location).toBe('/signin');
     const b = new Browser(env);
     expect(await codeSignIn(b, email)).toBe('/account');
     expect((await b.get('/account')).status).toBe(200);
+  });
+});
+
+describe('what else a ban touches', () => {
+  /** Asks, approves and appeals, and returns the ban. */
+  async function banned(userId: string, email: string) {
+    expect((await ask(asker, userId)).status).toBe(303);
+    const [ban] = await bansFor(userId);
+    expect((await approver.post(`/bans/${ban!.publicId}/approve`, {})).status).toBe(303);
+    await deliver();
+    expect((await new Browser(env).post(banLink(email), { body: APPEAL })).headers.get('location')).toMatch(/\?appeal=sent$/);
+    return ban!;
+  }
+
+  it('clears the cached pages of the products they reviewed, when banned and when lifted', async () => {
+    const email = 'esha.pai@lotus.example';
+    const esha = new Browser(env);
+    await esha.signIn(email, 'member', 'Esha Pai');
+    const eshaId = (await idOf(email))!;
+    const page = await (await esha.get('/products/neev-crm/write')).text();
+    env.clock.advance(6 * 60_000);
+    const sent = await esha.post('/products/neev-crm/write', {
+      t: /name="t" value="([^"]+)"/.exec(page)![1]!,
+      relationship: 'use_now', role: 'manager', frequency: 'daily', duration: '1_2y', companySize: '11_50', industry: 'retail',
+      part_ease_of_use: '4', part_support: '4', part_value: '4', part_features: '4', part_setup: 'na',
+      title: 'Every enquiry has an owner now',
+      likes: 'The pipeline board shows every deal and its next step. Our team updates it from the phone after each call.',
+      dislikes: 'Reports need the higher plan and exports lose some formatting.',
+      problem: 'We were losing enquiries that came in by phone. Now every enquiry has an owner and a reminder.',
+      proof: 'none', outsideReward: 'no', honest: 'yes', intent: 'send', rating: '4', recommend: '8', display: 'first_initial',
+    });
+    expect(sent.status).toBe(303);
+    const [r] = await env.deps.db.update(reviews).set({ status: 'published', publishedAt: env.clock.now }).where(eq(reviews.authorId, eshaId)).returning();
+    await deliver();
+
+    env.edge.purged.length = 0;
+    const ban = await banned(eshaId, email);
+    expect(env.edge.purged.flat()).toContain(`l-${r!.listingId}`);
+    env.edge.purged.length = 0;
+    expect((await third.post(`/bans/${ban.publicId}/decide`, { outcome: 'lifted', answer: 'The invoices match the review, so the ban is lifted.' })).status).toBe(303);
+    await deliver();
+    expect(env.edge.purged.flat()).toContain(`l-${r!.listingId}`);
+  });
+
+  it('holds a delete that is due while their appeal is open, and finishes it after the decision', async () => {
+    const email = 'farid.ali@lotus.example';
+    await new Browser(env).signIn(email, 'member', 'Farid Ali');
+    const faridId = (await idOf(email))!;
+    const ban = await banned(faridId, email);
+    await env.deps.db.update(users).set({ deleteAt: new Date(env.clock.now.getTime() - 60_000), deleteKeepReviews: true }).where(eq(users.id, faridId));
+    expect((await runHousekeeping(env.deps)).erased).toBe(0);
+    expect((await userOf(faridId)).state).toBe('banned');
+
+    expect((await third.post(`/bans/${ban.publicId}/decide`, { outcome: 'kept', answer: 'The invoices don’t match the reviewed products.' })).status).toBe(303);
+    expect((await runHousekeeping(env.deps)).erased).toBe(1);
+    expect(await idOf(email)).toBeUndefined();
+  });
+
+  it('stands when the person was still sending their new-account details', async () => {
+    const email = 'gita.das@lotus.example';
+    await new Browser(env).signIn(email, 'member', 'Gita Das');
+    const gitaId = (await idOf(email))!;
+    await env.deps.db.update(users).set({ state: 'banned' }).where(eq(users.id, gitaId));
+    const details = { name: 'Someone Else', displayStyle: 'full', companyName: null, companyWebsite: null, newsletter: false } as Parameters<typeof completeDetails>[2];
+    expect(await completeDetails(env.deps, gitaId, details)).toBe(false);
+    const u = await userOf(gitaId);
+    expect([u.state, u.displayName]).toEqual(['banned', 'Gita Das']);
   });
 });
 
@@ -365,7 +450,7 @@ describe('privacy', () => {
   it('keeps a standing ban, and deletes one sent back or lifted a year later', async () => {
     env.clock.advance(366 * DAY);
     const swept = await runHousekeeping(env.deps);
-    expect(swept.accountBans).toBe(3);
+    expect(swept.accountBans).toBe(4);
     const left = await env.deps.db.select({ state: accountBans.state }).from(accountBans);
     expect(left.map((b) => b.state).sort()).toEqual(['banned', 'banned', 'banned']);
   });

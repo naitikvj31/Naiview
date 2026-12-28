@@ -269,22 +269,26 @@ const B14 = define({
 });
 
 const B15 = define({
-  ...row('B15', 'Account unlocked', 'Now', 'Account holder', 'A trust lead unlocks the account, or an appeal against a lock or a ban succeeds'),
-  sample: { firstName: 'Rohan', why: 'appeal' as 'appeal' | 'unlocked', answer: 'Your invoices show your company pays for both products, so the reviews are genuine.' },
-  build: (v, ctx) => ({
-    stream: 'trust',
-    subject: 'Your NaiView account is unlocked',
-    preheader: 'You can write reviews again.',
-    blocks: [
-      { kind: 'h', text: 'Your account is unlocked' },
-      hi(v.firstName),
-      { kind: 'p', text: v.why === 'appeal' ? 'We read your appeal and agree with you. Your account is unlocked.' : 'Our Trust team unlocked your account.' },
-      ...(v.answer ? [{ kind: 'quote', body: v.answer } as Block] : []),
-      { kind: 'p', text: md`You can write and change reviews again. Our ${guidelines(ctx)} haven’t changed.` },
-      { kind: 'button', label: 'Sign in', href: at(ctx.siteUrl, '/signin') },
-      sign(),
-    ],
-  }),
+  ...row('B15', 'Account unlocked or ban lifted', 'Now', 'Account holder', 'A trust lead unlocks the account, or an appeal against a lock or a ban succeeds'),
+  sample: { firstName: 'Rohan', why: 'appeal' as 'appeal' | 'unlocked', answer: 'Your invoices show your company pays for both products, so the reviews are genuine.', about: 'lock' as 'lock' | 'ban' },
+  build: (v, ctx) => {
+    const ban = v.about === 'ban';
+    const now = ban ? 'The ban on your account is lifted' : 'Your account is unlocked';
+    return {
+      stream: 'trust',
+      subject: ban ? 'The ban on your NaiView account is lifted' : 'Your NaiView account is unlocked',
+      preheader: ban ? 'You can sign in again.' : 'You can write reviews again.',
+      blocks: [
+        { kind: 'h', text: now },
+        hi(v.firstName),
+        { kind: 'p', text: v.why === 'appeal' ? `We read your appeal and agree with you. ${now}.` : 'Our Trust team unlocked your account.' },
+        ...(v.answer ? [{ kind: 'quote', body: v.answer } as Block] : []),
+        { kind: 'p', text: md`You can ${ban ? 'sign in, and ' : ''}write and change reviews again. Our ${guidelines(ctx)} haven’t changed.` },
+        { kind: 'button', label: 'Sign in', href: at(ctx.siteUrl, '/signin') },
+        sign(),
+      ],
+    };
+  },
 });
 
 const B16 = define({

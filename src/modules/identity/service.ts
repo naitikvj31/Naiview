@@ -234,22 +234,22 @@ export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer
   };
 }
 
-export async function completeDetails(deps: Deps, userId: string, d: DetailsOk): Promise<void> {
+export async function completeDetails(deps: Deps, userId: string, d: DetailsOk): Promise<boolean> {
   const now = deps.now();
-  await deps.db.transaction(async (tx) => {
-    const before = await repo.findUserById(tx, userId);
-    await repo.updateUser(tx, userId, {
+  return deps.db.transaction(async (tx) => {
+    const done = await repo.finishDetails(tx, userId, {
       displayName: d.name,
       displayStyle: d.displayStyle,
       companyName: d.companyName,
       companyWebsite: d.companyWebsite,
       newsletter: d.newsletter,
-      state: 'active',
       termsAcceptedAt: now,
       updatedAt: now,
     });
+    if (!done) return false;
     await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.created', target: `user:${userId}`, detail: { newsletter: d.newsletter } }, now);
-    if (before?.state === 'pending_details') await emit(tx, 'account.created', { userId }, now);
+    await emit(tx, 'account.created', { userId }, now);
+    return true;
   });
 }
 

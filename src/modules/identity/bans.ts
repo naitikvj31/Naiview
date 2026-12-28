@@ -59,13 +59,16 @@ export async function askBan(deps: Pick<Deps, 'db' | 'now'>, a: { userId: string
   });
 }
 
+const NO_THIRD = 'A ban needs a third active trust lead, to decide an appeal. Ask an admin to add one, then approve it.';
+
 export type BanApproval = { kind: 'ok' } | { kind: 'gone' } | { kind: 'same-person' } | { kind: 'refused'; message: string };
 
 /**
- * The second trust lead's yes. Every session ends; a sign-in waiting for its second step, reset links and a waiting
+ * The second trust lead's yes. `leads` are the active trust leads: without a third, nobody could decide the appeal the
+ * person is promised. Every session ends; a sign-in waiting for its second step, reset links and a waiting
  * change of email go too. Published reviews, drafts, invites and business teams stay, as they do for a lock.
  */
-export async function approveBan(deps: Pick<Deps, 'db' | 'now'>, publicId: string, by: string): Promise<BanApproval> {
+export async function approveBan(deps: Pick<Deps, 'db' | 'now'>, publicId: string, by: string, leads: string[]): Promise<BanApproval> {
   const now = deps.now();
   return deps.db.transaction(async (tx): Promise<BanApproval> => {
     const [ban] = await tx
@@ -76,6 +79,7 @@ export async function approveBan(deps: Pick<Deps, 'db' | 'now'>, publicId: strin
       .for('update');
     if (!ban) return { kind: 'gone' };
     if (ban.askedBy === by) return { kind: 'same-person' };
+    if (!leads.some((id) => id !== ban.askedBy && id !== by)) return { kind: 'refused', message: NO_THIRD };
     const [u] = await tx.select().from(users).where(eq(users.id, ban.userId)).limit(1).for('update');
     const why = await refusal(tx, u);
     if (why || !u) return { kind: 'refused', message: why ?? 'This account no longer exists.' };
@@ -87,6 +91,8 @@ export async function approveBan(deps: Pick<Deps, 'db' | 'now'>, publicId: strin
     await tx.update(accountBans).set({ state: 'banned', decidedBy: by, decidedAt: now }).where(eq(accountBans.id, ban.id));
     await audit(tx, { actorId: by, actorKind: 'staff', action: 'account.banned', target: `user:${u.id}`, detail: { ban: banRef(ban.publicId), reason: ban.reason, askedBy: ban.askedBy, sessions } }, now);
     await emit(tx, 'account.banned', { banId: ban.id }, now);
+    // Product pages link to a public profile, which a ban hides.
+    await emit(tx, 'profile.changed', { userId: u.id }, now);
     return { kind: 'ok' };
   });
 }
@@ -297,6 +303,7 @@ export async function decideBanAppeal(deps: Pick<Deps, 'db' | 'now'>, a: { publi
       .where(eq(accountBans.id, b.id));
     const ref = banRef(b.publicId);
     if (outcome === 'lifted') {
+      await emit(tx, 'profile.changed', { userId: b.userId }, now);
       const u = await repo.findUserById(tx, b.userId);
       if (u?.state === 'banned') await repo.updateUser(tx, u.id, { state: u.displayName ? 'active' : 'pending_details', updatedAt: now });
       await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.ban_lifted', target: `user:${b.userId}`, detail: { ban: ref } }, now);
@@ -370,7 +377,7 @@ export const banEmailHandlers: Record<string, (deps: Deps, p: Record<string, unk
     const b = await rowOf(deps.db, String(p.banId));
     const to = b ? await recipientOf(deps, b.userId) : null;
     if (!b?.appealOutcome || !to) return;
-    if (b.appealOutcome === 'lifted') await sendEmail(deps, to.email, 'B15', { firstName: to.firstName, why: 'appeal', answer: b.appealAnswer ?? '' });
+    if (b.appealOutcome === 'lifted') await sendEmail(deps, to.email, 'B15', { firstName: to.firstName, why: 'appeal', answer: b.appealAnswer ?? '', about: 'ban' });
     else await sendEmail(deps, to.email, 'B20', { firstName: to.firstName, appealId: banRef(b.publicId), answer: b.appealAnswer ?? '', about: 'ban' });
   },
 };

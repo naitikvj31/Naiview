@@ -212,7 +212,7 @@ export function pageRoutes() {
           <li>Your email for subprocessor news: until you unsubscribe. If you don’t confirm it within 3 days, we delete it.</li>
           <li>Grievances: your name, email and complaint, until one year after our decision.</li>
           <li>An appeal against a locked account: until one year after our decision, or until you delete your account.</li>
-          <li>A ban, with your appeal against it: while the ban stands, then one year after it is lifted. A ban our team asked for but didn’t approve: one year. Both go when you delete your account.</li>
+          <li>A ban, with your appeal against it: while the ban stands, then one year after it is lifted. A ban our team asked for but didn’t approve: one year. Both go when you delete your account; if your appeal against a ban is still open on that day, we decide it first.</li>
           <li>Your reviews: until you delete one from My reviews, or delete your account. A deleted review goes with its reply, votes and proof; our log keeps only that it was deleted, its product and its stars.</li>
           <li>Earlier versions of your reviews: as long as the review, and erased with your account even if you keep the review up.</li>
           <li>Questions and answers: until a moderator removes them or you delete your account. If you keep your reviews up, your questions and answers stay too, under the name “Former member”. A removed post stays with our moderators until you delete your account.</li>
