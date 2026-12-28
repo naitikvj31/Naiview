@@ -7,6 +7,9 @@ const ONE_CLICK = '“ये ईमेल बंद करें” से य�
 const replyAppeal = (caseId: string) =>
   p(md`लगता है हमसे गलती हुई? केस ${caseId} लिखकर 30 दिन के अंदर इस ईमेल का जवाब दें। फ़ैसला 5 कामकाजी दिनों में वह व्यक्ति करेगा जो पहले इसमें शामिल नहीं था।`);
 
+/** The rows of an automation's email whose values are our own words. */
+const SAID = new Set(['Stars', 'Decision', 'Based on', 'Average rating', 'They asked for']);
+
 export const hindiG = {
   G01: (v) => ({
     subject: `${v.product} का नया ${v.stars}-स्टार रिव्यू`,
@@ -218,6 +221,28 @@ export const hindiG = {
       button('लिंक देखें'),
     ],
   }),
+  G23: (v) => ({
+    subject: `${v.product} का NaiView वेबहुक रुका है`,
+    preheader: 'एक सूचना 24 घंटे में 6 बार नहीं पहुँची।',
+    blocks: [
+      h('आपका वेबहुक रुका है'),
+      p(md`${hey(v.firstName)} एक सूचना 24 घंटे में 6 बार आपके सिस्टम तक नहीं पहुँची, इसलिए हमने उसे भेजना रोक दिया है।`),
+      facts('होस्ट', ['आख़िरी जवाब', say(v.error)]),
+      p('इसे ठीक करें, एक टेस्ट भेजें, फिर दोबारा चालू करें। जो नहीं पहुँचा, उसे रन लॉग से फिर भेज सकते हैं।'),
+      button('वेबहुक खोलें'),
+    ],
+  }),
+  G24: (v) => ({
+    subject: `आपका ऑटोमेशन “${v.automation}” पूरा नहीं हुआ`,
+    preheader: say(v.error),
+    blocks: [
+      h('एक ऑटोमेशन पूरा नहीं हुआ'),
+      p(md`${hey(v.firstName)} ${v.product} का “${v.automation}” पूरा नहीं हो पाया।`),
+      facts(['क्या गड़बड़ हुई', say(v.error)], ['कैसे ठीक करें', say(v.fix)]),
+      button('यह रन खोलें'),
+      small('हम ऐसा ईमेल दिन में एक ही भेजते हैं। बाकी सब रन लॉग में है।'),
+    ],
+  }),
   G25: (v) => ({
     subject: `${v.business} ने इस महीने के 80% रिव्यू इनवाइट भेज दिए हैं`,
     preheader: `${v.limit} में से ${v.used}। गिनती ${v.reset} को फिर से शुरू होगी।`,
@@ -235,6 +260,17 @@ export const hindiG = {
       p(md`${hey(v.firstName)} आपने इस महीने अपने प्लान के सभी ${v.limit} रिव्यू इनवाइट भेज दिए हैं, इसलिए नए इनवाइट ${v.reset} तक रुकेंगे।`),
       p('ग्राहक ख़ुद अब भी आपका रिव्यू लिख सकते हैं, और हर रिव्यू हमारी जाँच के बाद लाइव होता रहेगा।'),
       button('प्लान देखें'),
+    ],
+  }),
+  G27: (v) => ({
+    subject: say(v.headline),
+    preheader: `आपके ऑटोमेशन “${v.automation}” से।`,
+    why: `${v.business} के मालिक या एडमिन ने आपको ऑटोमेशन “${v.automation}” के लिए चुना है। हटने के लिए उनसे कहें।`,
+    blocks: [
+      h(say(v.headline)),
+      // A title, a review and a name stay as they were written.
+      facts(...v.rows.map(([label, value]): [string, string] => [say(label), SAID.has(label) ? say(value) : value])),
+      button(say(v.button)),
     ],
   }),
 } satisfies HindiFor<typeof emailsG>;

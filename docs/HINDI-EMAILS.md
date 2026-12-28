@@ -2,7 +2,7 @@
 
 Made by `npm run emails:hindi` from the code that sends the emails. Don’t edit it here: change `src/views/email/hi`, then run it again.
 
-131 emails have Hindi. Any other email goes out in English. Please check that the Hindi says what the English says, sounds natural, and keeps every warning exact. Links show their address in brackets. Names, numbers and dates are samples; a real email writes its dates in Hindi.
+134 emails have Hindi. Any other email goes out in English. Please check that the Hindi says what the English says, sounds natural, and keeps every warning exact. Links show their address in brackets. Names, numbers and dates are samples; a real email writes its dates in Hindi.
 
 “Also” rows are the words that change in other cases, such as an appeal against a ban instead of a lock.
 
@@ -1449,6 +1449,30 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Text | Check where the link is shared, then turn it back on. | देखें कि लिंक कहाँ शेयर किया गया है, फिर उसे दोबारा चालू करें। |
 | Button | Review the link: /business/listings/ledgerleaf/review-links/0190b2c4-7d1e-7a3f-9c2b-5e8d1f4a6b3c | लिंक देखें: /business/listings/ledgerleaf/review-links/0190b2c4-7d1e-7a3f-9c2b-5e8d1f4a6b3c |
 
+### G23 Webhook paused
+
+| | English | हिंदी |
+| --- | --- | --- |
+| Subject | Your NaiView webhook for LedgerLeaf is paused | LedgerLeaf का NaiView वेबहुक रुका है |
+| Inbox line | An event failed 6 times over 24 hours. | एक सूचना 24 घंटे में 6 बार नहीं पहुँची। |
+| Heading | Your webhook is paused | आपका वेबहुक रुका है |
+| Text | Hi Nikhil, one event failed 6 times over 24 hours, so we stopped calling your system. | नमस्ते Nikhil, एक सूचना 24 घंटे में 6 बार आपके सिस्टम तक नहीं पहुँची, इसलिए हमने उसे भेजना रोक दिया है। |
+| Facts | Host: hooks.brightdesk.example<br>Last answer: Your system answered 503. | होस्ट: hooks.brightdesk.example<br>आख़िरी जवाब: आपके सिस्टम ने 503 जवाब दिया। |
+| Text | Fix it, send a test, then resume. Failed runs can be tried again from the run log. | इसे ठीक करें, एक टेस्ट भेजें, फिर दोबारा चालू करें। जो नहीं पहुँचा, उसे रन लॉग से फिर भेज सकते हैं। |
+| Button | Open webhooks: /business/listings/ledgerleaf/automations/webhooks | वेबहुक खोलें: /business/listings/ledgerleaf/automations/webhooks |
+
+### G24 Automation failed
+
+| | English | हिंदी |
+| --- | --- | --- |
+| Subject | Your automation “Low ratings to the team” failed | आपका ऑटोमेशन “Low ratings to the team” पूरा नहीं हुआ |
+| Inbox line | Nobody it emails is on your team now. | जिन्हें यह ईमेल भेजता है, उनमें से अब कोई आपकी टीम में नहीं है। |
+| Heading | An automation failed | एक ऑटोमेशन पूरा नहीं हुआ |
+| Text | Hi Nikhil, “Low ratings to the team” for LedgerLeaf didn’t finish. | नमस्ते Nikhil, LedgerLeaf का “Low ratings to the team” पूरा नहीं हो पाया। |
+| Facts | What went wrong: Nobody it emails is on your team now.<br>How to fix it: Edit the automation and choose who gets the email. | क्या गड़बड़ हुई: जिन्हें यह ईमेल भेजता है, उनमें से अब कोई आपकी टीम में नहीं है।<br>कैसे ठीक करें: ऑटोमेशन बदलें और चुनें कि ईमेल किसे मिले। |
+| Button | Open the run: /business/listings/ledgerleaf/automations/log/0193e4a0-0000-7000-8000-000000000001 | यह रन खोलें: /business/listings/ledgerleaf/automations/log/0193e4a0-0000-7000-8000-000000000001 |
+| Small text | We send at most one of these a day. The run log has the rest. | हम ऐसा ईमेल दिन में एक ही भेजते हैं। बाकी सब रन लॉग में है। |
+
 ### G25 80% of your plan’s invites used
 
 | | English | हिंदी |
@@ -1469,6 +1493,17 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Text | Hi Nikhil, you’ve sent all 500 review invites in your plan this month, so new ones wait until 1 Jan 2027. | नमस्ते Nikhil, आपने इस महीने अपने प्लान के सभी 500 रिव्यू इनवाइट भेज दिए हैं, इसलिए नए इनवाइट 1 Jan 2027 तक रुकेंगे। |
 | Text | Customers can still review you on their own, and every review still goes live after our checks. | ग्राहक ख़ुद अब भी आपका रिव्यू लिख सकते हैं, और हर रिव्यू हमारी जाँच के बाद लाइव होता रहेगा। |
 | Button | See plans: /for-businesses#plans | प्लान देखें: /for-businesses#plans |
+
+### G27 From an automation
+
+| | English | हिंदी |
+| --- | --- | --- |
+| Subject | A new review of LedgerLeaf | LedgerLeaf का नया रिव्यू |
+| Inbox line | From your automation “Low ratings to the team”. | आपके ऑटोमेशन “Low ratings to the team” से। |
+| Heading | A new review of LedgerLeaf | LedgerLeaf का नया रिव्यू |
+| Facts | Stars: 2 of 5<br>Title: Slow at month end | स्टार: 5 में से 2<br>टाइटल: Slow at month end |
+| Button | Reply to this review: /business/listings/ledgerleaf/reviews/R-8F2K/reply | इस रिव्यू का जवाब दें: /business/listings/ledgerleaf/reviews/R-8F2K/reply |
+| Why you got this | An owner or admin of Brightdesk Labs chose you for the automation “Low ratings to the team”. Ask them to take you off it. | Brightdesk Labs के मालिक या एडमिन ने आपको ऑटोमेशन “Low ratings to the team” के लिए चुना है। हटने के लिए उनसे कहें। |
 
 ## H. Leads, demos and marketplace
 
@@ -1823,3 +1858,58 @@ Reasons, roles and labels our code puts into the emails above. Some are written 
 |  | No sign-out for inactivity | कुछ न करने पर साइन आउट नहीं होगा |
 |  | The time ran out | समय पूरा हो गया |
 |  | the title of your review | आपके रिव्यू का टाइटल |
+|  | Stars | स्टार |
+|  | Title | टाइटल |
+|  | Review | रिव्यू |
+|  | From | किसने लिखा |
+|  | Decision | फ़ैसला |
+|  | Product | प्रोडक्ट |
+|  | Award | अवॉर्ड |
+|  | Based on | आधार |
+|  | Promise | वादा |
+|  | They asked for | क्या माँगा |
+|  | Request | अनुरोध |
+|  | New reviews | नए रिव्यू |
+|  | Reviews in all | कुल रिव्यू |
+|  | Average rating | औसत रेटिंग |
+|  | Waiting for a reply | जवाब बाकी |
+|  | Order | ऑर्डर |
+|  | Told us on | हमें बताया |
+|  | Value | क़ीमत |
+|  | Item | सामान |
+|  | Country | देश |
+|  | Reply to this review | इस रिव्यू का जवाब दें |
+|  | See your reviews | अपने रिव्यू देखें |
+|  | See your badges | अपने बैज देखें |
+|  | See your promises | अपने वादे देखें |
+|  | Open the request | अनुरोध खोलें |
+|  | Open the run log | रन लॉग खोलें |
+|  | The review stays | रिव्यू बना रहेगा |
+|  | The reviewer was asked to change it | लिखने वाले से इसे बदलने को कहा गया |
+|  | The review was removed | रिव्यू हटा दिया गया |
+|  | The review is back | रिव्यू वापस आ गया है |
+|  | No reviews yet | अभी कोई रिव्यू नहीं |
+|  | It didn’t finish. | यह पूरा नहीं हुआ। |
+|  | Nobody it emails is on your team now. | जिन्हें यह ईमेल भेजता है, उनमें से अब कोई आपकी टीम में नहीं है। |
+|  | Edit the automation and choose who gets the email. | ऑटोमेशन बदलें और चुनें कि ईमेल किसे मिले। |
+|  | Try it again here. If it keeps failing, write to support. | यहाँ दोबारा कोशिश करें। फिर भी न हो, तो सपोर्ट को लिखें। |
+|  | Your business has no owner now. | आपके बिज़नेस का अब कोई मालिक नहीं है। |
+|  | Write to support to add one. | मालिक जोड़ने के लिए सपोर्ट को लिखें। |
+|  | The invite couldn’t be sent. | इनवाइट नहीं भेजा जा सका। |
+|  | Invite this customer yourself from Invite customers. | “Invite customers” पेज से इस ग्राहक को ख़ुद इनवाइट करें। |
+|  | There’s no webhook address. | वेबहुक का कोई पता नहीं है। |
+|  | Add one under Webhooks, then try this again. | “Webhooks” में पता जोड़ें, फिर दोबारा कोशिश करें। |
+|  | Your webhook is paused. | आपका वेबहुक रुका है। |
+|  | Resume it under Webhooks, then try this again. | “Webhooks” में इसे चालू करें, फिर दोबारा कोशिश करें। |
+|  | The host name wasn’t found. | होस्ट का नाम नहीं मिला। |
+|  | Check the address for a typing mistake, and your DNS. | पता ठीक लिखा है या नहीं, और अपना DNS देखें। |
+|  | The address points inside a private network. | यह पता किसी निजी नेटवर्क के अंदर का है। |
+|  | Use a host that anyone on the internet can reach. | ऐसा होस्ट दें जो इंटरनेट पर सबके लिए खुला हो। |
+|  | Your system didn’t answer in 5 seconds. | आपके सिस्टम ने 5 सेकंड में जवाब नहीं दिया। |
+|  | Answer 200 first, then do the work. | पहले 200 जवाब दें, फिर काम करें। |
+|  | We couldn’t connect over https. | https से कनेक्ट नहीं हो पाया। |
+|  | Check that the server is up and its certificate is valid. | देखें कि सर्वर चल रहा है और उसका सर्टिफ़िकेट सही है। |
+|  | Use the final address. | आख़िरी पता दें। |
+|  | Check that it uses the newest signing secret, and lets our calls in. | देखें कि उसमें सबसे नया साइनिंग सीक्रेट है और वह हमारी कॉल आने देता है। |
+|  | Check the address. | पता जाँचें। |
+|  | Check your system’s own log for the error. | गड़बड़ के लिए अपने सिस्टम का लॉग देखें। |

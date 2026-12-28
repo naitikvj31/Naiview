@@ -15,6 +15,8 @@ export interface Article {
   /** Words people search with that the title doesn't have. */
   kw: string;
   steps: string[];
+  /** Text to copy, after the steps. */
+  code?: { title: string; text: string }[];
   go: { href: string; label: string };
   updated: string;
 }
@@ -296,6 +298,81 @@ export const ARTICLES: Article[] = [
     ],
     go: { href: '/trust/subprocessors', label: 'Subprocessors' },
     updated: '2026-12-27',
+  },
+  {
+    slug: 'webhooks',
+    role: 'businesses',
+    title: 'Connect your system with webhooks',
+    kw: 'webhook automation api signature secret order delivered integration developer',
+    steps: [
+      'Open your listing, then Automations, then Webhook and order key. Owners and admins with two-step sign-in can change it.',
+      'Add an https address. We show its signing secret once. Then choose “Call your webhook” in an automation.',
+      'Each call is a POST with JSON: id, type, created_at, product and data. It holds what is public or what your team already sees, never a reviewer’s email.',
+      'Check the NaiView-Signature header on every call, and refuse one over 5 minutes old. After you replace the secret, we send two v1 values for 24 hours.',
+      'Answer with a 2xx code within 5 seconds. We don’t follow redirects. A failed call is tried 6 times over 24 hours, then the webhook pauses and we email the owners. The same event keeps its id, so skip one you’ve seen.',
+      'To ask customers for a review, make an order key and send us each delivered order. Send every customer who agreed to your emails, not only happy ones.',
+    ],
+    code: [
+      {
+        title: 'Check a signature (Node.js)',
+        text: `import { createHmac, timingSafeEqual } from 'node:crypto';
+
+// header: the NaiView-Signature header
+// body: the raw request body, before any JSON parsing
+export function isFromNaiView(header, body, secret) {
+  const parts = header.split(',').map((p) => p.split('='));
+  const time = parts.find(([k]) => k === 't')?.[1];
+  if (!time || Math.abs(Date.now() / 1000 - Number(time)) > 300) return false;
+  const want = createHmac('sha256', secret).update(time + '.' + body).digest();
+  return parts
+    .filter(([k]) => k === 'v1')
+    .some(([, v]) => {
+      const got = Buffer.from(v, 'hex');
+      return got.length === want.length && timingSafeEqual(got, want);
+    });
+}`,
+      },
+      {
+        title: 'What a call looks like',
+        text: `{
+  "id": "01a2bcee-9d2c-7768-91d9-fcdcbf36eea2",
+  "type": "review.published",
+  "created_at": "2026-12-28T06:00:00.000Z",
+  "product": {
+    "slug": "ledgerleaf",
+    "name": "LedgerLeaf",
+    "url": "https://naiview.com/products/ledgerleaf"
+  },
+  "data": {
+    "review": {
+      "id": "04ezjazr",
+      "stars": 4,
+      "title": "Quick to file",
+      "excerpt": "Returns take half the time now.",
+      "by": "Aarav S."
+    }
+  }
+}
+
+Other types: review.waiting, decision.made, award.earned,
+promise.kept, request.created, week.summary, order.delivered, test`,
+      },
+      {
+        title: 'Tell us an order was delivered',
+        text: `curl -X POST https://naiview.com/hooks/orders \\
+  -H "Authorization: Bearer YOUR_ORDER_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "event": "order.delivered",
+    "order_id": "A-1001",
+    "consent": true,
+    "customer": { "first_name": "Meera", "email": "meera@customer.example" },
+    "order": { "value": 50, "currency": "USD", "product": "Clay pot", "country": "IN" }
+  }'`,
+      },
+    ],
+    go: { href: '/business', label: 'Your listings' },
+    updated: '2026-12-28',
   },
 ];
 

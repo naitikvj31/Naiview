@@ -952,6 +952,13 @@ Sources of truth:
   - Words live in `src/platform/words-hi.ts`; one missing from `t()` fails the type check. `docs/HINDI-PAGES.md` is the sheet for a Hindi reader to check.
   - Open before `HINDI=on`: that check, and the Hindi product page, 228.8 KB against the 210 KB budget.
 
+- **Automations and webhooks (T01 to T04, section 32)**
+  - 7 triggers, 3 actions (email the team, a one-time invite, a webhook), recipes, a form that works without JavaScript, and a 90-day run log that says what to fix. Decision 0022, migration 0093.
+  - Webhooks out: https to public hosts only, signed, 6 tries over 24 hours, then paused with an email to the owners. Orders in: `POST /hooks/orders`, its key kept only as a hash. Changing either needs two-step sign-in.
+  - No review gating, enforced in the form, at run time and in the database. A customer's name and email go once no run needs them, 60 days at most.
+  - They run after the emails that wait in the 5-minute job, so a slow webhook holds up nobody's email. G23 and G24 now send, G27 is new, all three in Hindi too.
+  - Open: one real webhook call from staging, the business pages in Hindi, plan limits once billing exists.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

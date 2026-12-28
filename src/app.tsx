@@ -21,6 +21,7 @@ import { deskHandlers, deskRoutes } from './modules/desk';
 import { discoveryRoutes, manualRedirects, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
 import { banRoutes, emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, memberReader, passkeyRoutes, passwordRoutes, requireViewer, sweepBans, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
+import { automationHandlers, automationRoutes, runAutomations, sweepAutomations } from './modules/automations';
 import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
 import { helpRoutes, sweepHelp } from './modules/help';
 import { safetyHandlers, safetyRoutes, sweepSafety } from './modules/safety';
@@ -88,7 +89,7 @@ export function createEventBus(): EventBus {
     .on('category.changed', purgeCategory)
     .on('listing.moved', listingMoved);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, logoHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, newsHandlers, deskHandlers, communityHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, logoHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, newsHandlers, deskHandlers, communityHandlers, automationHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -142,6 +143,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   await step('sweepNotices', () => sweepNotices(deps));
   await step('sweepFollows', () => sweepFollows(deps));
   await step('sendFollowed', () => sendFollowed(deps));
+  await step('sweepAutomations', () => sweepAutomations(deps));
   await step('sweepNews', () => sweepNews(deps));
   await step('leadDetails', async () => ({ leadDetails: await sweepLeads(deps) }));
   await step('declinedListings', async () => ({ declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)) }));
@@ -181,7 +183,14 @@ async function deliver(deps: Deps): Promise<RunResult> {
   if (queued && queued.policyEmails + queued.subprocessorEmails) deps.log('info', 'notices queued', queued);
   const news = await sendNews(deps).catch(failed('Queueing news failed'));
   if (news?.newsEmails) deps.log('info', 'news queued', news);
-  const n = await createEventBus().drainAll(deps);
+  const bus = createEventBus();
+  let n = await bus.drainAll(deps);
+  // After the emails that wait: a business's slow webhook must not hold them up.
+  const ran = await runAutomations(deps).catch(failed('Running automations failed'));
+  if (ran) {
+    deps.log('info', 'automations ran', { automationRuns: ran });
+    n += await bus.drainAll(deps);
+  }
   return { note: n ? `Events delivered: ${n}` : 'Nothing was waiting', problem };
 }
 
@@ -362,6 +371,7 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', vendorRoutes({ buyers: buyerActivity }));
   app.route('/', commerceRoutes());
   app.route('/', invitesRoutes());
+  app.route('/', automationRoutes());
   app.route('/', insightsRoutes());
   app.route('/', shortlistRoutes());
   app.route('/', safetyRoutes({ member: requireViewer(), writerOf }));

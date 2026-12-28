@@ -435,35 +435,35 @@ const G22 = define({
 });
 
 const G23 = define({
-  ...row('G23', 'Webhook paused', 'Later', 'Owner and developers', '24 hours of failed deliveries'),
-  sample: { ...OWNER, endpoint: 'hooks.brightdesk.example/naiview', error: 'HTTP 503 Service Unavailable', since: '20 Dec 2026, 1:15 pm IST' },
+  ...row('G23', 'Webhook paused', 'Now', 'Owners', '6 failed tries over 24 hours'),
+  sample: { ...OWNER, endpoint: 'hooks.brightdesk.example', error: 'Your system answered 503.', path: '/business/listings/ledgerleaf/automations/webhooks' },
   build: (v, ctx) => ({
     stream: 'business',
-    subject: `Your NaiView webhook to ${v.endpoint} is paused`,
-    preheader: 'Deliveries have failed for 24 hours.',
+    subject: `Your NaiView webhook for ${v.product} is paused`,
+    preheader: 'An event failed 6 times over 24 hours.',
     blocks: [
       { kind: 'h', text: 'Your webhook is paused' },
-      { kind: 'p', text: md`Hi ${v.firstName}, every delivery to your endpoint has failed for 24 hours, so we paused it.` },
-      { kind: 'facts', rows: [['Endpoint', v.endpoint], ['Last error', v.error], ['Failing since', v.since]] },
-      { kind: 'p', text: 'Fix the endpoint, then resume it. You can replay events from the last 30 days.' },
-      { kind: 'button', label: 'Open webhooks', href: at(ctx.siteUrl, '/developers/webhooks') },
+      { kind: 'p', text: md`Hi ${v.firstName}, one event failed 6 times over 24 hours, so we stopped calling your system.` },
+      { kind: 'facts', rows: [['Host', v.endpoint], ['Last answer', v.error]] },
+      { kind: 'p', text: 'Fix it, send a test, then resume. Failed runs can be tried again from the run log.' },
+      { kind: 'button', label: 'Open webhooks', href: at(ctx.siteUrl, v.path) },
     ],
   }),
 });
 
 const G24 = define({
-  ...row('G24', 'Automation failed', 'Later', 'Owner', 'At most one a day'),
-  sample: { ...OWNER, automation: 'Post new 5-star reviews to our team chat', failures: 3, error: 'The team chat connection expired' },
+  ...row('G24', 'Automation failed', 'Now', 'Owners', 'A run fails for good, at most one email a day'),
+  sample: { ...OWNER, automation: 'Low ratings to the team', error: 'Nobody it emails is on your team now.', fix: 'Edit the automation and choose who gets the email.', path: '/business/listings/ledgerleaf/automations/log/0193e4a0-0000-7000-8000-000000000001' },
   build: (v, ctx) => ({
     stream: 'business',
-    subject: `Your automation “${v.automation}” is failing`,
+    subject: `Your automation “${v.automation}” failed`,
     preheader: v.error,
     blocks: [
-      { kind: 'h', text: 'An automation is failing' },
-      { kind: 'p', text: md`Hi ${v.firstName}, “${v.automation}” failed ${plural(v.failures, 'time')} today.` },
-      { kind: 'facts', rows: [['Last error', v.error]] },
-      { kind: 'button', label: 'Fix the automation', href: at(ctx.siteUrl, '/business/automations') },
-      { kind: 'small', text: 'We send at most one of these emails a day.' },
+      { kind: 'h', text: 'An automation failed' },
+      { kind: 'p', text: md`Hi ${v.firstName}, “${v.automation}” for ${v.product} didn’t finish.` },
+      { kind: 'facts', rows: [['What went wrong', v.error], ['How to fix it', v.fix]] },
+      { kind: 'button', label: 'Open the run', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'We send at most one of these a day. The run log has the rest.' },
     ],
   }),
 });
@@ -499,4 +499,28 @@ const G26 = define({
   }),
 });
 
-export const emailsG = { G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G14, G15, G16, G17, G18, G19, G20, G21, G22, G23, G24, G25, G26 };
+const G27 = define({
+  ...row('G27', 'From an automation', 'Now', 'People an owner or admin chose', 'An automation with an email runs'),
+  sample: {
+    firstName: 'Nikhil',
+    business: 'Brightdesk Labs',
+    automation: 'Low ratings to the team',
+    headline: 'A new review of LedgerLeaf',
+    rows: [['Stars', '2 of 5'], ['Title', 'Slow at month end']] as [string, string][],
+    button: 'Reply to this review',
+    path: '/business/listings/ledgerleaf/reviews/R-8F2K/reply',
+  },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: v.headline,
+    preheader: `From your automation “${v.automation}”.`,
+    why: `An owner or admin of ${v.business} chose you for the automation “${v.automation}”. Ask them to take you off it.`,
+    blocks: [
+      { kind: 'h', text: v.headline },
+      { kind: 'facts', rows: v.rows },
+      { kind: 'button', label: v.button, href: at(ctx.siteUrl, v.path) },
+    ],
+  }),
+});
+
+export const emailsG = { G01, G02, G03, G04, G05, G06, G07, G08, G09, G10, G11, G12, G13, G14, G15, G16, G17, G18, G19, G20, G21, G22, G23, G24, G25, G26, G27 };

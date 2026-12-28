@@ -652,6 +652,13 @@
       "when": 1798465955174,
       "tag": "0092_listing_logos_lead_team",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1798466828239,
+      "tag": "0093_automations",
+      "breakpoints": true
     }
   ]
 }

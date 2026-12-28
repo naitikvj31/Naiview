@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DOC, hindiEmailsDoc } from '../../scripts/hindi-emails';
 import { choices, variantsOf } from '../../scripts/email-variants';
+import { hookWords } from '../../src/modules/automations/runs';
 import { FIX_FIELDS } from '../../src/modules/catalog/fixes';
 import { LEAD_KIND_LABEL } from '../../src/modules/commerce/domain';
 import { REMOVE_REASONS, removeReasonLabel, removeReasonText } from '../../src/modules/community/domain';
@@ -130,6 +131,9 @@ describe('Hindi emails', () => {
       yourPart('title'), yourPart(COPY_PARTS.at(-1)![0]), smallCount(3),
       ...(['first_review', 'helpful'] as const).map((badge) => badgeReason({ badge, level: 1 } as never)),
       ...[2, 3].map((level) => badgeReason({ badge: 'trusted', level } as never)), badgeReason({ badge: 'category_expert', level: 1 } as never, 'CRM'), badgeReason({ badge: 'category_expert', level: 1 } as never),
+      // An automation's email: what happened, and what went wrong with a webhook.
+      'A new review of X', 'A review of X has waited 1 day for a reply', 'A review of X has waited 3 days for a reply', 'Your removal request about review R is decided', 'An appeal about review R is decided', 'X earned an award', 'Reviewers say X keeps a promise', 'A buyer asked about X', 'The week for X', 'An order from X was delivered',
+      ...[...(['no_host', 'not_public', 'timeout', 'connection'] as const).map((why) => hookWords({ kind: 'failed', why })), ...[302, 401, 404, 503].map((status) => hookWords({ kind: 'answered', status }))].flatMap((w) => [w.note, w.fix!, `${w.fix} Then resume the webhook and try this again.`]),
     ];
     expect(phrases.filter((p) => english(say(p)))).toEqual([]);
     const proofs = [0, 1, 2, 3].flatMap((verificationLevel) => ['work_email', 'invoice', 'screenshot', 'vendor_invite', 'order', null].map((proofMethod) => proofLine({ verificationLevel, proofMethod })));

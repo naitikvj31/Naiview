@@ -52,6 +52,7 @@ export const ROLE_TABLE: [string, VendorRole[]][] = [
   ['Send review invites', ['owner', 'admin', 'editor']],
   ['Answer buyer requests given to them', ['owner', 'admin', 'editor']],
   ['See every buyer request and give it to someone', ['owner', 'admin']],
+  ['Set up automations and webhooks', ['owner', 'admin']],
   ['See reviews, insights and visits', ['owner', 'admin', 'editor', 'analyst']],
   ['Plan and billing', ['owner', 'billing']],
   ['Add or remove people', ['owner', 'admin']],

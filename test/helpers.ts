@@ -7,6 +7,7 @@ import { createPgliteDb } from '../src/platform/db/node';
 import { type Deps, type LogLevel, MemoryEdge, MemoryFiles, MemoryMailer } from '../src/platform/deps';
 import { LocalDns } from '../src/platform/dns';
 import { localLeaks } from '../src/platform/password';
+import { MemoryHooks } from '../src/platform/webhooks';
 
 export const ORIGIN = 'http://localhost';
 export const DESK = 'http://desk.localhost';
@@ -17,6 +18,7 @@ export interface TestEnv {
   mailer: MemoryMailer;
   files: MemoryFiles;
   edge: MemoryEdge;
+  hooks: MemoryHooks;
   clock: { now: Date; advance(ms: number): void };
   sample: SampleSummary;
   logs: { level: LogLevel; msg: string; fields?: Record<string, unknown> }[];
@@ -29,6 +31,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
   const mailer = new MemoryMailer();
   const files = new MemoryFiles();
   const edge = new MemoryEdge();
+  const hooks = new MemoryHooks();
   const clock = {
     now: new Date('2026-12-21T06:00:00.000Z'),
     advance(ms: number) {
@@ -46,6 +49,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
     edge,
     leaks: localLeaks,
     dns: new LocalDns(),
+    hooks,
     now: () => clock.now,
     log: (level, msg, fields) => void logs.push({ level, msg, fields }),
   };
@@ -53,7 +57,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
   const bus = createEventBus();
   await bus.drainAll(deps);
   const app = createApp(deps, { bus, defer: 'inline' });
-  return { app, deps, mailer, files, edge, clock, sample, logs, close: () => handle.close() };
+  return { app, deps, mailer, files, edge, hooks, clock, sample, logs, close: () => handle.close() };
 }
 
 let ipCounter = 10;

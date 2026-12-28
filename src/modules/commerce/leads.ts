@@ -161,6 +161,12 @@ export async function setLeadStatus(deps: Deps, userId: string, listingId: strin
   });
 }
 
+/** What an automation may say about a request: that it came and what for, never who sent it. */
+export async function leadSummary(db: Db, id: string): Promise<{ listingId: string; ref: string; publicId: string; kind: string; withdrawn: boolean } | null> {
+  const [r] = await db.select().from(leads).where(eq(leads.id, id)).limit(1);
+  return r ? { listingId: r.listingId, ref: leadRef(r.publicId), publicId: r.publicId, kind: LEAD_KIND_LABEL[r.kind], withdrawn: r.status === 'withdrawn' } : null;
+}
+
 /** Whether the product page shows Ask for a demo: a claimed page whose business hasn't turned requests off. */
 export async function requestsOpen(db: Db, l: Pick<ListingRow, 'id' | 'state' | 'vendorId'>): Promise<boolean> {
   return l.state === 'claimed' && !!l.vendorId && !(await isPaused(db, l.id));

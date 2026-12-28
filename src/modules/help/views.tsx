@@ -131,6 +131,16 @@ export function ArticlePage(props: { a: Article; csrf: string }) {
                 <li>{s}</li>
               ))}
             </ol>
+            {(a.code ?? []).map((x) => (
+              <>
+                <h2 class="h3">{x.title}</h2>
+                <div class="preview tbl-wrap" tabindex={0} role="region" aria-label={x.title}>
+                  <pre>
+                    <code>{x.text}</code>
+                  </pre>
+                </div>
+              </>
+            ))}
             <div>
               <LinkButton href={a.go.href} iconRight="arrow">
                 {a.go.label}

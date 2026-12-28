@@ -171,6 +171,7 @@ export function pageRoutes() {
           <li>If you’re on a business’s team: a coded form of the network you open its business pages from, so a review of your own product from that network gets a person’s look.</li>
           <li>Only when sign-in is flooded with requests: Cloudflare Turnstile checks you’re a person, and Cloudflare sees your IP address and browser details for that check.</li>
           <li>If a business invites you to review its product: the first name and email it gave us, to send the invite. Stored encrypted.</li>
+          <li>If a business’s own system tells us your order was delivered: your first name, email, order number, and the order’s value, item and country, so the business can ask you for a review once. Your name, email and order number are stored encrypted.</li>
           <li>Which reviews you voted helpful or not, and a coded form of the network and device you voted from, so many votes from one place count once.</li>
           <li>For each device you’re signed in on: its browser and system, the country it signed in from, when and how you signed in (email code, password or passkey) and a coded form of its network. You see them under Signed-in devices and Sign-in history, and can sign any out.</li>
           <li>A cookie with a short code for each account that signed in on your browser, so we can tell you when a browser we don’t know signs in. It holds no name or email.</li>
@@ -234,6 +235,7 @@ export function pageRoutes() {
           <li>A copy of your data you download: 7 days. If you can’t sign in and we email you a link: 2 days, or until you download it.</li>
           <li>Privacy requests you send us, and our answers: one year after we answer, or until you delete your account.</li>
           <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>
+          <li>An order a business told us about: your name and email until you’re asked for a review or won’t be, 60 days at most. The order’s number and facts, and a hash of your email that stops a second ask about the same product: 90 days.</li>
           <li>Your account: until you delete it. We erase it 30 days after you ask, and you choose whether your published reviews stay up under the name “Former member”.</li>
           <li>Backups: encrypted copies of our database are kept for 30 days, so an erased account leaves them within 30 days of its erasure.</li>
         </ul>

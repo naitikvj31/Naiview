@@ -16,6 +16,8 @@ import type { AppEnv } from './platform/http/context';
 import { humanCheckFor } from './platform/human';
 import { dnsFor } from './platform/dns';
 import { leakCheckFor } from './platform/password';
+import { MemoryHooks, ownHosts } from './platform/webhooks';
+import { nodeHooks } from './platform/webhooks-node';
 import { startCrons } from './crons';
 
 // The asset version follows the file contents, so a changed stylesheet is never served from a stale cache.
@@ -70,6 +72,7 @@ const deps: Deps = {
   human: humanCheckFor(config),
   leaks: leakCheckFor(config),
   dns: dnsFor(config),
+  hooks: config.env === 'production' ? nodeHooks(ownHosts(config)) : new MemoryHooks(),
   now: () => new Date(),
   log,
 };
