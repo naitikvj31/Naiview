@@ -156,7 +156,7 @@ export function passkeyRoutes() {
     const result = await pk.signInWithPasskey(c.var.deps, challengeId, body.response, ipPrefix(clientIp(c)));
     if (result.kind === 'error') return c.json({ error: result.message }, 400);
     if (result.userId !== viewer.id) return c.json({ error: 'That passkey is on another account. Use one of yours.' }, 400);
-    await markSecondStep(c.var.deps.db, viewer.sessionId, c.var.deps.now());
+    await markSecondStep(c.var.deps, viewer, 'passkey', act);
     return c.json({ next: await doAct(c, act, safeNextPath(typeof body.next === 'string' ? body.next : '', '/business')) });
   });
 

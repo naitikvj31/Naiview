@@ -18,14 +18,14 @@ const ALLOWED: Record<string, string[]> = {
   vendors: ['catalog', 'identity', 'reviews', 'trust'],
   reviews: ['catalog', 'identity', 'trust'],
   commerce: ['catalog', 'vendors', 'identity'],
-  discovery: ['catalog', 'reviews', 'commerce', 'help', 'news'],
+  discovery: ['catalog', 'reviews', 'commerce', 'help', 'community', 'news'],
   promises: ['catalog', 'identity', 'vendors', 'discovery'],
   pages: ['notices'],
   notices: ['identity'],
   news: ['identity', 'reviews', 'safety'],
   staff: [],
-  desk: ['staff', 'reviews', 'catalog', 'identity', 'trust', 'safety', 'help', 'invites', 'support', 'vendors', 'promises', 'discovery', 'status', 'insights', 'privacy', 'notices', 'news'],
-  privacy: ['catalog', 'identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists', 'commerce', 'support', 'news'],
+  desk: ['staff', 'reviews', 'catalog', 'identity', 'trust', 'safety', 'help', 'invites', 'support', 'vendors', 'promises', 'discovery', 'status', 'insights', 'privacy', 'notices', 'community', 'news'],
+  privacy: ['catalog', 'identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists', 'commerce', 'support', 'community', 'news'],
   invites: ['catalog', 'identity', 'vendors', 'reviews'],
   insights: ['catalog', 'identity', 'vendors', 'reviews', 'invites'],
   shortlists: ['catalog', 'identity', 'discovery', 'reviews'],
@@ -33,6 +33,7 @@ const ALLOWED: Record<string, string[]> = {
   help: ['status'],
   status: [],
   support: ['identity', 'staff', 'vendors', 'help'],
+  community: ['catalog', 'identity', 'reviews'],
 };
 
 const PURE_FORBIDDEN = [/^drizzle-orm/, /^hono/, /^postgres$/, /\/repo$/, /\/service$/, /\/routes$/, /platform\/db/, /platform\/http/, /platform\/store/];

@@ -13,6 +13,7 @@ import {
   needsOf, searchCategories, searchListings, searchNeeds, slugRedirect,
 } from '../catalog';
 import { requestsOpen, visitLinks } from '../commerce';
+import { liveQuestionCount } from '../community';
 import { listPublished, profileLinksFor, publishedFacts, removedNotes, repliesFor, replyRateFor, type SortKey } from '../reviews';
 import { COMPARE_MAX, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, tally, titleYear } from './domain';
 import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, urlset, website } from './seo';
@@ -366,7 +367,7 @@ export function discoveryRoutes() {
     if (page > pages) return notFound(c);
     const shown = [l.id, ...all.filter((x) => x.id !== l.id).slice(0, 4).map((x) => x.id)];
     const filtered = filters.sort !== 'recent' || filters.source !== '' || filters.rating !== 0 || filters.verified || filters.size !== '';
-    const [[own, ...alternatives], links, replies, replyRate, removed, profiles, demo, checked] = await Promise.all([
+    const [[own, ...alternatives], links, replies, replyRate, removed, profiles, demo, checked, questions] = await Promise.all([
       loadRanked(deps.db, shown),
       // Suspended and discontinued listings have no website button.
       visitLinks(deps.db, isListed(l) ? shown : shown.slice(1)),
@@ -377,6 +378,7 @@ export function discoveryRoutes() {
       profileLinksFor(deps, list.items),
       requestsOpen(deps.db, l),
       checkedNotes(deps.db, l.id),
+      liveQuestionCount(deps.db, l.id),
     ]);
     const s = own?.stats;
     const count = s?.reviewCount ?? 0;
@@ -461,6 +463,7 @@ export function discoveryRoutes() {
         checked={checked.flatMap((x) => (x.note ? [x.note] : []))}
         subset={subset}
         alert={l.alert && new Date(l.alert.until) > deps.now() ? l.alert.text : undefined}
+        questions={questions}
       />,
     );
   });

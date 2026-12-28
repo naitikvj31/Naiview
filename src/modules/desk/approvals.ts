@@ -33,7 +33,7 @@ async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting
   const items: Waiting[] = legal.map((l) => ({
     ref: legalRef(l.number),
     kind: l.what === 'lift' ? 'Show again in India' : 'Legal request',
-    what: l.what === 'lift' ? 'The order ended: show the hidden reviews in India again' : `Decided: ${decisionName(l.what)}`,
+    what: l.what === 'lift' ? 'The order ended: show the hidden reviews in India again' : `Decided: ${decisionName(l.what, l.kind)}`,
     by: l.by,
     at: l.at,
     href: `/legal-requests/${l.number}`,

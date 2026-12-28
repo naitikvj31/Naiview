@@ -542,69 +542,77 @@ const C25 = define({
 });
 
 const C26 = define({
-  ...row('C26', 'Your question was answered (optional)', 'Later', 'Asker', 'Someone answers a question'),
+  ...row('C26', 'Your question was answered (optional)', 'Now', 'Asker', 'Someone answers a question; once a day at most for each question'),
   sample: {
     firstName: 'Kavya',
     product: 'LedgerLeaf',
     question: 'Does it file GST returns for more than one GSTIN?',
     answer: 'Yes. We run two GSTINs from one account and file both each month.',
-    by: 'Aarav S. · Finance lead · Verified user',
-    path: '/products/ledgerleaf/questions/Q-7T2B',
+    by: 'Aarav S. · Reviewed LedgerLeaf',
+    path: '/products/ledgerleaf/questions/7t2bk9mx',
     stopPath: '/emails/stop/sample-token',
   },
   build: (v, ctx) => ({
     stream: 'account',
     subject: `Your question about ${v.product} has an answer`,
     preheader: `“${excerpt(v.answer)}”`,
-    why: 'We email you when your questions are answered. Unsubscribe turns this off in one click.',
+    why: 'We email you when a question you asked gets an answer, once a day at most. Unsubscribe turns this off in one click.',
     unsubscribeHref: at(ctx.siteUrl, v.stopPath),
     blocks: [
       { kind: 'h', text: 'Your question has an answer' },
-      { kind: 'p', text: md`Hi ${v.firstName}, you asked: “${v.question}”` },
+      { kind: 'p', text: md`Hi ${v.firstName}, you asked about ${v.product}: “${v.question}”` },
       { kind: 'quote', body: v.answer, by: v.by },
       { kind: 'button', label: 'See all answers', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'If an answer helps, mark it as the one that helped. It then shows first for the next buyer.' },
     ],
   }),
 });
 
 const C27 = define({
-  ...row('C27', 'Your answer was accepted (optional)', 'Later', 'Answerer', 'An answer is accepted'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', question: 'Does it file GST returns for more than one GSTIN?', path: '/products/ledgerleaf/questions/Q-7T2B', stopPath: '/emails/stop/sample-token' },
+  ...row('C27', 'Your answer was accepted (optional)', 'Now', 'Answerer', 'The asker marks an answer as the one that helped, the first time'),
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', question: 'Does it file GST returns for more than one GSTIN?', path: '/products/ledgerleaf/questions/7t2bk9mx#a-3hd8wq2n', stopPath: '/emails/stop/sample-token' },
   build: (v, ctx) => ({
     stream: 'account',
     subject: 'Your answer helped someone',
     preheader: `On ${v.product}: “${excerpt(v.question)}”`,
-    why: 'We email you when your answers are accepted. Unsubscribe turns this off in one click.',
+    why: 'We email you when an asker marks your answer as the one that helped. Unsubscribe turns this off in one click.',
     unsubscribeHref: at(ctx.siteUrl, v.stopPath),
     blocks: [
       { kind: 'h', text: 'Your answer was accepted' },
-      { kind: 'p', text: md`Hi ${v.firstName}, the person who asked “${v.question}” marked your answer as the one that helped. It now shows first.` },
-      { kind: 'button', label: 'See the question', href: at(ctx.siteUrl, v.path) },
+      { kind: 'p', text: md`Hi ${v.firstName}, the person who asked “${v.question}” about ${v.product} marked your answer as the one that helped. It now shows first.` },
+      { kind: 'button', label: 'See your answer', href: at(ctx.siteUrl, v.path) },
     ],
   }),
 });
 
 const C28 = define({
-  ...row('C28', 'Your post was removed', 'Later', 'Poster', 'A community post is removed; statement of reasons'),
+  ...row('C28', 'Your post was removed', 'Now', 'Poster', 'A moderator removes a question or an answer; statement of reasons'),
   sample: {
     firstName: 'Aarav',
-    title: 'Best GST tool for a 5-person firm?',
-    reasonText: 'it linked to a website selling a product, which counts as advertising.',
-    rule: 'Community guidelines: no advertising',
-    automated: false,
-    appealPath: '/appeals/new?d=D-8N3W',
-    decisionId: 'D-8N3W',
+    kind: 'answer' as 'question' | 'answer',
+    product: 'LedgerLeaf',
+    post: 'Skip this and buy InvoiceKite instead. It does the same for half the price, and we can set it up for you.',
+    reasonText: 'it advertised something, which our guidelines don’t allow.',
+    moderatorNote: 'It sends buyers to another product and offers your own services.' as string | undefined,
+    rule: 'Advertising or spam',
+    ref: 'A-3HD8WQ2N',
   },
   build: (v, ctx) => ({
     stream: 'trust',
-    subject: 'We removed your post on NaiView',
-    preheader: `“${excerpt(v.title)}”`,
+    subject: `We removed your ${v.kind} on NaiView`,
+    preheader: `“${excerpt(v.post)}”`,
     blocks: [
-      { kind: 'h', text: 'Your post was removed' },
-      { kind: 'p', text: md`Hi ${v.firstName}, we removed your post “${v.title}” because ${v.reasonText}` },
-      { kind: 'facts', rows: [['Decided by', v.automated ? 'Our automatic checks' : 'A moderator'], ['Rule', v.rule]] },
-      appeal(ctx, v.appealPath),
-      sign(`Decision ${v.decisionId}`),
+      { kind: 'h', text: `Your ${v.kind} was removed` },
+      hi(v.firstName),
+      { kind: 'p', text: md`We removed your ${v.kind} about ${v.product} because ${v.reasonText}` },
+      { kind: 'quote', body: v.post, by: `Your ${v.kind}` },
+      ...fromModerator(v.moderatorNote),
+      { kind: 'facts', rows: [['Decided by', 'A moderator'], ['Rule', v.rule], ['Reference', v.ref]] },
+      {
+        kind: 'p',
+        text: md`Our ${link('guidelines for questions and answers', at(ctx.siteUrl, '/trust/guidelines#questions'))} say what isn’t allowed. Think we got this wrong? Write to our ${link('Grievance Officer', at(ctx.siteUrl, '/trust/grievance'))} and quote ${v.ref}.`,
+      },
+      sign(),
     ],
   }),
 });

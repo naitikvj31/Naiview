@@ -181,7 +181,7 @@ const B10 = define({
       { kind: 'h', text: 'We answered your privacy request' },
       { kind: 'p', text: md`Hi ${v.firstName}, here’s our answer. It’s also on your privacy page.` },
       { kind: 'quote', body: v.outcome, by: 'NaiView privacy team' },
-      { kind: 'small', text: md`Not happy with the answer? Write to our ${link('Grievance Officer', at(ctx.siteUrl, '/grievance'))}. After that, you can complain to your data protection authority: in India, the Data Protection Board.` },
+      { kind: 'small', text: md`Not happy with the answer? Write to our ${link('Grievance Officer', at(ctx.siteUrl, '/trust/grievance'))}. After that, you can complain to your data protection authority: in India, the Data Protection Board.` },
     ],
   }),
 });
@@ -370,7 +370,7 @@ const B20 = define({
 
 const B21 = define({
   ...row('B21', 'Confirm subprocessor emails', 'Now', 'An address given on the subprocessors page', 'Someone asks for subprocessor emails with an address that doesn’t get them yet'),
-  sample: { path: '/trust/subprocessors/confirm/sample-token', days: '3' },
+  sample: { path: '/trust/subprocessors/confirm/Xq3vL9tR2mK7wP4nB8cF1hJ6yD0sG5aZ-eU_iO2kT7w', days: '3' },
   build: (v, ctx) => ({
     stream: 'news',
     subject: 'Confirm your NaiView subprocessor emails',

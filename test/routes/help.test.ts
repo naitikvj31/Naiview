@@ -64,9 +64,12 @@ describe('articles', () => {
     expect((await new Browser(env).get('/help/no-such-article')).status).toBe(404);
   });
 
-  it('only sends people to pages that exist', async () => {
+  it('only sends people to pages that exist, signed in or not', async () => {
+    const member = new Browser(env);
+    await member.signIn('help.reader@example.com', 'member', 'Help Reader');
     for (const href of new Set(ARTICLES.map((a) => a.go.href))) {
       expect((await new Browser(env).get(href)).status, href).not.toBe(404);
+      expect((await member.get(href)).status, href).not.toBe(404);
     }
   });
 });

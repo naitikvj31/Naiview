@@ -4,11 +4,11 @@ import { currentZone, zoneLabel } from '../../platform/zone';
 import { Alert, Button, Card, CsrfField, LinkButton, SelectField } from '../../views/ui';
 
 export const AUDIT_GROUPS: [key: string, label: string, prefixes: string[]][] = [
-  ['reviews', 'Reviews, reports and proof', ['review.', 'report.', 'request.', 'proof.']],
+  ['reviews', 'Reviews, questions, reports and proof', ['review.', 'report.', 'request.', 'proof.', 'community.']],
   ['listings', 'Listings, links, needs and business teams', ['listing.', 'link.', 'need.', 'vendor.']],
   ['invites', 'Invites and review links', ['invite.', 'invites.']],
   ['accounts', 'Accounts, sign-ins and data', ['account.', 'session.', 'data.', 'confirm.', 'people.']],
-  ['staff', 'Staff and the desk', ['staff.', 'audit.']],
+  ['staff', 'Staff and the desk', ['staff.', 'audit.', 'seo.']],
   ['safety', 'Scam reports', ['safety.']],
 ];
 

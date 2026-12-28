@@ -4,7 +4,7 @@ export { eraseAuthor, liveReviewCount, proofFilesOf, reportsExport, reviewsExpor
 export { remindersExport } from './reminders';
 export { draftsExport } from './drafts';
 export { newReviewFacts } from './business-mail';
-export { awardFacts, byPublicIds, monthReviews, countLive, findByPublicId, isLive, latestReviewedListing, listPublished, liveAmong, liveListingIdsOf, publicIdsOf, reviewedListingIds, liveSince, type MapFact, mapFacts, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, type SourceCount, sourceCounts, sourceTotals, reviewPulse, type ReviewPulse, weekFacts, sharedPlaceReviews, statusCounts, statusesByIds, type ReplyRow, type ReviewRow, type SortKey } from './repo';
+export { awardFacts, byPublicIds, monthReviews, countLive, findByPublicId, isLive, latestReviewedListing, listPublished, liveAmong, liveListingIdsOf, liveReviewersOf, publicIdsOf, reviewedListingIds, liveSince, type MapFact, mapFacts, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, type SourceCount, sourceCounts, sourceTotals, reviewPulse, type ReviewPulse, weekFacts, sharedPlaceReviews, statusCounts, statusesByIds, type ReplyRow, type ReviewRow, type SortKey } from './repo';
 export { fileReport, markInvited, replyRateFor, reportOf, reviewHandlers, saveReply, sweepReviews } from './service';
 export {
   decidedToday, decideReview, type Decider, type HeldReview, heldReview, openProof, previewDecision, putBack, type QueueCounts, queueCounts, type QueueItem, queuePage, takeNext,
@@ -23,6 +23,7 @@ export {
 } from './domain';
 export { draftProofListingIds } from './proofs';
 export { releaseByOrder, removeByOrder, withholdByOrder } from './orders';
+export { removePart, restorePart, writerOf } from './copyright';
 export { takeDown, takeDownRing } from './rings';
 export { type DeskPulse, deskPulse, placeOf, PULSE } from './pulse';
 export { checkSourceFix, correctSource, SOURCE_FIX, type SourceFixForm } from './sources';

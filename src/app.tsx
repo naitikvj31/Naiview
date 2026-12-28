@@ -10,9 +10,10 @@ import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
 import { listingById, sweepDeclinedDrafts } from './modules/catalog';
 import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
+import { communityHandlers, communityRoutes } from './modules/community';
 import { deskHandlers, deskRoutes } from './modules/desk';
-import { discoveryRoutes, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
-import { emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
+import { discoveryRoutes, manualRedirects, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
+import { emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, requireViewer, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
 import { helpRoutes, sweepHelp } from './modules/help';
@@ -25,9 +26,9 @@ import { newsHandlers, newsRoutes, sendNews, sweepNews } from './modules/news';
 import { pageRoutes } from './modules/pages';
 import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPrivacy } from './modules/privacy';
 import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
-import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews } from './modules/reviews';
+import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews, writerOf } from './modules/reviews';
 import { accessGate, askAccessReview, staffHandlers, staffRoutes, sweepStaff } from './modules/staff';
-import { businessRoleOf, checkDomains, endSanctions, insiderOf, sendWeeklies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
+import { businessRoleOf, canEditListing, checkDomains, endSanctions, insiderOf, roleFor, sendWeeklies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
@@ -81,7 +82,7 @@ export function createEventBus(): EventBus {
     .on('category.changed', purgeCategory)
     .on('listing.moved', listingMoved);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, newsHandlers, deskHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, newsHandlers, deskHandlers, communityHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -168,7 +169,7 @@ const fileBodies = bodyLimit({
       413,
     ),
 });
-const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/(fix|respond)|account\/privacy\/requests\/PR-[0-9A-Z]{6}\/proof|appeals\/new|business\/claims\/CL-[0-9A-Z]{6}\/files)$/;
+const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/(fix|respond|claim)|account\/privacy\/requests\/PR-[0-9A-Z]{6}\/proof|appeals\/new|business\/claims\/CL-[0-9A-Z]{6}\/files)$/;
 
 /** A support case: up to 3 files of 10 MB each, and room for the text around them. */
 const supportBodies = bodyLimit({
@@ -254,7 +255,7 @@ function handleErrors(app: Hono<AppEnv>, deps: Deps): void {
   });
 }
 
-function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
+export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   const app = new Hono<AppEnv>();
 
   app.use('*', provideDeps(deps, opts.defer));
@@ -273,6 +274,7 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.use('*', bodyLimits);
   app.use('*', csrfProtection('public'));
   app.use('*', drainAfterWrites(deps, bus));
+  app.use('*', manualRedirects);
 
   app.route('/', discoveryRoutes());
   app.route('/', identityRoutes({ businessRole: businessRoleOf }));
@@ -284,12 +286,14 @@ function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', privacyRoutes());
   app.route('/', recoveryRoutes());
   app.route('/', reviewRoutes({ teams: insiderOf, invites: waitingFor }));
+  // Owners, admins and editors answer questions for their business, as they reply to reviews.
+  app.route('/', communityRoutes({ teams: insiderOf, speaksFor: async (d, userId, listing) => canEditListing(await roleFor(d, userId, listing)) }));
   app.route('/', vendorRoutes({ buyers: buyerActivity }));
   app.route('/', commerceRoutes());
   app.route('/', invitesRoutes());
   app.route('/', insightsRoutes());
   app.route('/', shortlistRoutes());
-  app.route('/', safetyRoutes());
+  app.route('/', safetyRoutes({ member: requireViewer(), writerOf }));
   app.route('/', statusRoutes());
   app.route('/', helpRoutes());
   app.route('/', promiseRoutes());

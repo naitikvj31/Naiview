@@ -8,10 +8,11 @@ import {
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
 import type { LockState } from './appeals';
-import { type Audience, type BusinessRole, LOCK_APPEAL, SIGNED_IN_WITH, type SignInMethod } from './domain';
+import { type Audience, type BusinessRole, LOCK_APPEAL, RETENTION, SIGN_IN_HISTORY, SIGNED_IN_WITH, type SignInMethod } from './domain';
 import type { EmailTopic } from './service';
 import type { NoteKind, NoteRow } from './notes';
 import type { PasskeyView } from './passkeys';
+import type { HistoryLine } from './sign-in-history';
 import type { TwoStepView } from './two-step';
 
 export function AuthShell(props: { children: Child }) {
@@ -299,7 +300,7 @@ export function AccountPage(props: {
   viewer: Viewer;
   sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null; signInMethod: SignInMethod | null }[];
   /** `business` decides whether the new review box shows, and how it starts when the person hasn't chosen. */
-  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; news: boolean; business: BusinessRole };
+  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; news: boolean; business: BusinessRole };
   /** The name the public profile shows. */
   profileName: string;
   passwordSetAt: Date | null;
@@ -310,6 +311,7 @@ export function AccountPage(props: {
   emailChange: { newMasked: string; dueAt: Date } | null;
   /** Notifications not read yet (R05). */
   unread: number;
+  history: HistoryLine[];
   flash?: string;
   csrf: string;
 }) {
@@ -420,6 +422,7 @@ export function AccountPage(props: {
               </form>
             ) : null}
           </Card>
+          <SignInHistory lines={props.history} />
           <Card>
             <h2 class="h2" id="email">
               Email
@@ -467,6 +470,7 @@ export function AccountPage(props: {
               <CsrfField token={props.csrf} />
               <Checkbox id="replies" checked={props.emails.replies} label="Email me when a business replies to my review" />
               <Checkbox id="drafts" checked={props.emails.drafts} label="Remind me once about a review I saved as a draft" />
+              <Checkbox id="answers" checked={props.emails.answers} label="Email me when my question gets an answer, or my answer helps someone" />
               <Checkbox id="news" checked={props.emails.news} label="Email me NaiView news: a monthly newsletter and our transparency report every six months" />
               {props.emails.business ? (
                 <>
@@ -521,6 +525,64 @@ export function AccountPage(props: {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Sign-in history (X07): each sign-in and each confirmation of the last 7 days, newest first. */
+function SignInHistory(props: { lines: HistoryLine[] }) {
+  const title = `Sign-in history, last ${SIGN_IN_HISTORY.days} days`;
+  return (
+    <Card label={title}>
+      <h2 class="h2">{title}</h2>
+      {props.lines.length ? (
+        <div class="tbl-wrap">
+          <table class="tbl tbl-cards">
+            <thead>
+              <tr>
+                <th scope="col">When</th>
+                <th scope="col">Device</th>
+                <th scope="col">Place</th>
+                <th scope="col">How</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {props.lines.map((l) => {
+                const [day, time] = formatMoment(l.at).split(', ');
+                return (
+                  <tr>
+                    <td data-label="When" class="strong">
+                      {/* It breaks only between the date and the time. On phones the cell is a flex row, and the outer span keeps the space. */}
+                      <span>
+                        <span class="nowrap">{day},</span> <span class="nowrap">{time}</span>
+                      </span>
+                    </td>
+                    <td data-label="Device">{l.device}</td>
+                    <td data-label="Place">{l.place}</td>
+                    <td data-label="How">{l.how}</td>
+                    <td data-label="Result">
+                      {l.result.kind === 'confirmed' ? (
+                        <span>
+                          <Chip tone="ok">Confirmed it’s you</Chip>
+                          {l.result.what ? ` to ${l.result.what}` : null}
+                        </span>
+                      ) : l.result.kind === 'new_browser' ? (
+                        <Chip tone="warn">Signed in · new browser</Chip>
+                      ) : (
+                        <Chip tone="ok">Signed in</Chip>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p class="p">Nothing in the last {SIGN_IN_HISTORY.days} days.</p>
+      )}
+      <p class="small">Places show only the country. We delete sign-ins {RETENTION.endedSessionDays} days after they end.</p>
+    </Card>
   );
 }
 
@@ -633,8 +695,8 @@ export function ThisWasMePage() {
   );
 }
 
-export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails', weekly: 'Stop weekly summaries', drafts: 'Stop draft reminders', news: 'Stop NaiView news' };
-export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped', weekly: 'Weekly summaries stopped', drafts: 'Draft reminders stopped', news: 'NaiView news stopped' };
+export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails', weekly: 'Stop weekly summaries', drafts: 'Stop draft reminders', answers: 'Stop answer emails', news: 'Stop NaiView news' };
+export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped', weekly: 'Weekly summaries stopped', drafts: 'Draft reminders stopped', answers: 'Answer emails stopped', news: 'NaiView news stopped' };
 const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
   replies: {
     ask: 'We email you when a business replies to one of your reviews. Emails about your sign-in, your reviews and your reports still come.',
@@ -651,6 +713,10 @@ const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
   drafts: {
     ask: 'We email you once when a review you saved as a draft has waited 3 days. Emails about your sign-in, your reviews and your reports still come.',
     done: 'We won’t remind you about drafts. They stay saved for 30 days, and you can turn reminders back on in your account.',
+  },
+  answers: {
+    ask: 'We email you when someone answers your question about a product, and when an asker marks your answer as the one that helped. Emails about your sign-in, your posts and your reports still come.',
+    done: 'We won’t email you about answers. The questions still show them on NaiView, and you can turn these emails back on in your account.',
   },
   news: {
     ask: 'We email you a monthly newsletter and our transparency report every six months. Emails about your sign-in, your reviews and your reports still come.',
