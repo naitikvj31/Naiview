@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const commerce = pgSchema('commerce');
 
@@ -81,10 +81,15 @@ export const leads = commerce.table(
     vendorId: uuid('vendor_id').notNull(),
     buyerId: uuid('buyer_id'),
     kind: text('kind').notNull().$type<LeadKind>(),
-    /** Name, email, company, phone and message, as JSON; null once wiped. */
+    /** Name, email, company, phone, message, company size and language, as JSON; null once wiped. */
     detailsEnc: text('details_enc'),
     status: text('status').notNull().$type<LeadStatus>().default('new'),
     statusBy: uuid('status_by'),
+    /** Who on the business's team has it; null means its owners and admins share it. */
+    assignedTo: uuid('assigned_to'),
+    followUpOn: date('follow_up_on', { mode: 'string' }),
+    /** The team's private note. It is about the buyer, so it goes whenever their details go. */
+    noteEnc: text('note_enc'),
     createdAt: ts('created_at').notNull(),
     updatedAt: ts('updated_at').notNull(),
     wipedAt: ts('wiped_at'),
@@ -92,6 +97,8 @@ export const leads = commerce.table(
   (t) => [
     check('leads_kind_ck', sql`${t.kind} in ('demo','pricing')`),
     check('leads_status_ck', sql`${t.status} in ('new','contacted','qualified','won','lost','withdrawn')`),
+    check('leads_note_ck', sql`${t.detailsEnc} is not null or (${t.noteEnc} is null and ${t.followUpOn} is null)`),
+    index('leads_assigned_idx').on(t.assignedTo).where(sql`${t.assignedTo} is not null`),
     index('leads_vendor_time_idx').on(t.vendorId, t.createdAt),
     index('leads_buyer_idx').on(t.buyerId, t.listingId),
     index('leads_wipe_idx').on(t.createdAt).where(sql`${t.detailsEnc} is not null`),
@@ -104,3 +111,32 @@ export const leadPauses = commerce.table('lead_pauses', {
   pausedBy: uuid('paused_by').notNull(),
   createdAt: ts('created_at').notNull(),
 });
+
+/** Who gets a new request (V02): a business's rules, checked from the top. An empty condition matches anything. */
+export const leadRules = commerce.table(
+  'lead_rules',
+  {
+    id: uuid('id').primaryKey(),
+    vendorId: uuid('vendor_id').notNull(),
+    position: integer('position').notNull(),
+    size: text('size'),
+    language: text('language'),
+    listingId: uuid('listing_id'),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [index('lead_rules_vendor_idx').on(t.vendorId, t.position)],
+);
+
+/** The people a rule sends to. The lowest last turn goes next, so a group shares the work evenly. */
+export const leadRulePeople = commerce.table(
+  'lead_rule_people',
+  {
+    ruleId: uuid('rule_id')
+      .notNull()
+      .references(() => leadRules.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    position: integer('position').notNull(),
+    lastTurn: integer('last_turn').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.ruleId, t.userId] }), index('lead_rule_people_user_idx').on(t.userId)],
+);

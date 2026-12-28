@@ -10,14 +10,15 @@ import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, LinkButton,
 import type { FieldError } from '../../platform/forms';
 import { type ListingRow, listingBySlug } from '../catalog';
 import { recipientOf, requireViewer } from '../identity';
-import { canEditListing, provedDomain, roleFor } from '../vendors';
+import { canEditListing, provedDomain, requestPeople, roleFor } from '../vendors';
 import { isZone } from '../../platform/zone';
 import { COUNTRIES, fromPage, LINK_ID, PURPOSE_LABEL, validateLink, visitsCsv } from './domain';
 import * as svc from './service';
 import { LINK_PURPOSES, type LinkPurpose } from './tables';
 import { type By, VisitsPage } from './visits-views';
 import * as leads from './leads';
-import { AlreadyAskedPage, LeadPage, LeadsPage, MyRequestsPage, NoRequestPage, RequestPage } from './lead-views';
+import { leadPage, leadTeamRoutes } from './lead-team-routes';
+import { AlreadyAskedPage, LeadsPage, MyRequestsPage, NoRequestPage, RequestPage } from './lead-views';
 import { LEAD_MOVES, type LeadForm } from './domain';
 
 const NOINDEX = { robots: 'noindex, nofollow' as const };
@@ -310,7 +311,7 @@ export function commerceRoutes() {
   });
 
   // B04: a buyer asks a business for a demo or a pricing call. Never cached: it is about the person asking.
-  const EMPTY_LEAD: LeadForm = { kind: 'demo', company: '', phone: '', message: '', consent: false };
+  const EMPTY_LEAD: LeadForm = { kind: 'demo', company: '', phone: '', message: '', size: '', language: '', consent: false };
 
   async function requestPage(c: Ctx, l: ListingRow, form: LeadForm, errors: FieldError[], status: 200 | 422 = 200) {
     const v = c.var.viewer!;
@@ -341,7 +342,7 @@ export function commerceRoutes() {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
     if (!l) return notFound(c);
     const body = await c.req.parseBody();
-    const form: LeadForm = { kind: str(body, 'kind', 20), company: str(body, 'company', 300), phone: str(body, 'phone', 60), message: str(body, 'message', 4000), consent: bool(body, 'consent') };
+    const form: LeadForm = { kind: str(body, 'kind', 20), company: str(body, 'company', 300), phone: str(body, 'phone', 60), message: str(body, 'message', 4000), size: str(body, 'size', 20), language: str(body, 'language', 60), consent: bool(body, 'consent') };
     const res = await leads.sendLead(c.var.deps, c.var.viewer!, l, form);
     if (res.kind === 'ok') return c.redirect(`/account/requests?sent=${res.publicId}`, 303);
     if (res.kind === 'invalid') return requestPage(c, l, form, res.errors, 422);
@@ -361,6 +362,8 @@ export function commerceRoutes() {
     return c.redirect('/account/requests?withdrawn=1', 303);
   });
 
+  leadTeamRoutes(r);
+
   async function loadLeads(c: Ctx) {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
     if (!l) return null;
@@ -373,7 +376,13 @@ export function commerceRoutes() {
     if (!found) return notFound(c);
     const { l, access } = found;
     const deps = c.var.deps;
-    const [counts, items, paused] = await Promise.all([leads.leadCount(deps.db, l.id), access === 'all' ? leads.leadsOf(deps, l.id) : Promise.resolve([]), leads.isPaused(deps.db, l.id)]);
+    const [counts, rows, paused, people] = await Promise.all([
+      leads.leadCount(deps.db, l.id),
+      access === 'count' ? [] : leads.leadsOf(deps, l.id, access === 'mine' ? c.var.viewer!.id : undefined),
+      leads.isPaused(deps.db, l.id),
+      access === 'all' ? requestPeople(deps, l.vendorId!) : [],
+    ]);
+    const items = rows.map((r) => ({ ...r, holder: people.find((p) => p.id === r.assignedTo)?.name ?? null }));
     const done = c.req.query('done');
     const flash = done === 'paused' ? 'Requests are off. Your page no longer shows Ask for a demo.' : done === 'resumed' ? 'Requests are on. Your page shows Ask for a demo again.' : undefined;
     return render(
@@ -393,19 +402,17 @@ export function commerceRoutes() {
 
   r.get('/business/listings/:slug/leads/:id', requireViewer('business'), async (c) => {
     const found = await loadLeads(c);
-    if (!found || found.access !== 'all') return notFound(c);
-    const lead = await leads.leadOf(c.var.deps, found.l.id, c.req.param('id'));
-    if (!lead) return notFound(c);
-    const flash = c.req.query('saved') === '1' ? 'Status saved.' : undefined;
-    return render(c, { ...NOINDEX, title: `Request ${lead.ref} | NaiView`, area: 'business' }, <LeadPage listing={found.l} lead={lead} csrf={csrfToken(c)} flash={flash} />);
+    if (!found || found.access === 'count') return notFound(c);
+    const flash = { '1': 'Status saved.', who: 'Saved who has it.', plan: 'Saved.' }[c.req.query('saved') ?? ''];
+    return leadPage(c, found.l, found.access, c.req.param('id'), { flash });
   });
 
   r.post('/business/listings/:slug/leads/:id/status', requireViewer('business'), async (c) => {
     const found = await loadLeads(c);
-    if (!found || found.access !== 'all') return notFound(c);
+    if (!found || found.access === 'count') return notFound(c);
     const status = str(await c.req.parseBody(), 'status', 20);
     const move = LEAD_MOVES.find((s) => s === status);
-    if (!move || !(await leads.setLeadStatus(c.var.deps, c.var.viewer!.id, found.l.id, c.req.param('id'), move))) return notFound(c);
+    if (!move || !(await leads.setLeadStatus(c.var.deps, c.var.viewer!.id, found.l.id, c.req.param('id'), move, found.access === 'mine' ? c.var.viewer!.id : undefined))) return notFound(c);
     return c.redirect(`/business/listings/${found.l.slug}/leads/${c.req.param('id')}?saved=1`, 303);
   });
 

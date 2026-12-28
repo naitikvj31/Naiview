@@ -297,4 +297,21 @@ const H17 = define({
   }),
 });
 
-export const emailsH = { H01, H02, H03, H04, H05, H06, H07, H08, H09, H10, H11, H12, H13, H14, H15, H16, H17 };
+const H18 = define({
+  ...row('H18', 'A request is yours', 'Now', 'The teammate it goes to', 'An owner, an admin or a rule gives them a buyer’s request'),
+  sample: { firstName: 'Nikhil', product: 'LedgerLeaf', name: 'Kavya Nair', company: 'Northwind Traders', wants: 'Product demo', path: '/business/listings/ledgerleaf/leads/6C3H2K' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `Yours to answer: ${v.wants.toLowerCase()} of ${v.product}`,
+    preheader: `${v.name} is waiting to hear from you.`,
+    blocks: [
+      { kind: 'h', text: 'A request is yours' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.name} asked for a ${v.wants.toLowerCase()} of ${v.product}. It’s on your list in My day.` },
+      { kind: 'facts', rows: [['Wants', v.wants], ['Company', v.company]] },
+      { kind: 'button', label: 'Open your request', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'Their email and message are in the request. Use them only for this request.' },
+    ],
+  }),
+});
+
+export const emailsH = { H01, H02, H03, H04, H05, H06, H07, H08, H09, H10, H11, H12, H13, H14, H15, H16, H17, H18 };

@@ -14,7 +14,7 @@ import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesF
 import { healthOf } from './dashboard';
 import { type Buyers, type DashboardData, HealthCard, KpiTiles, NeedsYou, WeeklyReviews } from './dashboard-views';
 import type { Db } from '../../platform/db/client';
-import { canEditListing, canManageTeam } from './domain';
+import { canEditListing, canManageTeam, REQUEST_ROLES } from './domain';
 import { changeLine, changeRoutes, decisionLine } from './change-routes';
 import { fixRoutes } from './fixes';
 import { LogoCard, logoRoutes } from './logo-routes';
@@ -142,6 +142,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
             <LinkButton href="/business/new" kind="secondary">
               List a new product
             </LinkButton>
+            {mine.some((m) => m.status === 'active' && REQUEST_ROLES.includes(m.role)) ? (
+              <LinkButton href="/business/my-day" kind="secondary" icon="mail">
+                My day
+              </LinkButton>
+            ) : null}
             {onTeam ? (
               <LinkButton href="/business/team" kind="secondary" icon="users">
                 Team
@@ -470,7 +475,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
           </Card>
           <Card>
             <h2 class="h2">Requests from buyers</h2>
-            <p class="p">Buyers ask for a demo or a pricing call from your page. Owners and admins see who asked, and get an email each time.</p>
+            <p class="p">Buyers ask for a demo or a pricing call from your page. Give each one to someone on your team. Only owners, admins and that person see who asked.</p>
             <div>
               <LinkButton href={`/business/listings/${l.slug}/leads`} kind="secondary" icon="mail">
                 See requests

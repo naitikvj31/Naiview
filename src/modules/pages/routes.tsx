@@ -215,7 +215,7 @@ export function pageRoutes() {
           <li>The time zone on your account: until it changes or you delete your account.</li>
           <li>Your shortlist and notes: until you remove them or delete your account.</li>
           <li>Fixes you suggest: kept for the listing’s history, but no longer linked to you once you delete your account.</li>
-          <li>A request to a business: your details until you withdraw it, delete your account, or a year passes. The business keeps that a request came, and what it did with it. What it copied into its own tools is up to the business.</li>
+          <li>A request to a business: your details, and any note the business wrote about you, until you withdraw it, delete your account, or a year passes. The business keeps that a request came, and what it did with it. What it copied into its own tools is up to the business.</li>
           <li>Scam reports: one year.</li>
           <li>Security reports: one year after we close them. Your email: 30 days after we close it.</li>
           <li>Trust Map questions: one year.</li>

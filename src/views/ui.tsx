@@ -530,14 +530,14 @@ export function RadioList(props: { id: string; legend: string; hint?: string; op
   );
 }
 
-export function Checkbox(props: { id: string; label: Child; checked?: boolean; error?: string; hint?: string; value?: string }) {
+export function Checkbox(props: { id: string; name?: string; label: Child; checked?: boolean; error?: string; hint?: string; value?: string }) {
   return (
     <div class="check-field">
       <label class="check" for={`f-${props.id}`}>
         <input
           type="checkbox"
           id={`f-${props.id}`}
-          name={props.id}
+          name={props.name ?? props.id}
           value={props.value ?? 'yes'}
           checked={props.checked}
           aria-invalid={props.error ? 'true' : undefined}

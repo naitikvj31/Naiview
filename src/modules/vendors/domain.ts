@@ -12,6 +12,9 @@ export function checkClaimEmail(emailDomain: string, listingDomain: string): Cla
 const ROLES = ['owner', 'admin', 'editor', 'analyst', 'billing'] as const;
 export type VendorRole = (typeof ROLES)[number];
 
+/** Who may be given a buyer's request: the roles that already speak for the business. Analysts never see contact details. */
+export const REQUEST_ROLES: readonly VendorRole[] = ['owner', 'admin', 'editor'];
+
 /** Who may change public links and listing details (section 6). */
 export function canEditListing(role: VendorRole | null): boolean {
   return role === 'owner' || role === 'admin' || role === 'editor';
@@ -37,7 +40,7 @@ export const isGivenRole = (v: string): v is GivenRole => (GIVEN_ROLES as readon
 
 export const ROLE_HELP: Record<GivenRole, string> = {
   admin: 'Everything the owner can do except hand the business over',
-  editor: 'Edit pages and links, reply to reviews, send invites',
+  editor: 'Edit pages and links, reply to reviews, send invites, answer buyer requests given to them',
   analyst: 'See dashboards and counts, but no contact details',
   billing: 'Plan, invoices and payment',
 };
@@ -47,6 +50,8 @@ export const ROLE_TABLE: [string, VendorRole[]][] = [
   ['Edit pages and links', ['owner', 'admin', 'editor']],
   ['Reply to reviews', ['owner', 'admin', 'editor']],
   ['Send review invites', ['owner', 'admin', 'editor']],
+  ['Answer buyer requests given to them', ['owner', 'admin', 'editor']],
+  ['See every buyer request and give it to someone', ['owner', 'admin']],
   ['See reviews, insights and visits', ['owner', 'admin', 'editor', 'analyst']],
   ['Plan and billing', ['owner', 'billing']],
   ['Add or remove people', ['owner', 'admin']],
