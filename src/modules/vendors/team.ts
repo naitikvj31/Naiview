@@ -5,7 +5,7 @@ import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import type { FieldError } from '../../platform/forms';
 import { audit, emit, hitLimit } from '../../platform/store';
-import { maskEmail } from '../../platform/text';
+import { formatDate, maskEmail } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { type ConfirmResult, emailKey, emailKeyOf, findPeople, recipientOf, startConfirmation, teammates, useConfirmation } from '../identity';
 import { canChangeMember, canManageTeam, checkTeamInvite, type GivenRole, inviteState, type InviteState, ROLE_NAMES, TEAM, type TeamInviteForm, type VendorRole } from './domain';
@@ -119,7 +119,7 @@ export async function inviteTeammate(deps: Deps, t: Team, form: TeamInviteForm):
   const [known] = await findPeople(deps, email);
   if (known && (await repo.membership(deps.db, t.vendor.id, known.id))?.status === 'active') return { kind: 'refused', message: 'This person is already on your team.' };
   const [open] = await deps.db.select().from(teamInvites).where(and(eq(teamInvites.vendorId, t.vendor.id), eq(teamInvites.emailHash, emailHash), openNow(now))).limit(1);
-  if (open) return { kind: 'refused', message: `This person already has an invite that works until ${emailDate(open.expiresAt)}. Cancel it to send a new one.` };
+  if (open) return { kind: 'refused', message: `This person already has an invite that works until ${formatDate(open.expiresAt)}. Cancel it to send a new one.` };
   if ((await seatsUsed(deps.db, t.vendor.id, now)) >= TEAM.seats) return full();
   const hit = await hitLimit(deps.db, `team-invite:${t.vendor.id}`, TEAM.invitesPerDay, 86_400, now);
   if (!hit.ok) return { kind: 'refused', message: `You can send ${TEAM.invitesPerDay} team invites a day. Try again tomorrow.` };

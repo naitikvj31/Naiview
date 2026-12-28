@@ -2,7 +2,7 @@
 import { Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { bool, type FieldError, str } from '../../platform/forms';
-import { type AppEnv, type Ctx, clientIp, clientNetwork, dropCookie, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
+import { type AppEnv, type Ctx, clientIp, clientNetwork, dropCookie, ipPrefix, putCookie, readCookie, readerZone, zoneToKeep } from '../../platform/http/context';
 import { HUMAN, humanNeeded } from '../../platform/human';
 import { csrfToken } from '../../platform/http/middleware';
 import { hitLimit } from '../../platform/store';
@@ -71,8 +71,11 @@ export const withViewer = createMiddleware<AppEnv>(async (c, next) => {
   const token = readCookie(c, SID);
   if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) {
     const viewer = await svc.viewerFromToken(c.var.deps, token);
-    if (viewer) c.set('viewer', viewer);
-    else {
+    if (viewer) {
+      c.set('viewer', viewer);
+      const zone = zoneToKeep(c, viewer.timeZone);
+      if (zone) await svc.learnZone(c.var.deps, viewer.id, zone);
+    } else {
       dropCookie(c, SID);
       dropHint(c);
     }
@@ -222,6 +225,9 @@ export async function completeSignIn(c: Ctx, result: SignedInResult, o: { second
     method: o.method,
   });
   putCookie(c, SID, token, { maxAgeSec: SESSION_DAYS * 86400 });
+  // A browser we don't know only fills a gap: the email warning about it must keep the owner's zone.
+  const zone = zoneToKeep(c, null);
+  if (zone) await svc.learnZone(deps, result.userId, zone, newDevice || readerZone(c).guessed);
   if (newDevice) {
     // A first sign-in makes the account, so there is no one to warn yet.
     if (!result.needsDetails) await svc.noteNewDevice(deps, result.userId, { userAgent: c.req.header('user-agent') ?? '', country });

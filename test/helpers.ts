@@ -1,6 +1,6 @@
 /** Test setup: in-memory PostgreSQL with the sample data, a fixed clock, and a cookie-keeping browser. */
 import { seedSampleData, type SampleSummary } from '../scripts/sample-data';
-import { createApp, createEventBus } from '../src/app';
+import { createApp, createEventBus, recipientZone } from '../src/app';
 import { loadConfig } from '../src/platform/config';
 import { Keyring } from '../src/platform/crypto';
 import { createPgliteDb } from '../src/platform/db/node';
@@ -41,6 +41,7 @@ export async function makeEnv(env: Record<string, string> = {}): Promise<TestEnv
     config,
     keys: await Keyring.create(config.hmacKey, config.encKey),
     mailer,
+    zoneOf: recipientZone,
     files,
     edge,
     leaks: localLeaks,

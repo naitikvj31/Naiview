@@ -7,6 +7,7 @@ import { and, desc, eq, gt, inArray, lte } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
+import { publicDate } from '../../platform/text';
 import { audit, emit } from '../../platform/store';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { clearAlert, listingById, listingBySlug, listingsOfVendor, putAlert } from '../catalog';
@@ -74,7 +75,7 @@ export async function approveSanction(deps: Deps, staffId: string, caseId: strin
     if (!listing || listing.vendorId !== s.vendorId || listing.state !== 'claimed') return 'gone';
     const until = untilFrom(s.step as Step, now);
     const [done] = await tx.update(sanctions).set({ status: 'active', until, approvedBy: staffId, approvedAt: now }).where(eq(sanctions.id, s.id)).returning();
-    if (s.step === 'alert') await putAlert(tx, s.listingId, { text: alertText(listing.companyName, emailDate(s.openedAt)), until: until.toISOString(), caseId: s.caseId });
+    if (s.step === 'alert') await putAlert(tx, s.listingId, { text: alertText(listing.companyName, publicDate(s.openedAt)), until: until.toISOString(), caseId: s.caseId });
     await audit(tx, { actorId: staffId, actorKind: 'staff', action: 'sanction.approved', target: `vendor:${s.vendorId}`, detail: { caseId, step: s.step, until: until.toISOString() } }, now);
     await changed(tx, done!, now);
     await emit(tx, 'vendor.sanctioned', { sanctionId: s.id }, now);
@@ -159,7 +160,7 @@ export const sanctionHandlers: Record<string, (deps: Deps, p: Record<string, unk
       if (s.step === 'warning') await sendEmail(deps, to.email, 'G14', { firstName, ...v });
       else if (s.step === 'strike') await sendEmail(deps, to.email, 'G15', { firstName, ...v, removed: s.removed, until });
       else if (s.step === 'closed') await sendEmail(deps, to.email, 'G17', { firstName, ...v, until });
-      else await sendEmail(deps, to.email, 'G18', { firstName, ...v, product: listing.name, until, alert: listing.alert?.caseId === s.caseId ? listing.alert.text : alertText(listing.companyName, emailDate(s.openedAt)) });
+      else await sendEmail(deps, to.email, 'G18', { firstName, ...v, product: listing.name, until, alert: listing.alert?.caseId === s.caseId ? listing.alert.text : alertText(listing.companyName, publicDate(s.openedAt)) });
     }
   },
 };

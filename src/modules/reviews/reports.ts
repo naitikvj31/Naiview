@@ -21,7 +21,7 @@ import {
 import type { Decider } from './moderation';
 import { closeOpenEdit } from './edits';
 import { dropProofOf, proofFor, readProof } from './proofs';
-import { tidyText } from '../../platform/text';
+import { formatDate, publicDate, tidyText } from '../../platform/text';
 import * as repo from './repo';
 import type { ReportRow, ReviewRow } from './repo';
 import { attachProof } from './proofs';
@@ -196,11 +196,11 @@ export async function decideReport(deps: Deps, who: Decider, publicId: string, f
     if (!reports.length || !fresh || (fresh.status !== 'published' && fresh.status !== 'flagged')) return { kind: 'gone' };
     const found = caseOf(fresh, reports, undefined, now);
     if (found.business && !who.senior) return { kind: 'gone' };
-    const checked = checkReportDecision(form, { canHide: found.canHide, waitingUntil: found.waitingUntil ? emailDate(found.waitingUntil) : null });
+    const checked = checkReportDecision(form, { canHide: found.canHide, waitingUntil: found.waitingUntil ? formatDate(found.waitingUntil) : null });
     if (!checked.ok) return { kind: 'invalid', errors: checked.errors };
     const d = checked.value;
     const status = STATUS_AFTER[d.outcome];
-    const note = d.outcome === 'remove' ? publicNote(d.reason as (typeof REMOVE_REASONS)[number], product, emailDate(now)) : null;
+    const note = d.outcome === 'remove' ? publicNote(d.reason as (typeof REMOVE_REASONS)[number], product, publicDate(now)) : null;
 
     if (status !== fresh.status) {
       await repo.updateReview(tx, fresh.id, { status, publicNote: note, updatedAt: now });
@@ -308,12 +308,12 @@ export async function previewReportDecision(
   form: ReportDecisionForm,
   listing: { name: string; slug: string },
 ): Promise<{ errors: FieldError[]; emails: { to: string; subject: string; text: string }[] }> {
-  const checked = checkReportDecision(form, { canHide: found.canHide, waitingUntil: found.waitingUntil ? emailDate(found.waitingUntil) : null });
+  const checked = checkReportDecision(form, { canHide: found.canHide, waitingUntil: found.waitingUntil ? formatDate(found.waitingUntil) : null });
   if (!checked.ok) return { errors: checked.errors, emails: [] };
   const d = checked.value;
   const now = deps.now();
   const writer = await recipientOf(deps, found.review.authorId);
-  const review = d.outcome === 'remove' ? { ...found.review, publicNote: publicNote(d.reason as (typeof REMOVE_REASONS)[number], listing.name, emailDate(now)) } : found.review;
+  const review = d.outcome === 'remove' ? { ...found.review, publicNote: publicNote(d.reason as (typeof REMOVE_REASONS)[number], listing.name, publicDate(now)) } : found.review;
   const told: Told = { review, product: listing.name, slug: listing.slug, reviewer: writer?.firstName ?? 'there', decisionRef: null, replyBy: new Date(now.getTime() + DESK.fixDays * DAY) };
   const emails: { to: string; subject: string; text: string }[] = [];
   const first = found.reports[0]!;

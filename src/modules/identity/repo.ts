@@ -40,6 +40,11 @@ export async function updateUser(db: Db, id: string, set: Partial<typeof users.$
   await db.update(users).set(set).where(eq(users.id, id));
 }
 
+/** Keeps a person's zone. A guess only fills a gap. Checked in the update, so two pages at once agree. */
+export async function keepZone(db: Db, id: string, zone: string, guessed: boolean): Promise<void> {
+  await db.update(users).set({ timeZone: zone }).where(and(eq(users.id, id), guessed ? isNull(users.timeZone) : sql`${users.timeZone} is distinct from ${zone}`));
+}
+
 /** Finishes a new account. False when it isn't waiting for its details: a lock or ban made meanwhile must stand. */
 export async function finishDetails(db: Db, id: string, set: Partial<typeof users.$inferInsert>): Promise<boolean> {
   const rows = await db.update(users).set({ ...set, state: 'active' }).where(and(eq(users.id, id), eq(users.state, 'pending_details'))).returning({ id: users.id });

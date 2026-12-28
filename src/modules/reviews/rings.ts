@@ -7,7 +7,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import { audit, emit } from '../../platform/store';
-import { emailDate } from '../../views/email/send';
+import { publicDate } from '../../platform/text';
 import { listingsByIds } from '../catalog';
 import { publicNote } from './domain';
 import { closeOpenEdit } from './edits';
@@ -42,7 +42,7 @@ export async function takeDown(tx: Db, staffId: string, publicIds: string[], why
       continue;
     }
     const status = live ? 'removed' : 'rejected';
-    await repo.updateReview(tx, r.id, { status, publicNote: live ? publicNote(why.reason, product.get(r.listingId) ?? 'this product', emailDate(now)) : null, updatedAt: now });
+    await repo.updateReview(tx, r.id, { status, publicNote: live ? publicNote(why.reason, product.get(r.listingId) ?? 'this product', publicDate(now)) : null, updatedAt: now });
     if (live) await closeOpenEdit(tx, r.id, now);
     await repo.recordStatus(tx, { reviewId: r.id, from: r.status, to: status, actorId: staffId, actorKind: 'staff', reasonCode: why.reason }, now);
     const decisionId = uuidv7(now.getTime());

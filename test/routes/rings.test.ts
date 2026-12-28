@@ -76,7 +76,7 @@ describe('acting on a review ring', () => {
     expect(page).toContain('1 waiting won’t be published; 2 published come down with a note on the page; 1 with an appeal waiting is left to the appeal.');
     // The ring praised Patang CRM, which has a business: its invites can pause, and the asker sees the email's subject.
     expect(page).toContain(`Pause ${patang.companyName}’s review invites for 30 days`);
-    expect(page).toContain(`“Review invites for ${patang.companyName} are paused until 20 Jan 2027”`);
+    expect(page).toContain(`“Review invites for ${patang.companyName} are paused until 20 Jan 2027 (UTC)”`);
     const bad = await ask(senior, { ringNote: 'Looks bad.' });
     expect(bad.status).toBe(422);
     const html = await bad.text();
@@ -158,7 +158,7 @@ describe('acting on a review ring', () => {
     expect(pause).toMatchObject({ listingId: patang.id, until: new Date('2027-01-20T06:00:00.000Z') });
     expect(pause!.caseId).toMatch(/^S-[0-9A-Z]{6}$/);
     const g16 = env.mailer.lastTo(OWNER, 'G16')!;
-    expect(g16.subject).toBe(`Review invites for ${patang.companyName} are paused until 20 Jan 2027`);
+    expect(g16.subject).toBe(`Review invites for ${patang.companyName} are paused until 20 Jan 2027 (UTC)`);
     expect(g16.text).toContain(`Reply to this email within 30 days with case ${pause!.caseId}`);
     const trail = await env.deps.db.select().from(auditLog).where(and(eq(auditLog.action, 'trust.ring_approved'), eq(auditLog.target, 'N-EEEEEE')));
     expect(trail).toHaveLength(1);

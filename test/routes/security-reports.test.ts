@@ -67,7 +67,7 @@ describe('the form', () => {
     // Monday 21 Dec plus 3 working days.
     const ack = env.mailer.lastTo('dev@research.example', 'J10')!;
     expect(ack.subject).toBe('[SEC-0001] We got your security report');
-    expect(ack.text).toContain('Hi there, our security team has your report “Stored script in a business name field” and will reply by 24 Dec 2026.');
+    expect(ack.text).toContain('Hi there, our security team has your report “Stored script in a business name field” and will reply by 24 Dec 2026 (UTC).');
   });
 
   it('sends J10 only with an email, at most 3 a day to one address, and takes 3 reports an hour from one connection', async () => {

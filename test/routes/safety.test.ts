@@ -107,7 +107,7 @@ describe('reporting', () => {
     // J09: the number, and an answer by the next working day.
     const ack = env.mailer.lastTo('owner@shop.example', 'J09')!;
     expect(ack.subject).toBe('[SC-1001] We’re checking the message you sent us');
-    expect(ack.text).toContain('Hi there, we’ll look at what you sent and tell you by 22 Dec 2026 whether it really came from NaiView.');
+    expect(ack.text).toContain('Hi there, we’ll look at what you sent and tell you by 22 Dec 2026 (UTC) whether it really came from NaiView.');
 
     expect(await (await b.get(`${PATH}?sent=1002&sig=${to.match(/sig=([\w-]+)/)![1]}`)).text()).not.toContain('Your report is');
   });

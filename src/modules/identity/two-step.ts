@@ -8,7 +8,6 @@ import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
-import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import type { SignInMethod } from './domain';
 import { notify } from './notes';
@@ -356,7 +355,7 @@ async function tell(deps: Deps, p: Record<string, unknown>, kind: 'A17' | 'A18' 
   const to = await recipientOf(deps, userId);
   if (!to) return;
   const country = typeof p.country === 'string' ? p.country : null;
-  const base = { firstName: to.firstName, when: emailDate(at, zoneFor(country)), device: String(p.device), place: placeOf(country), securePath: await securePath(deps, userId, at) };
+  const base = { firstName: to.firstName, when: emailDate(at), device: String(p.device), place: placeOf(country), securePath: await securePath(deps, userId, at) };
   if (kind === 'A17') await sendEmail(deps, to.email, 'A17', { ...base, method: p.method === 'passkey' ? 'passkey' : 'app' });
   else if (kind === 'A18') await sendEmail(deps, to.email, 'A18', base);
   else await sendEmail(deps, to.email, 'A19', { ...base, left: Number(p.left ?? 0) });

@@ -17,7 +17,6 @@ import { uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
-import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import type { Where } from './passwords';
 import { notify } from './notes';
@@ -198,11 +197,10 @@ async function tell(deps: Deps, p: Record<string, unknown>, kind: 'A15' | 'A16')
   const to = await recipientOf(deps, userId);
   if (!to) return;
   const at = new Date(String(p.at));
-  const country = typeof p.country === 'string' ? p.country : null;
   await sendEmail(deps, to.email, kind, {
     firstName: to.firstName,
     passkey: String(p.passkey),
-    when: emailDate(at, zoneFor(country)),
+    when: emailDate(at),
     device: String(p.device),
     place: placeOf(p.country),
     securePath: await securePath(deps, userId, at),

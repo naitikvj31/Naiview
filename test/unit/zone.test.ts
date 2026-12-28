@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { readerZone, withReaderZone } from '../../src/platform/http/context';
 import { formatDate, formatMoment } from '../../src/platform/text';
 import { addWorkingDays, currentZone, inZone, localDay, localHour } from '../../src/platform/zone';
-import { emailDate } from '../../src/views/email/send';
+import { emailDate, emailMoment } from '../../src/views/email/send';
 
 const LATE = new Date('2026-12-31T20:30:00Z'); // 1 Jan, 2 am in India; still 31 Dec in New York
 
@@ -18,8 +18,6 @@ describe('dates follow the zone of the request', () => {
   it('uses the reader’s zone inside one, and only there', () => {
     expect(inZone('Asia/Kolkata', () => formatMoment(LATE))).toBe('1 Jan 2027, 2:00 am');
     expect(inZone('America/New_York', () => formatDate(LATE))).toBe('31 Dec 2026');
-    expect(inZone('Asia/Tokyo', () => emailDate(LATE))).toBe('1 Jan 2027');
-    expect(emailDate(LATE, 'Asia/Kolkata')).toBe('1 Jan 2027');
     expect(formatDate(LATE)).toBe('31 Dec 2026');
   });
 
@@ -35,6 +33,26 @@ describe('dates follow the zone of the request', () => {
     expect(localHour(LATE, 'Asia/Kathmandu')).toBe(2); // 2:15 am, UTC+5:45
     expect(localDay(LATE, 'Pacific/Auckland')).toBe('2027-01-01');
     expect(localDay(LATE, 'America/Los_Angeles')).toBe('2026-12-31');
+  });
+});
+
+describe('dates in emails', () => {
+  it('are written for the recipient, whoever’s request is running', () => {
+    const [day, moment] = inZone('Asia/Tokyo', () => [emailDate(LATE), emailMoment(LATE)]);
+    inZone('Pacific/Auckland', () => {
+      expect(day!.write('America/New_York')).toBe('31 Dec 2026');
+      expect(day!.write('Asia/Kolkata')).toBe('1 Jan 2027');
+      expect(moment!.write('Asia/Kolkata')).toBe('Fri 1 Jan 2027, 2:00 am IST');
+    });
+  });
+
+  it('name UTC when the recipient’s zone isn’t known, even when put into other words', () => {
+    expect(emailDate(LATE).write(null)).toBe('31 Dec 2026 (UTC)');
+    expect(emailDate(LATE, 'UTC').write(null)).toBe('31 Dec 2026 (UTC)');
+    expect(emailDate(LATE, 'Asia/Kolkata').write(null)).toBe('1 Jan 2027');
+    expect(emailMoment(LATE).write(null)).toBe('Thu 31 Dec 2026, 8:30 pm UTC');
+    expect(inZone('Asia/Tokyo', () => `${emailDate(LATE)}`)).toBe('31 Dec 2026 (UTC)');
+    expect(emailMoment(LATE).within((at) => `Since ${at}`).write(null)).toBe('Since Thu 31 Dec 2026, 8:30 pm UTC');
   });
 });
 

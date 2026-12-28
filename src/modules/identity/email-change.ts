@@ -8,7 +8,6 @@ import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit } from '../../platform/store';
 import { emailDomain, maskEmail, normalizeEmail } from '../../platform/text';
-import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { MSG } from './domain';
 import * as repo from './repo';
@@ -173,14 +172,13 @@ export const emailChangeHandlers: Record<string, (deps: Deps, p: Record<string, 
     const row = await repo.findEmailChange(deps.db, String(p.changeId));
     const user = row && !row.endedAt ? await repo.findUserById(deps.db, row.userId) : undefined;
     if (!row || !user) return;
-    const zone = zoneFor(row.country);
     await sendEmail(deps, await deps.keys.decrypt(row.oldEmailEnc), 'A09', {
       firstName: firstNameOf(user),
-      when: emailDate(row.createdAt, zone),
+      when: emailDate(row.createdAt),
       device: row.device,
       place: placeOf(row.country),
       newEmail: await deps.keys.decrypt(row.newEmailEnc),
-      due: emailDate(row.dueAt, zone),
+      due: emailDate(row.dueAt),
       cancelPath: await cancelPath(deps, row.id),
     });
   },

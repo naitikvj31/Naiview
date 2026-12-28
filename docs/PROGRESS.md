@@ -897,6 +897,10 @@ Sources of truth:
   - Each legal email opens its own case, so a review with two cases can answer both. Deadlines run to the end of the printed day everywhere.
   - The data download has legal-cases.json; files sent to the legal desk go with the review or account. The privacy page says answers, counter-notices and removed words are kept 3 years after a case. Migration 0085. Tests: test/routes/copyright-parts.test.ts (16).
   - Checks for every 28 December entry: 1,437 tests (144 files), 662 browser tests (335 desktop, 327 phone; two failed on a test staff name two specs shared and passed once renamed), Selenium Firefox 556 and Chrome 681, Lighthouse 22 of 22 at 100 with the product page at 209.5 KB and script 16.3 KB. Worker 1,066.7 KiB gzip.
+- [x] Emails in the reader's time zone, 2026-12-28.
+  - Every email writes its dates in its recipient's zone, chosen as it is sent, so nobody's request can put their zone in another person's email. Before, 45 emails could show the wrong day or time. When we don't know the zone, dates say "(UTC)"; legal deadlines still print the same day for everyone.
+  - The zone is kept on the account (members and staff), learned from the browser, else the country, and written only when it changes. Those changes stay out of the audit log on purpose: it would keep a trail of where someone was.
+  - The time zone script is now `zone.js` (738 bytes), on signed-in pages, sign-in and the desk. The privacy notice, data download and erasure cover the zone. Migration 0086. Tests: test/routes/email-zones.test.ts and e2e/email-zones.spec.ts.
 
 ## Module wiring plan (no import cycles)
 

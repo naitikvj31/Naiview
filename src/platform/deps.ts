@@ -56,11 +56,15 @@ export class MemoryEdge implements EdgeCache {
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type Logger = (level: LogLevel, msg: string, fields?: Record<string, unknown>) => void;
 
+/** The time zone kept for the person at this address, or null when we don't know one. Emails write their dates in it. */
+export type ZoneOf = (deps: Pick<Deps, 'db' | 'keys'>, email: string) => Promise<string | null>;
+
 export interface Deps {
   db: Db;
   config: AppConfig;
   keys: Keyring;
   mailer: Mailer;
+  zoneOf: ZoneOf;
   files: FileStore;
   edge: EdgeCache;
   now: () => Date;

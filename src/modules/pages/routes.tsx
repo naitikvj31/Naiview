@@ -171,7 +171,7 @@ export function pageRoutes() {
           <li>Which reviews you voted helpful or not, and a coded form of the network and device you voted from, so many votes from one place count once.</li>
           <li>For each device you’re signed in on: its browser and system, the country it signed in from, when and how you signed in (email code, password or passkey) and a coded form of its network. You see them under Signed-in devices and Sign-in history, and can sign any out.</li>
           <li>A cookie with a short code for each account that signed in on your browser, so we can tell you when a browser we don’t know signs in. It holds no name or email.</li>
-          <li>On business pages, a cookie with your browser’s time zone (such as Asia/Kolkata), so dates, times and reports show in your own time.</li>
+          <li>Your time zone (such as Asia/Kolkata), from your browser, or else from your country. A cookie holds it so pages show your own time, and we keep it on your account so our emails do too.</li>
           <li>The products you save to your shortlist, and your notes on them. No business sees them.</li>
           <li>Fixes you suggest to a listing, with the link you give. The business sees the suggestion and the link, never your name.</li>
           <li>If you ask a business for a demo or a pricing call: your name, your email, and the company, phone and message you add. Stored encrypted, and shared only with that business’s owners and admins, after you tick the box.</li>
@@ -211,6 +211,7 @@ export function pageRoutes() {
           <li>Helpful votes: until you take them back or delete your account. The network and device of a vote: 30 days after you last changed it.</li>
           <li>Reviewer badges: while their rule holds, until you delete your account.</li>
           <li>The known-browser and time zone cookies: one year in your browser.</li>
+          <li>The time zone on your account: until it changes or you delete your account.</li>
           <li>Your shortlist and notes: until you remove them or delete your account.</li>
           <li>Fixes you suggest: kept for the listing’s history, but no longer linked to you once you delete your account.</li>
           <li>A request to a business: your details until you withdraw it, delete your account, or a year passes. The business keeps that a request came, and what it did with it. What it copied into its own tools is up to the business.</li>

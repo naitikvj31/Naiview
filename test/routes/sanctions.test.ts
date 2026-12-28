@@ -135,7 +135,7 @@ describe('business sanctions', () => {
     expect((await lead.post(`/sanctions/${id}/approve`, {})).headers.get('location')).toBe(`/sanctions/${id}?done=gone`);
     await drain();
     const g17 = env.mailer.lastTo(OWNER, 'G17')!;
-    expect(g17.subject).toBe('Review collection for Patang Labs is closed until 21 Dec 2027');
+    expect(g17.subject).toBe('Review collection for Patang Labs is closed until 21 Dec 2027 (UTC)');
     expect(g17.text).toContain('Patang Labs already has a case on record');
 
     const base = '/business/listings/patang-crm/invites';
@@ -174,7 +174,7 @@ describe('business sanctions', () => {
     await drain();
     const g18 = env.mailer.lastTo(OWNER, 'G18')!;
     expect(g18.subject).toBe('A consumer alert is now on your NaiView page');
-    expect(g18.text).toContain('the Patang CRM page shows this alert until 21 Mar 2027');
+    expect(g18.text).toContain('the Patang CRM page shows this alert until 21 Mar 2027 (UTC)');
     expect(g18.text).toContain(ALERT);
 
     env.clock.advance(91 * DAY);

@@ -38,8 +38,8 @@ const ZONE_OF: Record<string, string> = {
   IT: 'Europe/Berlin', NP: 'Asia/Kathmandu', BD: 'Asia/Dhaka', PK: 'Asia/Karachi', SA: 'Asia/Riyadh', JP: 'Asia/Tokyo', NG: 'Africa/Lagos', KE: 'Africa/Nairobi', ZA: 'Africa/Johannesburg', NZ: 'Pacific/Auckland',
 };
 
-/** Where NaiView's team works. Desk deadlines count its working days; nothing a user sees depends on it. */
-const TEAM_ZONE = 'Asia/Kolkata';
+/** Where NaiView's team works. Desk deadlines count its working days, and staff emails use it until we know the person's own zone; nothing a user sees depends on it. */
+export const TEAM_ZONE = 'Asia/Kolkata';
 
 /** Any real IANA zone name, such as a browser reports. */
 export function isZone(z: string | undefined | null): z is string {

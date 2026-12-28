@@ -8,6 +8,7 @@ import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
 import type { Deps } from './deps';
 import { outbox } from './db/tables';
+import { inZone } from './zone';
 
 export type Handler = (deps: Deps, payload: Record<string, unknown>) => Promise<void>;
 
@@ -56,7 +57,8 @@ export class EventBus {
       const handlers = this.handlers.get(ev.topic) ?? [];
       let at = ev.handled;
       try {
-        for (; at < handlers.length; at++) await handlers[at]!(deps, ev.payload);
+        // An event is handled in whichever request comes next, so that reader's zone must not reach its emails.
+        for (; at < handlers.length; at++) await inZone('UTC', () => handlers[at]!(deps, ev.payload));
         await db.update(outbox).set({ sentAt: deps.now(), claimedUntil: null }).where(eq(outbox.id, ev.id));
         done++;
       } catch (err) {

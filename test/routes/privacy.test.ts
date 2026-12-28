@@ -168,6 +168,7 @@ describe('download your data', () => {
     expect(JSON.parse(text(files.get('news-emails.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('review-invites.json')))).toEqual({ invitesStoppedAt: null, invites: [] });
     expect(JSON.parse(text(files.get('account.json'))).email).toBe(email());
+    expect(JSON.parse(text(files.get('account.json')))).toHaveProperty('timeZone', null);
     // The README promised notifications in account.json, and passkeys and lock appeals were left out of every file.
     expect(JSON.parse(text(files.get('account.json'))).notifications).toEqual(expect.any(Array));
     expect(JSON.parse(text(files.get('sign-ins.json'))).passkeys).toEqual([]);

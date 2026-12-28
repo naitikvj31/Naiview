@@ -38,7 +38,7 @@ if (!apply) {
 const config = loadConfig({ APP_ENV: 'development', SITE_URL: 'http://localhost:8787', ...process.env });
 // No migrations here: this only puts back rows, on whatever schema the restore brought.
 const handle = createPostgresDb(process.env.DATABASE_URL, { max: 1 });
-const deps = { db: handle.db, config, keys: await Keyring.create(config.hmacKey, config.encKey), mailer: new UnconfiguredMailer(), files: new MemoryFiles(), edge: noEdgeCache, leaks: leakCheckFor(config), now: () => new Date(), log: jsonLogger('warn') };
+const deps = { db: handle.db, config, keys: await Keyring.create(config.hmacKey, config.encKey), mailer: new UnconfiguredMailer(), zoneOf: async () => null, files: new MemoryFiles(), edge: noEdgeCache, leaks: leakCheckFor(config), now: () => new Date(), log: jsonLogger('warn') };
 const out = await replayLedger(deps, entries);
 await handle.close();
 console.log(`Applied ${out.applied}, already true ${out.already}, account no longer there ${out.gone}.`);

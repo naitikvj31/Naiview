@@ -59,8 +59,8 @@ describe('the month’s review invites', () => {
     expect((await team.post(PAGE, one('last@person.example'))).status).toBe(303);
     await drain();
     const mail = sent('G26')[0]!;
-    expect(mail.subject).toBe('Review invites for Saral Software are paused until 1 Jan 2027');
-    expect(mail.text).toContain(`you’ve sent all ${INVITE.perMonth} review invites in your plan this month, so new ones wait until 1 Jan 2027`);
+    expect(mail.subject).toBe('Review invites for Saral Software are paused until 1 Jan 2027 (UTC)');
+    expect(mail.text).toContain(`you’ve sent all ${INVITE.perMonth} review invites in your plan this month, so new ones wait until 1 Jan 2027 (UTC)`);
     const refused = await team.post(PAGE, one('more@person.example'));
     expect(refused.status).toBe(422);
   });

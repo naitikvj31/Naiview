@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createMiddleware } from 'hono/factory';
-import { createApp } from './app';
+import { createApp, recipientZone } from './app';
 import { loadConfig } from './platform/config';
 import { Keyring } from './platform/crypto';
 import { openDatabase } from './platform/db/node';
@@ -26,6 +26,7 @@ const assetHash = createHash('sha256')
   .update(readFileSync('public/assets/votes.js'))
   .update(readFileSync('public/assets/business.css'))
   .update(readFileSync('public/assets/business.js'))
+  .update(readFileSync('public/assets/zone.js'))
   .digest('hex')
   .slice(0, 10);
 const config = loadConfig({ APP_ENV: 'development', SITE_URL: `http://localhost:${process.env.PORT ?? 8787}`, ASSET_VERSION: assetHash, ...process.env });
@@ -61,6 +62,7 @@ const deps: Deps = {
   keys: await Keyring.create(config.hmacKey, config.encKey),
   // Codes are printed to the terminal in development; production must configure a real provider.
   mailer: config.env === 'production' ? mailerFor(config) : devMailer(),
+  zoneOf: recipientZone,
   files: folderFiles(`${process.env.PGLITE_DIR ?? '.data/pg'}-proofs`),
   edge: noEdgeCache,
   human: humanCheckFor(config),
