@@ -1,4 +1,4 @@
-/** People and accounts (Z02, Z03): support and trust leads find a member; trust leads lock and unlock accounts. */
+/** People and accounts (Z02, Z03): support and trust leads find a member; trust leads lock and unlock accounts, and ask to ban one (B14). */
 import { Hono } from 'hono';
 import { str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
@@ -6,7 +6,7 @@ import { csrfToken } from '../../platform/http/middleware';
 import { audit, hitLimit } from '../../platform/store';
 import { charCount } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
-import { findPeople, lockAccount, PASSWORD, personFor, sendResetByStaff, signOutEverywhere, unlockAccount } from '../identity';
+import { askBan, BAN, banOfPerson, findPeople, lockAccount, PASSWORD, personFor, sendResetByStaff, signOutEverywhere, unlockAccount } from '../identity';
 import { deskDecline, deskStartWait, openRecoveryOf, RECOVERY } from '../privacy';
 import { liveReviewCount } from '../reviews';
 import { requireStaff } from '../staff';
@@ -24,6 +24,7 @@ const DONE: Record<string, string> = {
   reset: `Reset link sent to their address. It works for ${PASSWORD.resetMin} minutes.`,
   waiting: `The ${RECOVERY.waitHours}-hour wait started. We emailed their address with a link to stop it.`,
   declined: 'Recovery turned down. Your reason went to them on the case.',
+  ban_asked: 'Ban asked for. Nothing changes until a second trust lead approves it.',
 };
 
 function reasonOf(raw: string): { ok: true; reason: string } | { ok: false; error: string } {
@@ -46,6 +47,7 @@ async function personPage(c: Ctx, id: string, forms: PersonForms = { form: '', r
       live={await liveReviewCount(deps.db, id)}
       recovery={await openRecoveryOf(deps, id)}
       canLock={LOCK.includes(c.var.staff!.role!)}
+      ban={await banOfPerson(deps.db, id)}
       forms={forms}
       csrf={csrfToken(c)}
       done={DONE[c.req.query('done') ?? '']}
@@ -101,6 +103,17 @@ export function peopleRoutes() {
   r.post('/people/:id/reset', seen, act('reset', sendResetByStaff, 'reset', `No link sent: they have no password, the account is locked, or ${PASSWORD.resetsPerHourPerEmail} links already went out this hour.`));
   r.post('/people/:id/lock', lockers, act('lock', lockAccount, 'locked', 'This account is already locked.'));
   r.post('/people/:id/unlock', lockers, act('unlock', unlockAccount, 'unlocked', 'This account isn’t locked.'));
+
+  r.post('/people/:id/ban', lockers, async (c) => {
+    const id = c.req.param('id');
+    if (!UUID.test(id)) return c.notFound();
+    const body = await c.req.parseBody();
+    const ask = { reason: str(body, 'banReason', 20), note: str(body, 'banNote', BAN.noteMax * 4) };
+    const res = await askBan(c.var.deps, { userId: id, by: c.var.staff!.memberId, ...ask });
+    if (res.kind === 'ok') return c.redirect(`/people/${id}?done=ban_asked`, 303);
+    const errors = res.kind === 'invalid' ? res.errors : [{ field: 'banReason', message: res.message }];
+    return personPage(c, id, { form: 'ban', reason: '', ban: { ...ask, errors } }, 422);
+  });
   r.post('/people/:id/recovery/wait', seen, act('recover', deskStartWait, 'waiting', 'This recovery isn’t waiting for a person any more.'));
   r.post('/people/:id/recovery/decline', seen, act('decline', deskDecline, 'declined', 'This recovery isn’t waiting for a person any more.'));
 

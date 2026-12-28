@@ -2,7 +2,7 @@
 import type { FieldError } from '../../platform/forms';
 import { formatDate, num } from '../../platform/text';
 import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, TextArea } from '../../views/ui';
-import { LOCK_APPEAL, type LockAppealLine } from '../identity';
+import { BAN_REASONS, type BanLine, LOCK_APPEAL, type LockAppealLine } from '../identity';
 import type { ReviewAppealLine } from '../reviews';
 
 export const FIRST: Record<ReviewAppealLine['firstAction'], string> = {
@@ -14,7 +14,8 @@ export const FIRST: Record<ReviewAppealLine['firstAction'], string> = {
 
 type Line =
   | { kind: 'review'; ref: string; dueAt: Date; createdAt: Date; a: ReviewAppealLine }
-  | { kind: 'lock'; ref: string; dueAt: Date; createdAt: Date; a: LockAppealLine };
+  | { kind: 'lock'; ref: string; dueAt: Date; createdAt: Date; a: LockAppealLine }
+  | { kind: 'ban'; ref: string; dueAt: Date; createdAt: Date; a: BanLine };
 
 function Due(props: { at: Date; now: Date }) {
   return props.at < props.now ? (
@@ -30,6 +31,7 @@ export function AppealsPage(props: {
   show: 'open' | 'decided';
   reviews: ReviewAppealLine[];
   locks: LockAppealLine[];
+  bans: BanLine[];
   open: number;
   products: Map<string, string>;
   names: Map<string, string>;
@@ -41,6 +43,7 @@ export function AppealsPage(props: {
   const lines: Line[] = [
     ...props.reviews.map((a): Line => ({ kind: 'review', ref: a.ref, dueAt: a.dueAt, createdAt: a.createdAt, a })),
     ...props.locks.map((a): Line => ({ kind: 'lock', ref: a.ref, dueAt: a.dueAt, createdAt: a.createdAt, a })),
+    ...props.bans.map((a): Line => ({ kind: 'ban', ref: a.ref, dueAt: a.appealDueAt ?? a.askedAt, createdAt: a.appealedAt ?? a.askedAt, a })),
   ].sort((x, y) => (props.show === 'open' ? x.dueAt.getTime() - y.dueAt.getTime() : y.createdAt.getTime() - x.createdAt.getTime()));
   const open = props.show === 'open';
   return (
@@ -84,7 +87,7 @@ export function AppealsPage(props: {
               </tr>
             </thead>
             <tbody>
-              {lines.map((l) => (l.kind === 'review' ? <ReviewRow l={l.a} {...props} /> : <LockRow l={l.a} {...props} />))}
+              {lines.map((l) => (l.kind === 'review' ? <ReviewRow l={l.a} {...props} /> : l.kind === 'lock' ? <LockRow l={l.a} {...props} /> : <BanRow l={l.a} {...props} />))}
             </tbody>
           </table>
         </div>
@@ -175,6 +178,40 @@ function LockRow(props: RowProps & { l: LockAppealLine }) {
               Open<span class="visually-hidden"> {a.ref}</span>
             </LinkButton>
           </td>
+        </>
+      )}
+    </tr>
+  );
+}
+
+function BanRow(props: RowProps & { l: BanLine }) {
+  const a = props.l;
+  const involved = a.askedBy === props.me || a.decidedBy === props.me;
+  const open = (
+    <LinkButton href={`/bans/${a.publicId}`} kind="secondary" size="sm">
+      Open<span class="visually-hidden"> {a.ref}</span>
+    </LinkButton>
+  );
+  return (
+    <tr>
+      <td>
+        <a class="strong" href={`/bans/${a.publicId}`}>
+          {a.ref}
+        </a>
+      </td>
+      <td data-label="About">Account banned · {BAN_REASONS[a.reason]}</td>
+      <td data-label="Filed by">{a.name ?? 'A member'}</td>
+      {props.show === 'open' ? (
+        <>
+          <td data-label="Due">{a.appealDueAt ? <Due at={a.appealDueAt} now={props.now} /> : null}</td>
+          <td data-label="With">{involved ? <span class="small">Your ban: someone else decides</span> : <span class="muted">Free</span>}</td>
+          <td class="num">{open}</td>
+        </>
+      ) : (
+        <>
+          <td data-label="Filed">{a.appealedAt ? formatDate(a.appealedAt) : ''}</td>
+          <td data-label="Outcome">{a.appealOutcome === 'lifted' ? <Chip tone="ok">Ban lifted</Chip> : <Chip>Ban kept</Chip>}</td>
+          <td class="num">{open}</td>
         </>
       )}
     </tr>

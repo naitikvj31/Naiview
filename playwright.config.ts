@@ -55,6 +55,9 @@ const STAFF = [
   ['anika', 'Anika Bhat', 'trust_lead'],
   ['indu', 'Indu Rawat', 'trust_lead'],
   ['hari', 'Hari Prasad', 'admin'],
+  ['rohit', 'Rohit Malhotra', 'trust_lead'],
+  ['sunita', 'Sunita Reddy', 'trust_lead'],
+  ['omkar', 'Omkar Desai', 'trust_lead'],
   ['tejas', 'Tejas Kale', 'trust_lead'],
   ['uma', 'Uma Rao', 'admin'],
 ] as const;

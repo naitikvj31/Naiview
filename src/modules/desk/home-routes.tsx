@@ -7,7 +7,7 @@ import { charCount, num, plural } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
 import { listingById } from '../catalog';
 import { unreadNoCount } from '../help';
-import { lockAppealByRef, openLockAppealCount } from '../identity';
+import { banByRef, lockAppealByRef, openBanAppealCount, openLockAppealCount } from '../identity';
 import { burstCount } from '../invites';
 import { deskPulse, openReviewAppealCount, placeOf, PULSE, queueCounts, reportCounts, reviewRef } from '../reviews';
 import { GRIEVANCE, grievanceByCase, grievanceCounts, scamReportCounts } from '../safety';
@@ -38,7 +38,7 @@ const STANDING: Record<string, string> = {
 function findsFor(role: StaffRole): string {
   const parts = [
     ...(DECIDERS.includes(role) ? ['a review, decision or appeal by its reference, like R-AB12CD34'] : []),
-    ...(LOCK.includes(role) ? ['an account appeal, like AP-AB12CD34'] : []),
+    ...(LOCK.includes(role) ? ['an account appeal, like AP-AB12CD34', 'a ban, like BN-AB12CD34'] : []),
     ...(GRIEVANCES.includes(role) ? ['a grievance, like GR-AB12CD'] : []),
     ...(SUPPORT_DESK.includes(role) ? ['a support case, like C-482130'] : []),
     ...(PEOPLE.includes(role) ? ['a member by email'] : []),
@@ -92,13 +92,14 @@ export function homeRoutes() {
     const has = (list: readonly StaffRole[]) => list.includes(role);
     const who = decider(c);
     const now = deps.now();
-    const [pulse, shift, q, rep, reviewAppeals, lockAppeals, griev, scams, noAnswers, bursts, clusters, cases, work] = await Promise.all([
+    const [pulse, shift, q, rep, reviewAppeals, lockAppeals, banAppeals, griev, scams, noAnswers, bursts, clusters, cases, work] = await Promise.all([
       deskPulse(db, now),
       onShift(deps),
       has(DECIDERS) ? queueCounts(db, who, now) : null,
       has(DECIDERS) ? reportCounts(db, who, now) : null,
       has(APPEALS) ? openReviewAppealCount(db) : 0,
       has(LOCK) ? openLockAppealCount(db) : 0,
+      has(LOCK) ? openBanAppealCount(db) : 0,
       has(GRIEVANCES) ? grievanceCounts(deps) : null,
       has(SAFETY) ? scamReportCounts(deps) : null,
       has(SAFETY) ? unreadNoCount(db) : null,
@@ -119,7 +120,7 @@ export function homeRoutes() {
       note: `Target ${PULSE.target * 100}%. Last ${PULSE.windowDays} days.`,
     });
     if (rep) tiles.push({ label: 'Reports open', value: rep.open, note: rep.late ? `${num(rep.late)} late` : 'None late' });
-    if (has(APPEALS)) tiles.push({ label: 'Appeals open', value: reviewAppeals + lockAppeals, note: 'Decided by someone new' });
+    if (has(APPEALS)) tiles.push({ label: 'Appeals open', value: reviewAppeals + lockAppeals + banAppeals, note: 'Decided by someone new' });
     if (bursts !== null) tiles.push({ label: 'Link bursts', value: bursts, note: 'Many reviews through one link' });
     if (clusters) tiles.push({ label: 'Fraud signals', value: clusters.filter((x) => x.state === 'look').length, note: 'One network or device, one product' });
     if (cases) tiles.push({ label: 'Support cases open', value: cases.open, note: cases.late ? `${num(cases.late)} late` : 'None late' });
@@ -147,6 +148,10 @@ export function homeRoutes() {
     if (/^AP-[0-9A-Z]{8}$/i.test(q) && can(LOCK)) {
       const a = await lockAppealByRef(deps.db, q.slice(3).toLowerCase());
       return a ? c.redirect(`/appeals/${a.publicId}`, 303) : workPage(c, { q, error: 'No account appeal has that reference.' }, 422);
+    }
+    if (/^BN-[0-9A-Z]{8}$/i.test(q) && can(LOCK)) {
+      const b = await banByRef(deps.db, q.slice(3).toLowerCase());
+      return b ? c.redirect(`/bans/${b.publicId}`, 303) : workPage(c, { q, error: 'No ban has that reference.' }, 422);
     }
     if (/^GR-[0-9A-Z]{6}$/i.test(q) && can(GRIEVANCES)) {
       const g = await grievanceByCase(deps, q.toUpperCase());

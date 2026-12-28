@@ -10,6 +10,7 @@ import { safeNextPath } from '../../platform/text';
 import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { fileLockAppeal, type LockState, lockStateOf } from './appeals';
+import { banPath, isBanned } from './bans';
 import type { Deps } from '../../platform/deps';
 import { type Audience, type BusinessRole, checkName, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, type SignInMethod, validateDetails } from './domain';
 import { pendingEmailChange } from './email-change';
@@ -204,6 +205,12 @@ export async function completeSignIn(c: Ctx, result: SignedInResult, o: { second
   const deps = c.var.deps;
   const old = readCookie(c, SID);
   if (old) await svc.endSession(deps, old);
+  // Every way of signing in ends here, so a banned account gets no session from any of them.
+  if (await isBanned(deps.db, result.userId)) {
+    forgetSession(c);
+    dropCookie(c, CHAL);
+    return c.redirect(await banPath(deps, result.userId), 303);
+  }
   const { tag, known, newDevice } = await deviceOf(c, result.userId);
   const { country } = clientNetwork(c);
   const token = await svc.startSession(deps, result.userId, {
@@ -390,7 +397,7 @@ export function identityRoutes(feeds: IdentityFeeds) {
       const title = checked.errors.length > 1 ? MSG.several(checked.errors.length) : undefined;
       return render(c, detailsMeta, <DetailsPage audience={audience} values={values} errors={checked.errors} next={next} csrf={csrfToken(c)} summaryTitle={title} />, 422);
     }
-    await svc.completeDetails(c.var.deps, v.id, checked.value);
+    if (!(await svc.completeDetails(c.var.deps, v.id, checked.value))) return c.redirect(next, 303);
     setFlash(c, `welcome_new:${encodeURIComponent(checked.value.name.split(' ')[0] ?? '')}`);
     return c.redirect(next, 303);
   });

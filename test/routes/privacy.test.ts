@@ -158,7 +158,7 @@ describe('download your data', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="naiview-data-\d{4}-\d{2}-\d{2}\.zip"$/);
     const files = unzip(new Uint8Array(await res.arrayBuffer()));
-    expect([...files.keys()]).toEqual(['README.txt', 'account.json', 'review-invites.json', 'shortlist.json', 'requests.json', 'suggestions-hidden.json', 'listing-fixes.json', 'support-cases.json', 'nominee.json', 'privacy-requests.json', 'ownership-claims.json', 'reviews.json', 'badges.json', 'review-reminders.json', 'review-drafts.json', 'questions.json', 'sign-ins.json']);
+    expect([...files.keys()]).toEqual(['README.txt', 'account.json', 'locks-and-bans.json', 'review-invites.json', 'shortlist.json', 'requests.json', 'suggestions-hidden.json', 'listing-fixes.json', 'support-cases.json', 'nominee.json', 'privacy-requests.json', 'ownership-claims.json', 'reviews.json', 'badges.json', 'review-reminders.json', 'review-drafts.json', 'questions.json', 'sign-ins.json']);
     expect(JSON.parse(text(files.get('badges.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('shortlist.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('requests.json')))).toEqual([]);
@@ -167,6 +167,10 @@ describe('download your data', () => {
     expect(JSON.parse(text(files.get('support-cases.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('review-invites.json')))).toEqual({ invitesStoppedAt: null, invites: [] });
     expect(JSON.parse(text(files.get('account.json'))).email).toBe(email());
+    // The README promised notifications in account.json, and passkeys and lock appeals were left out of every file.
+    expect(JSON.parse(text(files.get('account.json'))).notifications).toEqual(expect.any(Array));
+    expect(JSON.parse(text(files.get('sign-ins.json'))).passkeys).toEqual([]);
+    expect(JSON.parse(text(files.get('locks-and-bans.json')))).toEqual({ lockAppeals: [], bans: [] });
     const mine = JSON.parse(text(files.get('reviews.json'))) as Record<string, unknown>[];
     expect(mine.length).toBeGreaterThan(0);
     expect(mine[0]).toHaveProperty('likes');

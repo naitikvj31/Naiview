@@ -171,6 +171,7 @@ describe('appealing a lock', () => {
     await deliver();
     const mail = env.mailer.lastTo(EMAIL, 'B15');
     expect(mail?.subject).toBe('Your NaiView account is unlocked');
+    expect(mail?.subject).toBe('Your NaiView account is unlocked');
     expect(mail?.text).toContain('We read your appeal and agree with you.');
     expect(mail?.text).toContain(answer);
     const u = (await env.deps.db.select().from(users).where(eq(users.id, kiranId)))[0]!;

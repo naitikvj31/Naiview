@@ -13,7 +13,7 @@ import { currentZone, zoneLabel } from '../../platform/zone';
 import { zip, type ZipEntry } from '../../platform/zip';
 import { emailDate, sendEmail } from '../../views/email/send';
 import {
-  accountExport, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, notify, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
+  accountExport, bansOf, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, notify, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
 import { eraseLeadsOf, leadsExport } from '../commerce';
 import { eraseCommunityAuthor, postReportsExport, postsExport } from '../community';
@@ -169,10 +169,10 @@ export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise
 }
 
 const README: Record<ExportPart, string> = {
-  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended',
+  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; badges.json: the reviewer badges you hold; questions.json: the questions you asked and the answers you wrote about products, with our decisions',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on; question-reports.json: the reports you sent about questions and answers',
-  signins: 'sign-ins.json: the devices you signed in on, and what you did with your account',
+  signins: 'sign-ins.json: the devices you signed in on, your passkeys, and what you did with your account',
   proofs: 'proof-files: proof files a moderator hasn’t decided on yet (decided ones are already deleted)',
 };
 
@@ -191,7 +191,8 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
   const entries: ZipEntry[] = [];
   for (const part of row.parts) {
     if (part === 'account') {
-      entries.push({ name: 'account.json', data: json({ ...me.account, businessTeams: await teamsOf(deps, row.userId) }) });
+      entries.push({ name: 'account.json', data: json({ ...me.account, notifications: me.notifications, businessTeams: await teamsOf(deps, row.userId) }) });
+      entries.push({ name: 'locks-and-bans.json', data: json({ lockAppeals: me.appeals, bans: await bansOf(deps.db, row.userId) }) });
       entries.push({ name: 'review-invites.json', data: json(await invitesExport(deps, row.userId)) });
       entries.push({ name: 'shortlist.json', data: json(await shortlistExport(deps.db, row.userId)) });
       entries.push({ name: 'requests.json', data: json(await leadsExport(deps, row.userId)) });
@@ -214,7 +215,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'helpful-votes.json', data: json(await votesExport(deps.db, row.userId)) });
       entries.push({ name: 'question-reports.json', data: json(await postReportsExport(deps.db, row.userId)) });
     }
-    if (part === 'signins') entries.push({ name: 'sign-ins.json', data: json({ signIns: me.signIns, history: me.history }) });
+    if (part === 'signins') entries.push({ name: 'sign-ins.json', data: json({ signIns: me.signIns, passkeys: me.passkeys, history: me.history }) });
     if (part === 'proofs') entries.push(...(await proofFilesOf(deps, row.userId)));
   }
   const zone = currentZone();

@@ -1,5 +1,6 @@
 /** Public interface of the identity module. Other modules import only from here. */
 import { lockEmailHandlers } from './appeals';
+import { banEmailHandlers } from './bans';
 import { emailChangeHandlers } from './email-change';
 import { passkeyEmailHandlers } from './passkeys';
 import { passwordEmailHandlers } from './passwords';
@@ -7,7 +8,11 @@ import { identityEmailHandlers as accountHandlers } from './service';
 import { twoStepEmailHandlers } from './two-step';
 
 export { decideLockAppeal, type LockAppealLine, lockAppealByRef, lockAppealList, openLockAppealCount } from './appeals';
-export { type BusinessRole, CONFIRM, LOCK_APPEAL, OTP, PASSWORD, parseCode, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
+export {
+  approveBan, askBan, banAppealForTeam, banAppealList, banByRef, type BanLine, banOfPerson, bansOf, bansWaiting, decideBanAppeal, openBanAppealCount, sendBackBan, sweepBans,
+} from './bans';
+export { banRoutes } from './ban-routes';
+export { BAN, BAN_REASONS, type BusinessRole, CONFIRM, LOCK_APPEAL, OTP, PASSWORD, parseCode, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
 export { TWO_STEP } from './two-step-domain';
 export { EMAIL_CHANGE, finishEmailChanges } from './email-change';
 export { emailChangeRoutes } from './email-change-routes';
@@ -26,4 +31,4 @@ export { businessGraceEnds, businessSecondStep, dropPendingSignIn, pendingSignIn
 export { ConfirmPage, DeleteWaiting } from './views';
 export { notify } from './notes';
 
-export const identityEmailHandlers = { ...accountHandlers, ...passwordEmailHandlers, ...passkeyEmailHandlers, ...lockEmailHandlers, ...emailChangeHandlers, ...twoStepEmailHandlers };
+export const identityEmailHandlers = { ...accountHandlers, ...passwordEmailHandlers, ...passkeyEmailHandlers, ...lockEmailHandlers, ...banEmailHandlers, ...emailChangeHandlers, ...twoStepEmailHandlers };

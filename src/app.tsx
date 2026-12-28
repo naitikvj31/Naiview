@@ -13,7 +13,7 @@ import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './
 import { communityHandlers, communityRoutes } from './modules/community';
 import { deskHandlers, deskRoutes } from './modules/desk';
 import { discoveryRoutes, manualRedirects, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
-import { emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, requireViewer, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
+import { banRoutes, emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, requireViewer, sweepBans, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
 import { helpRoutes, sweepHelp } from './modules/help';
@@ -99,6 +99,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   const counts = {
     ...(await sweepIdentity(deps)),
     ...(await finishEmailChanges(deps)),
+    ...(await sweepBans(deps)),
     ...(await sweepStaff(deps)),
     ...(await askAccessReview(deps)),
     ...(await sweepReviews(deps)),
@@ -278,6 +279,7 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', passkeyRoutes());
   app.route('/', twoStepRoutes());
   app.route('/', emailChangeRoutes());
+  app.route('/', banRoutes());
   app.route('/', supportRoutes());
   app.route('/', privacyRoutes());
   app.route('/', recoveryRoutes());

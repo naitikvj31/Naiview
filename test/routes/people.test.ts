@@ -70,7 +70,7 @@ describe('finding a member', () => {
     expect(page.text).toContain('lotus.example');
     expect(page.text).not.toContain('riya.sharma@lotus.example');
     expect(page.text).toContain('1 device');
-    expect(page.text).toContain('Only a trust lead can lock or unlock an account.');
+    expect(page.text).toContain('Only a trust lead can lock, unlock or ban an account.');
     expect((await lastAudit('people.viewed'))?.target).toBe(`user:${riyaId}`);
     expect((await support.get('/people/not-an-id')).status).toBe(404);
   });

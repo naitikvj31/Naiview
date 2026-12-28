@@ -1,8 +1,8 @@
 /** Identity's database access. Only this module touches the identity schema. */
-import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import type { SignInMethod } from './domain';
-import { backupCodes, confirmations, emailChanges, leakBlocks, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, pendingSignIns, sessions, twoStep, users } from './tables';
+import { accountBans, backupCodes, confirmations, emailChanges, leakBlocks, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, pendingSignIns, sessions, twoStep, users } from './tables';
 
 export type UserRow = typeof users.$inferSelect;
 export type LoginCodeRow = typeof loginCodes.$inferSelect;
@@ -38,6 +38,12 @@ export async function insertUser(db: Db, row: typeof users.$inferInsert): Promis
 
 export async function updateUser(db: Db, id: string, set: Partial<typeof users.$inferInsert>): Promise<void> {
   await db.update(users).set(set).where(eq(users.id, id));
+}
+
+/** Finishes a new account. False when it isn't waiting for its details: a lock or ban made meanwhile must stand. */
+export async function finishDetails(db: Db, id: string, set: Partial<typeof users.$inferInsert>): Promise<boolean> {
+  const rows = await db.update(users).set({ ...set, state: 'active' }).where(and(eq(users.id, id), eq(users.state, 'pending_details'))).returning({ id: users.id });
+  return rows.length > 0;
 }
 
 export const EVERY_NETWORK = '*';
@@ -250,9 +256,16 @@ export async function setDeletion(db: Db, id: string, d: { at: Date; keepReviews
   return rows.length > 0;
 }
 
-/** Accounts whose delete date has come, oldest first. */
+/**
+ * Accounts whose delete date has come, oldest first. One with an undecided ban appeal waits for the answer: a banned
+ * person can't sign in to keep the account, and lifting the ban lets them.
+ */
 export async function deletionsDue(db: Db, now: Date, limit: number): Promise<UserRow[]> {
-  return db.select().from(users).where(and(isNotNull(users.deleteAt), lte(users.deleteAt, now))).orderBy(users.deleteAt).limit(limit);
+  const appealOpen = db
+    .select({ one: sql`1` })
+    .from(accountBans)
+    .where(and(eq(accountBans.userId, users.id), isNotNull(accountBans.appealedAt), isNull(accountBans.appealOutcome)));
+  return db.select().from(users).where(and(isNotNull(users.deleteAt), lte(users.deleteAt, now), notExists(appealOpen))).orderBy(users.deleteAt).limit(limit);
 }
 
 /** Accounts deleted within `until` that haven't had the reminder. */
