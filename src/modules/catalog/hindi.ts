@@ -27,7 +27,7 @@ const MEANS: [english: string, terms: string[]][] = [
       'उधार', 'udhar',
     ],
   ],
-  ['payroll', ['वेतन', 'तनख्वाह', 'सैलरी', 'salary', 'tankhwa', 'tankhwah', 'vetan', 'पेरोल', 'हाजिरी', 'hajiri', 'haziri', 'attendance', 'अटेंडेंस', 'छुट्टी', 'chutti', 'एचआर', 'कर्मचारी', 'karmchari', 'पीएफ']],
+  ['payroll', ['वेतन', 'तनख्वाह', 'सैलरी', 'salary', 'tankhwa', 'tankhwah', 'vetan', 'पेरोल', 'हाजिरी', 'hajiri', 'haziri', 'hajri', 'hazri', 'attendance', 'अटेंडेंस', 'छुट्टी', 'chutti', 'एचआर', 'कर्मचारी', 'karmchari', 'पीएफ']],
   ['helpdesk', ['हेल्पडेस्क', 'help desk', 'कस्टमर सपोर्ट', 'customer support', 'customer care', 'कस्टमर केयर', 'ग्राहक सेवा', 'grahak seva', 'शिकायत', 'shikayat', 'टिकट']],
   ['marketing', ['मार्केटिंग', 'विज्ञापन', 'vigyapan', 'प्रचार', 'prachar', 'सोशल मीडिया', 'social media', 'डिजिटल मार्केटिंग', 'एसईओ', 'एजेंसी']],
   ['logistics', ['लॉजिस्टिक्स', 'कूरियर', 'कोरियर', 'courier', 'डिलीवरी', 'पार्सल', 'parcel', 'शिपिंग', 'माल ढुलाई', 'maal dhulai', 'ट्रांसपोर्ट', 'transport', 'गोदाम', 'godam']],
