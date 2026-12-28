@@ -1,5 +1,5 @@
 /** Catalog's database access. Only this module touches the catalog schema. */
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import { type CategoryInput, type ListingDetails, MAX_NEEDS, type NeedInput, type NewListing, needSlug } from './domain';
@@ -130,6 +130,18 @@ export async function listingBriefs(db: Db, categoryId?: string): Promise<Listin
 /** The same listings as a subquery of ids, so other modules can filter their own tables without loading them. */
 export function publicListingIds(db: Db, categoryId?: string) {
   return db.select({ id: listings.id }).from(listings).where(inPublic(categoryId));
+}
+
+/** The same for a category known only inside the asking query, such as one per row. */
+export function publicListingsIn(db: Db, categoryId: SQL) {
+  return db.select({ id: listings.id }).from(listings).where(and(inPublic(), sql`${listings.primaryCategoryId} = ${categoryId}`));
+}
+
+/** The listed products with these names or addresses, whatever the case. */
+export async function listingsNamed(db: Db, names: string[]): Promise<ListingRow[]> {
+  if (!names.length) return [];
+  const low = names.map((n) => n.toLowerCase());
+  return db.select().from(listings).where(and(inPublic(), or(inArray(sql`lower(${listings.name})`, low), inArray(listings.slug, low)))).orderBy(asc(listings.name)).limit(50);
 }
 
 /** Public listings per category id. */

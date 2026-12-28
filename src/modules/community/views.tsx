@@ -1,9 +1,11 @@
-/** Questions and answers pages: a product's questions, one question with its answers, and reporting a post. */
+/** Questions and answers on product pages: a product's questions, one question with its answers, and reporting a post. */
+import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
 import { formatDate, plural } from '../../platform/text';
-import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, RadioList, TextArea } from '../../views/ui';
+import { Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, RadioList, TextArea } from '../../views/ui';
 import type { ListingRow } from '../catalog';
-import { cut, QA, type QuestionForm, REPORT_REASONS, standingLine } from './domain';
+import { answerLine } from './about';
+import { cut, QA, type QuestionForm, REPORT_REASONS, shownAs } from './domain';
 import type { AnswerRow, QuestionLine, QuestionRow } from './repo';
 import type { PostKind } from './tables';
 
@@ -15,7 +17,8 @@ export type Standing =
   /** On the business's team with a role that answers for it. */
   | { kind: 'business' }
   | { kind: 'insider'; why: 'domain' | 'team' }
-  | { kind: 'member' };
+  /** `mayHide`: they have no product here and the account isn't new, so a post may leave the name out. */
+  | { kind: 'member'; mayHide: boolean };
 
 const base = (l: ListingRow) => `/products/${l.slug}/questions`;
 const initials = (name: string) => {
@@ -23,7 +26,7 @@ const initials = (name: string) => {
   return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || 'NV';
 };
 
-function crumbs(l: ListingRow, last?: string) {
+export function crumbs(l: ListingRow, last?: string) {
   return <Crumbs items={[{ name: 'Home', href: '/' }, { name: l.name, href: `/products/${l.slug}/reviews` }, { name: 'Questions', href: base(l) }, ...(last ? [{ name: last }] : [])]} />;
 }
 
@@ -39,7 +42,11 @@ function cannotPost(can: Standing, l: ListingRow, emailDomain: string): string |
   return null;
 }
 
-function Pager(props: { page: number; pages: number; href: (page: number) => string }) {
+export function HideName(props: { checked: boolean; error?: string }) {
+  return <Checkbox id="anonymous" checked={props.checked} label="Post without my name" hint="Readers see “A member”. NaiView’s moderators can still see who wrote it." error={props.error} />;
+}
+
+export function Pager(props: { page: number; pages: number; href: (page: number) => string }) {
   if (props.pages < 2) return null;
   return (
     <nav class="pager" aria-label="Pages of questions">
@@ -114,7 +121,8 @@ function AskBox(props: { listing: ListingRow; can: Standing; signIn: string; ema
           hint="What you use now, your team size, or what you need it for."
           error={errFor(props.errors, 'details')}
         />
-        <p class="small">Shown under the name {props.name}. No phone numbers, emails or links.</p>
+        {props.can.kind === 'member' && props.can.mayHide ? <HideName checked={props.form.anonymous} error={errFor(props.errors, 'anonymous')} /> : null}
+        <p class="small">{shownAs(props.name, null)}</p>
         <Button>Post question</Button>
       </form>
     </Card>
@@ -186,13 +194,18 @@ export function QuestionsPage(props: {
   );
 }
 
-function AnswerCard(props: {
+export function AnswerCard(props: {
   answer: AnswerRow;
   n: number;
-  listing: ListingRow;
+  /** "Answer from Patang Labs", or "Reviewed Patang CRM". */
+  lines: string[];
+  /** Listed products the answer names. */
+  named?: { name: string; slug: string }[];
   accepted: boolean;
-  reviewed: boolean;
-  path: string;
+  /** Where the asker's mark goes. */
+  accept: string;
+  /** Where a report on this answer starts; null on the asker's own page to choose from. */
+  report: string | null;
   /** The reader asked the question, so may mark this answer as the one that helped. */
   asker: boolean;
   csrf: string | null;
@@ -200,13 +213,11 @@ function AnswerCard(props: {
   own: boolean;
 }) {
   const a = props.answer;
-  const l = props.listing;
-  const fromBusiness = !!a.vendorId && a.vendorId === l.vendorId;
-  const line = standingLine({ fromBusiness, reviewed: props.reviewed }, { company: l.companyName, product: l.name });
+  const business = a.vendorId !== null || a.company !== null;
   const who = `answer ${props.n}, by ${a.authorName}`;
   return (
     // The canvas tints the accepted answer green and the business's answer blue; the alert colours do that with no new CSS.
-    <article class={`card review${props.accepted ? ' alert-ok' : fromBusiness ? ' alert-info' : ''}`} id={`a-${a.publicId}`}>
+    <article class={`card review${props.accepted ? ' alert-ok' : a.vendorId && props.lines.length ? ' alert-info' : ''}`} id={`a-${a.publicId}`}>
       <div class="review-head">
         <div class="who">
           <span class="avatar" aria-hidden="true">
@@ -223,18 +234,31 @@ function AnswerCard(props: {
               Accepted answer
             </Chip>
           ) : null}
-          {line ? (
-            <Chip tone={fromBusiness ? 'blue' : 'teal'} icon={fromBusiness ? 'info' : 'shield'}>
+          {props.lines.map((line) => (
+            <Chip tone={business && !line.startsWith('Reviewed') ? 'blue' : 'teal'} icon={business && !line.startsWith('Reviewed') ? 'info' : 'shield'}>
               {line}
             </Chip>
-          ) : null}
+          ))}
         </div>
       </div>
       <p class="reply-body">{a.body}</p>
+      {props.named?.length ? (
+        <p class="small">
+          Products named:{' '}
+          {props.named.map((p, i) => (
+            <>
+              {i ? ', ' : ''}
+              <a href={`/products/${p.slug}/reviews`} rel="ugc nofollow" aria-label={`${p.name}, named in ${who}`}>
+                {p.name}
+              </a>
+            </>
+          ))}
+        </p>
+      ) : null}
       {props.own ? null : (
         <div class="review-foot">
           {props.asker && !props.accepted && props.csrf ? (
-            <form method="post" action={`${props.path}/accept`}>
+            <form method="post" action={props.accept}>
               <CsrfField token={props.csrf} />
               <input type="hidden" name="answer" value={a.publicId} />
               <Button kind="secondary" size="sm" icon="check" label={`This answer helped: ${who}`}>
@@ -244,11 +268,11 @@ function AnswerCard(props: {
           ) : null}
           {props.reported ? (
             <span class="small">You reported this answer.</span>
-          ) : (
-            <a href={`${props.path}/answers/${a.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report ${who}`}>
+          ) : props.report ? (
+            <a href={props.report} rel="nofollow" class="small link-quiet" aria-label={`Report ${who}`}>
               <Icon name="flag" size={14} /> Report
             </a>
-          )}
+          ) : null}
         </div>
       )}
     </article>
@@ -269,6 +293,7 @@ function AnswerBox(props: {
   name: string;
   csrf: string | null;
   answer: string;
+  anonymous: boolean;
   errors: FieldError[];
   path: string;
 }) {
@@ -318,10 +343,8 @@ function AnswerBox(props: {
           hint="Say how you use it, so the asker can judge your answer."
           error={errFor(props.errors, 'answer')}
         />
-        <p class="small">
-          Shown under the name {props.name}
-          {line ? `, marked “${line}”` : ''}. No phone numbers, emails or links.
-        </p>
+        {props.can.kind === 'member' && props.can.mayHide ? <HideName checked={props.anonymous} error={errFor(props.errors, 'anonymous')} /> : null}
+        <p class="small">{shownAs(props.name, line)}</p>
         <Button>Post answer</Button>
       </form>
     </Card>
@@ -344,6 +367,7 @@ export function QuestionPage(props: {
   name: string;
   csrf: string | null;
   answer: string;
+  anonymous: boolean;
   errors: FieldError[];
   done?: string;
 }) {
@@ -366,6 +390,11 @@ export function QuestionPage(props: {
           <p class="small">
             Asked by {q.authorName} on {formatDate(q.createdAt)} · {l.name} by {l.companyName}
           </p>
+          {asker ? null : (
+            <a href={`/community/${q.publicId}/follow`} rel="nofollow" class="small">
+              Follow this question
+            </a>
+          )}
           {asker ? null : props.reported.has(q.id) ? (
             <span class="small">You reported this question.</span>
           ) : (
@@ -383,10 +412,10 @@ export function QuestionPage(props: {
           <AnswerCard
             answer={a}
             n={i + 1}
-            listing={l}
+            lines={[answerLine(a, { listing: l }, props.reviewed.has(a.authorId))].filter((x) => x !== null)}
             accepted={a.id === q.acceptedAnswerId}
-            reviewed={props.reviewed.has(a.authorId)}
-            path={path}
+            accept={`${path}/accept`}
+            report={`${path}/answers/${a.publicId}/report`}
             asker={asker}
             csrf={props.csrf}
             reported={props.reported.has(a.id)}
@@ -407,21 +436,22 @@ export function QuestionPage(props: {
         name={props.name}
         csrf={props.csrf}
         answer={props.answer}
+        anonymous={props.anonymous}
         errors={props.errors}
         path={path}
       />
       <p class="small">
-        <a href={base(l)}>All questions about {l.name}</a> · <a href="/trust/guidelines#questions">What isn’t allowed</a>
+        <a href={base(l)}>All questions about {l.name}</a> · <a href="/community">Questions about other software</a> · <a href="/trust/guidelines#questions">What isn’t allowed</a>
       </p>
     </div>
   );
 }
 
-export function ReportPostPage(props: { kind: PostKind; listing: ListingRow; body: string; by: string; action: string; back: string; reason: string; errors: FieldError[]; csrf: string }) {
+export function ReportPostPage(props: { kind: PostKind; crumbs: Child; body: string; by: string; action: string; back: string; reason: string; errors: FieldError[]; csrf: string }) {
   const what = props.kind === 'question' ? 'question' : 'answer';
   return (
     <div class="wrap wrap-slim">
-      {crumbs(props.listing, `Report this ${what}`)}
+      {props.crumbs}
       <div class="stack stack-sm">
         <h1 class="h1">Report this {what}</h1>
         <p class="sub">A moderator reads every report. The writer isn’t told who sent it.</p>

@@ -2,7 +2,7 @@
 
 Made by `npm run emails:hindi` from the code that sends the emails. Don’t edit it here: change `src/views/email/hi`, then run it again.
 
-129 emails have Hindi. Any other email goes out in English. Please check that the Hindi says what the English says, sounds natural, and keeps every warning exact. Links show their address in brackets. Names, numbers and dates are samples; a real email writes its dates in Hindi.
+130 emails have Hindi. Any other email goes out in English. Please check that the Hindi says what the English says, sounds natural, and keeps every warning exact. Links show their address in brackets. Names, numbers and dates are samples; a real email writes its dates in Hindi.
 
 “Also” rows are the words that change in other cases, such as an appeal against a ban instead of a lock.
 
@@ -912,6 +912,19 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Also: text | We removed your question about LedgerLeaf because it advertised something, which our guidelines don’t allow. | हमने LedgerLeaf के बारे में आपका सवाल हटा दिया है। वजह: इसमें किसी चीज़ का विज्ञापन था, जिसकी हमारी गाइडलाइन में इजाज़त नहीं है। |
 | Also: quote | Skip this and buy InvoiceKite instead. It does the same for half the price, and we can set it up for you.<br>— Your question | Skip this and buy InvoiceKite instead. It does the same for half the price, and we can set it up for you.<br>— आपका सवाल |
 
+### C29 New in what you follow (optional)
+
+| | English | हिंदी |
+| --- | --- | --- |
+| Subject | New in the questions you follow | आप जिन सवालों को फ़ॉलो करते हैं, उनमें कुछ नया है |
+| Inbox line | “Which billing app works offline?” | “Which billing app works offline?” |
+| Heading | New in what you follow | आप जो फ़ॉलो करते हैं, उसमें नया |
+| Text | Hi Kavya, | नमस्ते Kavya, |
+| List | - Which billing app works offline? (/community/7t2bk9mx-which-billing-app-works-offline): 2 new answers<br>- Can two people share one login? (/products/ledgerleaf/questions/3hd8wq2n): new question in Accounting software | - Which billing app works offline? (/community/7t2bk9mx-which-billing-app-works-offline): 2 नए जवाब<br>- Can two people share one login? (/products/ledgerleaf/questions/3hd8wq2n): Accounting software में नया सवाल |
+| Text | And 3 more, on the pages you follow. | और 3 बातें उन पेजों पर हैं जिन्हें आप फ़ॉलो करते हैं। |
+| Button | See what you follow: /account/follows | आप जो फ़ॉलो करते हैं, वह देखें: /account/follows |
+| Why you got this | We email you what’s new in the questions and categories you follow, once a day at most. Unsubscribe turns this off in one click. | आप जिन सवालों और कैटेगरी को फ़ॉलो करते हैं, उनमें कुछ नया होने पर हम ईमेल करते हैं, दिन में ज़्यादा से ज़्यादा एक बार। “ये ईमेल बंद करें” से यह एक क्लिक में बंद हो जाता है। |
+
 ## D. Reports
 
 ### D01 Report received
@@ -1701,10 +1714,10 @@ Reasons, roles and labels our code puts into the emails above. Some are written 
 |  | Someone’s personal details | किसी की निजी जानकारी |
 |  | it shared someone’s personal details. | इसमें किसी की निजी जानकारी थी। |
 |  | it attacked or threatened someone. | इसमें किसी पर हमला किया गया या धमकी दी गई। |
-|  | Not about this product | इस प्रोडक्ट के बारे में नहीं |
-|  | it wasn’t about the product it was posted on. | यह उस प्रोडक्ट के बारे में नहीं था जिस पर इसे डाला गया। |
-|  | For the business or a rival, without saying so | बिज़नेस या मुक़ाबले वाले की ओर से, बिना बताए |
-|  | it was written for the business or one of its rivals without saying so. | इसे बिज़नेस या उसके किसी मुक़ाबले वाले की ओर से लिखा गया और यह बताया नहीं गया। |
+|  | Not about the product or topic | प्रोडक्ट या विषय के बारे में नहीं |
+|  | it wasn’t about what it was posted under. | यह उस प्रोडक्ट या विषय के बारे में नहीं था जिसके नीचे इसे डाला गया। |
+|  | For a business, without saying so | किसी बिज़नेस की ओर से, बिना बताए |
+|  | it was written for a business without saying so. | इसे किसी बिज़नेस की ओर से लिखा गया और यह बताया नहीं गया। |
 |  | Our guidelines | हमारी गाइडलाइन |
 |  | it broke our guidelines. | इसने हमारी गाइडलाइन तोड़ी। |
 |  | Correct something you hold about me | मेरे बारे में रखी कोई जानकारी ठीक करें |

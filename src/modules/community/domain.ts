@@ -1,6 +1,6 @@
-/** Questions and answers on product pages (C26 to C28): limits, rules, reasons and page words. Pure functions only. */
+/** Questions and answers on product pages and in the community (C26 to C28): limits, rules, reasons and page words. Pure functions only. */
 import type { FieldError } from '../../platform/forms';
-import { charCount, containsContactDetails, mostlyCapitals, num, plural, tidyText } from '../../platform/text';
+import { charCount, containsContactDetails, jaccard, mostlyCapitals, num, plural, shingles, tidyText } from '../../platform/text';
 import type { PostKind, RemoveReason, ReportReason } from './tables';
 
 /** Checked on the server; the forms show the same numbers. Daily limits count any 24 hours, removed posts included. */
@@ -15,7 +15,36 @@ export const QA = {
   reportsPerDay: 10,
   noteMax: 1000,
   perPage: 20,
+  /** A new account posts less at first, so throwaway accounts can't flood the pages. */
+  newDays: 7,
+  newQuestionsPerDay: 2,
+  newAnswersPerDay: 5,
+  /** The same words again within this many days are a copy. */
+  copyDays: 30,
+  choicesMin: 2,
+  choicesMax: 5,
+  choiceChars: 60,
+  votesPerDay: 20,
+  /** Under this many votes a poll shows no counts: they could tell who voted for what. */
+  votesShown: 5,
 } as const;
+
+const DAY = 86_400_000;
+export const isNewAccount = (createdAt: Date, now: Date): boolean => now.getTime() - createdAt.getTime() < QA.newDays * DAY;
+
+/** How many posts of this kind the account may make in 24 hours, and what we say past that. */
+export function dailyLimit(kind: PostKind, isNew: boolean): { most: number; message: string } {
+  const most = kind === 'question' ? (isNew ? QA.newQuestionsPerDay : QA.questionsPerDay) : isNew ? QA.newAnswersPerDay : QA.answersPerDay;
+  const what = kind === 'question' ? `ask ${most} questions` : `post ${most} answers`;
+  return { most, message: isNew ? `In its first ${QA.newDays} days an account can ${what} in 24 hours. Try again later.` : `You can ${what} in 24 hours. Try again later.` };
+}
+
+/** Whether the person already posted these words, give or take a few. */
+export function isCopy(body: string, earlier: string[]): boolean {
+  const flat = (s: string) => (s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
+  const [mine, words] = [flat(body), shingles(body)];
+  return earlier.some((e) => flat(e) === mine || jaccard(words, shingles(e)) >= 0.8);
+}
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; errors: FieldError[] };
 
@@ -32,8 +61,9 @@ function textRule(field: string, value: string, min: number, max: number, tooSho
 export interface QuestionForm {
   question: string;
   details: string;
+  anonymous: boolean;
 }
-export const NO_QUESTION: QuestionForm = { question: '', details: '' };
+export const NO_QUESTION: QuestionForm = { question: '', details: '', anonymous: false };
 
 export function checkQuestion(f: QuestionForm): Checked<{ body: string; details: string }> {
   // One line: it is the page's heading and title.
@@ -46,6 +76,30 @@ export function checkQuestion(f: QuestionForm): Checked<{ body: string; details:
   return errors.length ? { ok: false, errors } : { ok: true, value: { body, details } };
 }
 
+/** One choice a line. Empty means no poll. */
+export function checkChoices(typed: string): Checked<string[] | null> {
+  const lines = tidyText(typed).split('\n').map((x) => x.trim()).filter(Boolean);
+  if (!lines.length) return { ok: true, value: null };
+  const no = (message: string): Checked<string[] | null> => ({ ok: false, errors: [{ field: 'choices', message }] });
+  if (lines.length < QA.choicesMin || lines.length > QA.choicesMax) return no(`Write ${QA.choicesMin} to ${QA.choicesMax} choices, one on each line.`);
+  if (new Set(lines.map((x) => x.toLowerCase())).size < lines.length) return no('Make each choice different.');
+  for (const line of lines) {
+    const e = textRule('choices', line, 1, QA.choiceChars, '', 'Questions');
+    if (e) return { ok: false, errors: [e] };
+  }
+  return { ok: true, value: lines };
+}
+
+/** Votes for each choice, or null while there are too few to show. */
+export function tallyVotes(choices: number, counts: { choice: number; n: number }[]): { total: number; each: number[] } | null {
+  const each = Array.from({ length: choices }, (_, i) => counts.find((c) => c.choice === i)?.n ?? 0);
+  const total = each.reduce((a, b) => a + b, 0);
+  return total >= QA.votesShown ? { total, each } : null;
+}
+
+/** The note under a form: a name may end in its own full stop. */
+export const shownAs = (name: string, line: string | null): string => `Shown under the name ${line ? `${name}, marked “${line}”` : name.replace(/\.$/, '')}. No phone numbers, emails or links.`;
+
 export function checkAnswer(answer: string): Checked<string> {
   const body = tidyText(answer);
   const e = textRule('answer', body, QA.answerMin, QA.answerMax, `Write your answer in at least ${QA.answerMin} characters.`, 'Answers');
@@ -56,7 +110,7 @@ export const REPORT_REASONS: [ReportReason, string][] = [
   ['spam', 'Advertising or spam'],
   ['personal', 'It shares someone’s personal details'],
   ['abuse', 'Threats, hate or harassment'],
-  ['off_topic', 'It isn’t about this product'],
+  ['off_topic', 'It isn’t about this product or topic'],
   ['other', 'It breaks another of our guidelines'],
 ];
 
@@ -70,8 +124,8 @@ export const REMOVE_REASONS: [RemoveReason, string, string][] = [
   ['spam', 'Advertising or spam', 'it advertised something, which our guidelines don’t allow.'],
   ['personal', 'Someone’s personal details', 'it shared someone’s personal details.'],
   ['abuse', 'Threats, hate or harassment', 'it attacked or threatened someone.'],
-  ['off_topic', 'Not about this product', 'it wasn’t about the product it was posted on.'],
-  ['conflict', 'For the business or a rival, without saying so', 'it was written for the business or one of its rivals without saying so.'],
+  ['off_topic', 'Not about the product or topic', 'it wasn’t about what it was posted under.'],
+  ['conflict', 'For a business, without saying so', 'it was written for a business without saying so.'],
 ];
 export const removeReasonText = (r: RemoveReason): string => REMOVE_REASONS.find(([k]) => k === r)?.[2] ?? 'it broke our guidelines.';
 export const removeReasonLabel = (r: RemoveReason): string => REMOVE_REASONS.find(([k]) => k === r)?.[1] ?? 'Our guidelines';
@@ -144,8 +198,60 @@ export function questionDescription(product: string, company: string, answers: n
   return room >= 20 ? `${lead} “${cut(top, room)}”` : cut(lead, DESC_MAX);
 }
 
-/** Search engines list a page only when it has something to read. */
-export const INDEX = { list: (questions: number) => questions > 0, question: (answers: number) => answers > 0 };
+/** Search engines list a page only when it has something to read. The hub and category pages need a few answered questions. */
+export const INDEX = { list: (questions: number) => questions > 0, question: (answers: number) => answers > 0, topic: (answered: number) => answered >= 3 };
+
+// ---- The community: questions about a category or a need ----
+
+export const COMMUNITY_PATH = '/community';
+export const topicPath = (categorySlug: string): string => `${COMMUNITY_PATH}/topics/${categorySlug}`;
+
+/** The question's words for its address; empty when it has no Latin letters or digits. */
+function addressWords(question: string): string {
+  const words = question.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return words.length <= 60 ? words : words.slice(0, 61).replace(/-[^-]*$/, '');
+}
+export const communityPath = (q: { publicId: string; body: string }): string => {
+  const words = addressWords(q.body);
+  return `${COMMUNITY_PATH}/${q.publicId}${words ? `-${words}` : ''}`;
+};
+
+export const hubTitle = (page: number): string => pickTitle([`Business software questions and answers${page > 1 ? ` (page ${page})` : ''}`, 'Business software questions']);
+export const hubDescription = (questions: number): string =>
+  cut(`Ask people who use business software what you want to know before you buy.${questions ? ` Read ${plural(questions, 'question')} and what members answered.` : ''}`, DESC_MAX);
+
+export function topicTitle(category: string, page: number): string {
+  const note = page > 1 ? ` (page ${page})` : '';
+  return pickTitle([`${category} questions and answers${note}`, `${category} questions${note}`, `Questions about ${category}${note}`, `${cut(category, 30)} questions${note}`]);
+}
+export const topicDescription = (listName: string, questions: number): string =>
+  cut(
+    questions
+      ? `Read ${plural(questions, 'question')} about ${listName} and what members answered, or ask your own before you choose.`
+      : `No questions about ${listName} yet. Ask yours on NaiView, and other members can answer it.`,
+    DESC_MAX,
+  );
+
+export function communityTitle(question: string, category: string): string {
+  const room = TITLE_MAX - SUFFIX.length;
+  return pickTitle([question, `${question} (${category})`, cut(question, room), `Question about ${category}: ${question}`]);
+}
+export function communityDescription(listName: string, answers: number, top: string | null): string {
+  if (!answers || !top) return cut(`A question about ${listName} on NaiView. No answers yet: if you know, share what works for you.`, DESC_MAX);
+  const lead = `${plural(answers, 'answer')} from NaiView members to this question about ${listName}.`;
+  const room = DESC_MAX - lead.length - 3;
+  return room >= 20 ? `${lead} “${cut(top, room)}”` : cut(lead, DESC_MAX);
+}
+
+/** "Patang CRM, Saral Sales" as the names typed, without repeats. */
+export function namesTyped(text: string): string[] {
+  const out = new Map<string, string>();
+  for (const part of tidyText(text).split(/[,\n]/)) {
+    const name = part.trim();
+    if (name && !out.has(name.toLowerCase())) out.set(name.toLowerCase(), name);
+  }
+  return [...out.values()];
+}
 
 // ---- Structured data -------------------------------------------------------------------------------------------
 
@@ -189,4 +295,10 @@ export function breadcrumbLd(site: string, items: { name: string; path: string }
 export function standingLine(a: { fromBusiness: boolean; reviewed: boolean }, names: { company: string; product: string }): string | null {
   if (a.fromBusiness) return `Answer from ${names.company}`;
   return a.reviewed ? `Reviewed ${names.product}` : null;
+}
+
+/** The same line on a category question: the writer's company always shows, with a product there or not. */
+export function companyLine(a: { vendorId: string | null; company: string | null }): string | null {
+  if (!a.company) return null;
+  return a.vendorId ? `Answer from ${a.company}` : `Works at ${a.company}`;
 }

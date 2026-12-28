@@ -103,10 +103,12 @@ export function pageRoutes() {
           Questions and answers
         </h2>
         <ul class="list">
-          <li>Ask about the product, and answer from your own use of it.</li>
+          <li>Ask about a product or a category, and answer from what you use yourself.</li>
           <li>No advertising, and no links, emails or phone numbers.</li>
           <li>No hate, threats, or anyone’s personal details.</li>
           <li>If you work for the business, answer from its team on NaiView, so your answer shows as from the business. Don’t answer for a rival.</li>
+          <li>You can post without your name if you have no product here and your account is 7 days old. Our moderators can still see who wrote it.</li>
+          <li>Nothing posted here changes a product’s rating or rank.</li>
           <li>Anyone signed in can report a post. A moderator decides, and if a post comes down, its writer gets an email with the reason.</li>
         </ul>
       </Article>,
@@ -227,6 +229,8 @@ export function pageRoutes() {
           <li>Your reviews: until you delete one from My reviews, or delete your account. A deleted review goes with its reply, votes and proof; our log keeps only that it was deleted, its product and its stars.</li>
           <li>Earlier versions of your reviews: as long as the review, and erased with your account even if you keep the review up.</li>
           <li>Questions and answers: until a moderator removes them or you delete your account. If you keep your reviews up, your questions and answers stay too, under the name “Former member”. A removed post stays with our moderators until you delete your account.</li>
+          <li>Questions and categories you follow: until you stop following, the question comes down, or you delete your account.</li>
+          <li>Your votes on community polls: until the question comes down or you delete your account. Readers see only totals, from 5 votes.</li>
           <li>A copy of your data you download: 7 days. If you can’t sign in and we email you a link: 2 days, or until you download it.</li>
           <li>Privacy requests you send us, and our answers: one year after we answer, or until you delete your account.</li>
           <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>

@@ -407,6 +407,9 @@ export function CategoryPage(props: {
             : where each product stands on satisfaction and market presence.
           </p>
         ) : null}
+        <p class="small">
+          <a href={`/community/topics/${c.slug}`}>Questions about {c.listName}</a>, asked and answered by members.
+        </p>
       </div>
       {c.description ? <p class="p">{c.description}</p> : null}
       {props.needs.length ? <NeedPicker category={c} needs={props.needs} filters={f} /> : null}

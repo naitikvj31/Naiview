@@ -510,6 +510,7 @@ export function identityRoutes(feeds: IdentityFeeds) {
     await svc.setEmailChoice(c.var.deps, id, 'replies', bool(body, 'replies'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'drafts', bool(body, 'drafts'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'answers', bool(body, 'answers'), 'account');
+    await svc.setEmailChoice(c.var.deps, id, 'follows', bool(body, 'follows'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'news', bool(body, 'news'), 'account');
     const language = str(body, 'language', 5);
     if (c.var.deps.config.hindi && (language === 'en' || language === 'hi')) await svc.setEmailLanguage(c.var.deps, id, language);

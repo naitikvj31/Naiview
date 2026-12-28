@@ -1,5 +1,5 @@
 import type { emailsC } from '../groups/c-reviews';
-import { excerpt, md } from '../kit';
+import { excerpt, lit, md } from '../kit';
 import { notYou } from './a-sign-in';
 import { button, button2, facts, h, hey, type HindiFor, list, notice, p, quote, same, small, type To, when } from './kit';
 import { say, sayAfterName, sayEach } from './terms';
@@ -318,6 +318,18 @@ export const hindiC = {
       facts(['किसने फ़ैसला किया', 'एक मॉडरेटर'], ['नियम', say(v.rule)], 'रेफ़रेंस'),
       p(md`क्या मना है, यह हमारी ${to('सवाल-जवाब की गाइडलाइन')} में लिखा है। लगता है हमसे गलती हुई? हमारे ${to('शिकायत अधिकारी', 1)} को लिखें और ${v.ref} बताएँ।`),
       same,
+    ],
+  }),
+  C29: (v, to) => ({
+    subject: 'आप जिन सवालों को फ़ॉलो करते हैं, उनमें कुछ नया है',
+    preheader: `“${excerpt(v.items[0]?.question ?? '')}”`,
+    why: `आप जिन सवालों और कैटेगरी को फ़ॉलो करते हैं, उनमें कुछ नया होने पर हम ईमेल करते हैं, दिन में ज़्यादा से ज़्यादा एक बार। ${ONE_CLICK}`,
+    blocks: [
+      h('आप जो फ़ॉलो करते हैं, उसमें नया'),
+      p(md`${hey(v.firstName)}`),
+      list(...v.items.map((x, i) => md`${to(lit(x.question), i)}: ${x.answers ? `${x.answers} ${x.answers === 1 ? 'नया' : 'नए'} जवाब` : `${x.category} में नया सवाल`}`)),
+      ...when(v.more > 0, p(md`और ${v.more} बातें उन पेजों पर हैं जिन्हें आप फ़ॉलो करते हैं।`)),
+      button('आप जो फ़ॉलो करते हैं, वह देखें'),
     ],
   }),
 } satisfies HindiFor<typeof emailsC>;

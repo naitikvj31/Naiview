@@ -933,6 +933,12 @@ Sources of truth:
   - One lookup gives the reader's zone and language, and dates are written in Hindi. The desk's Email templates page shows and previews both.
   - docs/HINDI-EMAILS.md puts both side by side (`npm run emails:hindi`; a test keeps it current). `HINDI` stays off in production until a person has checked it. A new or changed email needs its Hindi too.
 
+- [x] Community hub (B12), 2026-12-28.
+  - `/community`: recent and unanswered questions, by category; questions about a category or a need on their own pages; answers name up to 3 listed products. Cached, indexed from 3 answered questions, 140.3 KB.
+  - Follow a question or a category: one email a day at most (C29, English and Hindi), one-click stop, a choice in the account. Posting as "A member" needs an account 7 days old and no product on NaiView; the desk sees who.
+  - Polls: one vote a person, counts from 5. New accounts post less and can't vote; the same words twice are refused, on product questions too. Export, erasure, audit and desk cover all of it. Migration 0091.
+  - Not built: groups, events, helpful votes on answers, a check before a first post goes live, hiding a post after 3 reports.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

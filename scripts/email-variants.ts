@@ -29,6 +29,7 @@ const FORMS: Partial<Record<EmailKey, Record<string, unknown[]>>> = {
   C16: { moderatorNote: [NOTE, undefined] },
   C19: { moderatorNote: [NOTE, undefined], appealPath: ['/appeals/new?d=D-3M8J', ''] },
   C21: { outcome: ['overturned', 'partly', 'upheld'], fix: [undefined, { path: '/account/reviews/8f2k04xa/fix', due: '20 Jan 2027' }] },
+  C29: { more: [3, 0] },
   C28: { kind: ['answer', 'question'], moderatorNote: [NOTE, undefined] },
   E01: { message: [undefined, OWN_WORDS] },
   E03: { message: [undefined, OWN_WORDS] },

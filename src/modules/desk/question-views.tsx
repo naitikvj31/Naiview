@@ -2,18 +2,19 @@
 import type { FieldError } from '../../platform/forms';
 import { formatDate, plural } from '../../platform/text';
 import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Icon, SelectField, TextArea } from '../../views/ui';
-import { type PostCase, QA, REMOVE_REASONS, type RemoveForm, REPORT_REASONS, type ReportedLine } from '../community';
+import { type NewPost, type PostCase, QA, REMOVE_REASONS, type RemoveForm, REPORT_REASONS, type ReportedLine } from '../community';
+import type { PersonView } from '../identity';
 
 const REASON = new Map(REPORT_REASONS);
 const casePath = (kind: string, publicId: string) => `/questions/${kind}/${publicId}`;
 
-export function QuestionReportsPage(props: { items: ReportedLine[]; total: number; done?: string }) {
+export function QuestionReportsPage(props: { items: ReportedLine[]; total: number; fresh: NewPost[]; done?: string }) {
   return (
     <>
       <div class="desk-head">
         <div>
           <h1 class="h1">Questions and answers</h1>
-          <p class="sub">Posts people reported on product pages. Keep a post up, or remove it with a reason its writer reads.</p>
+          <p class="sub">Posts people reported on product pages and in the community. Keep a post up, or remove it with a reason its writer reads.</p>
         </div>
       </div>
       {props.done ? (
@@ -31,7 +32,7 @@ export function QuestionReportsPage(props: { items: ReportedLine[]; total: numbe
             <thead>
               <tr>
                 <th>Post</th>
-                <th>Product</th>
+                <th>About</th>
                 <th>Words</th>
                 <th>Reported for</th>
                 <th>First report</th>
@@ -49,7 +50,7 @@ export function QuestionReportsPage(props: { items: ReportedLine[]; total: numbe
                       <span class="small">{x.kind === 'question' ? 'Question' : 'Answer'}</span>
                     </span>
                   </td>
-                  <td data-label="Product">{x.product}</td>
+                  <td data-label="About">{x.about}</td>
                   <td data-label="Words" class="scam-body">
                     {x.body.length > 120 ? `${x.body.slice(0, 119)}…` : x.body}
                   </td>
@@ -74,18 +75,39 @@ export function QuestionReportsPage(props: { items: ReportedLine[]; total: numbe
       <p class="small">
         One row per post, however many reports it has.{props.total > props.items.length ? ` The ${props.items.length} oldest of ${props.total} are shown.` : ''}
       </p>
+      <Card>
+        <h2 class="h3">New this week</h2>
+        {props.fresh.length ? (
+          <ul class="risk-list">
+            {props.fresh.map((x) => (
+              <li>
+                <span class="scam-body">
+                  <a href={casePath(x.kind, x.publicId)}>{x.ref}</a> {x.body.length > 120 ? `${x.body.slice(0, 119)}…` : x.body}
+                </span>
+                <span class="small">
+                  {x.about} · {x.author} · {formatDate(x.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="p">Nothing posted in the last 7 days.</p>
+        )}
+        <p class="small">The newest 30 posts, reported or not. Look here for advertising nobody has reported yet.</p>
+      </Card>
     </>
   );
 }
 
-export function QuestionCasePage(props: { found: PostCase; site: string; csrf: string; form: RemoveForm; errors: FieldError[] }) {
+export function QuestionCasePage(props: { found: PostCase; writer: PersonView | null; site: string; csrf: string; form: RemoveForm; errors: FieldError[] }) {
   const { found, form, errors } = props;
   const post = found.answer ?? found.question;
   const live = post.status === 'live';
   const open = found.reports.filter((r) => r.status === 'open');
-  const l = found.listing;
+  const about = found.about;
   const base = casePath(found.kind, post.publicId);
-  const page = l ? `${props.site}/products/${l.slug}/questions/${found.question.publicId}` : null;
+  const page = about ? props.site + about.path : null;
+  const { writer } = props;
   return (
     <>
       <div class="desk-head">
@@ -94,7 +116,7 @@ export function QuestionCasePage(props: { found: PostCase; site: string; csrf: s
             {found.kind === 'question' ? 'Question' : 'Answer'} {found.ref}
           </h1>
           <p class="sub">
-            {l?.name ?? 'A removed listing'} · {open.length ? plural(open.length, 'open report') : 'no open reports'}
+            {about?.name ?? 'A removed listing'} · {open.length ? plural(open.length, 'open report') : 'no open reports'}
           </p>
         </div>
         <a href="/questions" class="btn btn-secondary">
@@ -108,7 +130,8 @@ export function QuestionCasePage(props: { found: PostCase; site: string; csrf: s
             <div class="chips">
               {live ? <Chip tone="ok">Live</Chip> : <Chip tone="bad">Removed {post.removedAt ? formatDate(post.removedAt) : ''}</Chip>}
               <Chip>Posted {formatDate(post.createdAt)}</Chip>
-              {found.fromBusiness && l ? <Chip tone="teal">Answer from {l.companyName}</Chip> : null}
+              {found.line ? <Chip tone="teal">{found.line}</Chip> : null}
+              {post.anonymous ? <Chip tone="warn">Posted without a name</Chip> : null}
             </div>
             <dl class="desk-words">
               <div>
@@ -128,8 +151,28 @@ export function QuestionCasePage(props: { found: PostCase; site: string; csrf: s
               ) : null}
               <div>
                 <dt>Written by</dt>
-                <dd>{post.authorName}</dd>
+                <dd>{post.anonymous ? `${writer?.name ?? 'A deleted account'}. Readers see “${post.authorName}”.` : post.authorName}</dd>
               </div>
+              {found.question.choices ? (
+                <div>
+                  <dt>Poll choices</dt>
+                  <dd class="pre">{found.question.choices.join('\n')}</dd>
+                </div>
+              ) : null}
+              {found.names.length ? (
+                <div>
+                  <dt>Products named</dt>
+                  <dd>{found.names.join(', ')}</dd>
+                </div>
+              ) : null}
+              {writer ? (
+                <div>
+                  <dt>Their account</dt>
+                  <dd>
+                    Since {formatDate(writer.createdAt)}, with an email at {writer.emailDomain}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
             {page && live ? (
               <a href={page} target="_blank" rel="noopener" class="small">

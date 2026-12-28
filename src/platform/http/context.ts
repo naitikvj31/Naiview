@@ -168,6 +168,9 @@ export const EDGE_TAG = {
   category: (id: string) => `c-${id}`,
   /** Pages that list products from many categories: home, search, compare, sitemaps. */
   lists: 'lists',
+  /** The community hub and its category pages: they change with every question and answer. */
+  community: 'community',
+  question: (id: string) => `q-${id}`,
   /** The status feed. */
   status: 'status',
   /** The awards page, and every award badge picture: they change when a list is approved or an award is taken away. */
