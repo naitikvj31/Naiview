@@ -160,7 +160,7 @@ const G07 = define({
 
 const G08 = define({
   ...row('G08', 'Product badge earned', 'Now', 'Owner and admins', 'Reviewers first confirm a promise: 5 answers or more, 80% saying it works'),
-  sample: { ...OWNER, badge: 'Promise kept: GST returns', basis: '18 of 20 reviewers saying it works', kitPath: '/business/listings/ledgerleaf/promises' },
+  sample: { ...OWNER, badge: 'Promise kept: GST returns', basis: '18 of 20 reviewers saying it works', kitPath: '/business/listings/ledgerleaf/badges' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.product} earned a badge: ${v.badge}`,
@@ -192,7 +192,7 @@ const G09 = define({
 
 const G10 = define({
   ...row('G10', 'You won an award', 'Now', 'Owner', 'A season’s winners are approved; under embargo until the announcement'),
-  sample: { ...OWNER, award: 'Best Accounting Software for Small Teams 2027', basis: '212 reviews in 2026', announce: '15 Jan 2027, 10:00 am IST', kitPath: '/business/listings/ledgerleaf/awards' },
+  sample: { ...OWNER, award: 'Best Accounting Software for Small Teams 2027', basis: '212 reviews in 2026', announce: '15 Jan 2027, 10:00 am IST', kitPath: '/business/listings/ledgerleaf/badges' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.product} won a NaiView award`,
@@ -201,7 +201,7 @@ const G10 = define({
       { kind: 'h', text: `${v.product} won an award` },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.product} is ${v.award}, based on ${v.basis}. No one paid for it, and no one can.` },
       { kind: 'notice', tone: 'warn', text: md`We announce it on ${v.announce}. Please don’t share it before then.` },
-      { kind: 'button', label: 'Get your award kit', href: at(ctx.siteUrl, v.kitPath) },
+      { kind: 'button', label: 'See your badges', href: at(ctx.siteUrl, v.kitPath) },
     ],
   }),
 });

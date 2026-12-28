@@ -12,7 +12,7 @@ export function PromisesPage(props: { listing: ListingRow; categoryName: string;
   const full = made.length >= MAX_PROMISES;
   return (
     <div class="wrap wrap-narrow">
-      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Promises' }]} />
+      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Badges', href: `/business/listings/${l.slug}/badges` }, { name: 'Promises' }]} />
       <div class="stack stack-sm">
         <h1 class="h1">Say what you do. Let reviewers prove it.</h1>
         <p class="sub">
@@ -156,7 +156,7 @@ export function RatingBadgePage(props: { listing: ListingRow; site: string }) {
   const l = props.listing;
   return (
     <div class="wrap wrap-narrow">
-      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Rating badge' }]} />
+      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Badges', href: `/business/listings/${l.slug}/badges` }, { name: 'Rating badge' }]} />
       <div class="stack stack-sm">
         <h1 class="h1">Show your rating on your website</h1>
         <p class="sub">A small image with your NaiView rating that links to your reviews. It’s free, needs no script and sets no cookies, so it won’t slow your site.</p>

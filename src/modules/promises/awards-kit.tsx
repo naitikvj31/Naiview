@@ -37,7 +37,7 @@ export function AwardKitPage(props: {
   const base = `/business/listings/${l.slug}/awards`;
   return (
     <div class="wrap wrap-narrow stack-lg">
-      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Award badges' }]} />
+      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Badges', href: `/business/listings/${l.slug}/badges` }, { name: 'Award badges' }]} />
       <div class="stack stack-sm">
         <h1 class="h1">Award badges</h1>
         <p class="sub">Pick an award, a style and a shape, then copy the code for your website. Free, with no script and no cookies.</p>
@@ -165,19 +165,7 @@ export function AwardKitPage(props: {
         </Card>
       )}
 
-      {props.coming.length ? (
-        <Card class="stack stack-sm">
-          <h2 class="h2">Coming on {formatDate(props.coming[0]!.season.announceAt)}</h2>
-          <ul class="small-list">
-            {props.coming.map((x) => (
-              <li>
-                <strong>{`${AWARDS[x.kind].name}, ${x.category}, ${x.season.label}.`}</strong> {`From ${num(x.count)} verified reviews.`}
-              </li>
-            ))}
-          </ul>
-          <p class="small">Please keep it private until then. Its badge, code and check page work from that day.</p>
-        </Card>
-      ) : null}
+      <ComingAwards coming={props.coming} />
 
       {props.awards.length ? (
         <Card class="stack stack-sm">
@@ -201,20 +189,45 @@ export function AwardKitPage(props: {
         </Card>
       ) : null}
 
-      <Card class="stack stack-sm">
-        <h2 class="h2">Where you stand today</h2>
-        <p class="small">Each award’s minimum, counted from your verified reviews of the last 12 months. Meeting it puts you in the running; the rest of the rule decides at the season’s cut-off.</p>
-        <ul class="small-list">
-          {props.progress
-            .filter((p) => !won.has(p.kind))
-            .map((p) => (
-              <li>
-                <strong>{AWARDS[p.kind].name}:</strong>{' '}
-                {p.count >= p.min ? `meets the minimum, ${num(p.count)} ${p.counts}.` : `${num(p.count)} of ${num(p.min)} ${p.counts}.`}
-              </li>
-            ))}
-        </ul>
-      </Card>
+      <AwardMinimums title="Where you stand today" progress={props.progress} won={won} />
     </div>
+  );
+}
+
+/** Awards the owners already know about and nobody else sees yet. */
+export function ComingAwards(props: { coming: SeasonWin[] }) {
+  if (!props.coming.length) return null;
+  return (
+    <Card class="stack stack-sm">
+      <h2 class="h2">Coming on {formatDate(props.coming[0]!.season.announceAt)}</h2>
+      <ul class="small-list">
+        {props.coming.map((x) => (
+          <li>
+            <strong>{`${AWARDS[x.kind].name}, ${x.category}, ${x.season.label}.`}</strong> {`From ${num(x.count)} verified reviews.`}
+          </li>
+        ))}
+      </ul>
+      <p class="small">Please keep it private until then. Its badge, code and check page work from that day.</p>
+    </Card>
+  );
+}
+
+/** Where a product stands against the minimum of each award it hasn't won. */
+export function AwardMinimums(props: { title: string; progress: AwardProgress[]; won: Set<AwardProgress['kind']> }) {
+  return (
+    <Card class="stack stack-sm">
+      <h2 class="h2">{props.title}</h2>
+      <p class="small">Each award’s minimum, counted from your verified reviews of the last 12 months. Meeting it puts you in the running; the rest of the rule decides at the season’s cut-off.</p>
+      <ul class="small-list">
+        {props.progress
+          .filter((p) => !props.won.has(p.kind))
+          .map((p) => (
+            <li>
+              <strong>{AWARDS[p.kind].name}:</strong>{' '}
+              {p.count >= p.min ? `meets the minimum, ${num(p.count)} ${p.counts}.` : `${num(p.count)} of ${num(p.min)} ${p.counts}.`}
+            </li>
+          ))}
+      </ul>
+    </Card>
   );
 }

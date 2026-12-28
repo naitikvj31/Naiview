@@ -135,8 +135,7 @@ test('claim a listing, add a link, stop it', async ({ page }, info) => {
   await expect(page.getByText('0 of 3 promises made')).toBeVisible();
 
   // Rating badge (S07): the code links to the reviews, and the image loads on any website.
-  await page.goto(`/business/listings/${t.slug}`);
-  await page.getByRole('link', { name: 'Rating badge' }).click();
+  await page.goto(`/business/listings/${t.slug}/badge`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Show your rating on your website');
   await expect(page.locator('#code-rating')).toHaveValue(new RegExp(`/products/${t.slug}/reviews" rel="nofollow"><img src="[^"]+/badge/${t.slug}\\.svg"`));
   await expect(page.getByRole('img', { name: /rating badge$/ })).toHaveJSProperty('complete', true);

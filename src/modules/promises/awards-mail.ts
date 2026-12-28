@@ -24,7 +24,7 @@ export const awardHandlers: Record<string, (deps: Deps, p: Record<string, unknow
           award: `${AWARDS[w.kind].name} in ${w.category}, ${w.season.label}`,
           basis: `${num(w.count)} verified reviews`,
           announce: emailDate(w.season.announceAt),
-          kitPath: `/business/listings/${l.slug}/awards`,
+          kitPath: `/business/listings/${l.slug}/badges`,
         });
       }
     }

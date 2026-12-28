@@ -271,7 +271,7 @@ describe('the rating badge (S07)', () => {
     const page = await html('/business/listings/patang-crm/badge', 200, owner);
     expect(page).toContain('Show your rating on your website');
     expect(page).toContain(`&lt;a href=&quot;${ORIGIN}/products/patang-crm/reviews&quot; rel=&quot;nofollow&quot;&gt;&lt;img src=&quot;${ORIGIN}/badge/patang-crm.svg&quot;`);
-    expect(await html('/business/listings/patang-crm', 200, owner)).toContain('href="/business/listings/patang-crm/badge"');
+    expect(await html('/business/listings/patang-crm/badges', 200, owner)).toContain('href="/business/listings/patang-crm/badge"');
     await html('/business/listings/neev-crm/badge', 404, owner);
     expect((await b.get('/business/listings/patang-crm/badge')).status).toBe(303);
   });
