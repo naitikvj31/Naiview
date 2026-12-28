@@ -13,9 +13,10 @@ const NOTE = 'Please take out the phone number.';
 const FORMS: Partial<Record<EmailKey, Record<string, unknown[]>>> = {
   A03: { removed: ['your password and 1 passkey', ''] },
   A17: { method: ['app', 'passkey'] },
-  B03: { reviews: [3, 0] },
-  B06: { reviews: [3, 0] },
+  B03: { reviews: [3, 1, 0] },
+  B06: { reviews: [3, 1, 0] },
   B15: { why: ['appeal', 'unlocked'], about: ['lock', 'ban'], answer: ['Your invoices show the reviews are genuine.', ''] },
+  B16: { doc: ['privacy notice', 'terms of use'] },
   B19: { about: ['lock', 'ban'] },
   B20: { about: ['lock', 'ban'] },
   B22: { what: ['copy', 'delete'] },

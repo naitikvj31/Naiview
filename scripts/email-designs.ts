@@ -95,10 +95,10 @@ function emailBoard(key: EmailKey): { html: string; title: string } {
     ['Preheader', spec.preheader],
     ['Size', `${kb} KB HTML (Gmail clips at 102 KB) · plain-text twin included`],
   ];
-  const title = `${t.id}${spec.lang === 'hi' ? ' हिंदी' : ''} · ${t.name}`;
+  const title = `${t.id} · ${t.name}`;
   const header = `<div style="display:flex;gap:40px;align-items:flex-start;margin:0 0 32px">
 <div style="flex:1 1 0;min-width:0">
-<div style="display:flex;gap:8px;align-items:center;margin:0 0 10px">${chip(`${t.group} · ${GROUPS[t.group]}`, ['#F2F4F7', '#344054'])}${chip(t.status, STATUS_COLOR[t.status]!)}${spec.lang === 'hi' ? chip('Hindi', ['#FFFAEB', '#B54708']) : ''}</div>
+<div style="display:flex;gap:8px;align-items:center;margin:0 0 10px">${chip(`${t.group} · ${GROUPS[t.group]}`, ['#F2F4F7', '#344054'])}${chip(t.status, STATUS_COLOR[t.status]!)}</div>
 <div style="font-size:28px;line-height:36px;font-weight:700;letter-spacing:-0.3px;margin:0 0 16px">${label(title)}</div>
 <table style="border-collapse:collapse;font-size:14px;line-height:20px">${facts
     .map(([k, v]) => `<tr><td style="padding:3px 16px 3px 0;color:#667085;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:3px 0;color:#101828">${label(v)}</td></tr>`)

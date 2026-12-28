@@ -35,8 +35,8 @@ const reviewsFate = (keep: boolean, count: number, done: boolean) =>
   count === 0
     ? ''
     : keep
-    ? `Your ${plural(count, 'review')} ${done ? 'stay' : 'will stay'} up under the name “Former member”.`
-    : `Your ${plural(count, 'review')} ${done ? 'were' : 'will be'} deleted with the account.`;
+    ? `Your ${plural(count, 'review')} ${done ? (count === 1 ? 'stays' : 'stay') : 'will stay'} up under the name “Former member”.`
+    : `Your ${plural(count, 'review')} ${done ? (count === 1 ? 'was' : 'were') : 'will be'} deleted with the account.`;
 
 const B02 = define({
   ...row('B02', 'Your data is ready', 'Now', 'Account holder', '“Download your data” finishes, within 24 hours; the link lasts 7 days, or 2 days and one download for someone who can’t sign in'),

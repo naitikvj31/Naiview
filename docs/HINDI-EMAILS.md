@@ -18,7 +18,7 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Why (account) | You get this because you have a NaiView account. | NaiView पर आपका अकाउंट है, इसलिए यह ईमेल मिला। |
 | Why (trust) | Emails from our Trust team can’t be turned off. | हमारी ट्रस्ट टीम के ईमेल बंद नहीं किए जा सकते। |
 | Footer link | Unsubscribe | ये ईमेल बंद करें |
-| Why (invite) | Brightdesk Labs asked us to invite you because you’ve used their product. We publish your review whether it’s good or bad. | आपने Brightdesk Labs का प्रोडक्ट इस्तेमाल किया है, इसलिए उन्होंने हमसे आपको यह इनवाइट भेजने को कहा। रिव्यू अच्छा हो या बुरा, हम उसे छापते हैं। |
+| Why (invite) | Brightdesk Labs asked us to invite you because you’ve used their product. We publish your review whether it’s good or bad. | आपने Brightdesk Labs का प्रोडक्ट इस्तेमाल किया है, इसलिए उन्होंने हमसे आपको यह इनवाइट भेजने को कहा। रिव्यू अच्छा हो या बुरा, हम उसे पब्लिश करते हैं। |
 | Footer link | Stop review invites | रिव्यू इनवाइट बंद करें |
 | Why (business) | You get this because you manage a business page on NaiView. | आप NaiView पर एक बिज़नेस पेज संभालते हैं, इसलिए यह ईमेल मिला। |
 | Why (support) | Reply to this email to add anything to your case. | अपने केस में कुछ जोड़ना हो, तो इसी ईमेल का जवाब दें। |
@@ -107,7 +107,7 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Inbox line | For 15 minutes, after 5 wrong passwords. Codes still work. | 5 ग़लत पासवर्ड के बाद, 15 मिनट के लिए। कोड अब भी चलेंगे। |
 | Heading | Password sign-in is paused | पासवर्ड से साइन-इन रुका है |
 | Text | Hi Meera, someone typed the wrong password for your account 5 times, so we paused password sign-in for 15 minutes. You can still sign in with an email code. | नमस्ते Meera, किसी ने आपके अकाउंट में 5 बार ग़लत पासवर्ड डाला, इसलिए हमने 15 मिनट के लिए पासवर्ड से साइन-इन रोक दिया है। आप ईमेल कोड से अब भी साइन इन कर सकते हैं। |
-| Facts | Last try: 21 Dec 2026, 9:42 am IST<br>Device: Chrome on Windows<br>Place: India | आखिरी कोशिश: 21 Dec 2026, 9:42 am IST<br>डिवाइस: Windows पर Chrome<br>जगह: भारत |
+| Facts | Last try: 21 Dec 2026, 9:42 am IST<br>Device: Chrome on Windows<br>Place: India | आख़िरी कोशिश: 21 Dec 2026, 9:42 am IST<br>डिवाइस: Windows पर Chrome<br>जगह: भारत |
 | Text | Wasn’t you? Someone may be guessing. Choose a new password so a guessed one never works. | यह आप नहीं थे? हो सकता है कोई पासवर्ड का अंदाज़ा लगा रहा हो। नया पासवर्ड चुनें, ताकि उसका अंदाज़ा कभी काम न आए। |
 | Button | Reset your password: /signin/forgot | अपना पासवर्ड रीसेट करें: /signin/forgot |
 | Small text | Nobody got in: every one of those passwords was wrong. | कोई अंदर नहीं आया: वे सारे पासवर्ड ग़लत थे। |
@@ -324,7 +324,9 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Text | Your 3 reviews will stay up under the name “Former member”. | आपके 3 रिव्यू “Former member” नाम से लगे रहेंगे। |
 | Button | Keep my account: /account/delete/cancel | मेरा अकाउंट रहने दें: /account/delete/cancel |
 | Text | Didn’t ask for this? Someone may be using a browser where you’re signed in. Sign out everywhere else (/account#devices), then change your email password, since your codes arrive there. | यह आपने नहीं कहा था? हो सकता है कोई ऐसा ब्राउज़र चला रहा हो जिसमें आप साइन इन हैं। बाकी हर जगह से साइन आउट करें (/account#devices), फिर अपने ईमेल का पासवर्ड बदलें, क्योंकि आपके कोड वहीं आते हैं। |
+| Also: text | Your 1 review will stay up under the name “Former member”. | आपका 1 रिव्यू “Former member” नाम से लगा रहेगा। |
 | Also: text | Your 3 reviews will be deleted with the account. | अकाउंट के साथ आपके 3 रिव्यू भी डिलीट हो जाएँगे। |
+| Also: text | Your 1 review will be deleted with the account. | अकाउंट के साथ आपका 1 रिव्यू भी डिलीट हो जाएगा। |
 | Also: text | Didn’t ask for this? Someone may be reading your email. Change your email password, then write to privacy@naiview.com. | यह आपने नहीं कहा था? हो सकता है कोई आपके ईमेल पढ़ रहा हो। अपने ईमेल का पासवर्ड बदलें, फिर privacy@naiview.com पर लिखें। |
 
 ### B04 Deletion in 3 days
@@ -353,12 +355,14 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | | English | हिंदी |
 | --- | --- | --- |
 | Subject | Your NaiView account has been erased | आपका NaiView अकाउंट मिटा दिया गया है |
-| Inbox line | This is the last email we’ll send to this address. | इस पते पर यह हमारा आखिरी ईमेल है। |
+| Inbox line | This is the last email we’ll send to this address. | इस पते पर यह हमारा आख़िरी ईमेल है। |
 | Heading | Your account is erased | आपका अकाउंट मिट गया है |
 | Text | Hi Aarav, we’ve erased your account and personal data, as you asked. | नमस्ते Aarav, जैसा आपने कहा था, हमने आपका अकाउंट और निजी डेटा मिटा दिया है। |
 | Text | Your 3 reviews stay up under the name “Former member”. | आपके 3 रिव्यू “Former member” नाम से लगे हुए हैं। |
-| Small text | This is the last email we’ll send to this address. You can join again any time. | इस पते पर यह हमारा आखिरी ईमेल है। आप जब चाहें दोबारा जुड़ सकते हैं। |
+| Small text | This is the last email we’ll send to this address. You can join again any time. | इस पते पर यह हमारा आख़िरी ईमेल है। आप जब चाहें दोबारा जुड़ सकते हैं। |
+| Also: text | Your 1 review stays up under the name “Former member”. | आपका 1 रिव्यू “Former member” नाम से लगा हुआ है। |
 | Also: text | Your 3 reviews were deleted with the account. | अकाउंट के साथ आपके 3 रिव्यू भी डिलीट हो गए हैं। |
+| Also: text | Your 1 review was deleted with the account. | अकाउंट के साथ आपका 1 रिव्यू भी डिलीट हो गया है। |
 
 ### B07 You were named as a nominee
 
@@ -489,8 +493,11 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Heading | Changes to our privacy notice | हमारे प्राइवेसी नोटिस में बदलाव |
 | Text | Hi Aarav, from 20 Jan 2027, these changes apply: | नमस्ते Aarav, 20 जनवरी 2027 से ये बदलाव लागू होंगे: |
 | List | - Backups are kept for 14 days, down from 30.<br>- Scam reports are kept for 6 months, down from a year. | - Backups are kept for 14 days, down from 30.<br>- Scam reports are kept for 6 months, down from a year. |
-| Button | Read the privacy notice: /privacy#changes | पूरा बदलाव पढ़ें: /privacy#changes |
+| Button | Read the privacy notice: /privacy#changes | प्राइवेसी नोटिस पढ़ें: /privacy#changes |
 | Small text | Using NaiView after 20 Jan 2027 means you accept the change. If you don’t, you can delete your account (/account/privacy#delete) before then. | 20 जनवरी 2027 के बाद NaiView इस्तेमाल करने का मतलब है कि आपको यह बदलाव मंज़ूर है। अगर मंज़ूर नहीं है, तो आप उससे पहले अपना अकाउंट डिलीट (/account/privacy#delete) कर सकते हैं। |
+| Also: subject | Changes to our terms of use on 20 Jan 2027 | 20 जनवरी 2027 से हमारी इस्तेमाल की शर्तों में बदलाव |
+| Also: heading | Changes to our terms of use | हमारी इस्तेमाल की शर्तों में बदलाव |
+| Also: button | Read the terms of use: /privacy#changes | इस्तेमाल की शर्तें पढ़ें: /privacy#changes |
 
 ### B17 New subprocessor
 
@@ -524,16 +531,16 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | | English | हिंदी |
 | --- | --- | --- |
 | Subject | Your NaiView account stays locked | आपका NaiView अकाउंट लॉक ही रहेगा |
-| Inbox line | This decision is final. | यह फ़ैसला आखिरी है। |
+| Inbox line | This decision is final. | यह फ़ैसला आख़िरी है। |
 | Heading | The decision stands | फ़ैसला वही रहेगा |
 | Text | Hi Rohan, | नमस्ते Rohan, |
 | Notice | A trust lead who didn’t lock your account read your appeal. | आपकी अपील उस ट्रस्ट लीड ने पढ़ी जिसने आपका अकाउंट लॉक नहीं किया था। |
 | Quote | The 6 reviews were written from one device for products of a single business, and you didn’t say how you used them. | The 6 reviews were written from one device for products of a single business, and you didn’t say how you used them. |
-| Text | This was your one appeal, so the decision is final. You can still download or delete your data (/account/privacy). | यह आपकी एक ही अपील थी, इसलिए फ़ैसला आखिरी है। आप अब भी अपना डेटा डाउनलोड या डिलीट (/account/privacy) कर सकते हैं। |
+| Text | This was your one appeal, so the decision is final. You can still download or delete your data (/account/privacy). | यह आपकी एक ही अपील थी, इसलिए फ़ैसला आख़िरी है। आप अब भी अपना डेटा डाउनलोड या डिलीट (/account/privacy) कर सकते हैं। |
 | Signed | NaiView Trust team · Appeal AP-7Q4MX2KD | NaiView ट्रस्ट टीम · अपील AP-7Q4MX2KD |
 | Also: subject | Your NaiView account stays banned | आपका NaiView अकाउंट बैन ही रहेगा |
 | Also: notice | A trust lead with no part in the ban read your appeal. | आपकी अपील उस ट्रस्ट लीड ने पढ़ी जिसका बैन में कोई हिस्सा नहीं था। |
-| Also: text | This was your one appeal, so the decision is final. To get a copy of your data or have it deleted, email privacy@naiview.com. | यह आपकी एक ही अपील थी, इसलिए फ़ैसला आखिरी है। अपने डेटा की कॉपी पाने या उसे डिलीट कराने के लिए privacy@naiview.com पर ईमेल करें। |
+| Also: text | This was your one appeal, so the decision is final. To get a copy of your data or have it deleted, email privacy@naiview.com. | यह आपकी एक ही अपील थी, इसलिए फ़ैसला आख़िरी है। अपने डेटा की कॉपी पाने या उसे डिलीट कराने के लिए privacy@naiview.com पर ईमेल करें। |
 
 ### B21 Confirm subprocessor emails
 
@@ -554,13 +561,13 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Subject | Did you ask for a copy of your NaiView data? | क्या आपने अपने NaiView डेटा की कॉपी देने को कहा था? |
 | Inbox line | We won’t do anything until you confirm. | जब तक आप पक्का नहीं करते, हम कुछ नहीं करेंगे। |
 | Heading | Is this request yours? | क्या यह अनुरोध आपका है? |
-| Text | Hi Rohan, someone emailed us for a copy of your NaiView data. An email doesn’t prove who sent it, so please confirm it first. | नमस्ते Rohan, किसी ने हमें ईमेल करके अपने NaiView डेटा की कॉपी देने को कहा है। ईमेल से यह साबित नहीं होता कि उसे किसने भेजा, इसलिए कृपया पहले इसे पक्का करें। |
+| Text | Hi Rohan, someone emailed us for a copy of your NaiView data. An email doesn’t prove who sent it, so please confirm it first. | नमस्ते Rohan, किसी ने हमें ईमेल करके आपके NaiView डेटा की कॉपी देने को कहा है। ईमेल से यह साबित नहीं होता कि उसे किसने भेजा, इसलिए कृपया पहले इसे पक्का करें। |
 | Facts | Request: PR-5H2C9K<br>We got it: 21 Dec 2026<br>Answer by: 5 Jan 2027<br>Link works until: Thu 24 Dec 2026, 1:00 pm IST | अनुरोध: PR-5H2C9K<br>हमें कब मिला: 21 Dec 2026<br>जवाब कब तक: 5 Jan 2027<br>लिंक कब तक चलेगा: Thu 24 Dec 2026, 1:00 pm IST |
 | Button | Check the request: /privacy/request/sample-token | अनुरोध देखें: /privacy/request/sample-token |
 | Small text | Not you? Open the link and choose “This wasn’t me”, or ignore this email. Without your yes, nothing happens. | यह आप नहीं थे? लिंक खोलें और “This wasn’t me” चुनें, या इस ईमेल को छोड़ दें। आपकी हाँ के बिना कुछ नहीं होगा। |
 | Why you got this | You get this because someone emailed our privacy team about your NaiView account. | किसी ने आपके NaiView अकाउंट के बारे में हमारी प्राइवेसी टीम को ईमेल किया था, इसलिए यह ईमेल मिला। |
 | Also: subject | Did you ask to delete your NaiView account? | क्या आपने अपना NaiView अकाउंट डिलीट करने को कहा था? |
-| Also: text | Hi Rohan, someone emailed us to delete your NaiView account. An email doesn’t prove who sent it, so please confirm it first. | नमस्ते Rohan, किसी ने हमें ईमेल करके अपना NaiView अकाउंट डिलीट करने को कहा है। ईमेल से यह साबित नहीं होता कि उसे किसने भेजा, इसलिए कृपया पहले इसे पक्का करें। |
+| Also: text | Hi Rohan, someone emailed us to delete your NaiView account. An email doesn’t prove who sent it, so please confirm it first. | नमस्ते Rohan, किसी ने हमें ईमेल करके आपका NaiView अकाउंट डिलीट करने को कहा है। ईमेल से यह साबित नहीं होता कि उसे किसने भेजा, इसलिए कृपया पहले इसे पक्का करें। |
 
 ## C. Your reviews
 
@@ -845,9 +852,9 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Also: subject | Your LedgerLeaf appeal was partly accepted | LedgerLeaf पर आपकी अपील कुछ हद तक मान ली गई है |
 | Also: heading | Your appeal was partly accepted | आपकी अपील कुछ हद तक मान ली गई है |
 | Also: subject | Your LedgerLeaf appeal was not accepted | LedgerLeaf पर आपकी अपील नहीं मानी गई है |
-| Also: inbox line | This decision is final. | यह फ़ैसला आखिरी है। |
+| Also: inbox line | This decision is final. | यह फ़ैसला आख़िरी है। |
 | Also: heading | The decision stands | फ़ैसला वही रहेगा |
-| Also: small text | This was your one appeal, so the decision is final. | यह आपकी एक ही अपील थी, इसलिए फ़ैसला आखिरी है। |
+| Also: small text | This was your one appeal, so the decision is final. | यह आपकी एक ही अपील थी, इसलिए फ़ैसला आख़िरी है। |
 | Also: text | You can still make the change we asked for, until 20 Jan 2027. | जो बदलाव हमने माँगा था, उसे आप 20 Jan 2027 तक अब भी कर सकते हैं। |
 | Also: button | Fix my review: /account/reviews/8f2k04xa/fix | मेरा रिव्यू ठीक करें: /account/reviews/8f2k04xa/fix |
 

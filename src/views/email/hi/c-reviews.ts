@@ -4,7 +4,7 @@ import { notYou } from './a-sign-in';
 import { button, button2, facts, h, hey, type HindiFor, list, notice, p, quote, same, small, type To, when } from './kit';
 import { say, sayAfterName, sayEach } from './terms';
 
-export const appeal = (to: To, n = 0) =>
+const appeal = (to: To, n = 0) =>
   p(md`लगता है हमसे गलती हुई? आप ${to('30 दिन के अंदर एक बार अपील', n)} कर सकते हैं। फ़ैसला 5 कामकाजी दिनों में वह व्यक्ति करेगा जो पहले इसमें शामिल नहीं था।`);
 const fromModerator = (note: string | undefined) => when(!!note, quote('मॉडरेटर की ओर से'));
 const ONE_CLICK = '“ये ईमेल बंद करें” से यह एक क्लिक में बंद हो जाता है।';
@@ -258,7 +258,7 @@ export const hindiC = {
     const upheld = v.outcome === 'upheld';
     return {
       subject: `${v.product} पर आपकी अपील ${{ overturned: 'मान ली गई है', partly: 'कुछ हद तक मान ली गई है', upheld: 'नहीं मानी गई है' }[v.outcome]}`,
-      preheader: upheld ? 'यह फ़ैसला आखिरी है।' : 'हमने पहला फ़ैसला बदल दिया है।',
+      preheader: upheld ? 'यह फ़ैसला आख़िरी है।' : 'हमने पहला फ़ैसला बदल दिया है।',
       blocks: [
         h({ overturned: 'आपकी अपील मान ली गई है', partly: 'आपकी अपील कुछ हद तक मान ली गई है', upheld: 'फ़ैसला वही रहेगा' }[v.outcome]),
         p(md`${hey(v.firstName)}`),
@@ -267,7 +267,7 @@ export const hindiC = {
         ...(upheld
           ? [
               ...(v.fix ? [p(md`जो बदलाव हमने माँगा था, उसे आप ${v.fix.due} तक अब भी कर सकते हैं।`), button('मेरा रिव्यू ठीक करें')] : []),
-              small('यह आपकी एक ही अपील थी, इसलिए फ़ैसला आखिरी है।'),
+              small('यह आपकी एक ही अपील थी, इसलिए फ़ैसला आख़िरी है।'),
             ]
           : [button('अपना रिव्यू देखें')]),
         same,

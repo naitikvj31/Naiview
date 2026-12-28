@@ -332,7 +332,7 @@ describe('deleting an account', () => {
 
     // The last email goes to the old address, which travelled encrypted.
     expect(env.mailer.lastTo(keeper(), 'B06')!.text).toContain('stay up under the name “Former member”');
-    expect(env.mailer.lastTo(leaver(), 'B06')!.text).toContain('were deleted with the account');
+    expect(env.mailer.lastTo(leaver(), 'B06')!.text).toContain('was deleted with the account');
     const events = await env.deps.db.select().from(outbox).where(eq(outbox.topic, 'privacy.erased'));
     expect(JSON.stringify(events)).not.toContain(keeper());
 

@@ -112,10 +112,10 @@ export function EmailPreviewPage(props: { k: EmailKey; e: (typeof EMAILS)[EmailK
       {props.lang === 'hi' && !props.hindiOn ? <p class="small">{HINDI_OFF}</p> : null}
       <Card class="stack stack-sm" label="The words">
         <h2 class="h2">
-          Subject: <span lang={props.lang ?? 'en'}>{props.words.subject}</span>
+          Subject: {props.lang === 'hi' ? <span lang="hi">{props.words.subject}</span> : props.words.subject}
         </h2>
         <p class="small">With the sample values. A real email fills in the reader’s own.</p>
-        <pre class="mail-text" lang={props.lang ?? 'en'}>{props.words.text}</pre>
+        <pre class="mail-text" lang={props.lang === 'hi' ? 'hi' : undefined}>{props.words.text}</pre>
       </Card>
     </>
   );

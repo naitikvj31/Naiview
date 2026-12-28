@@ -17,7 +17,7 @@ type Part =
   | { kind: 'quote'; by?: string }
   | { kind: 'steps' | 'list'; items: string[] };
 
-export interface HindiWords {
+interface HindiWords {
   subject: string;
   preheader: string;
   why?: string;
