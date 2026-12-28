@@ -4,6 +4,8 @@ type AppEnvName = 'development' | 'test' | 'production';
 export type TrustStage = 'launch' | 'learning' | 'steady';
 
 export interface AppConfig {
+  /** Hindi pages and emails. Off in production until a person who reads Hindi has checked the words. */
+  hindi: boolean;
   env: AppEnvName;
   /** Public origin with no trailing slash, e.g. https://naiview.com */
   siteUrl: string;
@@ -60,6 +62,7 @@ const EnvSchema = z.object({
   ACCESS_TEAM_DOMAIN: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+\.cloudflareaccess\.com$/).optional(),
   ACCESS_AUD: z.string().trim().regex(/^[a-f0-9]{64}$/).optional(),
   MAIL_POSTAL_ADDRESS: z.string().trim().min(10).max(200).optional(),
+  HINDI: z.enum(['on', 'off']).optional(),
   TURNSTILE_SITE_KEY: z.string().trim().regex(/^[\w-]{10,100}$/).optional(),
   TURNSTILE_SECRET_KEY: z.string().trim().regex(/^[\w-]{10,100}$/).optional(),
   GRIEVANCE_OFFICER: z.string().trim().min(3).max(80).regex(/^[\p{L} .'-]+$/u).optional(),
@@ -135,6 +138,7 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
     staffDomain: e.STAFF_DOMAIN,
     access: e.ACCESS_TEAM_DOMAIN && e.ACCESS_AUD ? { teamDomain: e.ACCESS_TEAM_DOMAIN, aud: e.ACCESS_AUD } : null,
     mailPostalAddress: e.MAIL_POSTAL_ADDRESS ?? 'Postal address to be added before launch',
+    hindi: e.HINDI ? e.HINDI === 'on' : e.APP_ENV !== 'production',
     turnstile: e.TURNSTILE_SITE_KEY && e.TURNSTILE_SECRET_KEY ? { siteKey: e.TURNSTILE_SITE_KEY, secret: e.TURNSTILE_SECRET_KEY } : null,
     grievanceOfficer: e.GRIEVANCE_OFFICER ?? null,
     ses:
