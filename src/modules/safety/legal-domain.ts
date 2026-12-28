@@ -1,12 +1,13 @@
 /**
- * Legal requests (Y07, section 64): court orders, government notices and police requests, with the deadlines of India's
- * IT Rules 2021 and the BNSS. Our lawyers recheck these every quarter; this is a plan, not legal advice.
+ * Legal requests (Y07, section 64): court orders, government notices, police requests and copyright notices, with the
+ * deadlines of India's IT Rules 2021, the BNSS and the Copyright Rules 2013 (rule 75). Our lawyers recheck these every
+ * quarter; this is a plan, not legal advice.
  */
 import type { FieldError } from '../../platform/forms';
-import { charCount, tidyText } from '../../platform/text';
+import { charCount, normalizeEmail, tidyText } from '../../platform/text';
 import { readLocal } from '../../platform/zone';
 
-export type LegalKind = 'court' | 'gov' | 'police' | 'privacy' | 'intimate' | 'business';
+export type LegalKind = 'court' | 'gov' | 'police' | 'privacy' | 'intimate' | 'business' | 'copyright';
 export const LEGAL_KINDS: [LegalKind, string, string][] = [
   ['court', 'Court order', 'Act within 36 hours'],
   ['gov', 'Government notice', 'Act within 36 hours'],
@@ -14,8 +15,9 @@ export const LEGAL_KINDS: [LegalKind, string, string][] = [
   ['privacy', 'Complaint about someone’s private details', 'Act within 72 hours'],
   ['intimate', 'Intimate images', 'Remove within 24 hours'],
   ['business', 'Business says a review is false, no court order', 'Reply within 15 days'],
+  ['copyright', 'Copyright notice', 'Act within 36 hours'],
 ];
-const HOURS: Record<LegalKind, number> = { court: 36, gov: 36, police: 72, privacy: 72, intimate: 24, business: 15 * 24 };
+const HOURS: Record<LegalKind, number> = { court: 36, gov: 36, police: 72, privacy: 72, intimate: 24, business: 15 * 24, copyright: 36 };
 const isKind = (v: string): v is LegalKind => LEGAL_KINDS.some(([k]) => k === v);
 export const kindName = (k: LegalKind): string => LEGAL_KINDS.find(([x]) => x === k)![1];
 
@@ -28,7 +30,14 @@ export const DECISIONS: [LegalDecision, string][] = [
   ['share', 'Share minimum data'],
 ];
 const isDecision = (v: string): v is LegalDecision => DECISIONS.some(([k]) => k === v);
-export const decisionName = (d: LegalDecision): string => DECISIONS.find(([k]) => k === d)![1];
+/** A copyright notice takes down one part of one review, never the whole review. */
+const COPY_DECISIONS: [LegalDecision, string][] = [
+  ['remove', 'Remove the part it names'],
+  ['keep', 'Keep and reply'],
+  ['more', 'Ask for more'],
+];
+export const decisionsFor = (k: LegalKind): [LegalDecision, string][] => (k === 'copyright' ? COPY_DECISIONS : DECISIONS);
+export const decisionName = (d: LegalDecision, k?: LegalKind): string => (k ? decisionsFor(k) : DECISIONS).find(([x]) => x === d)?.[1] ?? DECISIONS.find(([x]) => x === d)![1];
 
 /** Removing, hiding or sharing data needs a second person. Nothing changes until they approve. */
 export const needsSecond = (d: LegalDecision): boolean => d === 'remove' || d === 'hide_in' || d === 'share';
@@ -54,6 +63,25 @@ export const LEGAL = {
   backdateDays: 30,
   /** Kept for the transparency report and any challenge; the requests hold no member data beyond review numbers. */
   keepDays: 3 * 365,
+  /** The summary of a business's claim that the reviewer reads (L02), and what they send back. */
+  claimMin: 20,
+  claimMax: 1000,
+  answerMin: 20,
+  answerMax: 2000,
+  answerDays: 7,
+  /** After a counter-notice, the claimant has this long to tell us about a court case (L04). */
+  claimantDays: 14,
+  nameMin: 2,
+  nameMax: 120,
+  wordsMin: 20,
+  wordsMax: 2000,
+  courtMin: 5,
+  courtMax: 200,
+  fileMaxBytes: 5 * 1024 * 1024,
+  /** Answers and counter-notices one member can send in an hour. */
+  formsPerHour: 10,
+  /** Evidence files and the claimant's email go this long after the case ends. */
+  contactDays: 365,
 };
 
 const HOUR = 3_600_000;
@@ -64,6 +92,7 @@ export const legalRef = (n: number): string => `LR-${String(n).padStart(3, '0')}
 
 /** Why a decision can't be made on this kind of request, or null. The rules of section 64. */
 export function decisionBlock(kind: LegalKind, d: LegalDecision, reviews: number): string | null {
+  if (kind === 'copyright' && d === 'hide_in') return 'A copyright notice takes down only the part it names, everywhere. Choose “Remove the part it names”.';
   if (kind === 'business' && (d === 'remove' || d === 'hide_in')) {
     return 'Without a court order we don’t remove a review because a business says it’s false. Choose “Keep and reply”. The business can dispute facts in Removal requests.';
   }
@@ -107,6 +136,33 @@ export interface LogForm {
   ask: string;
   received: string;
   reviews: string;
+  /** A copyright notice only: the part of the review it names, and who says they own the material. */
+  part?: string;
+  claimant?: string;
+  claimantEmail?: string;
+  words?: string;
+}
+
+/** The parts of a review a copyright notice can name, in the words its public page uses. */
+export type CopyPart = 'title' | 'likes' | 'dislikes' | 'problem';
+export const COPY_PARTS: [CopyPart, string][] = [
+  ['title', 'Title'],
+  ['likes', 'Does well'],
+  ['dislikes', 'Lets them down'],
+  ['problem', 'What changed'],
+];
+const isPart = (v: string): v is CopyPart => COPY_PARTS.some(([k]) => k === v);
+/** What the review shows in the part's place while it is down. */
+export const COPY_NOTE = 'Removed after a copyright notice.';
+export const partName = (p: CopyPart): string => COPY_PARTS.find(([k]) => k === p)![1];
+/** The part as its writer reads it: “the title of your review”. */
+export const yourPart = (p: CopyPart): string => (p === 'title' ? 'the title of your review' : `the “${partName(p)}” part of your review`);
+
+interface CopyValues {
+  part: CopyPart;
+  claimant: string;
+  email: string;
+  words: string;
 }
 
 export interface LogValues {
@@ -116,6 +172,18 @@ export interface LogValues {
   ask: string;
   receivedAt: Date;
   reviews: string[];
+  copy: CopyValues | null;
+}
+
+function copyOf(f: LogForm, reviews: string[] | null, errors: FieldError[]): CopyValues | null {
+  if (reviews && reviews.length !== 1) errors.push({ field: 'reviews', message: 'Name the one review the notice is about. Log a notice for each review.' });
+  const part = f.part ?? '';
+  if (!isPart(part)) errors.push({ field: 'part', message: 'Choose which part copies their material.' });
+  const claimant = text('claimant', (f.claimant ?? '').replace(/\s+/g, ' '), LEGAL.nameMin, LEGAL.nameMax, 'the claimant’s name', errors);
+  const email = normalizeEmail(f.claimantEmail ?? '');
+  if (!email) errors.push({ field: 'claimantEmail', message: 'Enter the claimant’s email, like name@example.com.' });
+  const words = text('words', f.words ?? '', LEGAL.wordsMin, LEGAL.wordsMax, 'what the claimant says, in their words', errors);
+  return isPart(part) && email ? { part, claimant, email, words } : null;
 }
 
 export function checkLog(f: LogForm, now: Date, zone: string): Checked<LogValues> {
@@ -135,7 +203,8 @@ export function checkLog(f: LogForm, now: Date, zone: string): Checked<LogValues
   const reviews = readReviewRefs(f.reviews);
   if (!reviews) errors.push({ field: 'reviews', message: 'Use review numbers like R-8F2K04XA, or review links.' });
   else if (reviews.length > LEGAL.maxReviews) errors.push({ field: 'reviews', message: `Link ${LEGAL.maxReviews} reviews at most. Log a second request for the rest.` });
-  return errors.length ? { ok: false, errors } : { ok: true, value: { kind: f.kind as LegalKind, sender, about, ask, receivedAt, reviews: reviews! } };
+  const copy = f.kind === 'copyright' ? copyOf(f, reviews, errors) : null;
+  return errors.length ? { ok: false, errors } : { ok: true, value: { kind: f.kind as LegalKind, sender, about, ask, receivedAt, reviews: reviews!, copy } };
 }
 
 export interface DecideForm {
@@ -165,7 +234,10 @@ export function checkDecide(f: DecideForm, kind: LegalKind, reviews: number): Ch
     const block = decisionBlock(kind, decision, reviews);
     if (block) errors.push({ field: 'decision', message: block });
   }
-  const gag = f.tell ? '' : text('gag', f.gag, LEGAL.gagMin, LEGAL.gagMax, 'the part of the order that says not to tell them', errors);
+  // No order stands behind a copyright notice, so nothing can say not to tell them, and they need to hear to answer it.
+  const mustTell = kind === 'copyright' && decision === 'remove' && !f.tell;
+  if (mustTell) errors.push({ field: 'tell', message: 'The reviewer must hear about a copyright notice, so they can send a counter-notice. Turn on “Tell the reviewer”.' });
+  const gag = f.tell || mustTell ? '' : text('gag', f.gag, LEGAL.gagMin, LEGAL.gagMax, 'the part of the order that says not to tell them', errors);
   const note = text('note', f.note, LEGAL.noteMin, LEGAL.noteMax, 'a note on why', errors);
   return errors.length ? { ok: false, errors } : { ok: true, value: { decision: decision!, numberChecked: f.number, tell: f.tell, gag, note } };
 }
@@ -182,6 +254,70 @@ export function checkLift(f: LiftForm): Checked<{ note: string }> {
   const note = text('lift_note', f.note, LEGAL.noteMin, LEGAL.noteMax, 'a note on why', errors);
   return errors.length ? { ok: false, errors } : { ok: true, value: { note } };
 }
+
+// ---- Asking the reviewer (L02) and copyright notices (L03, L04) ----------------------------------------
+
+/** The summary of a business's claim, in words the reviewer will read. */
+export function checkClaim(claim: string): Checked<{ claim: string }> {
+  const errors: FieldError[] = [];
+  const t = text('claim', claim, LEGAL.claimMin, LEGAL.claimMax, 'what the business claims', errors);
+  return errors.length ? { ok: false, errors } : { ok: true, value: { claim: t } };
+}
+
+/** The reviewer's side of a claim. */
+export function checkAnswer(answer: string): Checked<{ answer: string }> {
+  const errors: FieldError[] = [];
+  const t = text('answer', answer, LEGAL.answerMin, LEGAL.answerMax, 'your side', errors);
+  return errors.length ? { ok: false, errors } : { ok: true, value: { answer: t } };
+}
+
+export function checkCounter(f: { counter: string; confirm: boolean }): Checked<{ counter: string }> {
+  const errors: FieldError[] = [];
+  const t = text('counter', f.counter, LEGAL.answerMin, LEGAL.answerMax, 'why the material is yours, or why you may use it', errors);
+  if (!f.confirm) errors.push({ field: 'confirm', message: 'Confirm that the material is yours, or that you may use it.' });
+  return errors.length ? { ok: false, errors } : { ok: true, value: { counter: t } };
+}
+
+export function checkCourt(court: string): Checked<{ court: string }> {
+  const errors: FieldError[] = [];
+  const t = text('court', court, LEGAL.courtMin, LEGAL.courtMax, 'the court and the case number', errors);
+  return errors.length ? { ok: false, errors } : { ok: true, value: { court: t } };
+}
+
+export type EvidenceType = 'application/pdf' | 'image/png' | 'image/jpeg';
+
+/** What a file really is, from its first bytes. A name or a declared type can say anything. */
+export function evidenceTypeOf(b: Uint8Array): EvidenceType | null {
+  const starts = (sig: number[]) => sig.every((v, i) => b[i] === v);
+  if (starts([0x25, 0x50, 0x44, 0x46, 0x2d])) return 'application/pdf';
+  if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  if (starts([0xff, 0xd8, 0xff])) return 'image/jpeg';
+  return null;
+}
+
+/** Why an evidence file can't be kept, or null. */
+export function evidenceProblem(bytes: Uint8Array): string | null {
+  if (bytes.length > LEGAL.fileMaxBytes) return 'This file is over 5 MB. Add a smaller one.';
+  const type = evidenceTypeOf(bytes);
+  if (!type) return 'We can open only PDF, JPG and PNG files.';
+  // Nobody on the desk could open it, so it would count for nothing.
+  if (type === 'application/pdf' && new TextDecoder('latin1').decode(bytes).includes('/Encrypt')) return 'This PDF asks for a password, so we can’t open it. Add a screenshot of it instead.';
+  return null;
+}
+
+/** Where a copyright case stands, from its dates. */
+export interface CopyStage {
+  removedAt: Date | null;
+  counterAt: Date | null;
+  replyBy: Date | null;
+  courtAt: Date | null;
+  restoredAt: Date | null;
+}
+
+/** The claimant's 14 days have passed with no court case recorded: the part can go back up. */
+export const canPutBack = (n: CopyStage, now: Date): boolean => !!n.counterAt && !!n.replyBy && !n.courtAt && !n.restoredAt && now.getTime() >= n.replyBy.getTime();
+/** A court case can be recorded once a counter-notice came, until the part goes back up. */
+export const canRecordCourt = (n: CopyStage): boolean => !!n.counterAt && !n.courtAt && !n.restoredAt;
 
 /** Only an approved India-only hide that hid something can be lifted, once. */
 export const canLift = (x: { decision: LegalDecision | null; status: LegalStatus; removed: number; liftedAt: Date | null }) =>

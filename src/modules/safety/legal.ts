@@ -1,12 +1,13 @@
 /** Legal requests (Y07): logged, decided, approved by a second person, and counted for the transparency report. */
-import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import type { Db } from '../../platform/db/client';
 import { audit, emit } from '../../platform/store';
 import { namesOf } from '../staff';
-import { canLift, type DecideValues, DECISIONS, dueOf, type LegalDecision, type LegalKind, LEGAL_KINDS, legalRef, type LogValues, needsSecond, reportQuarter } from './legal-domain';
-import { legalRequests } from './tables';
+import { canLift, type CopyPart, type DecideValues, DECISIONS, decisionName, dueOf, type LegalDecision, type LegalKind, LEGAL_KINDS, legalRef, type LogValues, needsSecond, reportQuarter } from './legal-domain';
+import { type AnswerLine, answersOf, dropAnswerFiles, type NoticeView, noticeView } from './legal-notices';
+import { copyrightNotices, legalRequests } from './tables';
 
 type Row = typeof legalRequests.$inferSelect;
 export type LegalRequest = Omit<Row, 'createdBy'>;
@@ -19,46 +20,58 @@ const log = (tx: Db, staffId: string, n: number, action: string, now: Date, deta
 
 export async function logLegal(deps: Deps, staffId: string, v: LogValues): Promise<number> {
   const now = deps.now();
+  const emailEnc = v.copy ? await deps.keys.encrypt(v.copy.email) : null;
   return deps.db.transaction(async (tx) => {
     const [row] = await tx
       .insert(legalRequests)
       .values({ id: uuidv7(), kind: v.kind, sender: v.sender, about: v.about, ask: v.ask, reviewIds: v.reviews, receivedAt: v.receivedAt, dueAt: dueOf(v.kind, v.receivedAt), createdBy: staffId, createdAt: now })
       .returning({ id: legalRequests.id, number: legalRequests.number });
-    await log(tx, staffId, row!.number, 'logged', now, { kind: v.kind, reviews: v.reviews.length });
+    if (v.copy) await tx.insert(copyrightNotices).values({ requestId: row!.id, reviewId: v.reviews[0]!, part: v.copy.part, claimant: v.copy.claimant, claimantEmailEnc: emailEnc, words: v.copy.words });
+    await log(tx, staffId, row!.number, 'logged', now, { kind: v.kind, reviews: v.reviews.length, ...(v.copy ? { part: v.copy.part } : {}) });
     if (HOURS_36.has(v.kind)) await emit(tx, 'legal.logged', { id: row!.id, by: staffId }, now);
     return row!.number;
   });
 }
 
-/** Open ones soonest deadline first; answered ones newest first. */
-export async function legalList(deps: Deps, show: 'active' | 'answered', limit = 100): Promise<LegalRequest[]> {
+/** A request in the list, with the claimant's deadline once a counter-notice came. */
+export type LegalLine = LegalRequest & { replyBy: Date | null };
+
+/** Cases still running, soonest deadline first; ended ones newest first. */
+export async function legalList(deps: Deps, show: 'active' | 'answered', limit = 100): Promise<LegalLine[]> {
+  const active = show === 'active';
   const rows = await deps.db
-    .select()
+    .select({ r: legalRequests, replyBy: copyrightNotices.replyBy })
     .from(legalRequests)
-    .where(show === 'active' ? ne(legalRequests.status, 'answered') : eq(legalRequests.status, 'answered'))
-    .orderBy(show === 'active' ? asc(legalRequests.dueAt) : desc(legalRequests.answeredAt))
+    .leftJoin(copyrightNotices, eq(copyrightNotices.requestId, legalRequests.id))
+    .where(active ? isNull(legalRequests.endedAt) : isNotNull(legalRequests.endedAt))
+    .orderBy(active ? asc(sql`coalesce(${copyrightNotices.replyBy}, ${legalRequests.dueAt})`) : desc(legalRequests.endedAt))
     .limit(limit);
-  return rows.map(viewOf);
+  return rows.map(({ r, replyBy }) => ({ ...viewOf(r), replyBy }));
 }
 
 export async function legalCounts(deps: Deps): Promise<{ active: number; answered: number }> {
-  const rows = await deps.db.select({ status: legalRequests.status, n: count() }).from(legalRequests).groupBy(legalRequests.status);
-  const n = (f: (s: string) => boolean) => rows.filter((r) => f(r.status)).reduce((a, r) => a + Number(r.n), 0);
-  return { active: n((s) => s !== 'answered'), answered: n((s) => s === 'answered') };
+  const [r] = await deps.db
+    .select({ active: sql<number>`count(*) filter (where ${legalRequests.endedAt} is null)`, ended: sql<number>`count(*) filter (where ${legalRequests.endedAt} is not null)` })
+    .from(legalRequests);
+  return { active: Number(r?.active ?? 0), answered: Number(r?.ended ?? 0) };
 }
 
 export interface LegalFile {
   x: LegalRequest;
   createdBy: string;
   names: Map<string, string>;
+  /** What each named review's writer sent back, once the desk asked them (L02). */
+  answers: AnswerLine[];
+  notice: NoticeView | null;
 }
 
 export async function legalByNumber(deps: Deps, n: number): Promise<LegalFile | null> {
   if (!Number.isSafeInteger(n) || n < 1) return null;
   const [row] = await deps.db.select().from(legalRequests).where(eq(legalRequests.number, n)).limit(1);
   if (!row) return null;
-  const ids = [row.createdBy, row.decidedBy, row.approvedBy, row.liftAskedBy, row.liftedBy].filter((v): v is string => !!v);
-  return { x: viewOf(row), createdBy: row.createdBy, names: await namesOf(deps, [...new Set(ids)]) };
+  const [answers, notice] = await Promise.all([answersOf(deps.db, row.id), row.kind === 'copyright' ? noticeView(deps, row.id) : null]);
+  const ids = [row.createdBy, row.decidedBy, row.approvedBy, row.liftAskedBy, row.liftedBy, row.claimAskedBy, notice?.courtBy, notice?.restoredBy].filter((v): v is string => !!v);
+  return { x: viewOf(row), createdBy: row.createdBy, names: await namesOf(deps, [...new Set(ids)]), answers, notice };
 }
 
 /** Locked, so two people can't decide or approve the same request at once. */
@@ -74,20 +87,27 @@ export async function decideLegal(deps: Deps, staffId: string, n: number, v: Dec
     const row = await lock(tx, n);
     if (row?.status !== 'open') return 'gone';
     const status = needsSecond(v.decision) ? 'waiting' : 'answered';
+    const answered = status === 'answered' ? now : null;
     await tx
       .update(legalRequests)
-      .set({ status, decision: v.decision, numberChecked: v.numberChecked, tell: v.tell, gag: v.gag, note: v.note, decidedBy: staffId, decidedAt: now, answeredAt: status === 'answered' ? now : null })
+      .set({ status, decision: v.decision, numberChecked: v.numberChecked, tell: v.tell, gag: v.gag, note: v.note, decidedBy: staffId, decidedAt: now, answeredAt: answered, endedAt: answered })
       .where(eq(legalRequests.id, row.id));
+    if (answered) await dropAnswerFiles(tx, row.id, now);
     await log(tx, staffId, n, 'decided', now, { decision: v.decision, told: v.tell, waiting: status === 'waiting' });
     return status;
   });
 }
 
-/** What approving does to the site, run inside the same transaction: it returns how many reviews came down. */
-/** Carries out an approved decision on the reviews named. Returns how many reviews it changed. */
-export type LegalAct = (tx: Db, x: { decision: LegalDecision; reviewIds: string[]; tell: boolean; ref: string; sender: string; receivedAt: Date; now: Date }) => Promise<number>;
+/**
+ * Carries out an approved decision on the reviews named, inside the approval's transaction. `part` is set for a
+ * copyright notice: only that part comes down, and what it said comes back to be kept encrypted.
+ */
+export type LegalAct = (
+  tx: Db,
+  x: { decision: LegalDecision; reviewIds: string[]; part: CopyPart | null; tell: boolean; ref: string; sender: string; receivedAt: Date; now: Date },
+) => Promise<{ changed: number; original?: string | null }>;
 
-export type ApproveResult = { kind: 'ok'; decision: LegalDecision; removed: number } | { kind: 'gone' } | { kind: 'same-person' };
+export type ApproveResult = { kind: 'ok'; decision: LegalDecision; removed: number; part: CopyPart | null } | { kind: 'gone' } | { kind: 'same-person' };
 
 /** The second person. Whoever decided can't approve their own decision; the database refuses it too. */
 export async function approveLegal(deps: Deps, staffId: string, n: number, act: LegalAct): Promise<ApproveResult> {
@@ -96,10 +116,17 @@ export async function approveLegal(deps: Deps, staffId: string, n: number, act: 
     const row = await lock(tx, n);
     if (row?.status !== 'waiting' || !row.decision) return { kind: 'gone' };
     if (row.decidedBy === staffId) return { kind: 'same-person' };
-    const removed = await act(tx, { decision: row.decision, reviewIds: row.reviewIds, tell: row.tell, ref: legalRef(n), sender: row.sender, receivedAt: row.receivedAt, now });
-    await tx.update(legalRequests).set({ status: 'answered', approvedBy: staffId, answeredAt: now, removed }).where(eq(legalRequests.id, row.id));
-    await log(tx, staffId, n, 'approved', now, { decision: row.decision, removed });
-    return { kind: 'ok', decision: row.decision, removed };
+    const [notice] = row.kind === 'copyright' ? await tx.select().from(copyrightNotices).where(eq(copyrightNotices.requestId, row.id)).limit(1) : [];
+    const part = row.decision === 'remove' ? (notice?.part ?? null) : null;
+    const done = await act(tx, { decision: row.decision, reviewIds: row.reviewIds, part, tell: row.tell, ref: legalRef(n), sender: row.sender, receivedAt: row.receivedAt, now });
+    if (part && done.original) {
+      await tx.update(copyrightNotices).set({ originalEnc: await deps.keys.encrypt(done.original), removedAt: now }).where(eq(copyrightNotices.requestId, row.id));
+      if (row.tell) await emit(tx, 'legal.part_removed', { id: row.id }, now);
+    }
+    await tx.update(legalRequests).set({ status: 'answered', approvedBy: staffId, answeredAt: now, endedAt: now, removed: done.changed }).where(eq(legalRequests.id, row.id));
+    await dropAnswerFiles(tx, row.id, now);
+    await log(tx, staffId, n, 'approved', now, { decision: row.decision, removed: done.changed, ...(part ? { part } : {}) });
+    return { kind: 'ok', decision: row.decision, removed: done.changed, part };
   });
 }
 
@@ -165,8 +192,13 @@ export interface LegalQuarter {
   decisions: [string, number][];
   removed: number;
   hidden: number;
+  /** Parts of reviews taken down after a copyright notice. */
+  parts: number;
   late: number;
 }
+
+/** Taking down part of a review for a copyright notice is counted apart from removing whole reviews. */
+const DECISION_LABELS = [...DECISIONS.map(([d]) => decisionName(d)), decisionName('remove', 'copyright')];
 
 /** This quarter's numbers for the transparency report: every request received counts, answered or not. */
 export async function legalQuarter(deps: Deps): Promise<LegalQuarter> {
@@ -181,10 +213,12 @@ export async function legalQuarter(deps: Deps): Promise<LegalQuarter> {
     name: q.name,
     total: rows.length,
     kinds: LEGAL_KINDS.map(([k, name]): [string, number] => [name, rows.filter((r) => r.kind === (k as LegalKind)).length]).filter(([, n]) => n > 0),
-    decisions: DECISIONS.map(([d, name]): [string, number] => [name, rows.filter((r) => r.status === 'answered' && r.decision === d).length]).filter(([, n]) => n > 0),
-    // One column holds how many reviews a decision changed: taken down for a removal, hidden for a hide.
-    removed: rows.reduce((a, r) => a + (r.decision === 'remove' ? r.removed : 0), 0),
+    decisions: DECISION_LABELS.map((name): [string, number] => [name, rows.filter((r) => r.status === 'answered' && r.decision && decisionName(r.decision, r.kind) === name).length]).filter(([, n]) => n > 0),
+    // One column holds how many reviews a decision changed: taken down for a removal, hidden for a hide, and for a
+    // copyright notice, a part taken down.
+    removed: rows.reduce((a, r) => a + (r.decision === 'remove' && r.kind !== 'copyright' ? r.removed : 0), 0),
     hidden: rows.reduce((a, r) => a + (r.decision === 'hide_in' ? r.removed : 0), 0),
+    parts: rows.reduce((a, r) => a + (r.decision === 'remove' && r.kind === 'copyright' ? r.removed : 0), 0),
     late,
   };
 }
@@ -192,6 +226,7 @@ export async function legalQuarter(deps: Deps): Promise<LegalQuarter> {
 /** What waits for a second person (Z05): decisions to approve, and asks to show hidden reviews in India again. */
 interface LegalWaiting {
   number: number;
+  kind: LegalKind;
   what: LegalDecision | 'lift';
   by: string;
   at: Date;
@@ -199,13 +234,22 @@ interface LegalWaiting {
 
 export async function legalWaiting(db: Db): Promise<LegalWaiting[]> {
   const rows = await db
-    .select({ number: legalRequests.number, status: legalRequests.status, decision: legalRequests.decision, decidedBy: legalRequests.decidedBy, decidedAt: legalRequests.decidedAt, liftAskedBy: legalRequests.liftAskedBy, liftAskedAt: legalRequests.liftAskedAt })
+    .select({
+      number: legalRequests.number,
+      kind: legalRequests.kind,
+      status: legalRequests.status,
+      decision: legalRequests.decision,
+      decidedBy: legalRequests.decidedBy,
+      decidedAt: legalRequests.decidedAt,
+      liftAskedBy: legalRequests.liftAskedBy,
+      liftAskedAt: legalRequests.liftAskedAt,
+    })
     .from(legalRequests)
     .where(or(eq(legalRequests.status, 'waiting'), and(isNotNull(legalRequests.liftAskedBy), isNull(legalRequests.liftedBy))))
     .orderBy(asc(legalRequests.number));
   return rows.flatMap((r): LegalWaiting[] => {
-    if (r.status === 'waiting' && r.decision && r.decidedBy && r.decidedAt) return [{ number: r.number, what: r.decision, by: r.decidedBy, at: r.decidedAt }];
-    if (r.liftAskedBy && r.liftAskedAt) return [{ number: r.number, what: 'lift', by: r.liftAskedBy, at: r.liftAskedAt }];
+    if (r.status === 'waiting' && r.decision && r.decidedBy && r.decidedAt) return [{ number: r.number, kind: r.kind, what: r.decision, by: r.decidedBy, at: r.decidedAt }];
+    if (r.liftAskedBy && r.liftAskedAt) return [{ number: r.number, kind: r.kind, what: 'lift', by: r.liftAskedBy, at: r.liftAskedAt }];
     return [];
   });
 }

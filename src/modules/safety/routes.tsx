@@ -1,4 +1,4 @@
-/** Safety HTTP interface: “Is this really NaiView?” and the Grievance Officer, for anyone, signed in or not. */
+/** Safety HTTP interface: “Is this really NaiView?” and the Grievance Officer, for anyone, signed in or not; a reviewer's legal pages. */
 import { Hono } from 'hono';
 import { str } from '../../platform/forms';
 import { HUMAN, humanNeeded } from '../../platform/human';
@@ -8,6 +8,7 @@ import { formatDate, maskEmail } from '../../platform/text';
 import type { HumanAsk } from '../../views/ui';
 import { absUrl, render } from '../../views/render';
 import { checkGrievance, checkReport, GRIEVANCE, type GrievanceForm, SCAM } from './domain';
+import { legalNoticeRoutes, type SafetyFeeds } from './legal-notice-routes';
 import * as svc from './service';
 import { checkSecurityReport, SECURITY_REPORT_PATH, type SecurityReportForm, securityRef } from './security-domain';
 import { reportSecurity, securityReportDue } from './security-reports';
@@ -80,8 +81,9 @@ async function securityPage(c: Ctx, o: { form?: SecurityReportForm; errors?: { f
   );
 }
 
-export function safetyRoutes() {
+export function safetyRoutes(feeds: SafetyFeeds) {
   const r = new Hono<AppEnv>();
+  r.route('/', legalNoticeRoutes(feeds));
 
   r.get(PATH, (c) => page(c));
 
