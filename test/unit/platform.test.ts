@@ -35,8 +35,8 @@ describe('configuration', () => {
     expect(() => loadConfig(officer)).toThrow(/SES_REGION/);
     const ok = loadConfig({ ...officer, SES_REGION: 'ap-south-1', SES_ACCESS_KEY_ID: 'AKIAEXAMPLE000000000', SES_SECRET_ACCESS_KEY: 'example0secret0key0for0tests0only0000000' });
     // Hindi waits until a person has checked the words.
-    expect(loadConfig(ok).hindi).toBe(false);
-    expect(loadConfig({ ...ok, HINDI: 'on' }).hindi).toBe(true);
+    expect(ok.hindi).toBe(false);
+    expect(loadConfig({ ...officer, SES_REGION: 'ap-south-1', SES_ACCESS_KEY_ID: 'AKIAEXAMPLE000000000', SES_SECRET_ACCESS_KEY: 'example0secret0key0for0tests0only0000000', HINDI: 'on' }).hindi).toBe(true);
     expect(ok.turnstile).toEqual({ siteKey: '0x4AAAAAAAsite', secret: '0x4AAAAAAAsecret' });
     expect(ok.siteUrl).toBe('https://naiview.com');
     expect(ok.grievanceOfficer).toBe('Asha Verma');
