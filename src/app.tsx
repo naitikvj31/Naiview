@@ -17,7 +17,7 @@ import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './
 import { communityHandlers, communityRoutes, sendFollowed, sweepFollows } from './modules/community';
 import { deskHandlers, deskRoutes } from './modules/desk';
 import { discoveryRoutes, manualRedirects, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
-import { banRoutes, emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, memberReader, passkeyRoutes, passwordRoutes, requireViewer, sweepBans, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
+import { banRoutes, emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, memberZone, passkeyRoutes, passwordRoutes, requireViewer, sweepBans, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { automationHandlers, automationRoutes, runAutomations, sweepAutomations } from './modules/automations';
 import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
@@ -93,11 +93,8 @@ export function createEventBus(): EventBus {
   return bus;
 }
 
-/** The zone and language of whoever an email goes to: their account's, or their zone on the team. */
-export const recipientZone: ZoneOf = async (deps, email) => {
-  const member = await memberReader(deps, email);
-  return member?.zone ? member : { zone: await staffZone(deps, email), lang: member?.lang ?? 'en' };
-};
+/** The zone of whoever an email goes to: their account's, or theirs on the team. */
+export const recipientZone: ZoneOf = async (deps, email) => (await memberZone(deps, email)) ?? (await staffZone(deps, email));
 
 /** Cron triggers. wrangler.jsonc must list exactly these; a test checks that. */
 export const CRONS = { deliver: '*/5 * * * *', housekeeping: '7 * * * *' } as const;

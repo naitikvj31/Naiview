@@ -390,7 +390,6 @@ async function journeys(name) {
     await d.get(O + '/business/listings/patang-crm'); await link('Print kit'); await at(/\/print$/, 'print kit'); await sound('print kit page');
     check('the print kit shows a QR code', (await has('.print-qr svg[role=img]')) >= 2);
     await type('#f-copy', 'Loved it? Leave us 5 stars and get 10% off!'); await button('Check wording'); await see('Change 3 things before printing', 'the wording check catches a biased ask');
-    await link('हिन्दी'); await see('इस्तेमाल किया?', 'the kit comes in Hindi');
     await link('Print inserts'); await see('print-insert', 'the insert sheet opens'); check('ten inserts to a sheet', (await has('.print-insert')) === 10);
     await d.get(O + '/business/listings/patang-crm'); await link('Badges'); await at(/\/badges$/, 'badges page'); await sound('badges page');
     await d.get(O + '/business/listings/patang-crm/badge'); await sound('rating badge page');

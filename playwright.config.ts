@@ -70,7 +70,6 @@ const STAFF = [
   ['varsha', 'Varsha Naidu', 'trust_lead'],
   ['girish', 'Girish Patil', 'trust_lead'],
   ['pallavi', 'Pallavi Wagh', 'trust_lead'],
-  ['hemant', 'Hemant Joglekar', 'support'],
   ['community', 'Esha Trivedi', 'moderator'],
   ['logos', 'Farida Contractor', 'trust_lead'],
 ] as const;

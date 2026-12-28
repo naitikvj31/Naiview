@@ -46,7 +46,7 @@ describe('email templates', () => {
       expect(mail.text).toContain(h);
     }
     expect(mail.from).toMatch(/^NaiView[^<]* <[a-z]+@(invite\.)?naiview\.com>$/);
-    expect(mail.html).toContain(`lang="${spec.lang ?? 'en'}"`);
+    expect(mail.html).toContain(`lang="en"`);
   });
 
   it('never turns private-use characters someone typed into real markup', () => {

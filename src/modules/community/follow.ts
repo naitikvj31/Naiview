@@ -94,7 +94,7 @@ export async function sendFollowed(deps: Deps): Promise<{ followEmails: number }
     for (const w of batch) {
       const to = await recipientOf(deps, w.userId);
       if (!to?.followEmails) continue;
-      const zone = (await deps.zoneOf(deps, to.email))?.zone;
+      const zone = await deps.zoneOf(deps, to.email);
       const hour = localHour(now, isZone(zone) ? zone : 'UTC');
       if (hour < FOLLOW.fromHour || hour >= FOLLOW.toHour) continue;
       await deps.db.transaction(async (tx) => {

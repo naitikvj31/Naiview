@@ -13,7 +13,7 @@ import { requireViewer, setFlash, signInWithCode } from '../identity';
 import { canEditListing, collectionClosedUntil, provedDomain, roleFor } from '../vendors';
 import { qrSvg } from '../../platform/qr';
 import { currentZone } from '../../platform/zone';
-import { asForm, checkEmail, checkMessage, checkWording, cleanFirstName, CODE, fillMessage, INVITE, LINK_ID, type MessageForm, MSG, type PrintLang, starterMessage } from './domain';
+import { asForm, checkEmail, checkMessage, checkWording, cleanFirstName, CODE, fillMessage, INVITE, LINK_ID, type MessageForm, MSG, starterMessage } from './domain';
 import { MessagePage } from './message-views';
 import { inviteStop } from './pauses';
 import { type Design, PrintKitPage, PrintSheetPage } from './print-views';
@@ -334,7 +334,6 @@ export function invitesRoutes() {
 
   /** The short link printed on paper: it opens the listing's review form, for anyone, any number of times. */
   const printLink = (c: Ctx, l: ListingRow) => ({ url: `${c.var.deps.config.siteUrl}/w/${l.slug}`, short: `${c.var.deps.config.siteUrl.replace(/^https?:\/\//, '')}/w/${l.slug}` });
-  const langOf = (c: Ctx): PrintLang => (c.req.query('lang') === 'hi' ? 'hi' : 'en');
   const qrOf = (c: Ctx, l: ListingRow) => qrSvg(printLink(c, l).url, `QR code for ${printLink(c, l).short}: review ${l.name} on NaiView`)!;
 
   r.get('/business/listings/:slug/print', requireViewer('business'), async (c) => {
@@ -346,7 +345,7 @@ export function invitesRoutes() {
     return render(
       c,
       { ...NOINDEX, title: `Print kit for ${l.name} | NaiView`, area: 'business' },
-      <PrintKitPage listing={l} lang={langOf(c)} short={printLink(c, l).short} qr={qrOf(c, l)} wording={wording} problems={wording === null ? [] : checkWording(wording)} />,
+      <PrintKitPage listing={l} short={printLink(c, l).short} qr={qrOf(c, l)} wording={wording} problems={wording === null ? [] : checkWording(wording)} />,
     );
   });
 
@@ -358,7 +357,7 @@ export function invitesRoutes() {
     return render(
       c,
       { ...NOINDEX, title: `${design === 'insert' ? 'Packaging inserts' : 'Counter standee'} for ${l.name} | NaiView`, area: 'business' },
-      <PrintSheetPage listing={l} design={design} lang={langOf(c)} short={printLink(c, l).short} qr={qrOf(c, l)} />,
+      <PrintSheetPage listing={l} design={design} short={printLink(c, l).short} qr={qrOf(c, l)} />,
     );
   });
 

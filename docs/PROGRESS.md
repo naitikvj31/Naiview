@@ -964,6 +964,10 @@ Sources of truth:
   - Lighthouse: 24 of 24 page runs in budget, product page 209.5 KB, script 16.3 KB. Worker 1,231.8 KiB gzip (1,099.9 before).
   - Not measured by `npm run lighthouse`: `/hi` pages and a page with a logo.
 
+- **English only (28 Dec 2026)**
+  - The founder's call: the site and every email are in English, and a reader's browser translates the page. The Hindi pages, emails, print kit words and the `HINDI` setting are gone; migration 0094 drops `users.language`. Entries above that mention Hindi versions are history.
+  - Checked by comparing 16 public pages before and after: only the links to Hindi pages went.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

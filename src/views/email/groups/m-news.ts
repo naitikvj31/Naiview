@@ -11,7 +11,7 @@ const M01 = define({
     ...NEWS,
     month: 'December 2026',
     lead: 'Three things changed on NaiView this month.',
-    items: ['Compare up to 4 tools side by side.', 'Read how we check every review before it goes live.', 'Reviews in Hindi are coming next.'],
+    items: ['Compare up to 4 tools side by side.', 'Read how we check every review before it goes live.', 'Next: a page for every need.'],
     path: '/trust/how-we-check',
   },
   build: (v, ctx) => ({

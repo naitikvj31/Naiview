@@ -659,6 +659,13 @@
       "when": 1798466828239,
       "tag": "0093_automations",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798469155438,
+      "tag": "0094_drop_email_language",
+      "breakpoints": true
     }
   ]
 }

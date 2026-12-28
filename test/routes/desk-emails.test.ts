@@ -30,19 +30,6 @@ describe('email templates', () => {
     expect((await lead.get('/emails/ZZ99')).status).toBe(404);
   });
 
-  it('shows which emails have Hindi, and reads one in either language', async () => {
-    const html = await (await lead.get('/emails')).text();
-    expect(html).toContain('href="/emails/A01?lang=hi"');
-    expect(html).not.toContain('href="/emails/K14?lang=hi"');
-    expect(html).not.toContain('Hindi is off for now');
-    const hindi = await (await lead.get('/emails/A01?lang=hi')).text();
-    expect(hindi).toContain('<span lang="hi">482913 आपका NaiView कोड है</span>');
-    expect(await (await lead.get('/emails/A01')).text()).toContain('Subject: 482913 is your NaiView code');
-    const none = await (await lead.get('/emails/K14?lang=hi')).text();
-    expect(none).toContain('There is no Hindi for this email, so it always goes in English.');
-    expect(none).not.toMatch(/[\u0900-\u097f]/);
-  });
-
   it('is for support, trust leads and admins', async () => {
     const mod = await deskBrowser(env, 'meera', 'Meera Iyer', 'moderator');
     expect((await mod.get('/emails')).status).toBe(403);

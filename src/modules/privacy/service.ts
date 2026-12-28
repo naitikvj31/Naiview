@@ -5,7 +5,7 @@
 import { and, desc, eq, gte, isNull, lt, or } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
-import type { Deps, Lang } from '../../platform/deps';
+import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit } from '../../platform/store';
 import { formatDate, formatMoment } from '../../platform/text';
@@ -362,8 +362,8 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
 
   // The account is gone, so its address travels encrypted in the event, and the event is deleted 7 days after it is sent.
   'privacy.erased': async (deps, p) => {
-    const to = JSON.parse(await deps.keys.decrypt(String(p.to))) as { email: string; firstName: string; language?: Lang };
-    await sendEmail(deps, to.email, 'B06', { firstName: to.firstName, keepReviews: p.keepReviews === true, reviews: Number(p.reviews) || 0 }, to.language);
+    const to = JSON.parse(await deps.keys.decrypt(String(p.to))) as { email: string; firstName: string };
+    await sendEmail(deps, to.email, 'B06', { firstName: to.firstName, keepReviews: p.keepReviews === true, reviews: Number(p.reviews) || 0 });
   },
 };
 
@@ -432,7 +432,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     const copies = await tx.delete(dataExports).where(or(eq(dataExports.userId, user.id), eq(dataExports.toUserId, user.id))).returning({ storeKey: dataExports.storeKey });
     for (const { storeKey } of copies) if (storeKey) await emit(tx, 'privacy.copy_dropped', { storeKey }, now);
     await eraseAccount(tx, user, { keptReviews: reviews.kept, deletedReviews: reviews.deleted, leftTeams: teams }, now);
-    if (to) await emit(tx, 'privacy.erased', { to: await deps.keys.encrypt(JSON.stringify({ email: to.email, firstName: to.firstName, language: to.language })), keepReviews: keep, reviews: live }, now);
+    if (to) await emit(tx, 'privacy.erased', { to: await deps.keys.encrypt(JSON.stringify({ email: to.email, firstName: to.firstName })), keepReviews: keep, reviews: live }, now);
     return true;
   });
 }

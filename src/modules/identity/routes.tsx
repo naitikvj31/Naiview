@@ -446,7 +446,7 @@ export function identityRoutes(feeds: IdentityFeeds) {
     return render(
       c,
       { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account', passkeys: true },
-      <AccountPage viewer={v} sessions={sessions} emails={{ ...emails, business, language: c.var.deps.config.hindi ? emails.language : null }} profileName={svc.profileNameOf(v)} passwordSetAt={password.setAt} passwordLeaked={password.leaked} passkeys={passkeys} twoStep={twoStep} emailChange={emailChange} unread={unread} history={history} flash={takeFlash(c)} csrf={csrfToken(c)} />,
+      <AccountPage viewer={v} sessions={sessions} emails={{ ...emails, business }} profileName={svc.profileNameOf(v)} passwordSetAt={password.setAt} passwordLeaked={password.leaked} passkeys={passkeys} twoStep={twoStep} emailChange={emailChange} unread={unread} history={history} flash={takeFlash(c)} csrf={csrfToken(c)} />,
     );
   });
 
@@ -512,8 +512,6 @@ export function identityRoutes(feeds: IdentityFeeds) {
     await svc.setEmailChoice(c.var.deps, id, 'answers', bool(body, 'answers'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'follows', bool(body, 'follows'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'news', bool(body, 'news'), 'account');
-    const language = str(body, 'language', 5);
-    if (c.var.deps.config.hindi && (language === 'en' || language === 'hi')) await svc.setEmailLanguage(c.var.deps, id, language);
     // Only someone on a business team sees these boxes, so only their save says anything about them.
     if (await feeds.businessRole(c.var.deps, id)) {
       await svc.setEmailChoice(c.var.deps, id, 'reviews', bool(body, 'reviews'), 'account');

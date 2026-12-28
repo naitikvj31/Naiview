@@ -6,8 +6,6 @@
  * it), images are optional, and no script runs. <style> only adds the phone padding and dark mode where it is kept.
  */
 
-import type { Lang } from '../../platform/deps';
-
 type Tone = 'info' | 'ok' | 'warn' | 'bad';
 
 export type Block =
@@ -34,7 +32,6 @@ export interface EmailSpec {
   /** Inventory id, such as A01. */
   id: string;
   stream: Stream;
-  lang?: Lang;
   subject: string;
   /** The grey line inboxes show after the subject. */
   preheader: string;
@@ -72,12 +69,7 @@ export interface PreviewOptions {
   dark?: boolean;
 }
 
-/** Letter-spacing pulls Hindi letters apart at the line that joins them, so only Latin text gets it. */
-const tight = (lang: Lang, by: string): string => (lang === 'hi' ? '' : `;letter-spacing:${by}`);
-
 const FONT = "Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const FONT_HI = "'Noto Sans Devanagari',Mangal,Inter,-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
-const FONTS: Record<Lang, string> = { en: FONT, hi: FONT_HI };
 const MONO = "'SFMono-Regular',Menlo,Consolas,'Liberation Mono',monospace";
 
 /**
@@ -117,60 +109,32 @@ const ADDRESSES: Record<Stream, [string, string]> = {
   news: ['NaiView', 'hello@naiview.com'],
 };
 
-/** The words the layout itself adds, in each language. Template text comes from the template. */
+/** The words the layout itself adds. Template text comes from the template. */
 const WORDS = {
-  en: {
-    label: {
-      security: 'Security', account: 'Your account', trust: 'Trust team', invite: 'for {b}', business: 'For businesses',
-      billing: 'Billing', support: 'Support', team: 'Staff only', news: 'News',
-    } satisfies Record<Stream, string>,
-    why: {
-      security: 'Security emails like this one can’t be turned off.',
-      account: 'You get this because you have a NaiView account.',
-      trust: 'Emails from our Trust team can’t be turned off.',
-      invite: '{b} asked us to invite you because you’ve used their product. We publish your review whether it’s good or bad.',
-      business: 'You get this because you manage a business page on NaiView.',
-      billing: 'A record of a payment on your NaiView account.',
-      support: 'Reply to this email to add anything to your case.',
-      team: 'For NaiView staff only. Please don’t forward it.',
-      news: 'You get this because you asked for NaiView news.',
-    } satisfies Record<Stream, string>,
-    howWeCheck: 'How NaiView checks reviews',
-    privacy: 'Privacy',
-    unsubscribe: 'Unsubscribe',
-    stopInvites: 'Stop review invites',
-    aBusiness: 'a business',
-  },
-  hi: {
-    label: {
-      security: 'सुरक्षा', account: 'आपका अकाउंट', trust: 'ट्रस्ट टीम', invite: '{b} के लिए', business: 'बिज़नेस के लिए',
-      billing: 'बिलिंग', support: 'सपोर्ट', team: 'सिर्फ़ स्टाफ़', news: 'न्यूज़',
-    },
-    why: {
-      security: 'सुरक्षा वाले ऐसे ईमेल बंद नहीं किए जा सकते।',
-      account: 'NaiView पर आपका अकाउंट है, इसलिए यह ईमेल मिला।',
-      trust: 'हमारी ट्रस्ट टीम के ईमेल बंद नहीं किए जा सकते।',
-      invite: 'आपने {b} का प्रोडक्ट इस्तेमाल किया है, इसलिए उन्होंने हमसे आपको यह इनवाइट भेजने को कहा। रिव्यू अच्छा हो या बुरा, हम उसे पब्लिश करते हैं।',
-      business: 'आप NaiView पर एक बिज़नेस पेज संभालते हैं, इसलिए यह ईमेल मिला।',
-      billing: 'यह आपके NaiView अकाउंट के पेमेंट का रिकॉर्ड है।',
-      support: 'अपने केस में कुछ जोड़ना हो, तो इसी ईमेल का जवाब दें।',
-      team: 'सिर्फ़ NaiView स्टाफ़ के लिए। कृपया फ़ॉरवर्ड न करें।',
-      news: 'आपने NaiView की न्यूज़ माँगी थी, इसलिए यह ईमेल मिला।',
-    },
-    howWeCheck: 'NaiView रिव्यू कैसे जाँचता है',
-    privacy: 'प्राइवेसी',
-    unsubscribe: 'ये ईमेल बंद करें',
-    stopInvites: 'रिव्यू इनवाइट बंद करें',
-    aBusiness: 'एक बिज़नेस',
-  },
-} satisfies Record<'en' | 'hi', unknown>;
-
-function words(spec: EmailSpec) {
-  return WORDS[spec.lang ?? 'en'];
-}
+  label: {
+    security: 'Security', account: 'Your account', trust: 'Trust team', invite: 'for {b}', business: 'For businesses',
+    billing: 'Billing', support: 'Support', team: 'Staff only', news: 'News',
+  } satisfies Record<Stream, string>,
+  why: {
+    security: 'Security emails like this one can’t be turned off.',
+    account: 'You get this because you have a NaiView account.',
+    trust: 'Emails from our Trust team can’t be turned off.',
+    invite: '{b} asked us to invite you because you’ve used their product. We publish your review whether it’s good or bad.',
+    business: 'You get this because you manage a business page on NaiView.',
+    billing: 'A record of a payment on your NaiView account.',
+    support: 'Reply to this email to add anything to your case.',
+    team: 'For NaiView staff only. Please don’t forward it.',
+    news: 'You get this because you asked for NaiView news.',
+  } satisfies Record<Stream, string>,
+  howWeCheck: 'How NaiView checks reviews',
+  privacy: 'Privacy',
+  unsubscribe: 'Unsubscribe',
+  stopInvites: 'Stop review invites',
+  aBusiness: 'a business',
+};
 
 function streamInfo(spec: EmailSpec): StreamInfo {
-  const w = words(spec);
+  const w = WORDS;
   const b = spec.business ?? w.aBusiness;
   const [name, address] = ADDRESSES[spec.stream];
   return {
@@ -207,9 +171,6 @@ const protect = (t: string) => t.replace(/[\ue000-\ue0ff]/g, '').replace(MD_ESCA
 const restore = (t: string) => t.replace(/[\ue000-\ue0ff]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - PROTECT_BASE));
 const LINK = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
 
-/** Where the links a template wrote in this text go. A link someone typed into a value is not one. */
-export const linksIn = (text: string): string[] => [...protect(text).matchAll(LINK)].map((m) => restore(m[2]!));
-
 function inline(text: string, c: typeof LIGHT): string {
   const src = protect(text);
   const parts: string[] = [];
@@ -231,20 +192,19 @@ function plain(text: string): string {
   return restore(protect(text).replace(/\*\*(.+?)\*\*/g, '$1').replace(LINK, '$1 ($2)'));
 }
 
-function stars(n: number, c: typeof LIGHT, lang: Lang): string {
+function stars(n: number, c: typeof LIGHT): string {
   const full = Math.max(0, Math.min(5, Math.round(n)));
-  return `<span role="img" aria-label="${lang === 'hi' ? `5 में से ${full} स्टार` : `${full} of 5 stars`}" class="nv-star" style="color:${c.star};font-size:15px;letter-spacing:1px">${'★'.repeat(full)}<span class="nv-field" style="color:${c.field}">${'★'.repeat(5 - full)}</span></span>`;
+  return `<span role="img" aria-label="${full} of 5 stars" class="nv-star" style="color:${c.star};font-size:15px;letter-spacing:1px">${'★'.repeat(full)}<span class="nv-field" style="color:${c.field}">${'★'.repeat(5 - full)}</span></span>`;
 }
 
-function blockHtml(b: Block, c: typeof LIGHT, lang: Lang): string {
-  const font = FONTS[lang];
+function blockHtml(b: Block, c: typeof LIGHT, font: string): string {
   const text = (size: number, line: number, color: string, weight = 400) =>
     `font-family:${font};font-size:${size}px;line-height:${line}px;font-weight:${weight};color:${color}`;
   const table = (style: string, rows: string, cls = '') =>
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${cls ? ` class="${cls}"` : ''} style="${style}">${rows}</table>`;
   switch (b.kind) {
     case 'h':
-      return `<h1 class="nv-ink" style="margin:0 0 16px;${text(24, 32, c.ink, 700)}${tight(lang, '-0.3px')}">${esc(b.text)}</h1>`;
+      return `<h1 class="nv-ink" style="margin:0 0 16px;${text(24, 32, c.ink, 700)};letter-spacing:-0.3px">${esc(b.text)}</h1>`;
     case 'p':
       return `<p class="nv-body" style="margin:0 0 16px;${text(16, 26, c.body)}">${inline(b.text, c)}</p>`;
     case 'small':
@@ -272,7 +232,7 @@ function blockHtml(b: Block, c: typeof LIGHT, lang: Lang): string {
     case 'quote':
       return table(
         'margin:4px 0 24px',
-        `<tr><td class="nv-quote" style="padding:2px 0 2px 18px;border-left:3px solid ${c.teal}">${b.stars === undefined ? '' : `<div style="margin:0 0 6px">${stars(b.stars, c, lang)}</div>`}${
+        `<tr><td class="nv-quote" style="padding:2px 0 2px 18px;border-left:3px solid ${c.teal}">${b.stars === undefined ? '' : `<div style="margin:0 0 6px">${stars(b.stars, c)}</div>`}${
           b.title ? `<div class="nv-ink" style="margin:0 0 6px;${text(16, 24, c.ink, 600)}">${esc(b.title)}</div>` : ''
         }<div class="nv-body" style="${text(15, 24, c.body)}">${esc(b.body)}</div>${b.by ? `<div class="nv-muted" style="margin:8px 0 0;${text(13, 20, c.muted)}">${esc(b.by)}</div>` : ''}</td></tr>`,
       );
@@ -338,7 +298,7 @@ function blockText(b: Block): string {
 }
 
 function footerLinks(spec: EmailSpec, ctx: EmailContext): [string, string][] {
-  const w = words(spec);
+  const w = WORDS;
   const links: [string, string][] = [
     [w.howWeCheck, `${ctx.siteUrl}/trust/how-we-check`],
     [w.privacy, `${ctx.siteUrl}/privacy`],
@@ -385,8 +345,7 @@ body,.nv-page{background:${d.page}!important}
  */
 export function renderBody(spec: EmailSpec, ctx: EmailContext, preview: PreviewOptions = {}): string {
   const c = preview.dark ? DARK : LIGHT;
-  const lang = spec.lang ?? 'en';
-  const font = FONTS[lang];
+  const font = FONT;
   const info = streamInfo(spec);
   const label = spec.label ?? info.label;
   const outer = preview.phone ? '24px 20px' : '40px 24px';
@@ -395,7 +354,7 @@ export function renderBody(spec: EmailSpec, ctx: EmailContext, preview: PreviewO
   const links = footerLinks(spec, ctx)
     .map(([k, href]) => `<a href="${safeHref(href)}" class="nv-slate" style="color:${c.slate};text-decoration:underline;text-underline-offset:2px">${esc(k)}</a>`)
     .join(' &nbsp;&middot;&nbsp; ');
-  const html = spec.blocks.map((b) => blockHtml(b, c, lang)).join('\n');
+  const html = spec.blocks.map((b) => blockHtml(b, c, font)).join('\n');
   return `<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all">${esc(spec.preheader)}${'&#8199;&#847;'.repeat(40)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="nv-page" style="background:${c.page}">
 <tr><td align="center" class="nv-outer" style="padding:${outer}">
@@ -403,7 +362,7 @@ export function renderBody(spec: EmailSpec, ctx: EmailContext, preview: PreviewO
 <tr><td class="nv-line" style="padding:0 0 20px;border-bottom:1px solid ${c.line}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td style="vertical-align:middle"><a href="${safeHref(ctx.siteUrl)}" style="text-decoration:none"><img src="${esc(ctx.logoUrl)}" width="28" height="28" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:7px"><span class="nv-ink" style="display:inline-block;vertical-align:middle;margin-left:9px;${t(18, 28, c.ink, 700)};letter-spacing:-0.2px">Nai<span class="nv-teal" style="color:${c.teal}">View</span></span></a></td>
-<td align="right" class="nv-muted" style="vertical-align:middle;${t(12, 16, c.muted, 600)}${tight(lang, '0.6px')};text-transform:uppercase">${esc(label)}</td>
+<td align="right" class="nv-muted" style="vertical-align:middle;${t(12, 16, c.muted, 600)};letter-spacing:0.6px;text-transform:uppercase">${esc(label)}</td>
 </tr></table>
 </td></tr>
 <tr><td style="padding:32px 0 8px">
@@ -426,10 +385,9 @@ function oneLine(s: string): string {
 }
 
 export function renderEmail(spec: EmailSpec, ctx: EmailContext): RenderedEmail {
-  const lang = spec.lang ?? 'en';
   const subject = oneLine(spec.subject);
   const html = `<!doctype html>
-<html lang="${lang}" dir="ltr">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

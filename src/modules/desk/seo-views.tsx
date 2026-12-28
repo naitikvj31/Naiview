@@ -228,7 +228,7 @@ export function SeoConsolePage(props: {
           </div>
           <div>
             <dt>Languages</dt>
-            <dd>hreflang en-IN and x-default. Hindi pages aren’t built yet.</dd>
+            <dd>hreflang en-IN and x-default.</dd>
           </div>
           <div>
             <dt>AI search</dt>

@@ -187,16 +187,15 @@ export const emailChangeHandlers: Record<string, (deps: Deps, p: Record<string, 
     const user = row ? await repo.findUserById(deps.db, row.userId) : undefined;
     if (!row || !user) return;
     const v = { firstName: firstNameOf(user), oldEmail: await deps.keys.decrypt(row.oldEmailEnc), newEmail: await deps.keys.decrypt(row.newEmailEnc) };
-    // One of the two addresses has no account, so both follow the account the change is about.
-    await sendEmail(deps, v.oldEmail, 'A11', v, user.language);
-    await sendEmail(deps, v.newEmail, 'A11', v, user.language);
+    await sendEmail(deps, v.oldEmail, 'A11', v);
+    await sendEmail(deps, v.newEmail, 'A11', v);
   },
   'email_change.cancelled': async (deps, p) => {
     const row = await repo.findEmailChange(deps.db, String(p.changeId));
     const user = row ? await repo.findUserById(deps.db, row.userId) : undefined;
     if (!row || !user) return;
     const v = { firstName: firstNameOf(user), oldEmail: await deps.keys.decrypt(row.oldEmailEnc), newEmail: await deps.keys.decrypt(row.newEmailEnc) };
-    await sendEmail(deps, v.oldEmail, 'A12', v, user.language);
-    await sendEmail(deps, v.newEmail, 'A12', v, user.language);
+    await sendEmail(deps, v.oldEmail, 'A12', v);
+    await sendEmail(deps, v.newEmail, 'A12', v);
   },
 };

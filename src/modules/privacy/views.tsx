@@ -10,7 +10,7 @@ import type { PrivacyFacts } from './service';
 
 /** What we keep, why, for how long and who sees it. Only what the code really does: the privacy notice says the same. */
 const KEEPS: [string, string, string, string][] = [
-  ['Your account: name, email, company, language', 'To sign you in and send your emails', 'Until you delete your account', 'You. Moderators see only the part of your email after the @'],
+  ['Your account: name, email, company', 'To sign you in and send your emails', 'Until you delete your account', 'You. Moderators see only the part of your email after the @'],
   ['Your reviews', 'To show buyers what you think', 'Until you or a moderator take them down', 'Everyone, under the name you chose'],
   ['Proof files', 'To check that you use the product', 'Until a moderator decides, never more than 30 days', 'Only the moderator deciding your review'],
   ['Reports you sent', 'To check reviews people flag', 'Kept as our record of the decision', 'Our moderators'],

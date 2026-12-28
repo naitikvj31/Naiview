@@ -1,5 +1,4 @@
 import { expect, type Page, test } from '@playwright/test';
-import { hasHindi, specOf } from '../src/views/email/hi';
 import { type EmailContext, type EmailSpec, renderEmail } from '../src/views/email/layout';
 import { EMAILS, type EmailKey } from '../src/views/email/templates';
 
@@ -66,39 +65,6 @@ for (const key of Object.keys(EMAILS) as EmailKey[]) {
       // Star ratings switch too, or a dark inbox shows them in light-mode orange.
       const star = page.locator('.nv-star');
       if (await star.count()) await expect(star.first()).toHaveCSS('color', scheme === 'dark' ? 'rgb(253, 176, 34)' : 'rgb(181, 71, 8)');
-    }
-  });
-}
-
-/**
- * The Hindi ones share the layout, so one test a group is enough: longer words, wider letters and their own font are what
- * could push a line or a button off the screen.
- */
-const hindi = (Object.keys(EMAILS) as EmailKey[]).filter(hasHindi);
-for (const group of new Set(hindi.map((k) => EMAILS[k].group))) {
-  test(`Hindi emails of group ${group} fit this screen`, async ({ baseURL }) => {
-    const width = page.viewportSize()!.width;
-    await page.unrouteAll();
-    await page.route('**/*.png', (r) => r.abort());
-    await page.emulateMedia({ colorScheme: 'light' });
-    for (const key of hindi.filter((k) => EMAILS[k].group === group)) {
-      const c = ctx(baseURL!);
-      await page.setContent(renderEmail(specOf(key, () => EMAILS[key].sample, c, 'hi'), c).html, { waitUntil: 'load' });
-      const seen = await page.evaluate(() => ({
-        lang: document.documentElement.lang,
-        wide: document.documentElement.scrollWidth,
-        column: document.querySelector('.nv-main')!.getBoundingClientRect().width,
-        heading: document.querySelector('h1')!.getBoundingClientRect().height,
-        spaced: getComputedStyle(document.querySelector('h1')!).letterSpacing,
-        buttons: [...document.querySelectorAll('a.nv-btn-a, a.nv-btn2')].map((b) => b.getBoundingClientRect().height),
-      }));
-      expect(seen.lang, key).toBe('hi');
-      expect(seen.wide, key).toBeLessThanOrEqual(width);
-      expect(seen.column, key).toBeLessThanOrEqual(560);
-      if (width < 600) expect(seen.column, key).toBeGreaterThanOrEqual(width - 40);
-      expect(seen.heading, key).toBeGreaterThan(0);
-      expect(seen.spaced, key).toBe('normal');
-      for (const height of seen.buttons) expect(height, key).toBeGreaterThanOrEqual(40);
     }
   });
 }

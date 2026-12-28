@@ -193,7 +193,7 @@ ${senders.map((r) => `<tr>${r.map((c) => `<td style="padding:9px 12px;border-top
 <div><div style="font-size:18px;line-height:26px;font-weight:700;margin:0 0 12px">Light</div>${swatches(swatchRows(COLORS.light))}</div>
 <div><div style="font-size:18px;line-height:26px;font-weight:700;margin:0 0 12px">Dark</div>${swatches(swatchRows(COLORS.dark))}</div>
 <div><div style="font-size:18px;line-height:26px;font-weight:700;margin:0 0 12px">Type</div>
-<div style="font-size:14px;line-height:24px;color:#344054">Heading 24/32 bold, −0.3 px<br>Body 16/26<br>Facts 14/22 and 15/22<br>Small 14/22<br>Footer 13/20<br>Sender label 12/16 caps<br>Code 34/40 mono, 10 px tracking<br>Hindi: Noto Sans Devanagari</div></div>
+<div style="font-size:14px;line-height:24px;color:#344054">Heading 24/32 bold, −0.3 px<br>Body 16/26<br>Facts 14/22 and 15/22<br>Small 14/22<br>Footer 13/20<br>Sender label 12/16 caps<br>Code 34/40 mono, 10 px tracking</div></div>
 </div>
 </div>
 ${column('The kit · light', 640, renderBody(kit, ctx))}

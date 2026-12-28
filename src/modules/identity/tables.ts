@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, index, integer, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import type { Lang } from '../../platform/deps';
 
 export const identity = pgSchema('identity');
 
@@ -26,8 +25,6 @@ export const users = identity.table(
     locale: text('locale').notNull().default('en-IN'),
     /** The IANA zone their emails write dates in, learned from their browser, else their country. Null until then. */
     timeZone: text('time_zone'),
-    /** The language their emails are written in (config.hindi must be on for 'hi' to count). */
-    language: text('language').$type<Lang>().notNull().default('en'),
     newsletter: boolean('newsletter').notNull().default(false),
     /** Which wording of the news box the person ticked (NEWS_WORDING). Null: none, or the old buyer's guide box, which never mentioned these emails. */
     newsWording: smallint('news_wording'),
@@ -72,7 +69,6 @@ export const users = identity.table(
     check('users_state_ck', sql`${t.state} in ('pending_details','active','suspended','banned')`),
     check('users_kind_ck', sql`${t.kind} in ('member','staff')`),
     check('users_display_style_ck', sql`${t.displayStyle} in ('full','first_initial','initials')`),
-    check('users_language_ck', sql`${t.language} in ('en','hi')`),
     check('users_level_ck', sql`${t.verificationLevel} between 0 and 3`),
     index('users_delete_at_idx').on(t.deleteAt).where(sql`${t.deleteAt} is not null`),
   ],

@@ -382,7 +382,6 @@ export function fillMessage(m: Pick<Message, 'subject' | 'body'>, v: MessageValu
 // ---- Print kit (screen L03) ------------------------------------------------------------------------
 
 export const PRINT = { wordingMax: 120 } as const;
-export type PrintLang = 'en' | 'hi';
 
 /** What printed wording can't say. Asking for a rating, a positive review, only happy customers, or offering a reward makes reviews biased. */
 const WORDING: [RegExp, string][] = [

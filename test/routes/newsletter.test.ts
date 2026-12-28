@@ -18,7 +18,7 @@ const DAY = 86_400_000;
 const ISSUE = {
   month: '2026-12',
   lead: 'Three things changed on NaiView this month.',
-  items: 'Compare up to 4 tools side by side.\n\nRead how we check every review before it goes live.\nReviews in Hindi are coming next.',
+  items: 'Compare up to 4 tools side by side.\n\nRead how we check every review before it goes live.\nNext: a page for every need.',
   path: '/trust/how-we-check',
 };
 
@@ -104,7 +104,7 @@ describe('the newsletter on the desk', () => {
     expect(html).toContain('Subject: NaiView in December 2026');
     expect(html).toContain('WHAT’S NEW IN DECEMBER 2026');
     expect(html).toContain('Read more: http://localhost/trust/how-we-check');
-    expect(html).toContain('Reviews in Hindi are coming next.');
+    expect(html).toContain('Next: a page for every need.');
     expect(html).toContain(`${ORIGIN}/trust/how-we-check`);
     expect(html).toContain('Unsubscribe');
     // The form keeps what was typed, so asking for approval is one more click.

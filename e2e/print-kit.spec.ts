@@ -1,8 +1,8 @@
-/** Print kit (L03): designs with a QR code, Hindi, the wording check, and a sheet that prints on its own. */
+/** Print kit (L03): designs with a QR code, the wording check, and a sheet that prints on its own. */
 import { expect, test } from '@playwright/test';
 import { asNewVisitor, checkPage, signIn, watch } from './helpers';
 
-test('print kit: QR designs, Hindi, wording check, and the print sheet', async ({ page }, info) => {
+test('print kit: QR designs, wording check, and the print sheet', async ({ page }, info) => {
   const w = watch(page);
   await asNewVisitor(page, info);
   await signIn(page, 'riya@patangcrm.example', { as: 'business' });
@@ -13,13 +13,9 @@ test('print kit: QR designs, Hindi, wording check, and the print sheet', async (
   await expect(page.getByLabel('Copy it into your invoice template')).toHaveValue(/Review us on NaiView: localhost:\d+\/w\/patang-crm$/);
   await checkPage(page);
 
-  await page.getByRole('navigation', { name: 'Language' }).getByRole('link', { name: 'हिन्दी' }).click();
-  await expect(page.getByText('Patang CRM इस्तेमाल किया?').first()).toBeVisible();
-
   await page.getByLabel('The line you want to print').fill('Loved it? Leave us 5 stars and get 10% off!');
   await page.getByRole('button', { name: 'Check wording' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Change 3 things before printing' })).toBeVisible();
-  await expect(page).toHaveURL(/lang=hi/);
   await page.getByLabel('The line you want to print').fill('Tell other buyers honestly how we did.');
   await page.getByRole('button', { name: 'Check wording' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Looks good.' })).toBeVisible();

@@ -51,14 +51,6 @@ describe('the print kit', () => {
     expect(go.headers.get('cache-control')).toBe('public, max-age=60');
   });
 
-  it('comes in Hindi', async () => {
-    const hi = await html(`${KIT}?lang=hi`);
-    expect(hi).toContain('<div class="print-insert" lang="hi">');
-    expect(hi).toContain('Patang CRM इस्तेमाल किया?');
-    expect(hi).toContain('आपका अनुभव कैसा रहा? NaiView पर रिव्यू दीजिए: localhost/w/patang-crm');
-    expect(hi).toContain(`href="${KIT}/insert?lang=hi"`);
-  });
-
   it('checks wording: no rating, no reward, not only happy customers', async () => {
     const bad = await html(`${KIT}?copy=${encodeURIComponent('Loved it? Leave us 5 stars and get 10% off!')}`);
     expect(bad).toContain('Change 3 things before printing');

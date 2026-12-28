@@ -200,7 +200,7 @@ export const ARTICLES: Article[] = [
     kw: 'qr code print insert standee invoice packaging offline',
     steps: [
       'Open your listing and choose Print kit.',
-      'Pick a packaging insert, a counter standee or a line for your invoices, in English or Hindi.',
+      'Pick a packaging insert, a counter standee or a line for your invoices.',
       'Don’t ask for 5 stars or only happy customers, and don’t offer anything for a review. The wording check flags all three.',
     ],
     go: { href: '/business', label: 'Your listings' },

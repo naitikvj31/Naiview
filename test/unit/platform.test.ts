@@ -34,20 +34,11 @@ describe('configuration', () => {
     const officer = { ...human, GRIEVANCE_OFFICER: 'Asha Verma' };
     expect(() => loadConfig(officer)).toThrow(/SES_REGION/);
     const ok = loadConfig({ ...officer, SES_REGION: 'ap-south-1', SES_ACCESS_KEY_ID: 'AKIAEXAMPLE000000000', SES_SECRET_ACCESS_KEY: 'example0secret0key0for0tests0only0000000' });
-    // Hindi waits until a person has checked the words.
-    expect(ok.hindi).toBe(false);
-    expect(loadConfig({ ...officer, SES_REGION: 'ap-south-1', SES_ACCESS_KEY_ID: 'AKIAEXAMPLE000000000', SES_SECRET_ACCESS_KEY: 'example0secret0key0for0tests0only0000000', HINDI: 'on' }).hindi).toBe(true);
     expect(ok.turnstile).toEqual({ siteKey: '0x4AAAAAAAsite', secret: '0x4AAAAAAAsecret' });
     expect(ok.siteUrl).toBe('https://naiview.com');
     expect(ok.grievanceOfficer).toBe('Asha Verma');
     expect(ok.secureCookies).toBe(true);
     expect(ok.access).toEqual({ teamDomain: 'naiview.cloudflareaccess.com', aud: 'a'.repeat(64) });
-  });
-
-  it('keeps Hindi on for development, and lets HINDI decide', () => {
-    expect(loadConfig({ APP_ENV: 'development' }).hindi).toBe(true);
-    expect(loadConfig({ APP_ENV: 'development', HINDI: '' }).hindi).toBe(true);
-    expect(loadConfig({ APP_ENV: 'development', HINDI: 'off' }).hindi).toBe(false);
   });
 
   it('puts the desk on its own local origin when no ADMIN_URL is set', () => {

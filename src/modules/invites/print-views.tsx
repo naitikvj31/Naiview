@@ -2,35 +2,26 @@
 import { raw } from 'hono/html';
 import { Alert, Button, Card, Crumbs, Icon, LinkButton, TextField } from '../../views/ui';
 import type { ListingRow } from '../catalog';
-import { PRINT, type PrintLang } from './domain';
+import { PRINT } from './domain';
 
 export type Design = 'insert' | 'standee';
 
-/** The words on each design, in English and Hindi. Every one asks for an honest review and nothing else. */
-function words(l: ListingRow, lang: PrintLang, short: string) {
-  return lang === 'hi'
-    ? {
-        insertTitle: `${l.name} इस्तेमाल किया?`,
-        insertText: 'दूसरे खरीदारों को अपनी सच्ची राय बताइए।',
-        standeeTitle: 'हमारा प्रोडक्ट इस्तेमाल किया?',
-        standeeText: 'NaiView पर दूसरों को अपनी सच्ची राय बताइए।',
-        scan: `स्कैन करके NaiView पर रिव्यू दीजिए · ${l.companyName} को आपका रिव्यू छपने के बाद ही दिखता है`,
-        footer: `आपका अनुभव कैसा रहा? NaiView पर रिव्यू दीजिए: ${short}`,
-      }
-    : {
-        insertTitle: `Used ${l.name}?`,
-        insertText: 'Tell other buyers what you think. Honest reviews only.',
-        standeeTitle: 'Used our product?',
-        standeeText: 'Tell others what you honestly think, on NaiView.',
-        scan: `Scan to review on NaiView · ${l.companyName} sees your review only after it’s published`,
-        footer: `How was your experience? Review us on NaiView: ${short}`,
-      };
+/** The words on each design. Every one asks for an honest review and nothing else. */
+function words(l: ListingRow, short: string) {
+  return {
+    insertTitle: `Used ${l.name}?`,
+    insertText: 'Tell other buyers what you think. Honest reviews only.',
+    standeeTitle: 'Used our product?',
+    standeeText: 'Tell others what you honestly think, on NaiView.',
+    scan: `Scan to review on NaiView · ${l.companyName} sees your review only after it’s published`,
+    footer: `How was your experience? Review us on NaiView: ${short}`,
+  };
 }
 
-function Insert(props: { l: ListingRow; lang: PrintLang; short: string; qr: string }) {
-  const w = words(props.l, props.lang, props.short);
+function Insert(props: { l: ListingRow; short: string; qr: string }) {
+  const w = words(props.l, props.short);
   return (
-    <div class="print-insert" lang={props.lang}>
+    <div class="print-insert">
       <div class="stack stack-xs">
         <strong class="print-title">{w.insertTitle}</strong>
         <span class="small">{w.insertText}</span>
@@ -41,10 +32,10 @@ function Insert(props: { l: ListingRow; lang: PrintLang; short: string; qr: stri
   );
 }
 
-function Standee(props: { l: ListingRow; lang: PrintLang; short: string; qr: string }) {
-  const w = words(props.l, props.lang, props.short);
+function Standee(props: { l: ListingRow; short: string; qr: string }) {
+  const w = words(props.l, props.short);
   return (
-    <div class="print-standee" lang={props.lang}>
+    <div class="print-standee">
       <strong class="print-title">{w.standeeTitle}</strong>
       <span>{w.standeeText}</span>
       <span class="print-qr">{raw(props.qr)}</span>
@@ -61,27 +52,16 @@ const RULES = [
   'Print the link as it is: it opens the review form for this product',
 ];
 
-export function PrintKitPage(props: { listing: ListingRow; lang: PrintLang; short: string; qr: string; wording: string | null; problems: string[] }) {
-  const { listing: l, lang, short, qr } = props;
+export function PrintKitPage(props: { listing: ListingRow; short: string; qr: string; wording: string | null; problems: string[] }) {
+  const { listing: l, short, qr } = props;
   const base = `/business/listings/${l.slug}`;
-  const q = lang === 'hi' ? '?lang=hi' : '';
-  const w = words(l, lang, short);
+  const w = words(l, short);
   return (
     <div class="wrap">
       <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: base }, { name: 'Invite customers', href: `${base}/invites` }, { name: 'Print kit' }]} />
-      <div class="row row-between">
-        <div class="stack stack-sm">
-          <h1 class="h1">Print kit</h1>
-          <p class="sub">Ready designs for packaging, counters and invoices. Each one opens {l.name}’s review form on NaiView.</p>
-        </div>
-        <nav class="seg" aria-label="Language">
-          <a href={`${base}/print`} aria-current={lang === 'en' ? 'page' : undefined}>
-            English
-          </a>
-          <a href={`${base}/print?lang=hi`} aria-current={lang === 'hi' ? 'page' : undefined} lang="hi">
-            हिन्दी
-          </a>
-        </nav>
+      <div class="stack stack-sm">
+        <h1 class="h1">Print kit</h1>
+        <p class="sub">Ready designs for packaging, counters and invoices. Each one opens {l.name}’s review form on NaiView.</p>
       </div>
       <Card label="Your review link">
         <h2 class="h2">Your review link</h2>
@@ -99,9 +79,9 @@ export function PrintKitPage(props: { listing: ListingRow; lang: PrintLang; shor
             <h2 class="h3">Packaging insert</h2>
             <span class="small">9 × 5 cm, 10 to an A4 sheet</span>
           </div>
-          <Insert l={l} lang={lang} short={short} qr={qr} />
+          <Insert l={l} short={short} qr={qr} />
           <div class="row">
-            <LinkButton href={`${base}/print/insert${q}`} icon="file">
+            <LinkButton href={`${base}/print/insert`} icon="file">
               Print inserts
             </LinkButton>
           </div>
@@ -111,9 +91,9 @@ export function PrintKitPage(props: { listing: ListingRow; lang: PrintLang; shor
             <h2 class="h3">Counter standee</h2>
             <span class="small">A5</span>
           </div>
-          <Standee l={l} lang={lang} short={short} qr={qr} />
+          <Standee l={l} short={short} qr={qr} />
           <div class="row">
-            <LinkButton href={`${base}/print/standee${q}`} icon="file">
+            <LinkButton href={`${base}/print/standee`} icon="file">
               Print standee
             </LinkButton>
           </div>
@@ -127,7 +107,7 @@ export function PrintKitPage(props: { listing: ListingRow; lang: PrintLang; shor
             <label for="f-footer">
               Copy it into your invoice template
             </label>
-            <textarea id="f-footer" class="input" readonly rows={3} lang={lang}>
+            <textarea id="f-footer" class="input" readonly rows={3}>
               {w.footer}
             </textarea>
           </div>
@@ -138,7 +118,6 @@ export function PrintKitPage(props: { listing: ListingRow; lang: PrintLang; shor
           <Card label="Check your own wording" id="wording">
             <h2 class="h2">Check your own wording</h2>
             <form method="get" action={`${base}/print#wording`} class="stack" novalidate>
-              {lang === 'hi' ? <input type="hidden" name="lang" value="hi" /> : null}
               <TextField id="copy" label="The line you want to print" hint={`Up to ${PRINT.wordingMax} characters.`} value={props.wording ?? ''} maxlength={300} />
               <div>
                 <Button kind="secondary">Check wording</Button>
@@ -178,9 +157,9 @@ export function PrintKitPage(props: { listing: ListingRow; lang: PrintLang; shor
 }
 
 /** The page that prints: only the sheet shows on paper. */
-export function PrintSheetPage(props: { listing: ListingRow; design: Design; lang: PrintLang; short: string; qr: string }) {
-  const { listing: l, design, lang, short, qr } = props;
-  const back = `/business/listings/${l.slug}/print${lang === 'hi' ? '?lang=hi' : ''}`;
+export function PrintSheetPage(props: { listing: ListingRow; design: Design; short: string; qr: string }) {
+  const { listing: l, design, short, qr } = props;
+  const back = `/business/listings/${l.slug}/print`;
   return (
     <div class="wrap">
       <div class="no-print stack stack-sm">
@@ -198,12 +177,12 @@ export function PrintSheetPage(props: { listing: ListingRow; design: Design; lan
       {design === 'insert' ? (
         <div class="print-sheet print-sheet-inserts">
           {Array.from({ length: 10 }, () => (
-            <Insert l={l} lang={lang} short={short} qr={qr} />
+            <Insert l={l} short={short} qr={qr} />
           ))}
         </div>
       ) : (
         <div class="print-sheet">
-          <Standee l={l} lang={lang} short={short} qr={qr} />
+          <Standee l={l} short={short} qr={qr} />
         </div>
       )}
     </div>
