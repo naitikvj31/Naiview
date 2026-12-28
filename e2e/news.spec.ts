@@ -30,7 +30,7 @@ test('a trust lead writes the newsletter and previews it, and an admin approves 
   const phone = info.project.name === 'phone';
   const month = thisMonth();
   const w = watch(page);
-  await joinDesk(page, 'Rohan Mehta', 'rohan@naiview.com', '/');
+  await joinDesk(page, 'Harshad Mehta', 'harshad@naiview.com', '/');
   await open(page, phone, 'Newsletter');
   await expect(page.getByText('No issues yet.')).toBeVisible();
   await checkPage(page);
@@ -58,7 +58,7 @@ test('a trust lead writes the newsletter and previews it, and an admin approves 
 
   const admin = await (await browser.newContext({ viewport: page.viewportSize(), isMobile: phone })).newPage();
   const a = watch(admin);
-  await joinDesk(admin, 'Sunita Rao', 'sunita@naiview.com', '/approvals');
+  await joinDesk(admin, 'Smita Rao', 'smita@naiview.com', '/approvals');
   await expect(admin.getByText(`NaiView in ${month.label}`)).toBeVisible();
   await admin.getByRole('link', { name: /^Open NL-/ }).first().click();
   await expect(admin.getByRole('heading', { level: 1 })).toHaveText('Newsletter');

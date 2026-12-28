@@ -60,8 +60,8 @@ const STAFF = [
   ['omkar', 'Omkar Desai', 'trust_lead'],
   ['tejas', 'Tejas Kale', 'trust_lead'],
   ['uma', 'Uma Rao', 'admin'],
-  ['rohan', 'Rohan Mehta', 'trust_lead'],
-  ['sunita', 'Sunita Rao', 'admin'],
+  ['harshad', 'Harshad Mehta', 'trust_lead'],
+  ['smita', 'Smita Rao', 'admin'],
   ['divya', 'Divya Nair', 'admin'],
   ['manav', 'Manav Shetty', 'trust_lead'],
 ] as const;
