@@ -212,7 +212,7 @@ export function pageRoutes() {
           <li>Helpful votes: until you take them back or delete your account. The network and device of a vote: 30 days after you last changed it.</li>
           <li>Reviewer badges: while their rule holds, until you delete your account.</li>
           <li>The known-browser and time zone cookies: one year in your browser.</li>
-          <li>The time zone on your account: until it changes or you delete your account.</li>
+          <li>The time zone and email language on your account: until they change or you delete your account.</li>
           <li>Your shortlist and notes: until you remove them or delete your account.</li>
           <li>Fixes you suggest: kept for the listing’s history, but no longer linked to you once you delete your account.</li>
           <li>A request to a business: your details until you withdraw it, delete your account, or a year passes. The business keeps that a request came, and what it did with it. What it copied into its own tools is up to the business.</li>

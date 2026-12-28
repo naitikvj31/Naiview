@@ -1,10 +1,11 @@
 /** Screens U01 (sign in, code, new account) and U02 (account). */
 import type { Child } from 'hono/jsx';
+import type { Lang } from '../../platform/deps';
 import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
 import { formatDate, formatMoment, num, plural } from '../../platform/text';
 import {
-  Alert, Button, Card, Checkbox, Chip, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, PasskeyButton, Segmented, TextArea, TextField,
+  Alert, Button, Card, Checkbox, Chip, CsrfField, ErrorSummary, errFor, type HumanAsk, HumanCheck, Icon, type IconName, KeyValue, LinkButton, Logo, PasskeyButton, RadioList, Segmented, TextArea, TextField,
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
 import type { LockState } from './appeals';
@@ -15,6 +16,11 @@ import type { NoteKind, NoteRow } from './notes';
 import type { PasskeyView } from './passkeys';
 import type { SignInList } from './sign-in-history';
 import type { TwoStepView } from './two-step';
+
+const EMAIL_LANGUAGES: [Lang, string][] = [
+  ['en', 'English'],
+  ['hi', 'हिन्दी (Hindi)'],
+];
 
 export function AuthShell(props: { children: Child }) {
   return (
@@ -301,7 +307,7 @@ export function AccountPage(props: {
   viewer: Viewer;
   sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null; signInMethod: SignInMethod | null }[];
   /** `business` decides whether the new review box shows, and how it starts when the person hasn't chosen. */
-  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; news: boolean; business: BusinessRole };
+  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; news: boolean; business: BusinessRole; /** Null while Hindi is off: then there is nothing to choose. */ language: Lang | null };
   /** The name the public profile shows. */
   profileName: string;
   passwordSetAt: Date | null;
@@ -473,6 +479,7 @@ export function AccountPage(props: {
               <Checkbox id="drafts" checked={props.emails.drafts} label="Remind me once about a review I saved as a draft" />
               <Checkbox id="answers" checked={props.emails.answers} label="Email me when my question gets an answer, or my answer helps someone" />
               <Checkbox id="news" checked={props.emails.news} label="Email me NaiView news: a monthly newsletter and our transparency report every six months" />
+              {props.emails.language ? <RadioList id="language" legend="Language of your emails" options={EMAIL_LANGUAGES} value={props.emails.language} /> : null}
               {props.emails.business ? (
                 <>
                   <Checkbox id="reviews" checked={props.emails.reviews ?? props.emails.business === 'lead'} label="Email me about each new review of my business’s products" />

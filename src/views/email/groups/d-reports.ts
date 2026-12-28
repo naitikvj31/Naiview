@@ -21,7 +21,7 @@ const D01 = define({
 
 const D02 = define({
   ...row('D02', 'Report decided: we acted', 'Desk', 'Reporter', 'The report is upheld'),
-  sample: { firstName: 'Kavya', product: 'Pipewise CRM', reportId: 'T-5R7N2A', action: 'Removed the review and added a public note saying why' },
+  sample: { firstName: 'Kavya', product: 'Pipewise CRM', reportId: 'T-5R7N2A', action: 'Removed the review. A public note on the page says why.' },
   build: (v) => ({
     stream: 'trust',
     subject: `Report ${v.reportId}: we’ve taken action`,

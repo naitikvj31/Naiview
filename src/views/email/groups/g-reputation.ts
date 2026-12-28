@@ -10,7 +10,7 @@ const G01 = define({
     stars: 4,
     title: 'Quick GST filing, clunky Excel export',
     excerpt: 'We moved our 12-person finance team to LedgerLeaf in March. GST returns take half the time now. Exporting reports to Excel still needs manual clean-up.',
-    by: 'Aarav S. · Finance lead · 11–50 employees · Verified · invoice',
+    by: 'Aarav S. · Manager · 11–50 people · Proof of use · invoice',
     replyPath: '/business/listings/ledgerleaf/reviews/R-8F2K/reply',
     stopPath: '/emails/stop/sample-token',
   },
@@ -192,7 +192,7 @@ const G09 = define({
 
 const G10 = define({
   ...row('G10', 'You won an award', 'Now', 'Owner', 'A season’s winners are approved; under embargo until the announcement'),
-  sample: { ...OWNER, award: 'Best Accounting Software for Small Teams 2027', basis: '212 reviews in 2026', announce: '15 Jan 2027, 10:00 am IST', kitPath: '/business/listings/ledgerleaf/awards' },
+  sample: { ...OWNER, award: 'Best Accounting Software for Small Teams 2027', basis: '212 verified reviews', announce: '15 Jan 2027, 10:00 am IST', kitPath: '/business/listings/ledgerleaf/awards' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `${v.product} won a NaiView award`,
