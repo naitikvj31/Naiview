@@ -4,7 +4,7 @@ import { num, plural } from '../../platform/text';
 import { Alert, Bar, Button, Card, Chip, CsrfField, errFor, ErrorSummary, Icon, Segmented, SelectField, Stars, Stat, TextArea } from '../../views/ui';
 import type { NeedRow } from '../catalog';
 import {
-  DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, FIX_REASONS, FREQUENCY, type HeldEdit, type HeldReview, labelOf, PARTS, type QueueCounts,
+  DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, extraAnswerText, FIX_REASONS, FREQUENCY, type HeldEdit, type HeldReview, labelOf, PARTS, type QueueCounts,
   PART_DOWN, type QueueItem, REJECT_REASONS, reviewRef, STARS_AFTER_REPLY_DAYS,
 } from '../reviews';
 import { REASON_TEXT } from '../trust';
@@ -196,6 +196,7 @@ export function DecidePage(props: {
     ['Parts', PARTS.map(([k, label]) => `${label} ${r.parts[k] || 'not used'}`).join(', ')],
     ['Liked', thumbs(true)],
     ['Didn’t like', thumbs(false)],
+    ['Extra questions', r.extraAnswers.map((a) => `${a.text}: ${extraAnswerText(a)}`).join(', ')],
   ];
   const askAppealFirst = appeal ? held.decisions.find((d) => d.id === appeal.decisionId) : undefined;
   return (

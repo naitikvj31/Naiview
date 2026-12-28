@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { biggestDrop, change, type Fact, incentiveCheck, insightsCsv, summarize } from '../../src/modules/insights/domain';
 
 const at = new Date('2026-12-10T00:00:00Z');
-const fact = (o: Partial<Fact> = {}): Fact => ({ rating: 4, parts: { support: 4, setup: 0 }, needAnswers: {}, featureThumbs: {}, recommendScore: 9, source: 'organic', companySizeBand: '11_50', publishedAt: at, ...o });
+const fact = (o: Partial<Fact> = {}): Fact => ({ rating: 4, parts: { support: 4, setup: 0 }, needAnswers: {}, featureThumbs: {}, extraAnswers: [], recommendScore: 9, source: 'organic', companySizeBand: '11_50', publishedAt: at, ...o });
 const PARTS: [string, string][] = [['support', 'Support'], ['setup', 'Getting started']];
 const SOURCES: [string, string][] = [['organic', 'Organic'], ['incentivized', 'Incentivized']];
 const SIZES: [string, string][] = [['11_50', '11–50 people'], ['1_10', '1–10 people']];

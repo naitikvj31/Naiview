@@ -2,7 +2,7 @@
 import { formatDate, num } from '../../platform/text';
 import { Alert, Bar, Card, Chip, Crumbs, Icon, LinkButton } from '../../views/ui';
 import type { ListingRow } from '../catalog';
-import { biggestDrop, change, type Group, MIN_GROUP, type NeedGroup, pct, PERIODS, type PeriodKey, STEPS, type ThumbGroup } from './domain';
+import { biggestDrop, change, type ExtraGroup, type Group, MIN_GROUP, type NeedGroup, pct, PERIODS, type PeriodKey, STEPS, type ThumbGroup } from './domain';
 import type { Insights } from './service';
 
 const HIDDEN = `Under ${MIN_GROUP}`;
@@ -118,6 +118,38 @@ function Features(props: { features: ThumbGroup[] }) {
   );
 }
 
+function Extras(props: { extras: ExtraGroup[] }) {
+  if (!props.extras.length) return null;
+  return (
+    <Card label="Extra questions">
+      <div class="stack stack-xs">
+        <h2 class="h2">Extra questions</h2>
+        <p class="small">Optional questions NaiView asks in your category. Only your team sees these totals; they aren’t on your product page or in your rating.</p>
+      </div>
+      <div>
+        {props.extras.map((g) => (
+          <div class="part-row">
+            <span class="label">
+              {g.label} {g.asked ? null : <Chip tone="neutral">No longer asked</Chip>}
+            </span>
+            {g.value === null ? (
+              <span class="small">{HIDDEN} answers</span>
+            ) : g.kind === 'stars' ? (
+              <strong>
+                {g.value.toFixed(1)} of 5 · {num(g.count!)} answers
+              </strong>
+            ) : (
+              <strong class={`works ${g.value >= 0.8 ? 'works-ok' : g.value < 0.5 ? 'works-bad' : ''}`}>
+                {pct(g.value)} liked it · {num(g.count!)} answers
+              </strong>
+            )}
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function Sources(props: { i: Insights }) {
   const { sources } = props.i.now;
   const inc = props.i.incentive;
@@ -169,7 +201,7 @@ function Uses(props: { csv: string }) {
     'Only published reviews. Nothing about a review shows here before it is published',
     'Never who gave which stars: you see totals, and groups of 5 or more',
     'Opened comes from the link itself, not from tracking the customer anywhere else',
-    'The CSV has stars, parts, thumbs, dates and labels. No names, emails or phone numbers',
+    'The CSV has stars, parts, thumbs, extra questions, dates and labels. No names, emails or phone numbers',
   ];
   return (
     <Card label="What these numbers use">
@@ -238,6 +270,7 @@ export function InsightsPage(props: { listing: ListingRow; i: Insights; csv: str
           <Parts parts={n.parts} />
           <Needs needs={n.needs} />
           <Features features={n.features} />
+          <Extras extras={n.extras} />
         </div>
         <div class="side">
           <Sources i={i} />

@@ -25,10 +25,34 @@ export interface Fact {
   needAnswers: Record<string, boolean>;
   /** By feature: true is thumbs up. */
   featureThumbs: Record<string, boolean>;
+  /** Answers to the question bank's extra questions. */
+  extraAnswers: ExtraAnswer[];
   recommendScore: number;
   source: string;
   companySizeBand: string | null;
   publishedAt: Date;
+}
+
+interface ExtraAnswer extends ExtraAsked {
+  /** Stars: 1 to 5. Thumbs: 1 is up, 0 is down. */
+  value: number;
+}
+
+export interface ExtraAsked {
+  id: string;
+  text: string;
+  kind: 'stars' | 'thumbs';
+}
+
+/** One extra question: its average stars, or the share of thumbs up. */
+export interface ExtraGroup {
+  label: string;
+  kind: ExtraAsked['kind'];
+  /** Asked on the form today. */
+  asked: boolean;
+  /** Null when under MIN_GROUP answers. */
+  count: number | null;
+  value: number | null;
 }
 
 export interface Group {
@@ -60,6 +84,7 @@ export interface Summary {
   needs: NeedGroup[];
   /** The product's features: the share of thumbs up. */
   features: ThumbGroup[];
+  extras: ExtraGroup[];
 }
 
 export interface ThumbGroup {
@@ -87,13 +112,28 @@ function group(key: string, label: string, values: number[]): Group {
   return { key, label, count: values.length, avg: round1(values.reduce((a, b) => a + b, 0) / values.length) };
 }
 
+/** Today's questions first, then closed ones with answers in the period, each wording on its own. */
+function extraGroups(facts: Fact[], asked: readonly ExtraAsked[]): ExtraGroup[] {
+  const all = new Map<string, { q: ExtraAsked; asked: boolean; values: number[] }>(asked.map((q) => [q.id, { q, asked: true, values: [] }]));
+  for (const a of facts.flatMap((f) => f.extraAnswers)) {
+    const line = all.get(a.id) ?? { q: a, asked: false, values: [] };
+    line.values.push(a.value);
+    all.set(a.id, line);
+  }
+  return [...all.values()].map(({ q, asked: now, values }) => {
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    const big = values.length >= MIN_GROUP;
+    return { label: q.text, kind: q.kind, asked: now, count: big ? values.length : null, value: big ? (q.kind === 'stars' ? round1(mean) : mean) : null };
+  });
+}
+
 export interface Need {
   id: string;
   name: string;
   promised: boolean;
 }
 
-export function summarize(facts: Fact[], parts: [string, string][], sources: [string, string][], sizes: [string, string][], needs: Need[] = [], features: readonly string[] = []): Summary {
+export function summarize(facts: Fact[], parts: [string, string][], sources: [string, string][], sizes: [string, string][], needs: Need[] = [], features: readonly string[] = [], extras: readonly ExtraAsked[] = []): Summary {
   const big = facts.length >= MIN_GROUP;
   return {
     count: facts.length,
@@ -116,6 +156,7 @@ export function summarize(facts: Fact[], parts: [string, string][], sources: [st
       const big = thumbs.length >= MIN_GROUP;
       return { label: name, count: big ? thumbs.length : null, liked: big ? thumbs.filter(Boolean).length / thumbs.length : null };
     }),
+    extras: extraGroups(facts, extras),
   };
 }
 
@@ -196,7 +237,7 @@ export function byMonth(facts: Fact[]): Group[] {
   return [...months].map(([k, ratings]) => group(k, k, ratings));
 }
 
-/** Totals only: stars, part ratings, needs, feature thumbs, sources, sizes, months and link counts. Never a name, email or phone number. */
+/** Totals only: stars, part ratings, needs, feature thumbs, extra questions, sources, sizes, months and link counts. Never a name, email or phone number. */
 export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to: Date; summary: Summary; months: Group[]; funnel: Funnel }): string {
   const s = o.summary;
   const hidden = 'Under 5';
@@ -214,6 +255,7 @@ export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to
   groups('Month', o.months);
   s.needs.forEach((g) => rows.push(['Does it do the job', g.label, g.count ?? hidden, g.works === null ? '' : `${pct(g.works)} say it works`]));
   s.features.forEach((g) => rows.push(['Feature', g.label, g.count ?? hidden, g.liked === null ? '' : `${pct(g.liked)} liked it`]));
+  s.extras.forEach((g) => rows.push(['Extra question', g.asked ? g.label : `${g.label} (no longer asked)`, g.count ?? hidden, g.value === null ? '' : g.kind === 'stars' ? g.value : `${pct(g.value)} liked it`]));
   for (const [k, label] of STEPS) rows.push(['One-time links', label, o.funnel[k], '']);
   return toCsv(rows);
 }

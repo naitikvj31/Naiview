@@ -5,6 +5,7 @@ import { awardDraftWaiting } from '../discovery';
 import { BAN_REASONS, bansWaiting } from '../identity';
 import { issuesWaiting, issueWhat } from '../news';
 import { noticesWaiting, noticeWhat } from '../notices';
+import { changesWaiting, changeWhat } from '../reviews';
 import { decisionName, legalRef, legalWaiting } from '../safety';
 import { listingsByIds } from '../catalog';
 import { namesOf, type StaffRole } from '../staff';
@@ -28,8 +29,8 @@ const ringWhat = (g: { lockAccounts: boolean; takeDown: boolean; pauseFor: strin
 };
 
 async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting[]> {
-  const [draft, legal, rings, sanctions, notices, bans, news] = await Promise.all([
-    awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db), sanctionsWaiting(deps.db), noticesWaiting(deps.db), bansWaiting(deps.db), issuesWaiting(deps.db),
+  const [draft, legal, rings, sanctions, notices, bans, news, questions] = await Promise.all([
+    awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db), sanctionsWaiting(deps.db), noticesWaiting(deps.db), bansWaiting(deps.db), issuesWaiting(deps.db), changesWaiting(deps.db),
   ]);
   const items: Waiting[] = legal.map((l) => ({
     ref: legalRef(l.number),
@@ -54,6 +55,7 @@ async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting
     const letter = i.kind === 'newsletter';
     items.push({ ref: i.ref, kind: letter ? 'Newsletter' : 'Transparency report', what: issueWhat(i), by: i.by, at: i.at, href: `${letter ? '/newsletter' : '/transparency-reports'}#${i.ref}` });
   }
+  for (const q of questions) items.push({ ref: q.ref, kind: 'Review question', what: changeWhat(q), by: q.askedBy, at: q.askedAt, href: `/question-bank#${q.ref}` });
   return items.filter((a) => !a.only || a.only.includes(role));
 }
 

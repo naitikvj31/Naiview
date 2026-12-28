@@ -156,6 +156,7 @@ export function pageRoutes() {
           <li>If you add a passkey: its public key, the browser and device it was made on, and when it was added and last used. Your fingerprint, face and screen lock stay on your device; we never see them.</li>
           <li>If you turn on two-step sign-in: the authenticator app’s secret, stored encrypted, and your backup codes, stored only as secure hashes. Both go when you turn it off.</li>
           <li>What you write in reviews, and the details you choose to show (name, role, company size).</li>
+          <li>Any extra questions you answer on the review form. Only you and our moderators see your answers; the business sees totals, once 5 people have answered.</li>
           <li>Earlier versions of a review you edit. Only you and our moderators see them.</li>
           <li>If the review form stops you because you’ve used a product for under a month: which product, and when, so we can email you once 30 days later. It goes when that email does, or when you write the review.</li>
           <li>If you name a nominee: their name and email, until you remove them or they say no. If they ask us to act, what they send as proof, until we answer. Nominees ask from <a href="/account/privacy/act-as-nominee">this page</a>.</li>

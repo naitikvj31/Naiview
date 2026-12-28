@@ -67,6 +67,7 @@ function contentOf(viewer: Viewer, review: ValidReview) {
     parts: review.parts,
     needAnswers: review.needAnswers,
     featureThumbs: review.featureThumbs,
+    extraAnswers: review.extraAnswers,
     recommendScore: review.recommend,
     title: review.title,
     likesText: review.likes,

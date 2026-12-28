@@ -2,6 +2,7 @@
 import type { FieldError } from '../../platform/forms';
 import { charCount, containsContactDetails, hostBelongsTo, mostlyCapitals, num, tidyText } from '../../platform/text';
 import { addWorkingDays } from '../../platform/zone';
+import { type ExtraAnswer, extraAnswersOf, type ExtraQuestion } from './question-rules';
 import type { DecisionAction, EditReason, PartRatings, ProofAnswer, ProofType, ReportReason, ReviewerBadge, ReviewWords } from './tables';
 
 export type Opt = [value: string, label: string];
@@ -177,6 +178,8 @@ export interface ReviewForm {
   parts: Record<string, string>;
   /** By the feature's words. */
   features: Record<string, string>;
+  /** The question bank's extra questions, by question id. */
+  extras: Record<string, string>;
   recommend: string;
   title: string;
   likes: string;
@@ -189,7 +192,7 @@ export interface ReviewForm {
 
 export const EMPTY_FORM: ReviewForm = {
   relationship: '', role: '', frequency: '', duration: '', companySize: '', industry: '', needs: {}, rating: '',
-  parts: {}, features: {}, recommend: '', title: '', likes: '', dislikes: '', problem: '', outsideReward: '',
+  parts: {}, features: {}, extras: {}, recommend: '', title: '', likes: '', dislikes: '', problem: '', outsideReward: '',
   display: '', honest: false,
 };
 
@@ -204,6 +207,7 @@ export interface ValidReview {
   rating: number;
   parts: PartRatings;
   featureThumbs: Record<string, boolean>;
+  extraAnswers: ExtraAnswer[];
   recommend: number;
   title: string;
   likes: string;
@@ -240,6 +244,8 @@ export function validateReview(
   features: readonly string[] = [],
   /** Parts down after a copyright notice: they hold the note, so the text rules don't apply. */
   down: readonly ReviewPart[] = [],
+  /** The question bank's questions on this form. All optional; an answer to any other is ignored. */
+  extras: readonly ExtraQuestion[] = [],
 ): { ok: true; value: ValidReview } | { ok: false; errors: StepError[] } {
   const errors: StepError[] = [];
   const P = names.product;
@@ -326,6 +332,7 @@ export function validateReview(
       rating,
       parts,
       featureThumbs,
+      extraAnswers: extraAnswersOf(extras, f.extras),
       recommend,
       title,
       likes,

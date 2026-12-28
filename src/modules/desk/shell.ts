@@ -80,6 +80,9 @@ export const POLICY_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
 /** Who writes the newsletter and starts a transparency report (M01, M03). A second one of them approves. */
 export const NEWS_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
 
+/** Who asks for a change to the review form's extra questions (K11). A second one of them approves. */
+export const QUESTION_BANK: readonly StaffRole[] = ['trust_lead', 'admin'];
+
 /** Who posts problems and planned maintenance on the public status page (Q03). */
 export const STATUS_POSTERS: readonly StaffRole[] = ['admin', 'trust_lead'];
 
@@ -106,6 +109,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Log and decide legal requests, and approve another person’s decision', LEGAL_DESK],
   ['Announce a change to the terms, privacy notice or subprocessors, and approve another person’s', POLICY_DESK],
   ['Write the newsletter or start a transparency report, and approve another person’s', NEWS_DESK],
+  ['Ask to change the review form’s extra questions, and approve another person’s change', QUESTION_BANK],
   ['Post problems and maintenance on the status page', STATUS_POSTERS],
   ['See review sources and the watch list', SOURCE_VIEW],
   ['Read the SEO console', SEO],
@@ -182,6 +186,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
         { label: 'Listings', href: '/listings', icon: 'shop' },
         { label: 'Categories', href: '/categories', icon: 'list' },
         { label: 'Needs', href: '/needs', icon: 'grid' },
+        ...(QUESTION_BANK.includes(role) ? [{ label: 'Question bank', href: '/question-bank', icon: 'chat' as const }] : []),
         { label: 'Listing fixes', href: '/listing-fixes', icon: 'check', count: fixes },
         { label: 'Listing changes', href: '/listing-changes', icon: 'list', count: changes },
         ...(maps ? [{ label: 'Trust Map questions', href: '/map-questions', icon: 'chart' as const, count: maps.open }] : []),
