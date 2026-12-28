@@ -19,6 +19,7 @@ export const CSV_LINK_HOURS = 24;
 const DAY = 86_400_000;
 
 export interface Fact {
+  id: string;
   rating: number;
   parts: Record<string, number>;
   /** By need id: true when it does the job. Needs the reviewer never had are left out. */
@@ -237,8 +238,49 @@ export function byMonth(facts: Fact[]): Group[] {
   return [...months].map(([k, ratings]) => group(k, k, ratings));
 }
 
+/** How many months the source chart shows, this one included. */
+const SOURCE_MONTHS = 6;
+
+export interface SourceMonth {
+  /** The first day of the month, UTC. */
+  from: Date;
+  /** Reviews by source. Null when under MIN_GROUP; a source with none is left out. */
+  sources: { key: string; label: string; count: number | null }[];
+}
+
+export const sourceMonthsFrom = (now: Date): Date => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (SOURCE_MONTHS - 1), 1));
+
+/** The last six months, oldest first, quiet ones too. */
+export function sourcesByMonth(facts: Fact[], sources: [string, string][], now: Date): SourceMonth[] {
+  const first = sourceMonthsFrom(now);
+  return Array.from({ length: SOURCE_MONTHS }, (_, i) => {
+    const from = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + i, 1));
+    const until = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + i + 1, 1));
+    const mine = facts.filter((f) => f.publishedAt >= from && f.publishedAt < until);
+    return {
+      from,
+      sources: sources.flatMap(([key, label]) => {
+        const n = mine.filter((f) => f.source === key).length;
+        return n ? [{ key, label, count: n >= MIN_GROUP ? n : null }] : [];
+      }),
+    };
+  });
+}
+
+/**
+ * Invited reviews by how the customer was asked. Null unless every way that was used has MIN_GROUP: the invited total is
+ * on the page too, so one small group could be worked out from the other.
+ */
+export function invitedBy(facts: Fact[], ways: { emails: Set<string>; links: Set<string> }): Group[] | null {
+  const invited = facts.filter((f) => f.source === 'invited');
+  const of = (ids: Set<string>) => invited.filter((f) => ids.has(f.id)).map((f) => f.rating);
+  const other = invited.filter((f) => !ways.emails.has(f.id) && !ways.links.has(f.id)).map((f) => f.rating);
+  const groups = ([['emails', 'Invite emails', of(ways.emails)], ['links', 'Review links and QR codes', of(ways.links)], ['other', 'Another way', other]] as const).filter(([, , v]) => v.length);
+  return groups.length && groups.every(([, , v]) => v.length >= MIN_GROUP) ? groups.map(([k, label, v]) => group(k, label, v)) : null;
+}
+
 /** Totals only: stars, part ratings, needs, feature thumbs, extra questions, sources, sizes, months and link counts. Never a name, email or phone number. */
-export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to: Date; summary: Summary; months: Group[]; funnel: Funnel }): string {
+export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to: Date; summary: Summary; months: Group[]; sourceMonths: SourceMonth[]; invited: Group[] | null; funnel: Funnel }): string {
   const s = o.summary;
   const hidden = 'Under 5';
   const rows: (string | number)[][] = [
@@ -253,6 +295,8 @@ export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to
   groups('Source', s.sources);
   groups('Company size', s.sizes);
   groups('Month', o.months);
+  groups('Invited by', o.invited ?? []);
+  for (const m of o.sourceMonths) for (const g of m.sources) rows.push([`Source in ${m.from.toISOString().slice(0, 7)}`, g.label, g.count ?? hidden, '']);
   s.needs.forEach((g) => rows.push(['Does it do the job', g.label, g.count ?? hidden, g.works === null ? '' : `${pct(g.works)} say it works`]));
   s.features.forEach((g) => rows.push(['Feature', g.label, g.count ?? hidden, g.liked === null ? '' : `${pct(g.liked)} liked it`]));
   s.extras.forEach((g) => rows.push(['Extra question', g.asked ? g.label : `${g.label} (no longer asked)`, g.count ?? hidden, g.value === null ? '' : g.kind === 'stars' ? g.value : `${pct(g.value)} liked it`]));

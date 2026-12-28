@@ -15,7 +15,7 @@ import { checkMessage, type Customer, daytimeIn, fillMessage, INVITE, type Messa
 import { inviteStop, pauseHandlers } from './pauses';
 import { monthUse, noteUsage, sweepUsageNotices, usageHandlers } from './usage';
 import { attachReview, endShareLinks, shareById, shareHandlers } from './share-service';
-import { inviteBatches, inviteMessages, invitePauses, inviteSends, inviteStops, type LinkStatus, reviewLinks } from './tables';
+import { inviteBatches, inviteMessages, invitePauses, inviteSends, inviteStops, type LinkStatus, reviewLinks, shareLinkReviews } from './tables';
 
 const DAY = 86_400_000;
 export type LinkRow = typeof reviewLinks.$inferSelect;
@@ -416,6 +416,16 @@ export async function linkFunnel(db: Db, listingId: string, from: Date, until?: 
     used: used.length,
     published: await countLive(db, used.flatMap((r) => (r.reviewId ? [r.reviewId] : []))),
   };
+}
+
+/** Which of these reviews came from a one-time invite, and which from a review link or QR code. */
+export async function invitedWays(db: Db, reviewIds: string[]): Promise<{ emails: Set<string>; links: Set<string> }> {
+  if (!reviewIds.length) return { emails: new Set(), links: new Set() };
+  const [emails, links] = await Promise.all([
+    db.select({ id: reviewLinks.usedReviewId }).from(reviewLinks).where(inArray(reviewLinks.usedReviewId, reviewIds)),
+    db.select({ id: shareLinkReviews.reviewId }).from(shareLinkReviews).where(inArray(shareLinkReviews.reviewId, reviewIds)),
+  ]);
+  return { emails: new Set(emails.flatMap((r) => (r.id ? [r.id] : []))), links: new Set(links.map((r) => r.id)) };
 }
 
 async function linkOfListing(db: Db, listingId: string, id: string): Promise<LinkRow | undefined> {

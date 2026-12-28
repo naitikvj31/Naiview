@@ -2,7 +2,7 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listings } from '../../src/modules/catalog/tables';
-import { reviewLinks } from '../../src/modules/invites/tables';
+import { reviewLinks, shareLinkReviews } from '../../src/modules/invites/tables';
 import { users } from '../../src/modules/identity/tables';
 import { reviews } from '../../src/modules/reviews/tables';
 import { vendorMembers } from '../../src/modules/vendors/tables';
@@ -28,7 +28,7 @@ const html = async (path = PAGE) => (await owner.get(path)).text();
 const csvHref = (page: string) => /href="([^"]*insights\.csv[^"]*)"/.exec(page)![1]!.replace(/&amp;/g, '&');
 
 /** A copy of one of the listing's reviews, live from `daysAgo`, with its own author. */
-async function addReview(o: { band: string; rating: number; daysAgo: number; status?: 'published' | 'in_review' }) {
+async function addReview(o: { band: string; rating: number; daysAgo: number; status?: 'published' | 'in_review'; source?: string }) {
   const [base] = await env.deps.db.select().from(reviews).where(eq(reviews.listingId, listingId)).limit(1);
   const id = uuidv7();
   await env.deps.db.insert(reviews).values({
@@ -38,6 +38,7 @@ async function addReview(o: { band: string; rating: number; daysAgo: number; sta
     authorId: uuidv7(),
     status: o.status ?? 'published',
     rating: o.rating,
+    source: o.source ?? base!.source,
     companySizeBand: o.band,
     publishedAt: o.status === 'in_review' ? null : new Date(env.clock.now.getTime() - o.daysAgo * DAY),
   });
@@ -128,6 +129,34 @@ describe('the link funnel', () => {
     const csv = await (await owner.get(csvHref(page))).text();
     expect(csv).toContain('One-time links,Sent,3,\r\nOne-time links,Opened,2,\r\nOne-time links,Sent a review,1,\r\nOne-time links,Published,1,');
     expect(csv).not.toMatch(/@|\+91/);
+  });
+});
+
+describe('review sources (S13)', () => {
+  it('shows six months by source and how invited reviews were asked for', async () => {
+    await env.deps.db.update(reviews).set({ source: 'organic' }).where(eq(reviews.listingId, listingId));
+    const [link] = await env.deps.db.select().from(reviewLinks).where(eq(reviewLinks.listingId, listingId)).limit(1);
+    const add = (n: number) => Promise.all(Array.from({ length: n }, () => addReview({ band: '11_50', rating: 5, daysAgo: 0, source: 'invited' })));
+    const byEmail = await add(5);
+    const byLink = await add(4);
+    for (const id of byEmail) await env.deps.db.insert(reviewLinks).values({ ...link!, id: uuidv7(), codeHash: id, prevCodeHash: null, emailHash: null, status: 'used', usedAt: env.clock.now, usedReviewId: id });
+    const viaShare = (reviewId: string) => env.deps.db.insert(shareLinkReviews).values({ reviewId, linkId: uuidv7(), at: env.clock.now });
+    for (const id of byLink) await viaShare(id);
+
+    // Four through links: showing five by email would give the four away.
+    let page = await html();
+    expect(page).toContain('New reviews by source');
+    expect(page).toMatch(/Invited 9/);
+    expect(page).not.toContain('How you invited them');
+
+    await viaShare((await add(1))[0]!);
+    page = await html();
+    expect(page).toMatch(/Invited 10/);
+    expect(page).toMatch(/Invite emails<\/span><span class="small">5 reviews · 5\.0 average/);
+    expect(page).toMatch(/Review links and QR codes<\/span><span class="small">5 reviews/);
+    const csv = await (await owner.get(csvHref(page))).text();
+    expect(csv).toContain('Invited by,Review links and QR codes,5,5');
+    expect(csv).toMatch(/Source in \d{4}-\d{2},Invited,10,/);
   });
 });
 

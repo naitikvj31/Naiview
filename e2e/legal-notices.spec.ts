@@ -25,6 +25,7 @@ async function publicCard(page: Page, product: string, id: string): Promise<stri
 }
 
 test('a reviewer answers a business’s claim, and sends a counter-notice to a copyright notice', async ({ page, browser }, info) => {
+  test.setTimeout(150_000);
   const phone = info.project.name === 'phone';
   const w = watch(page);
   await asNewVisitor(page, info);

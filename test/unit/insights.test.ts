@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { biggestDrop, change, type Fact, incentiveCheck, insightsCsv, summarize } from '../../src/modules/insights/domain';
+import { biggestDrop, change, type Fact, incentiveCheck, insightsCsv, invitedBy, sourcesByMonth, summarize } from '../../src/modules/insights/domain';
 
 const at = new Date('2026-12-10T00:00:00Z');
-const fact = (o: Partial<Fact> = {}): Fact => ({ rating: 4, parts: { support: 4, setup: 0 }, needAnswers: {}, featureThumbs: {}, extraAnswers: [], recommendScore: 9, source: 'organic', companySizeBand: '11_50', publishedAt: at, ...o });
+const fact = (o: Partial<Fact> = {}): Fact => ({ id: 'r', rating: 4, parts: { support: 4, setup: 0 }, needAnswers: {}, featureThumbs: {}, extraAnswers: [], recommendScore: 9, source: 'organic', companySizeBand: '11_50', publishedAt: at, ...o });
 const PARTS: [string, string][] = [['support', 'Support'], ['setup', 'Getting started']];
 const SOURCES: [string, string][] = [['organic', 'Organic'], ['incentivized', 'Incentivized']];
 const SIZES: [string, string][] = [['11_50', '11–50 people'], ['1_10', '1–10 people']];
@@ -56,6 +56,32 @@ describe('incentiveCheck', () => {
   });
 });
 
+describe('sourcesByMonth', () => {
+  it('counts the last six months by source, with no number for a source under 5', () => {
+    const many = (n: number, source: string, day: string) => Array.from({ length: n }, () => fact({ source, publishedAt: new Date(`${day}T12:00:00Z`) }));
+    const months = sourcesByMonth([...many(5, 'organic', '2026-12-01'), ...many(4, 'incentivized', '2026-12-09'), ...many(6, 'organic', '2026-07-01'), ...many(9, 'organic', '2026-06-30')], SOURCES, at);
+    expect(months.map((m) => m.from.toISOString().slice(0, 7))).toEqual(['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
+    expect(months[0]!.sources).toEqual([{ key: 'organic', label: 'Organic', count: 6 }]);
+    expect(months[1]!.sources).toEqual([]);
+    expect(months[5]!.sources).toEqual([{ key: 'organic', label: 'Organic', count: 5 }, { key: 'incentivized', label: 'Incentivized', count: null }]);
+  });
+});
+
+describe('invitedBy', () => {
+  const facts = (n: number, k: string, rating: number) => Array.from({ length: n }, (_, i) => fact({ id: `${k}${i}`, source: 'invited', rating }));
+  const ways = { emails: new Set(facts(9, 'e', 5).map((f) => f.id)), links: new Set(facts(9, 'l', 5).map((f) => f.id)) };
+  it('splits invited reviews by how the customer was asked', () => {
+    expect(invitedBy([...facts(6, 'e', 5), ...facts(5, 'l', 3), fact({ id: 'e8', source: 'organic' })], ways)).toEqual([
+      { key: 'emails', label: 'Invite emails', count: 6, avg: 5 },
+      { key: 'links', label: 'Review links and QR codes', count: 5, avg: 3 },
+    ]);
+  });
+  it('shows nothing when a small group could be worked out from the total', () => {
+    expect(invitedBy([...facts(6, 'e', 5), ...facts(2, 'l', 3)], ways)).toBeNull();
+    expect(invitedBy([], ways)).toBeNull();
+  });
+});
+
 describe('change', () => {
   it('says which way and from what', () => {
     expect(change(4.1, 3.9)).toBe('Up 0.2 from 3.9');
@@ -68,7 +94,7 @@ describe('change', () => {
 describe('insightsCsv', () => {
   it('quotes commas and quotes, and stops a cell running as a formula', () => {
     const s = summarize([fact()], [['support', '=1+1'], ['setup', '-Setup']], SOURCES, SIZES);
-    const csv = insightsCsv({ name: 'Patang "CRM", India', period: '30d', from: at, to: at, summary: s, months: [], funnel: { sent: 0, opened: 0, used: 0, published: 0 } });
+    const csv = insightsCsv({ name: 'Patang "CRM", India', period: '30d', from: at, to: at, summary: s, months: [], sourceMonths: [], invited: null, funnel: { sent: 0, opened: 0, used: 0, published: 0 } });
     const [title, header] = csv.split('\r\n');
     expect(title).toBe('"Review insights for Patang ""CRM"", India, last 30 days: 2026-12-10 to 2026-12-10"');
     expect(header).toBe('Group,Name,Reviews or answers,Value');
@@ -88,7 +114,7 @@ describe('feature thumbs', () => {
       { label: 'Reports', count: null, liked: null },
       { label: '=HYPERLINK("x")', count: null, liked: null },
     ]);
-    const csv = insightsCsv({ name: 'Patang CRM', period: '30d', from: at, to: at, summary: s, months: [], funnel: { sent: 0, opened: 0, used: 0, published: 0 } });
+    const csv = insightsCsv({ name: 'Patang CRM', period: '30d', from: at, to: at, summary: s, months: [], sourceMonths: [], invited: null, funnel: { sent: 0, opened: 0, used: 0, published: 0 } });
     expect(csv).toContain('Feature,Mobile app,5,80% liked it');
     expect(csv).toContain('Feature,Reports,Under 5,');
     expect(csv).toContain(`Feature,"'=HYPERLINK(""x"")",Under 5,`);

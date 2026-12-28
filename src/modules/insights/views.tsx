@@ -2,8 +2,9 @@
 import { formatDate, num } from '../../platform/text';
 import { Alert, Bar, Card, Chip, Crumbs, Icon, LinkButton } from '../../views/ui';
 import type { ListingRow } from '../catalog';
-import { biggestDrop, change, type ExtraGroup, type Group, MIN_GROUP, type NeedGroup, pct, PERIODS, type PeriodKey, STEPS, type ThumbGroup } from './domain';
+import { biggestDrop, change, type ExtraGroup, type Group, MIN_GROUP, type NeedGroup, pct, PERIODS, type PeriodKey, type SourceMonth, STEPS, type ThumbGroup } from './domain';
 import type { Insights } from './service';
+import { SOURCE_NAME, SOURCES } from './sources';
 
 const HIDDEN = `Under ${MIN_GROUP}`;
 
@@ -150,6 +151,43 @@ function Extras(props: { extras: ExtraGroup[] }) {
   );
 }
 
+const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+function SourceMonths(props: { months: SourceMonth[] }) {
+  const { months } = props;
+  if (!months.some((m) => m.sources.length)) return null;
+  const top = Math.max(...months.map((m) => m.sources.reduce((a, g) => a + (g.count ?? 0), 0)));
+  return (
+    <Card label="New reviews by source">
+      <div class="row row-between">
+        <h2 class="h2">New reviews by source</h2>
+        <ul class="src-legend" aria-hidden="true">
+          {SOURCES.map((s) => (
+            <li>
+              <i class={`src-${s}`}></i>
+              {SOURCE_NAME[s]}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <ul class="src-list">
+        {months.map((m) => (
+          <li>
+            <span class="src-head">
+              <span class="strong">{MONTH.format(m.from)}</span>
+              <span class="small">{m.sources.length ? m.sources.map((g) => `${g.label} ${g.count === null ? HIDDEN.toLowerCase() : num(g.count)}`).join(' · ') : 'No reviews'}</span>
+            </span>
+            <span class="src-bar" aria-hidden="true">
+              {m.sources.map((g) => (g.count === null ? null : <i class={`w${Math.max(1, Math.floor((g.count / top) * 100))} src-${g.key}`}></i>))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p class="small">The last {months.length} months, whichever period you chose. A source with fewer than {MIN_GROUP} reviews in a month has no bar.</p>
+    </Card>
+  );
+}
+
 function Sources(props: { i: Insights }) {
   const { sources } = props.i.now;
   const inc = props.i.incentive;
@@ -164,6 +202,21 @@ function Sources(props: { i: Insights }) {
           </li>
         ))}
       </ul>
+      {props.i.invited ? (
+        <>
+          <h3 class="h3">How you invited them</h3>
+          <ul class="groups">
+            {props.i.invited.map((g) => (
+              <li>
+                <span>{g.label}</span>
+                <span class="small">
+                  {num(g.count!)} reviews · {g.avg!.toFixed(1)} average
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {inc.overShare ? (
         <Alert tone="warn">More than half of your reviews in the last 90 days are incentivized ({pct(inc.share)}).</Alert>
       ) : inc.gated ? (
@@ -267,6 +320,7 @@ export function InsightsPage(props: { listing: ListingRow; i: Insights; csv: str
       <div class="two-col">
         <div class="main">
           <Funnel i={i} base={base} />
+          <SourceMonths months={i.sourceMonths} />
           <Parts parts={n.parts} />
           <Needs needs={n.needs} />
           <Features features={n.features} />

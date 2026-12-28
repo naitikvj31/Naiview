@@ -922,6 +922,10 @@ Sources of truth:
   - Badge (C22), promise kept (G08) and answer (C26) emails go from events of their own, saved with the record that they are owed, so a failed send is tried again. Before, they were marked as sent first and lost.
   - Tests: housekeeping, badges, promise-badges and questions, each with a failure put in.
 
+- [x] Review sources by month (S13), 2026-12-28.
+  - Review insights shows the last six months by source, and how invited reviews were asked for: invite emails, or review links and QR codes. Both are in the CSV. Under 5 shows no number, and the split hides when one small group could be worked out from the total.
+  - Tests: test/unit/insights.test.ts, test/routes/insights.test.ts and e2e/insights.spec.ts.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

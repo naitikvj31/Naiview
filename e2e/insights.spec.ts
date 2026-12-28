@@ -23,6 +23,7 @@ test('review insights: periods, hidden small groups and the CSV', async ({ page 
   await expect(periods.getByRole('link', { name: '30 days' })).toHaveAttribute('aria-current', 'page');
   for (const label of ['Average stars', 'Published reviews', 'Would recommend', 'Link to published']) await expect(page.locator('.stat').filter({ hasText: label })).toHaveCount(1);
   await expect(page.getByRole('region', { name: 'Stars for each part' }).locator('li')).toHaveCount(5);
+  await expect(page.getByRole('region', { name: 'New reviews by source' }).locator('.src-list > li')).toHaveCount(6);
   await checkPage(page);
 
   await periods.getByRole('link', { name: '12 months' }).click();

@@ -69,7 +69,7 @@ export function insightsRoutes() {
     c.header('Content-Type', 'text/csv; charset=utf-8');
     c.header('Content-Disposition', `attachment; filename="naiview-insights-${l.slug}-${period}.csv"`);
     c.header('Cache-Control', 'private, no-store');
-    return c.body(insightsCsv({ name: l.name, period, from: i.from, to: i.to, summary: i.now, months: i.months, funnel: i.funnel }));
+    return c.body(insightsCsv({ name: l.name, period, from: i.from, to: i.to, summary: i.now, months: i.months, sourceMonths: i.sourceMonths, invited: i.invited, funnel: i.funnel }));
   });
 
   return r;

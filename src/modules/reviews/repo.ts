@@ -191,6 +191,7 @@ export async function mapFacts(db: Db, listingIds: string[], since: Date): Promi
 }
 
 export interface InsightFact {
+  id: string;
   rating: number;
   /** A plain object type, so callers can read it by any key. */
   parts: { [K in keyof PartRatings]: number };
@@ -207,6 +208,7 @@ export interface InsightFact {
 export async function liveSince(db: Db, listingId: string, since: Date): Promise<InsightFact[]> {
   const rows = await db
     .select({
+      id: reviews.id,
       rating: reviews.rating,
       parts: reviews.parts,
       needAnswers: reviews.needAnswers,
