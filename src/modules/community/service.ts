@@ -243,11 +243,19 @@ export const communityHandlers: Record<string, (deps: Deps, p: Record<string, un
   // C26, to the asker: at most one a day for each question, so a busy question doesn't fill an inbox.
   'question.answered': async (deps, p) => {
     const parts = await postParts(deps.db, String(p.answerId));
+    if (!parts || !(await recipientOf(deps, parts.q.authorId))?.answerEmails) return;
+    const now = deps.now();
+    await deps.db.transaction(async (tx) => {
+      if ((await hitLimit(tx, `c26:${parts.q.id}`, 1, 86_400, now)).ok) await emit(tx, 'question.tell_asker', { answerId: parts.a.id }, now);
+    });
+  },
+  // Its own event: the day's one email is already counted, so a send that fails must be tried again, not skipped.
+  'question.tell_asker': async (deps, p) => {
+    const parts = await postParts(deps.db, String(p.answerId));
     if (!parts) return;
     const { a, q, listing } = parts;
     const to = await recipientOf(deps, q.authorId);
     if (!to?.answerEmails) return;
-    if (!(await hitLimit(deps.db, `c26:${q.id}`, 1, 86_400, deps.now())).ok) return;
     const reviewed = (await liveReviewersOf(deps.db, listing.id, [a.authorId])).has(a.authorId);
     const line = standingLine({ fromBusiness: !!a.vendorId && a.vendorId === listing.vendorId, reviewed }, { company: listing.companyName, product: listing.name });
     await sendEmail(deps, to.email, 'C26', {

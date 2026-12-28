@@ -10,7 +10,7 @@ import { reviews } from '../../src/modules/reviews/tables';
 import { vendorMembers } from '../../src/modules/vendors/tables';
 import { uuidv7 } from '../../src/platform/crypto';
 import { emit } from '../../src/platform/store';
-import { Browser, makeEnv, type TestEnv } from '../helpers';
+import { Browser, failFirst, makeEnv, type TestEnv } from '../helpers';
 
 const OWNER = 'riya@patangcrm.example';
 const ADMIN = 'asha@patangcrm.example';
@@ -23,7 +23,7 @@ const idOf = async (email: string) => (await env.deps.db.select({ id: users.id }
 const g08 = () => env.mailer.sent.filter((m) => m.kind === 'G08');
 
 /** `n` more live reviews that say the need works, then the event one of them going live sends. */
-async function confirm(needId: string, n: number) {
+async function confirm(needId: string, n: number, deps = env.deps) {
   const [base] = await env.deps.db.select().from(reviews).where(and(eq(reviews.listingId, listing.id), eq(reviews.status, 'published'))).limit(1);
   let last = base!.id;
   for (let i = 0; i < n; i++) {
@@ -34,7 +34,7 @@ async function confirm(needId: string, n: number) {
     await env.deps.db.insert(reviews).values({ ...base!, id: last, publicId: last.replace(/-/g, '').slice(-8), authorId: await idOf(email), needAnswers: { [needId]: true }, publishedAt: env.deps.now() });
   }
   await emit(env.deps.db, 'review.published', { reviewId: last, listingId: listing.id }, env.deps.now());
-  await createEventBus().drainAll(env.deps);
+  await createEventBus().drainAll(deps);
 }
 
 beforeAll(async () => {
@@ -61,7 +61,8 @@ describe('a promise badge earned', () => {
     await confirm(need.id, k - 1);
     expect(g08()).toHaveLength(0);
 
-    await confirm(need.id, 1);
+    // One of the two fails at first: it is tried again, and the other isn't sent twice.
+    await confirm(need.id, 1, failFirst(env.deps, 'G08'));
     expect(g08().map((m) => m.to).sort()).toEqual([ADMIN, OWNER]);
     const [mail] = g08();
     expect(mail!.subject).toBe(`Patang CRM earned a badge: Promise kept: ${need.name}`);

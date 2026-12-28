@@ -188,3 +188,20 @@ export function metaOf(html: string) {
     ld,
   };
 }
+
+/** The same deps, but the first email of this kind fails to send. */
+export function failFirst(deps: Deps, kind: string): Deps {
+  let failed = false;
+  return {
+    ...deps,
+    mailer: {
+      async send(m) {
+        if (m.kind === kind && !failed) {
+          failed = true;
+          throw new Error('mail service refused it');
+        }
+        await deps.mailer.send(m);
+      },
+    },
+  };
+}

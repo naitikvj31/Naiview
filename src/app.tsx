@@ -104,37 +104,47 @@ const DECLINED_DRAFT_DAYS = 30;
 
 export async function runHousekeeping(deps: Deps): Promise<Record<string, number>> {
   const now = deps.now();
-  const counts = {
-    ...(await sweepIdentity(deps)),
-    ...(await finishEmailChanges(deps)),
-    ...(await sweepBans(deps)),
-    ...(await sweepStaff(deps)),
-    ...(await askAccessReview(deps)),
-    ...(await sweepReviews(deps)),
-    ...(await sweepPrivacy(deps)),
-    ...(await sweepInvites(deps)),
-    ...(await sweepTrust(deps)),
-    ...(await sweepSafety(deps)),
-    ...(await sweepStatus(deps)),
-    ...(await sweepHelp(deps)),
-    ...(await sweepSupport(deps)),
-    ...(await sweepTeam(deps)),
-    ...(await endSanctions(deps)),
-    ...(await sweepDisputes(deps)),
-    ...(await sendWeeklies(deps)),
-    ...(await checkDomains(deps)),
-    ...(await sweepTrustMaps(deps)),
-    ...(await sweepNotices(deps)),
-    ...(await sweepNews(deps)),
-    leadDetails: await sweepLeads(deps),
-    declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)),
-    rateLimits: await sweepRateLimits(deps.db, now),
-    auditChecks: await dailyAuditCheck(deps.db, now),
-    sentEvents: await sweepSentEvents(deps.db, now),
-    jobRuns: await sweepCronRuns(deps.db, now),
-    serverErrors: await sweepServerErrors(deps.db, now),
+  // One step that fails must not leave the ones after it undone, hour after hour. The run still counts as failed.
+  const counts: Record<string, number> = {};
+  const failed: string[] = [];
+  const step = async (name: string, run: () => Promise<Record<string, number>>) => {
+    try {
+      Object.assign(counts, await run());
+    } catch (err) {
+      failed.push(`${name}: ${safeError(err)}`);
+      deps.log('error', 'housekeeping step failed', { step: name, error: safeError(err) });
+    }
   };
+  await step('sweepIdentity', () => sweepIdentity(deps));
+  await step('finishEmailChanges', () => finishEmailChanges(deps));
+  await step('sweepBans', () => sweepBans(deps));
+  await step('sweepStaff', () => sweepStaff(deps));
+  await step('askAccessReview', () => askAccessReview(deps));
+  await step('sweepReviews', () => sweepReviews(deps));
+  await step('sweepPrivacy', () => sweepPrivacy(deps));
+  await step('sweepInvites', () => sweepInvites(deps));
+  await step('sweepTrust', () => sweepTrust(deps));
+  await step('sweepSafety', () => sweepSafety(deps));
+  await step('sweepStatus', () => sweepStatus(deps));
+  await step('sweepHelp', () => sweepHelp(deps));
+  await step('sweepSupport', () => sweepSupport(deps));
+  await step('sweepTeam', () => sweepTeam(deps));
+  await step('endSanctions', () => endSanctions(deps));
+  await step('sweepDisputes', () => sweepDisputes(deps));
+  await step('sendWeeklies', () => sendWeeklies(deps));
+  await step('checkDomains', () => checkDomains(deps));
+  await step('sweepTrustMaps', () => sweepTrustMaps(deps));
+  await step('sweepNotices', () => sweepNotices(deps));
+  await step('sweepNews', () => sweepNews(deps));
+  await step('leadDetails', async () => ({ leadDetails: await sweepLeads(deps) }));
+  await step('declinedListings', async () => ({ declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)) }));
+  await step('rateLimits', async () => ({ rateLimits: await sweepRateLimits(deps.db, now) }));
+  await step('auditChecks', async () => ({ auditChecks: await dailyAuditCheck(deps.db, now) }));
+  await step('sentEvents', async () => ({ sentEvents: await sweepSentEvents(deps.db, now) }));
+  await step('jobRuns', async () => ({ jobRuns: await sweepCronRuns(deps.db, now) }));
+  await step('serverErrors', async () => ({ serverErrors: await sweepServerErrors(deps.db, now) }));
   deps.log('info', 'housekeeping done', counts);
+  if (failed.length) throw new Error(failed.join('; '));
   return counts;
 }
 

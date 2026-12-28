@@ -917,6 +917,11 @@ Sources of truth:
   - The copy comes as a link that works once, for 48 hours, and staff never see it. A deletion needs a second person (the database refuses the same one), then gets the usual 30 days with a signed link to keep the account. Requests nobody confirms close by themselves. Tests: test/routes/emailed-privacy.test.ts and e2e/emailed-privacy.spec.ts on both sizes.
   - Locks are taken in one order: accounts, reviews, audit log. On Postgres, 60 rounds of a ring approval against single locks went from 86 deadlock errors to none. An appeal sent during an unlock no longer stays open, an erasure checks again that its owner didn't keep the account, and a blocked domain needs two people in the database. Migration 0089. Tests: test/routes/lock-order.test.ts.
 
+- [x] A failure no longer costs an email or an hour's cleaning, 2026-12-28.
+  - A housekeeping step that fails is logged and the rest still run; the run counts as failed on Reliability. Before, everything after it waited until someone fixed it.
+  - Badge (C22), promise kept (G08) and answer (C26) emails go from events of their own, saved with the record that they are owed, so a failed send is tried again. Before, they were marked as sent first and lost.
+  - Tests: housekeeping, badges, promise-badges and questions, each with a failure put in.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

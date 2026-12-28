@@ -9,7 +9,7 @@ import { users } from '../../src/modules/identity/tables';
 import { badgesExport, eraseAuthor } from '../../src/modules/reviews';
 import { reviewerBadges, reviews } from '../../src/modules/reviews/tables';
 import { emit } from '../../src/platform/store';
-import { Browser, makeEnv, type TestEnv } from '../helpers';
+import { Browser, failFirst, makeEnv, type TestEnv } from '../helpers';
 
 const DAY = 86_400_000;
 let env: TestEnv;
@@ -29,7 +29,7 @@ const form = {
   proof: 'none', outsideReward: 'no', display: 'first_initial', honest: 'yes', intent: 'send', rating: '4', recommend: '8',
 };
 
-const deliver = () => createEventBus().drainAll(env.deps);
+const deliver = (deps = env.deps) => createEventBus().drainAll(deps);
 
 async function member(name: string) {
   const b = new Browser(env);
@@ -180,6 +180,17 @@ describe('reviewer badges', () => {
     await env.deps.db.transaction((tx) => eraseAuthor(tx, asha.id, true, env.clock.now));
     expect(await badgesOf(asha.id)).toEqual([]);
   });
+});
+
+it('sends C22 again when the first try fails', async () => {
+  const ravi = await member('Ravi Kumar');
+  await env.deps.db.insert(reviewerBadges).values({ userId: ravi.id, badge: 'trusted', scope: '', level: 2, earnedAt: env.clock.now, checkedAt: env.clock.now });
+  await emit(env.deps.db, 'badge.earned', { userId: ravi.id, badge: 'trusted', scope: '', level: 2 }, env.clock.now);
+  // A lower level, passed before its email went, has nothing to say any more.
+  await emit(env.deps.db, 'badge.earned', { userId: ravi.id, badge: 'trusted', scope: '', level: 1 }, env.clock.now);
+  await deliver(failFirst(env.deps, 'C22'));
+  await deliver();
+  expect(env.mailer.sent.filter((m) => m.to === ravi.email && m.kind === 'C22')).toHaveLength(1);
 });
 
 describe('the badge rules page', () => {

@@ -5,6 +5,7 @@
 import { and, count, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
+import { emit } from '../../platform/store';
 import { sendEmail } from '../../views/email/send';
 import { categoryById, categoryListingIds, listingsByIds } from '../catalog';
 import { notify, recipientOf } from '../identity';
@@ -61,26 +62,21 @@ async function categoryMedian(db: Db, categoryId: string): Promise<number> {
 type BadgeRow = typeof reviewerBadges.$inferSelect;
 const same = (a: { badge: string; scope: string }, b: { badge: string; scope: string }) => a.badge === b.badge && a.scope === b.scope;
 
-/** Stores badges newly met, or a higher level, and returns them. Never takes one away: the monthly check does that. */
-async function checkBadges(deps: Pick<Deps, 'db' | 'now'>, authorId: string): Promise<EarnedBadge[]> {
+/** Stores badges newly met, or a higher level, each with the event that tells the reviewer. Never takes one away: the monthly check does that. */
+async function checkBadges(deps: Pick<Deps, 'db' | 'now'>, authorId: string): Promise<void> {
   const now = deps.now();
-  const [facts, stored] = await Promise.all([reviewerFacts(deps.db, authorId), deps.db.select().from(reviewerBadges).where(eq(reviewerBadges.userId, authorId))]);
-  const newly: EarnedBadge[] = [];
-  for (const m of badgesMet(facts)) {
-    const had = stored.find((s) => same(s, m));
-    if (!had) {
-      const [added] = await deps.db
+  const met = badgesMet(await reviewerFacts(deps.db, authorId));
+  if (!met.length) return;
+  await deps.db.transaction(async (tx) => {
+    for (const m of met) {
+      const stored = await tx
         .insert(reviewerBadges)
         .values({ userId: authorId, badge: m.badge, scope: m.scope, level: m.level, earnedAt: now, checkedAt: now })
-        .onConflictDoNothing()
+        .onConflictDoUpdate({ target: [reviewerBadges.userId, reviewerBadges.badge, reviewerBadges.scope], set: { level: m.level, earnedAt: now, checkedAt: now }, setWhere: lt(reviewerBadges.level, m.level) })
         .returning({ badge: reviewerBadges.badge });
-      if (added) newly.push(m);
-    } else if (m.level > had.level) {
-      await deps.db.update(reviewerBadges).set({ level: m.level, earnedAt: now, checkedAt: now }).where(and(eq(reviewerBadges.userId, authorId), eq(reviewerBadges.badge, m.badge), eq(reviewerBadges.scope, m.scope)));
-      newly.push(m);
+      if (stored.length) await emit(tx, 'badge.earned', { userId: authorId, ...m }, now);
     }
-  }
-  return newly;
+  });
 }
 
 /** A badge as people see it: its name with level or category, and when it was earned. */
@@ -177,20 +173,30 @@ const checkFor = (decided: boolean) => async (deps: Deps, p: Record<string, unkn
   const authorId = await authorOf(deps, p);
   if (!authorId) return;
   if (decided) await recheck(deps, authorId);
-  const newly = await checkBadges(deps, authorId);
-  if (!newly.length) return;
-  const to = await recipientOf(deps, authorId);
-  for (const b of newly) {
-    const cat = b.scope ? (await categoryById(deps.db, b.scope))?.name : undefined;
-    await notify(deps.db, authorId, { key: `badge:${b.badge}:${b.scope}:${b.level}`, kind: 'reviews', text: `You earned the ${badgeName(b, cat)} badge.`, href: '/account/reviews' }, deps.now());
-    if (!to) continue;
-    await sendEmail(deps, to.email, 'C22', { firstName: to.firstName, badge: badgeName(b, cat), reason: badgeReason(b, cat) });
-  }
+  await checkBadges(deps, authorId);
 };
+
+/** C22 and the note on their page. Its own event, so an email that fails is tried again. */
+async function tellBadge(deps: Deps, p: Record<string, unknown>): Promise<void> {
+  const { userId, ...b } = p as unknown as EarnedBadge & { userId: string };
+  const [held] = await deps.db
+    .select({ level: reviewerBadges.level })
+    .from(reviewerBadges)
+    .where(and(eq(reviewerBadges.userId, userId), eq(reviewerBadges.badge, b.badge), eq(reviewerBadges.scope, b.scope)))
+    .limit(1);
+  // Taken away since, or a higher level has its own event.
+  if (held?.level !== b.level) return;
+  const cat = b.scope ? (await categoryById(deps.db, b.scope))?.name : undefined;
+  const name = badgeName(b, cat);
+  await notify(deps.db, userId, { key: `badge:${b.badge}:${b.scope}:${b.level}`, kind: 'reviews', text: `You earned the ${name} badge.`, href: '/account/reviews' }, deps.now());
+  const to = await recipientOf(deps, userId);
+  if (to) await sendEmail(deps, to.email, 'C22', { firstName: to.firstName, badge: name, reason: badgeReason(b, cat) });
+}
 
 export const badgeHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
   'review.published': checkFor(false),
   'review.status_changed': checkFor(true),
   'review.decided': checkFor(true),
   'review.voted': checkFor(false),
+  'badge.earned': tellBadge,
 };

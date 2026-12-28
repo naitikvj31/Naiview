@@ -11,7 +11,7 @@ import { uuidv7 } from '../../src/platform/crypto';
 import { auditLog } from '../../src/platform/db/tables';
 import { verifyAuditChain } from '../../src/platform/store';
 import { deskBrowser } from '../desk';
-import { Browser, makeEnv, metaOf, ORIGIN, type TestEnv } from '../helpers';
+import { Browser, failFirst, makeEnv, metaOf, ORIGIN, type TestEnv } from '../helpers';
 
 const DAY = 86_400_000;
 const BASE = '/products/patang-crm/questions';
@@ -26,7 +26,7 @@ let mira: Browser;
 let patangId: string;
 let questionPath: string;
 
-const deliver = () => createEventBus().drainAll(env.deps);
+const deliver = (deps = env.deps) => createEventBus().drainAll(deps);
 const idOf = async (email: string) => (await env.deps.db.select({ id: users.id }).from(users).where(eq(users.emailHash, await env.deps.keys.hash('email', email))))[0]!.id;
 const html = async (b: Browser, path: string) => {
   const res = await b.get(path);
@@ -176,6 +176,8 @@ describe('answering', () => {
     const zoya = new Browser(env);
     await zoya.signIn('zoya@chaiwala.example', 'member', 'Zoya Khan');
     expect((await zoya.post(`${questionPath}/answers`, { answer: 'Our shop of five shares two logins and it has been fine for a year.' })).status).toBe(303);
+    // The send fails once: the day's one email is still owed, so it is tried again.
+    await deliver(failFirst(env.deps, 'C26'));
     await deliver();
     expect(sent('kavya@chaiwala.example', 'C26')).toHaveLength(2);
     expect(env.mailer.lastTo('kavya@chaiwala.example', 'C26')!.text).toContain('Zoya K.');
