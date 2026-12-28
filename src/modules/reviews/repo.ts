@@ -458,6 +458,16 @@ export async function liveReviewersOf(db: Db, listingId: string, authorIds: stri
   return new Set(rows.map((r) => r.id));
 }
 
+/** The same for several listings at once, as "author listing". */
+export async function liveReviewPairs(db: Db, listingIds: string[], authorIds: string[]): Promise<Set<string>> {
+  if (!authorIds.length || !listingIds.length) return new Set();
+  const rows = await db
+    .selectDistinct({ author: reviews.authorId, listing: reviews.listingId })
+    .from(reviews)
+    .where(and(inArray(reviews.listingId, listingIds), inArray(reviews.authorId, authorIds), inArray(reviews.status, LIVE)));
+  return new Set(rows.map((r) => `${r.author} ${r.listing}`));
+}
+
 /** The business dashboard's review numbers (screen S03), from two small grouped counts over live reviews. */
 export interface ReviewPulse {
   live: number;

@@ -5,7 +5,7 @@ export {
 } from './domain';
 export {
   addCategory, addNeed, addPromise, allCategories, clearAlert, putAlert, changeCategory, allNeeds, categoryById, categoryBySlug, categoryListingIds, changeNeed, deleteNeed, deskListings, firstListings, firstNeeds,
-  isListed, isPublicListing, listingBriefs, listingById, listingBySlug, listingCounts, listingsByIds, listingsOfVendor, markClaimed, moveNeedUp, needById, needsOf,
+  isListed, isPublicListing, listingBriefs, listingById, listingBySlug, listingCounts, listingsByIds, listingsNamed, listingsOfVendor, markClaimed, moveNeedUp, needById, needsOf,
   promiseCounts, publicListingIds, removePromise, saveListingDetails, searchCategories, searchListings, searchNeeds, setStanding, slugMoves, slugRedirect, standingOf,
   declineDraft, draftsWaiting, insertDraft, listedAt, listingNamed, publishDraft, requestOf, requestsBy, sweepDeclinedDrafts,
 } from './repo';

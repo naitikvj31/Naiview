@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, index, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const community = pgSchema('community');
 
@@ -10,15 +10,24 @@ export type PostStatus = 'live' | 'removed';
 export type ReportReason = 'spam' | 'personal' | 'abuse' | 'off_topic' | 'other';
 export type RemoveReason = 'spam' | 'personal' | 'abuse' | 'off_topic' | 'conflict';
 
-/** A buyer's question about a product. A removed one keeps its words for the record until its writer's account goes. */
+/** An answer names a few products at most, so it stays an answer and not a list. */
+export const MAX_PRODUCTS = 3;
+
+/** A buyer's question about one product, or about a category and maybe one of its needs. A removed one keeps its words for the record until its writer's account goes. */
 export const questions = community.table(
   'questions',
   {
     id: uuid('id').primaryKey(),
-    /** In the address: /products/{slug}/questions/{publicId}. */
+    /** In the address: /products/{slug}/questions/{publicId}, or /community/{publicId}-{words}. */
     publicId: text('public_id').notNull().unique(),
-    listingId: uuid('listing_id').notNull(),
+    listingId: uuid('listing_id'),
+    categoryId: uuid('category_id'),
+    needId: uuid('need_id'),
     authorId: uuid('author_id').notNull(),
+    /** A listed business the asker works for, shown beside the name. Only on category questions. */
+    company: text('company'),
+    /** Asked without a name: the name kept here is "A member", and only the desk looks up who it was. */
+    anonymous: boolean('anonymous').notNull().default(false),
     /** As the account showed the name when it asked; "Former member" once the account is erased. */
     authorName: text('author_name').notNull(),
     body: text('body').notNull(),
@@ -33,12 +42,16 @@ export const questions = community.table(
   },
   (t) => [
     check('questions_status_ck', sql`${t.status} in ('live','removed')`),
+    check('questions_about_ck', sql`(${t.listingId} is null) <> (${t.categoryId} is null) and (${t.needId} is null or ${t.categoryId} is not null)`),
+    check('questions_anonymous_ck', sql`not (${t.anonymous} and ${t.company} is not null)`),
+    index('questions_category_idx').on(t.categoryId, t.createdAt),
+    index('questions_live_idx').on(t.createdAt).where(sql`${t.status} = 'live'`),
     index('questions_listing_idx').on(t.listingId, t.createdAt),
     index('questions_author_idx').on(t.authorId),
   ],
 );
 
-/** An answer, one per person per question. `vendorId` is set when its writer answered from the product's business team. */
+/** An answer, one per person per question. `vendorId` is set when its writer answered for a business with a product there. */
 export const answers = community.table(
   'answers',
   {
@@ -48,7 +61,12 @@ export const answers = community.table(
     authorId: uuid('author_id').notNull(),
     authorName: text('author_name').notNull(),
     vendorId: uuid('vendor_id'),
+    /** On category questions: the listed business the writer works for, always shown. On a product's, the listing names it. */
+    company: text('company'),
+    anonymous: boolean('anonymous').notNull().default(false),
     body: text('body').notNull(),
+    /** Listed products a category answer names, shown as links. */
+    products: uuid('products').array().notNull().default(sql`'{}'::uuid[]`),
     status: text('status').notNull().default('live').$type<PostStatus>(),
     createdAt: ts('created_at').notNull(),
     /** The first time the asker marked it as the answer that helped, so C27 goes only once. */
@@ -60,6 +78,9 @@ export const answers = community.table(
   },
   (t) => [
     check('answers_status_ck', sql`${t.status} in ('live','removed')`),
+    // Nobody answers for a business, or for the company they work for, without saying so.
+    check('answers_anonymous_ck', sql`not (${t.anonymous} and (${t.vendorId} is not null or ${t.company} is not null))`),
+    check('answers_products_ck', sql`cardinality(${t.products}) <= ${sql.raw(String(MAX_PRODUCTS))}`),
     uniqueIndex('answers_one_each_idx').on(t.questionId, t.authorId),
     index('answers_author_idx').on(t.authorId),
   ],

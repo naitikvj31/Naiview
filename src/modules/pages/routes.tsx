@@ -103,10 +103,12 @@ export function pageRoutes() {
           Questions and answers
         </h2>
         <ul class="list">
-          <li>Ask about the product, and answer from your own use of it.</li>
+          <li>Ask about a product or a category, and answer from what you use yourself.</li>
           <li>No advertising, and no links, emails or phone numbers.</li>
           <li>No hate, threats, or anyone’s personal details.</li>
           <li>If you work for the business, answer from its team on NaiView, so your answer shows as from the business. Don’t answer for a rival.</li>
+          <li>You can post without your name if you have no product here and your account is 7 days old. Our moderators can still see who wrote it.</li>
+          <li>Nothing posted here changes a product’s rating or rank.</li>
           <li>Anyone signed in can report a post. A moderator decides, and if a post comes down, its writer gets an email with the reason.</li>
         </ul>
       </Article>,

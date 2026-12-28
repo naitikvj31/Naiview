@@ -252,9 +252,20 @@ describe('stopping answer emails', () => {
 });
 
 describe('daily limits', () => {
-  it('allows 5 questions a day', async () => {
+  /** An account made long enough ago for the full limits. */
+  const settled = async (email: string) => {
+    await env.deps.db.update(users).set({ createdAt: new Date(env.clock.now.getTime() - 8 * DAY) }).where(eq(users.id, await idOf(email)));
+  };
+
+  it('allows 5 questions a day, and 2 in an account’s first week', async () => {
     const tara = new Browser(env);
     await tara.signIn('tara@chaiwala.example', 'member', 'Tara Das');
+    for (const n of ['one', 'two']) expect((await tara.post(BASE, { question: `First week question ${n} about exports?` })).status).toBe(303);
+    const early = await tara.post(BASE, { question: 'First week question three about exports?' });
+    expect(early.status).toBe(429);
+    expect(await early.text()).toContain('In its first 7 days an account can ask 2 questions in 24 hours. Try again later.');
+    env.clock.advance(DAY + 60_000);
+    await settled('tara@chaiwala.example');
     for (let i = 1; i <= 5; i++) expect((await tara.post(BASE, { question: `Question number ${i} about the mobile app?` })).status).toBe(303);
     const res = await tara.post(BASE, { question: 'Question number 6 about the mobile app?' });
     expect(res.status).toBe(429);
@@ -274,8 +285,18 @@ describe('daily limits', () => {
     }
     const omar = new Browser(env);
     await omar.signIn('omar@chaiwala.example', 'member', 'Omar Ali');
-    for (const id of ids.slice(0, 20)) expect((await omar.post(`${BASE}/${id}/answers`, { answer: 'The reports page shows this on the Growth plan.' })).status).toBe(303);
-    const res = await omar.post(`${BASE}/${ids[20]}/answers`, { answer: 'The reports page shows this on the Growth plan.' });
+    const words = (i: number) => `Report${i} page${i} shows${i} this${i} on${i} our${i} plan${i}.`;
+    for (const id of ids.slice(0, 5)) expect((await omar.post(`${BASE}/${id}/answers`, { answer: words(ids.indexOf(id)) })).status).toBe(303);
+    const early = await omar.post(`${BASE}/${ids[5]}/answers`, { answer: words(5) });
+    expect(early.status).toBe(429);
+    expect(await early.text()).toContain('In its first 7 days an account can post 5 answers in 24 hours. Try again later.');
+    await settled('omar@chaiwala.example');
+    // The same words on another question are advertising more often than an answer.
+    const copy = await omar.post(`${BASE}/${ids[5]}/answers`, { answer: words(0).toUpperCase().toLowerCase() });
+    expect(copy.status).toBe(422);
+    expect(await copy.text()).toContain('You posted this answer already. Write one for this question.');
+    for (const id of ids.slice(5, 20)) expect((await omar.post(`${BASE}/${id}/answers`, { answer: words(ids.indexOf(id)) })).status).toBe(303);
+    const res = await omar.post(`${BASE}/${ids[20]}/answers`, { answer: words(20) });
     expect(res.status).toBe(429);
     expect(await res.text()).toContain('You can post 20 answers in 24 hours. Try again later.');
   });
@@ -371,10 +392,10 @@ describe('your data', () => {
   it('puts questions, answers and reports in the download', async () => {
     const kavyaId = await idOf('kavya@chaiwala.example');
     const mine = await postsExport(env.deps.db, kavyaId);
-    expect(mine.questions.find((q) => q.question === ASKED)).toMatchObject({ product: 'Patang CRM', nameShown: 'Kavya I.', details: 'We are a team of six.\nTwo of us share one laptop.', removed: null });
+    expect(mine.questions.find((q) => q.question === ASKED)).toMatchObject({ about: 'Patang CRM', nameShown: 'Kavya I.', details: 'We are a team of six.\nTwo of us share one laptop.', removed: null });
     expect(mine.answers).toEqual([]);
     const theirs = await postsExport(env.deps.db, await idOf('riya@patangcrm.example'));
-    expect(theirs.answers[0]).toMatchObject({ product: 'Patang CRM', question: ASKED, forTheBusiness: true, removed: { why: 'Advertising or spam', ourNote: 'It quotes a price to sell a seat.' } });
+    expect(theirs.answers[0]).toMatchObject({ about: 'Patang CRM', question: ASKED, forTheBusiness: true, removed: { why: 'Advertising or spam', ourNote: 'It quotes a price to sell a seat.' } });
     expect(await postReportsExport(env.deps.db, kavyaId)).toEqual([expect.objectContaining({ why: 'Advertising or spam', outcome: 'We took it down' })]);
   });
 

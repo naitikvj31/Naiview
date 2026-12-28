@@ -16,7 +16,7 @@ import {
   accountExport, bansOf, clearDeletion, deletionsDue, eraseAccount, holdAccounts, holdDueAccount, isBanned, keepPath, markDeletion, markReminded, notify, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
 import { eraseLeadsOf, leadsExport } from '../commerce';
-import { eraseCommunityAuthor, postReportsExport, postsExport } from '../community';
+import { eraseCommunityAuthor, holdPostsOf, postReportsExport, postsExport } from '../community';
 import { badgesExport, draftsExport, eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, remindersExport, reportsExport, reviewsExport, votesExport } from '../reviews';
 import { forgetInvitee, invitesExport } from '../invites';
 import { forgetNewsReader, newsExport } from '../news';
@@ -403,6 +403,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
   const [to, live] = await Promise.all([recipientOf(deps, user.id), liveReviewCount(deps.db, user.id)]);
   return deps.db.transaction(async (tx) => {
     if (!(await holdDueAccount(tx, user.id, now))) return false;
+    await holdPostsOf(tx, user.id);
     const reviews = await eraseAuthor(tx, user.id, keep, now);
     await eraseCommunityAuthor(tx, user.id, keep, now);
     await forgetVoter(tx, user.id);

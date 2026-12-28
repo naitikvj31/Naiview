@@ -4,7 +4,8 @@ import { type FieldError, str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { renderDesk } from '../../views/desk';
-import { isPostId, keepPost, NO_REMOVE, type PostCase, type PostKind, postCase, postRef, removePost, type RemoveForm, reportedCount, reportedPosts } from '../community';
+import { isPostId, keepPost, NO_REMOVE, type PostCase, type PostKind, postCase, postRef, removePost, type RemoveForm, newPosts, reportedCount, reportedPosts } from '../community';
+import { personFor } from '../identity';
 import { requireStaff } from '../staff';
 import { QuestionCasePage, QuestionReportsPage } from './question-views';
 import { DECIDERS, shell } from './shell';
@@ -23,11 +24,11 @@ export function questionDeskRoutes() {
 
   r.get('/questions', only, async (c) => {
     const deps = c.var.deps;
-    const [items, total] = await Promise.all([reportedPosts(deps), reportedCount(deps)]);
+    const [items, total, fresh] = await Promise.all([reportedPosts(deps), reportedCount(deps), newPosts(deps)]);
     const kind = kindOf(c.req.query('k'));
     const id = c.req.query('r');
     const done = kind && isPostId(id) ? DONE[c.req.query('done') ?? '']?.(postRef(kind, id)) : undefined;
-    return renderDesk(c, 'Questions and answers', <QuestionReportsPage items={items} total={total} done={done} />, { shell: await shell(c, '/questions') });
+    return renderDesk(c, 'Questions and answers', <QuestionReportsPage items={items} total={total} fresh={fresh} done={done} />, { shell: await shell(c, '/questions') });
   });
 
   async function found(c: Ctx): Promise<PostCase | null> {
@@ -37,7 +38,9 @@ export function questionDeskRoutes() {
   }
 
   async function casePage(c: Ctx, p: PostCase, form: RemoveForm = NO_REMOVE, errors: FieldError[] = []) {
-    return renderDesk(c, p.ref, <QuestionCasePage found={p} site={c.var.deps.config.siteUrl} csrf={csrfToken(c)} form={form} errors={errors} />, {
+    // Who wrote it, even when the page says "A member": a moderator can't judge a post for a business without that.
+    const writer = await personFor(c.var.deps, (p.answer ?? p.question).authorId);
+    return renderDesk(c, p.ref, <QuestionCasePage found={p} writer={writer} site={c.var.deps.config.siteUrl} csrf={csrfToken(c)} form={form} errors={errors} />, {
       shell: await shell(c, '/questions'),
       status: errors.length ? 422 : 200,
     });

@@ -2,7 +2,7 @@
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { allCategories, allNeeds, type CategoryRow, listingCounts, type NeedRow } from '../catalog';
-import { answeredQuestions, anyAnswered } from '../community';
+import { answeredQuestions, anyAnswered, COMMUNITY_PATH, communityPath, INDEX as COMMUNITY_INDEX, topicPath } from '../community';
 import { ARTICLES } from '../help';
 import { publishedReports, reportPath, TRANSPARENCY_PATH } from '../news';
 import { comparePath, enoughAnswers, INDEX_RULES, SITEMAP } from './domain';
@@ -71,16 +71,27 @@ export async function sitemapUrls(deps: Pick<Deps, 'db' | 'config' | 'now'>, nam
   const all = await places(db);
   if (name === 'questions') {
     // Listed products only: a suspended or discontinued product's pages stay out of search.
-    const slugs = new Map(all.map((l) => [l.id, l.slug]));
+    const products = new Map(all.map((l) => [l.id, l]));
+    const categories = new Map((await allCategories(db)).map((x) => [x.id, x.slug]));
     const lists = new Map<string, Date>();
+    const topics = new Map<string, { n: number; lastmod: Date }>();
     const urls: SitemapUrl[] = [];
+    // The latest answer comes first, so the first date seen is a list's own.
+    const count = (path: string, lastmod: Date) => topics.set(path, { n: (topics.get(path)?.n ?? 0) + 1, lastmod: topics.get(path)?.lastmod ?? lastmod });
     for (const q of await answeredQuestions(db, SITEMAP.questionsPerFile)) {
-      const slug = slugs.get(q.listingId);
-      if (!slug) continue;
-      urls.push({ loc: `${site}/products/${slug}/questions/${q.publicId}`, lastmod: q.lastmod });
-      if (!lists.has(slug) || lists.get(slug)! < q.lastmod) lists.set(slug, q.lastmod);
+      const l = products.get(q.listingId ?? '');
+      const category = categories.get(l?.categoryId ?? q.categoryId ?? '');
+      if (!category || (q.listingId && !l)) continue;
+      urls.push({ loc: site + (l ? `/products/${l.slug}/questions/${q.publicId}` : communityPath(q)), lastmod: q.lastmod });
+      count(COMMUNITY_PATH, q.lastmod);
+      count(topicPath(category), q.lastmod);
+      if (l && !lists.has(l.slug)) lists.set(l.slug, q.lastmod);
     }
-    return [...[...lists].map(([slug, lastmod]) => ({ loc: `${site}/products/${slug}/questions`, lastmod })), ...urls];
+    return [
+      ...[...topics].filter(([, t]) => COMMUNITY_INDEX.topic(t.n)).map(([path, t]) => ({ loc: site + path, lastmod: t.lastmod })),
+      ...[...lists].map(([slug, lastmod]) => ({ loc: `${site}/products/${slug}/questions`, lastmod })),
+      ...urls,
+    ];
   }
   const byCat = byCategory(all);
   const urls: SitemapUrl[] = [];

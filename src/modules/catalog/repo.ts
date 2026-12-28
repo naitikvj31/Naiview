@@ -132,6 +132,13 @@ export function publicListingIds(db: Db, categoryId?: string) {
   return db.select({ id: listings.id }).from(listings).where(inPublic(categoryId));
 }
 
+/** The listed products with these names or addresses, whatever the case. */
+export async function listingsNamed(db: Db, names: string[]): Promise<ListingRow[]> {
+  if (!names.length) return [];
+  const low = names.map((n) => n.toLowerCase());
+  return db.select().from(listings).where(and(inPublic(), or(inArray(sql`lower(${listings.name})`, low), inArray(listings.slug, low)))).orderBy(asc(listings.name)).limit(50);
+}
+
 /** Public listings per category id. */
 export async function listingCounts(db: Db): Promise<Map<string, number>> {
   const rows = await db.select({ categoryId: listings.primaryCategoryId, n: count() }).from(listings).where(inPublic()).groupBy(listings.primaryCategoryId);
