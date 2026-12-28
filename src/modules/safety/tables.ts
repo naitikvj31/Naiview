@@ -257,8 +257,10 @@ export const copyrightNotices = safety.table(
     courtAt: ts('court_at'),
     restoredBy: uuid('restored_by'),
     restoredAt: ts('restored_at'),
-    /** False when the review had changed since, so nothing was put back. */
+    /** False when nothing was put back: the review is gone, or another notice holds the part down. */
     restored: boolean('restored').notNull().default(false),
+    /** The case ended while another notice on the same part kept it down. */
+    held: boolean('held').notNull().default(false),
   },
   (t) => [index('copyright_notices_review_idx').on(t.reviewId), check('copyright_notices_part_ck', sql`${t.part} in ('title','likes','dislikes','problem')`)],
 );

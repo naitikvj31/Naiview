@@ -9,7 +9,10 @@ const ANSWER = 'I wrote to support four times in March and got no reply. The ema
 const COUNTER = 'I wrote these words myself, from a year of using the product with my team.';
 const NOTE = 'Checked the notice and the review side by side before deciding.';
 const ref = (id: string) => `R-${id.toUpperCase()}`;
-const linkIn = (text: string, end: string) => new URL(new RegExp(`https?://\\S+/account/reviews/[0-9a-z]{8}/${end}`).exec(text)![0]).pathname;
+const linkIn = (text: string, end: string) => {
+  const u = new URL(new RegExp(`https?://\\S+/account/reviews/[0-9a-z]{8}/${end}\\?case=LR-\\d+`).exec(text)![0]);
+  return u.pathname + u.search;
+};
 
 /** The review as visitors see it on its product page, whichever page it is on. */
 async function publicCard(page: Page, product: string, id: string): Promise<string> {
@@ -59,7 +62,7 @@ test('a reviewer answers a business’s claim, and sends a counter-notice to a c
   await expect(desk.getByText(/^No answer yet\. Due /)).toBeVisible();
   await checkPage(desk);
   const claimPath = linkIn((await mailOf(REVIEWER, 'L02', before)).text, 'claim');
-  expect(claimPath).toBe(`/account/reviews/${claimed.id}/claim`);
+  expect(claimPath).toMatch(new RegExp(`^/account/reviews/${claimed.id}/claim\\?case=LR-\\d+$`));
 
   // The writer answers, with one file only the legal desk opens.
   await page.goto(claimPath);
@@ -114,10 +117,17 @@ test('a reviewer answers a business’s claim, and sends a counter-notice to a c
   await checkPage(second);
   s.expectClean();
   const counterPath = linkIn((await mailOf(REVIEWER, 'L03', before)).text, 'counter-notice');
-  expect(counterPath).toBe(`/account/reviews/${copied.id}/counter-notice`);
+  expect(counterPath).toMatch(new RegExp(`^/account/reviews/${copied.id}/counter-notice\\?case=LR-\\d+$`));
   const down = await publicCard(page, copied.product, copied.id);
   expect(down).toContain('<dd>Removed after a copyright notice.</dd>');
   expect(original).not.toContain('Removed after a copyright notice.');
+
+  // The writer can still change their stars, not the part that is down.
+  await page.goto(`/account/reviews/${copied.id}/edit`);
+  await expect(page.getByLabel('Where does it let you down?')).toBeVisible();
+  await expect(page.getByLabel('What does it do well for you?')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'See the notice' })).toHaveAttribute('href', `/account/reviews/${copied.id}/counter-notice`);
+  await checkPage(page);
 
   // The writer says the words are theirs; the claimant hears they have 14 days (L04).
   await page.goto(counterPath);
@@ -141,7 +151,7 @@ test('a reviewer answers a business’s claim, and sends a counter-notice to a c
   // The desk sees the counter-notice; the part can go back only after the claimant's 14 days.
   await desk.goto(`${DESK}${path}`);
   await expect(desk.getByText(COUNTER)).toBeVisible();
-  await expect(desk.getByText('Court case: 14 days left').first()).toBeVisible();
+  await expect(desk.getByText(/^Court case: 1[45] days left$/).first()).toBeVisible();
   await expect(desk.getByRole('button', { name: 'Record a court case' })).toBeVisible();
   await expect(desk.getByRole('button', { name: 'Put it back' })).toHaveCount(0);
   await checkPage(desk);

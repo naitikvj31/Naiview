@@ -25,7 +25,7 @@ const ALLOWED: Record<string, string[]> = {
   news: ['identity', 'reviews', 'safety'],
   staff: [],
   desk: ['staff', 'reviews', 'catalog', 'identity', 'trust', 'safety', 'help', 'invites', 'support', 'vendors', 'promises', 'discovery', 'status', 'insights', 'privacy', 'notices', 'community', 'news'],
-  privacy: ['catalog', 'identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists', 'commerce', 'support', 'community', 'news'],
+  privacy: ['catalog', 'identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists', 'commerce', 'support', 'community', 'news', 'safety'],
   invites: ['catalog', 'identity', 'vendors', 'reviews'],
   insights: ['catalog', 'identity', 'vendors', 'reviews', 'invites'],
   shortlists: ['catalog', 'identity', 'discovery', 'reviews'],

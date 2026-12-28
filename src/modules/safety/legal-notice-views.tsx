@@ -3,7 +3,7 @@ import type { FieldError } from '../../platform/forms';
 import { formatDate, num } from '../../platform/text';
 import { StatusPage } from '../../views/errors';
 import { Alert, Button, Checkbox, CsrfField, ErrorSummary, errFor, FileField, LinkButton, TextArea } from '../../views/ui';
-import { LEGAL, yourPart } from './legal-domain';
+import { lastDay, LEGAL, yourPart } from './legal-domain';
 import type { ClaimView, NoticeForWriter } from './legal-notices';
 
 const back = <LinkButton href="/account/reviews">Back to my reviews</LinkButton>;
@@ -19,7 +19,7 @@ export function ClaimPage(props: { product: string; publicId: string; claim: Cla
         </p>
         <h1 class="h1">A company says your review is false</h1>
         <p class="sub">
-          Tell us your side by <strong>{formatDate(claim.dueAt)}</strong>. Only our legal team reads it. The company never sees it.
+          Tell us your side by <strong>{lastDay(claim.dueAt)}</strong>. Only our legal team reads it. The company never sees it.
         </p>
       </div>
       <figure class="card quote">
@@ -30,7 +30,7 @@ export function ClaimPage(props: { product: string; publicId: string; claim: Cla
         <p>Your review stays up. Without a court order, we don’t take a review down because a company says it’s false.</p>
       </Alert>
       <ErrorSummary errors={errors} />
-      <form method="post" action={`/account/reviews/${props.publicId}/claim`} class="stack stack-lg" enctype="multipart/form-data" novalidate>
+      <form method="post" action={`/account/reviews/${props.publicId}/claim?case=${claim.ref}`} class="stack stack-lg" enctype="multipart/form-data" novalidate>
         <CsrfField token={props.csrf} />
         <TextArea
           id="answer"
@@ -69,12 +69,12 @@ export function ClaimDonePage(props: { claim: ClaimView }) {
   }
   return (
     <StatusPage icon="info" title="This claim is closed" actions={back}>
-      <p class="sub">{props.claim.open ? `The time to answer ended on ${formatDate(props.claim.dueAt)}.` : 'Our legal team has decided, so it takes no more answers.'}</p>
+      <p class="sub">{props.claim.open ? `The time to answer ended on ${lastDay(props.claim.dueAt)}.` : 'Our legal team has decided, so it takes no more answers.'}</p>
     </StatusPage>
   );
 }
 
-export function CounterPage(props: { product: string; publicId: string; notice: NoticeForWriter; counter: string; confirm: boolean; errors: FieldError[]; csrf: string }) {
+export function CounterPage(props: { product: string; live: boolean; publicId: string; notice: NoticeForWriter; counter: string; confirm: boolean; errors: FieldError[]; csrf: string }) {
   const { notice: n, errors } = props;
   return (
     <div class="wrap wrap-slim">
@@ -84,7 +84,7 @@ export function CounterPage(props: { product: string; publicId: string; notice: 
         </p>
         <h1 class="h1">Send a counter-notice</h1>
         <p class="sub">
-          {n.claimant} says {yourPart(n.part)} copies their material, so we took that part down on {formatDate(n.removedAt)}. The rest of your review stays up.
+          {n.claimant} says {yourPart(n.part)} copies their material, so we took that part down on {formatDate(n.removedAt)}.{props.live ? ' The rest of your review stays up.' : ''}
         </p>
       </div>
       {n.original ? (
@@ -94,7 +94,7 @@ export function CounterPage(props: { product: string; publicId: string; notice: 
         </figure>
       ) : null}
       <ErrorSummary errors={errors} />
-      <form method="post" action={`/account/reviews/${props.publicId}/counter-notice`} class="stack stack-lg" novalidate>
+      <form method="post" action={`/account/reviews/${props.publicId}/counter-notice?case=${n.ref}`} class="stack stack-lg" novalidate>
         <CsrfField token={props.csrf} />
         <TextArea
           id="counter"
@@ -125,6 +125,10 @@ export function CounterDonePage(props: { notice: NoticeForWriter }) {
       <StatusPage icon="check" title="The part is back up" actions={back}>
         <p class="sub">We put it back on {formatDate(n.restoredAt)}. The case is closed.</p>
       </StatusPage>
+    ) : n.held ? (
+      <StatusPage icon="info" title="This case is closed" actions={back}>
+        <p class="sub">{n.claimant} showed us no court case. The part stays down because another copyright notice names it too.</p>
+      </StatusPage>
     ) : (
       <StatusPage icon="info" title="This case is closed" actions={back}>
         <p class="sub">Your review had changed since, so there was nothing to put back.</p>
@@ -142,7 +146,7 @@ export function CounterDonePage(props: { notice: NoticeForWriter }) {
     return (
       <StatusPage icon="check" title="We’ve sent your counter-notice" actions={back}>
         <p class="sub">
-          We told {n.claimant} on {formatDate(n.counterAt)}. If they don’t show us a court case by {formatDate(n.replyBy)}, we can put the part back, and we’ll let you know on NaiView.
+          We told {n.claimant} on {formatDate(n.counterAt)}. If they don’t show us a court case by {lastDay(n.replyBy)}, we can put the part back, and we’ll let you know on NaiView.
         </p>
       </StatusPage>
     );

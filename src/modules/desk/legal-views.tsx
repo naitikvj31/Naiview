@@ -3,7 +3,7 @@ import type { FieldError } from '../../platform/forms';
 import { formatMoment, num, plural } from '../../platform/text';
 import { currentZone, zoneLabel } from '../../platform/zone';
 import { Alert, Button, Card, Checkbox, Chip, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, TextArea, TextField, type Tone } from '../../views/ui';
-import { reviewRef, STATUS_LABEL } from '../reviews';
+import { COPY_NOTE, reviewRef, STATUS_LABEL } from '../reviews';
 import {
   canLift,
   type CopyPart,
@@ -186,9 +186,13 @@ const RULES = [
 ];
 
 /** What approving will do, in plain words, so the second person knows before they press it. */
-function approveText(x: LegalRequest, live: number, part: CopyPart | undefined): string {
+function approveText(x: LegalRequest, live: number, part: CopyPart | undefined, review: { there: boolean; shared: boolean }): string {
   if (part && x.decision === 'remove') {
-    return live ? `Approving now replaces ${partOf(part)} of the review with “Removed after a copyright notice.” The reviewer gets an email on how to send a counter-notice.` : 'The review it names is already gone, so approving only records it.';
+    if (!review.there) return 'The review it names is already gone, so approving only records it.';
+    const hears = 'The reviewer gets an email on how to send a counter-notice.';
+    if (review.shared) return `An earlier copyright notice already took down ${partOf(part)} of the review. Approving keeps it down until both cases end. ${hears}`;
+    const now = `Approving now replaces ${partOf(part)} of the review with “${COPY_NOTE}” ${hears}`;
+    return live ? now : `The review isn’t up right now, but it could go live later. ${now}`;
   }
   if (x.decision === 'remove') return live ? `Approving takes down ${plural(live, 'review')} now and adds a note in their place.` : 'The reviews it names are already gone, so approving only records it.';
   if (x.decision === 'hide_in') return live ? `Approving hides ${plural(live, 'review')} from visitors in India now. People elsewhere still see ${live === 1 ? 'it' : 'them'}.` : 'The reviews it names are already gone, so approving only records it.';
@@ -321,7 +325,7 @@ export function LegalFilePage(props: {
           {x.decidedBy === props.me ? (
             <p class="p">You decided this, so someone else on the legal desk approves it. Nothing changes until they do.</p>
           ) : (
-            <p class="p">{approveText(x, live, notice?.part)}</p>
+            <p class="p">{approveText(x, live, notice?.part, { there: props.reviews.some((r) => r.status !== 'withdrawn'), shared: !!notice?.shared })}</p>
           )}
           <div class="row">
             {x.decidedBy === props.me ? null : (

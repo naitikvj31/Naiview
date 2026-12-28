@@ -8,7 +8,7 @@ import { listingById, listingBySlug } from '../catalog';
 import { recipientOf } from '../identity';
 import { isPublicId, reviewRef } from './domain';
 import { isLive } from './repo';
-import { reviews } from './tables';
+import { copyrightParts, reviews } from './tables';
 
 export const MOVE = { reasonMin: 20, reasonMax: 300 };
 
@@ -61,6 +61,7 @@ export async function moveReview(deps: Deps, staffId: string, v: { publicId: str
       .limit(1);
     if (taken) return 'already';
     await tx.update(reviews).set({ listingId: to.id }).where(eq(reviews.id, r.id));
+    await tx.update(copyrightParts).set({ listingId: to.id }).where(eq(copyrightParts.reviewId, r.id));
     await audit(tx, { actorKind: 'staff', actorId: staffId, action: 'review.moved', target: v.publicId, detail: { from: from.slug, to: to.slug, reason: v.reason } }, now);
     await emit(tx, 'review.moved', { reviewId: r.id, listingId: to.id, fromListingId: from.id }, now);
     return 'ok';

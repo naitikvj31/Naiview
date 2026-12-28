@@ -153,7 +153,7 @@ export function CopyrightCard(props: { x: LegalRequest; n: NoticeView; now: Date
             <KeyValue
               rows={[
                 ['Put back by', `${props.who(n.restoredBy)}, ${formatMoment(n.restoredAt)}`],
-                ['Part', n.restored ? 'Back up' : 'The review had changed, so nothing went back'],
+                ['Part', n.restored ? 'Back up' : n.held ? 'Stays down: another copyright notice names it too' : 'The review was gone, so nothing went back'],
               ]}
             />
           ) : canRecordCourt(n) ? (
@@ -176,9 +176,13 @@ export function CopyrightCard(props: { x: LegalRequest; n: NoticeView; now: Date
               {canPutBack(n, now) ? (
                 <form method="post" action={`/legal-requests/${x.number}/put-back`} class="stack">
                   <CsrfField token={props.csrf} />
-                  <p class="p">No court case came by their date. Putting it back shows {partOf(n.part)} of the review again, and tells the reviewer on NaiView.</p>
+                  <p class="p">
+                    {n.shared
+                      ? 'No court case came by their date. Another copyright notice names the same part, so closing this case leaves it down. The reviewer is told on NaiView.'
+                      : `No court case came by their date. Putting it back shows ${partOf(n.part)} of the review again, and tells the reviewer on NaiView.`}
+                  </p>
                   <div>
-                    <Button>Put it back</Button>
+                    <Button>{n.shared ? 'Close this case' : 'Put it back'}</Button>
                   </div>
                 </form>
               ) : (

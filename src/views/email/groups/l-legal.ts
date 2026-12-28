@@ -26,7 +26,7 @@ const L02 = define({
     product: 'LedgerLeaf',
     claim: 'The review says our support never replied. Our records show three replies within a day.',
     due: '4 Jan 2027',
-    path: '/account/reviews/8f2k04xa/claim',
+    path: '/account/reviews/8f2k04xa/claim?case=LR-021',
     caseId: 'LR-021',
   },
   build: (v, ctx) => ({
@@ -48,14 +48,14 @@ const L02 = define({
 
 const L03 = define({
   ...row('L03', 'Copyright notice', 'Now', 'Reviewer', 'A second person on the legal desk approves taking down the part of a review a copyright notice names'),
-  sample: { firstName: 'Aarav', product: 'LedgerLeaf', what: 'the “Does well” part of your review', claimant: 'Brightdesk Labs', path: '/account/reviews/8f2k04xa/counter-notice', caseId: 'LR-009' },
+  sample: { firstName: 'Aarav', product: 'LedgerLeaf', what: 'the “Does well” part of your review', claimant: 'Brightdesk Labs', live: true, path: '/account/reviews/8f2k04xa/counter-notice?case=LR-009', caseId: 'LR-009' },
   build: (v, ctx) => ({
     stream: 'trust',
     subject: `We removed part of your ${v.product} review after a copyright notice`,
-    preheader: 'The rest of your review stays up.',
+    preheader: v.live ? 'The rest of your review stays up.' : 'You can send a counter-notice.',
     blocks: [
       { kind: 'h', text: 'We removed part of your review' },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.claimant} says ${v.what} of ${v.product} copies their material, so we took that part down. The rest of your review stays up.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.claimant} says ${v.what} of ${v.product} copies their material, so we took that part down.${v.live ? ' The rest of your review stays up.' : ''}` },
       { kind: 'p', text: 'If the words are yours, or you have the right to use them, send a counter-notice. We tell them, and if they don’t show us a court case within 14 days, we can put it back.' },
       { kind: 'button', label: 'Send a counter-notice', href: at(ctx.siteUrl, v.path) },
       { kind: 'small', text: 'We don’t give them your email.' },

@@ -892,6 +892,10 @@ Sources of truth:
   - Legal and policy › Transparency reports: start the report for one of the last four half-years that have ended, India time. While it waits the desk shows the numbers as they stand; approval counts again and keeps them, puts `/trust/transparency/{period}` up (a 404 before), clears its cache and emails M03 the same way. Counted: reviews decided in the half-year (once each, by the last decision), removed (refused or taken down, by reason), fake (reason "Not written by a real user"), legal orders (court, government and police requests received), and every legal request by kind. Counts only: fake reviews and legal orders from 1 to 4 say "Fewer than 5", and table rows under 5 are added up in one.
   - `/trust/transparency` lists the reports and is kept out of search until it has one; the sitemap lists it and each report from then. /trust/how-we-check links to it; the footer doesn't, as that would add bytes to every product page.
   - Send records are in the data download (`news-emails.json`), go with the account and are swept after 30 days; the privacy notice says so. M02 stays off: there is no business opt-in for award news, and its copy is for a yearly award while seasons are quarterly. Migration 0084. Tests: test/routes/newsletter.test.ts (14), test/routes/transparency.test.ts (7), e2e/news.spec.ts on both sizes.
+- [x] Legal notices hardened after a review, 2026-12-28.
+  - Words taken down for copyright stay down: editing, fixing or an edit already being checked can't bring them back, and a repost of a deleted review goes to a person first. Two notices on one part both have to end before it goes back up.
+  - Each legal email opens its own case, so a review with two cases can answer both. Deadlines run to the end of the printed day everywhere.
+  - The data download has legal-cases.json; files sent to the legal desk go with the review or account. The privacy page says answers, counter-notices and removed words are kept 3 years after a case. Migration 0085. Tests: test/routes/copyright-parts.test.ts (16).
 
 ## Module wiring plan (no import cycles)
 

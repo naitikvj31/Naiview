@@ -19,7 +19,6 @@ import {
   checkDecide,
   checkLift,
   checkLog,
-  COPY_NOTE,
   type DecideForm,
   decideLegal,
   dropLift,
@@ -55,9 +54,11 @@ const DONE: Record<string, string> = {
   asked: 'Sent. Each reviewer has 7 days to answer, and their answers show here.',
   nobody: 'None of the reviews it names is up, so there is nobody to ask.',
   'part-removed': 'Approved. The part it names now reads “Removed after a copyright notice.” The reviewer has an email on how to send a counter-notice.',
+  'part-shared': 'Approved. An earlier copyright notice had already taken that part down, so it now stays down until both cases end. The reviewer has an email on how to send a counter-notice.',
   court: 'Recorded. The part stays down while the court has the case.',
   'put-back': 'Put back. The review shows the part again, and the reviewer has a notification.',
   'not-back': 'The review changed since, so nothing went back. The case is closed.',
+  'put-held': 'This case is closed. Another copyright notice names the same part, so it stays down. The reviewer has a notification.',
   early: 'The claimant still has time to tell us about a court case. You can put it back once their date has passed.',
 };
 
@@ -150,14 +151,14 @@ export function legalRoutes() {
     const me = c.var.staff!.memberId;
     const res = await approveLegal(c.var.deps, me, num(c), async (tx, x) => {
       if (x.part) {
-        const original = await removePart(tx, me, x.reviewIds[0]!, x.part, { ref: x.ref, note: COPY_NOTE }, x.now);
-        return { changed: original === null ? 0 : 1, original };
+        const res = await removePart(tx, me, x.reviewIds[0]!, x.part, x.ref, x.now);
+        return res === 'down' ? { changed: 0, down: true } : { changed: res ? 1 : 0, original: res?.original };
       }
       if (x.decision === 'remove') return { changed: await removeByOrder(tx, me, x.reviewIds, { ref: x.ref, tell: x.tell }, x.now) };
       if (x.decision === 'hide_in') return { changed: await withholdByOrder(tx, me, x.reviewIds, { ref: x.ref, tell: x.tell, country: 'IN', authority: x.sender, received: x.receivedAt }, x.now) };
       return { changed: 0 };
     });
-    const done = res.kind === 'same-person' ? 'same' : res.kind === 'gone' ? 'gone' : res.part ? (res.removed ? 'part-removed' : 'recorded') : (APPROVED[res.decision] ?? 'recorded');
+    const done = res.kind === 'same-person' ? 'same' : res.kind === 'gone' ? 'gone' : res.part ? (res.removed ? 'part-removed' : res.shared ? 'part-shared' : 'recorded') : (APPROVED[res.decision] ?? 'recorded');
     return c.redirect(back(num(c), done), 303);
   });
 
@@ -218,8 +219,8 @@ export function legalRoutes() {
   // No court case by the claimant's date: the part goes back up. Refused before that date.
   r.post('/legal-requests/:n{[0-9]{1,9}}/put-back', only, async (c) => {
     const me = c.var.staff!.memberId;
-    const res = await putBack(c.var.deps, me, num(c), (tx, x) => restorePart(tx, me, x.reviewId, x.part, x.original, { ref: x.ref, note: COPY_NOTE }, x.now));
-    return c.redirect(back(num(c), res.kind === 'ok' ? (res.restored ? 'put-back' : 'not-back') : res.kind), 303);
+    const res = await putBack(c.var.deps, me, num(c), (tx, x) => restorePart(tx, me, x.reviewId, x.part, x.original, x.ref, x.now));
+    return c.redirect(back(num(c), res.kind === 'ok' ? (res.held ? 'put-held' : res.restored ? 'put-back' : 'not-back') : res.kind), 303);
   });
 
   r.post('/legal-requests/:n{[0-9]{1,9}}/send-back', only, async (c) => {

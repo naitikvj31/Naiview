@@ -13,7 +13,7 @@ import { sendEmail } from '../../views/email/send';
 import { listingById, type ListingRow } from '../catalog';
 import { notify, recipientOf } from '../identity';
 import { networkKind, scoreReview } from '../trust';
-import { DESK, EDIT_WINDOW_DAYS, type EditForm, EDITS_ALLOWED, reviewRef, STARS_AFTER_REPLY_DAYS, validateEdit } from './domain';
+import { COPY_NOTE, DESK, EDIT_WINDOW_DAYS, type EditForm, EDITS_ALLOWED, partsDown, reviewRef, STARS_AFTER_REPLY_DAYS, validateEdit } from './domain';
 import * as repo from './repo';
 import type { ReplyRow, ReviewRow } from './repo';
 import { signalsFor } from './signals';
@@ -90,7 +90,7 @@ export async function sendEdit(deps: Deps, input: Sending): Promise<EditResult> 
 
   const edit = checked.value;
   const repliedLately = input.reply && now.getTime() - input.reply.createdAt.getTime() <= STARS_AFTER_REPLY_DAYS * DAY;
-  const personFirst = repliedLately && edit.rating > review.rating ? 'stars_after_reply' : null;
+  const personFirst = repliedLately && edit.rating > review.rating ? 'stars_after_reply' : partsDown(review).length ? 'part_down' : null;
   const id = uuidv7(now.getTime());
   await db.transaction(async (tx) => {
     await tx.update(reviewEdits).set({ status: 'replaced', decidedAt: now }).where(and(eq(reviewEdits.reviewId, review.id), inArray(reviewEdits.status, OPEN)));
@@ -125,10 +125,14 @@ export async function sendEdit(deps: Deps, input: Sending): Promise<EditResult> 
   };
   try {
     const status = await db.transaction(async (tx): Promise<EditStatus> => {
+      const fresh = await repo.lockReview(tx, review.id);
+      const [mine] = await tx.select({ status: reviewEdits.status }).from(reviewEdits).where(eq(reviewEdits.id, id)).limit(1);
+      // Closed since it was sent, by a copyright notice or a report: it was written from words that are down now.
+      if (!fresh || !mine || !OPEN.includes(mine.status)) return 'rejected';
       const result = await scoreReview(deps, tx, review.id, await signalsFor(deps, tx, scored));
       const to: EditStatus = result.decision === 'published' && personFirst ? 'in_review' : result.decision === 'published' ? 'published' : result.decision === 'rejected' ? 'rejected' : 'in_review';
       await tx.update(reviewEdits).set({ riskScore: result.score, reasonCodes: result.reasons.map((x) => x.code) }).where(eq(reviewEdits.id, id));
-      if (to === 'published') return (await applyEdit(tx, { review, editId: id, by: null, company: listing.companyName }, now)) ? 'published' : 'rejected';
+      if (to === 'published') return (await applyEdit(tx, { review: fresh, editId: id, by: null, company: listing.companyName }, now)) ? 'published' : 'rejected';
       if (to === 'rejected') {
         await closeEdit(tx, { reviewId: review.id, editId: id, status: 'rejected', by: null }, now);
         return 'rejected';
@@ -156,14 +160,17 @@ export async function closeOpenEdit(tx: Db, reviewId: string, now: Date): Promis
   await tx.delete(reviewQueue).where(and(eq(reviewQueue.reviewId, reviewId), eq(reviewQueue.kind, 'edit')));
 }
 
-/** The edit becomes the live review, if the review is still live. Returns false when it no longer is. */
+/**
+ * The edit becomes the live review, if the review is still live. Returns false when it no longer is. `review` is the row
+ * as locked by this transaction: a part taken down for copyright keeps its note, whatever the edit says.
+ */
 async function applyEdit(tx: Db, a: { review: ReviewRow; editId: string; by: string | null; company: string }, now: Date): Promise<boolean> {
   const [edit] = await tx.select().from(reviewEdits).where(eq(reviewEdits.id, a.editId)).limit(1);
   if (!edit) return false;
   const live = await repo.updateIfStatus(tx, a.review.id, 'published', {
     rating: edit.rating,
-    likesText: edit.likesText,
-    dislikesText: edit.dislikesText,
+    likesText: a.review.likesText === COPY_NOTE ? COPY_NOTE : edit.likesText,
+    dislikesText: a.review.dislikesText === COPY_NOTE ? COPY_NOTE : edit.dislikesText,
     editedAt: now,
     editAskedBy: edit.reason === 'asked' ? a.company : null,
     updatedAt: now,
@@ -197,10 +204,13 @@ export type EditDecision = 'publish' | 'reject';
 /** A moderator holding the review publishes the edit or keeps the live version. */
 export async function decideEdit(deps: Deps, who: { id: string }, publicId: string, action: EditDecision): Promise<'published' | 'rejected' | 'gone'> {
   const now = deps.now();
-  const review = await repo.findByPublicId(deps.db, publicId);
-  if (!review) return 'gone';
-  const listing = await listingById(deps.db, review.listingId);
+  const found = await repo.findByPublicId(deps.db, publicId);
+  if (!found) return 'gone';
+  const listing = await listingById(deps.db, found.listingId);
   return deps.db.transaction(async (tx) => {
+    // The review first, then its queue row: the order the legal desk and reports take them in.
+    const review = await repo.lockReview(tx, found.id);
+    if (!review) return 'gone';
     const [queue] = await tx
       .select()
       .from(reviewQueue)

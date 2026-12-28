@@ -82,6 +82,18 @@ const LIMITS = {
   problem: [0, 2000],
 } as const;
 
+// ---- Parts taken down after a copyright notice -----------------------------------------------------
+
+export type ReviewPart = 'title' | 'likes' | 'dislikes' | 'problem';
+export const PART_COLUMN = { title: 'title', likes: 'likesText', dislikes: 'dislikesText', problem: 'problemText' } as const;
+/** What the review shows in the part's place while it is down. Only the legal desk can change a part that reads this. */
+export const COPY_NOTE = 'Removed after a copyright notice.';
+export const partsDown = (r: Record<(typeof PART_COLUMN)[ReviewPart], string>): ReviewPart[] => (Object.keys(PART_COLUMN) as ReviewPart[]).filter((p) => r[PART_COLUMN[p]] === COPY_NOTE);
+/** The writer's new words, with the note kept wherever a part is down. */
+export const keepDown = <T extends Record<ReviewPart, string>>(words: T, down: readonly ReviewPart[]): T => ({ ...words, ...Object.fromEntries(down.map((p) => [p, COPY_NOTE])) });
+/** Why a person reads a new review first: words this writer sent about this product before are down for copyright. */
+export const PART_DOWN = 'PART_DOWN';
+
 // ---- Editing a published review (section 53) -------------------------------------------------------
 
 /** Up to this many edits in EDIT_WINDOW_DAYS. A new edit replaces one still being checked, and still counts. */
@@ -115,10 +127,12 @@ export type EditCheck =
 export function validateEdit(f: EditForm, live: ReviewWords, company: string): EditCheck {
   const errors: StepError[] = [];
   if (!/^[1-5]$/.test(f.rating)) errors.push({ step: 0, field: 'rating', message: 'Choose an overall star rating.' });
-  const likes = tidyText(f.likes);
-  const dislikes = tidyText(f.dislikes);
-  textRule(errors, 'likes', likes, 'Tell us what it does well, in at least 40 characters.');
-  textRule(errors, 'dislikes', dislikes, 'Tell us where it lets you down, in at least 20 characters.');
+  const likesDown = live.likes === COPY_NOTE;
+  const dislikesDown = live.dislikes === COPY_NOTE;
+  const likes = likesDown ? COPY_NOTE : tidyText(f.likes);
+  const dislikes = dislikesDown ? COPY_NOTE : tidyText(f.dislikes);
+  if (!likesDown) textRule(errors, 'likes', likes, 'Tell us what it does well, in at least 40 characters.');
+  if (!dislikesDown) textRule(errors, 'dislikes', dislikes, 'Tell us where it lets you down, in at least 20 characters.');
   const reason = EDIT_REASON_OPTS(company).find(([k]) => k === f.reason)?.[0];
   if (!reason) errors.push({ step: 0, field: 'reason', message: 'Choose why you’re editing.' });
   else if (reason === 'asked') {
@@ -127,7 +141,7 @@ export function validateEdit(f: EditForm, live: ReviewWords, company: string): E
   }
   const value = { rating: Number(f.rating), likes, dislikes };
   if (!errors.length && value.rating === live.rating && likes === live.likes && dislikes === live.dislikes) {
-    errors.push({ step: 0, field: 'likes', message: 'Nothing has changed yet. Change the stars or the words, then send.' });
+    errors.push({ step: 0, field: likesDown ? 'rating' : 'likes', message: 'Nothing has changed yet. Change the stars or the words, then send.' });
   }
   if (errors.length) return { ok: false, errors: errors.map(({ field, message }) => ({ field, message })) };
   return { ok: true, value: { ...value, reason: reason! } };
@@ -210,6 +224,8 @@ function textRule(errors: StepError[], field: 'title' | 'likes' | 'dislikes' | '
   if (n < min) errors.push({ step: 4, field, message: tooShort });
   else if (n > max) errors.push({ step: 4, field, message: `Keep this under ${num(max)} characters. It has ${num(n)}.` });
   else if (containsContactDetails(value)) errors.push({ step: 4, field, message: 'Remove phone numbers, email addresses and links. Reviews are public.' });
+  // The note must always mean the legal desk took the part down.
+  else if (value === COPY_NOTE) errors.push({ step: 4, field, message: 'Write this in your own words.' });
   else if (mostlyCapitals(value)) errors.push({ step: 4, field, message: 'Write in normal sentences, not mostly capital letters.' });
 }
 
@@ -222,6 +238,8 @@ export function validateReview(
   names: { product: string; company: string },
   needIds: string[] = [],
   features: readonly string[] = [],
+  /** Parts down after a copyright notice: they hold the note, so the text rules don't apply. */
+  down: readonly ReviewPart[] = [],
 ): { ok: true; value: ValidReview } | { ok: false; errors: StepError[] } {
   const errors: StepError[] = [];
   const P = names.product;
@@ -280,10 +298,10 @@ export function validateReview(
   const likes = tidyText(f.likes);
   const dislikes = tidyText(f.dislikes);
   const problem = tidyText(f.problem);
-  textRule(errors, 'title', title, 'Write a title of 10 to 80 characters.');
-  textRule(errors, 'likes', likes, 'Tell us what it does well, in at least 40 characters.');
-  textRule(errors, 'dislikes', dislikes, 'Tell us where it lets you down, in at least 20 characters.');
-  textRule(errors, 'problem', problem, '');
+  if (!down.includes('title')) textRule(errors, 'title', title, 'Write a title of 10 to 80 characters.');
+  if (!down.includes('likes')) textRule(errors, 'likes', likes, 'Tell us what it does well, in at least 40 characters.');
+  if (!down.includes('dislikes')) textRule(errors, 'dislikes', dislikes, 'Tell us where it lets you down, in at least 20 characters.');
+  if (!down.includes('problem')) textRule(errors, 'problem', problem, '');
 
   // Step 5: outside rewards, name and send
   if (f.outsideReward !== 'no' && f.outsideReward !== 'yes') {

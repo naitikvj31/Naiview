@@ -1,4 +1,5 @@
 /** Reviews use cases: submit, then screen through the trust engine (sections 8, 10, 36, 48). */
+import { and, eq } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import type { FieldError } from '../../platform/forms';
@@ -10,7 +11,7 @@ import { listingById, type ListingRow } from '../catalog';
 import { emailStopPath, notify, recipientOf } from '../identity';
 import { type NetworkKind, networkKind, scoreReview } from '../trust';
 import {
-  checkReply, checkReport, isOwnCompany, MEMBER_REASONS, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, requestDates, requestRef, reviewRef, trustWeight,
+  checkReply, checkReport, isOwnCompany, keepDown, MEMBER_REASONS, PART_DOWN, partsDown, proofLine, REPLY_RATE, replyRate, REPORT_REASON_TEXT, reportDueAt, reportPriority, reportRef, requestDates, requestRef, reviewRef, trustWeight,
   type ValidReview, VENDOR_REASONS,
 } from './domain';
 import { closeUnanswered, enqueue, moderationHandlers, remindProof, settleQueue, stopClock } from './moderation';
@@ -20,6 +21,7 @@ import { draftHandlers, sendDraftReminders, sweepDrafts } from './drafts';
 import { moveHandlers } from './moves';
 import { reminderHandlers, sendWriteReminders } from './reminders';
 import { attachProof, dropProofOf, proofHandlers, sweepProofs } from './proofs';
+import { sweepCopyrightParts } from './copyright';
 import { signalsFor } from './signals';
 import { orderHandlers } from './orders';
 import { closeOrphanReports, pausedUntil, reportHandlers } from './reports';
@@ -27,7 +29,7 @@ import { sweepBadges } from './badges';
 import { sweepVoteSignals } from './votes';
 import * as repo from './repo';
 import type { ReportRow, ReviewRow } from './repo';
-import type { ReportReason, ReviewStatus } from './tables';
+import { copyrightParts, type ReportReason, type ReviewStatus } from './tables';
 
 const SUBMITS_PER_HOUR = 3;
 
@@ -160,18 +162,20 @@ export async function resubmitReview(deps: Deps, before: ReviewRow, input: Sendi
   const limit = await hitLimit(db, `review-submit:${viewer.id}`, SUBMITS_PER_HOUR, 3600, now);
   if (!limit.ok) return { kind: 'rate_limited', retryAfterSec: limit.retryAfterSec };
   const from = await origin(keys, input);
-  const hasProof = await db.transaction(async (tx) => {
+  const sent = await db.transaction(async (tx) => {
+    const fresh = await repo.lockReview(tx, before.id);
+    const kept = fresh ? keepDown(review, partsDown(fresh)) : review;
     // A second click finds the review already sent and changes nothing.
-    if (!(await repo.updateIfStatus(tx, before.id, 'needs_info', { ...contentOf(viewer, review), ...from, status: 'submitted', updatedAt: now }))) return null;
+    if (!(await repo.updateIfStatus(tx, before.id, 'needs_info', { ...contentOf(viewer, kept), ...from, status: 'submitted', updatedAt: now }))) return null;
     await repo.recordStatus(tx, { reviewId: before.id, from: 'needs_info', to: 'submitted', actorId: viewer.id, actorKind: 'user' }, now);
     await stopClock(tx, before.id);
     await enqueue(tx, before.id, now);
     await emit(tx, 'review.submitted', { reviewId: before.id, listingId: listing.id }, now);
-    return attachProof(tx, { authorId: viewer.id, listingId: listing.id, reviewId: before.id });
+    return { review: kept, hasProof: await attachProof(tx, { authorId: viewer.id, listingId: listing.id, reviewId: before.id }) };
   });
-  if (hasProof === null) return { kind: 'already', publicId: before.publicId };
+  if (sent === null) return { kind: 'already', publicId: before.publicId };
   // A review that was live once and came down after a report goes back up only when a person says so.
-  const status = await screen(deps, { id: before.id, listing, viewer, review, ...from, hasProof, personFirst: before.publishedAt !== null, teams: input.teams });
+  const status = await screen(deps, { id: before.id, listing, viewer, ...from, ...sent, personFirst: before.publishedAt !== null, teams: input.teams });
   return { kind: 'ok', publicId: before.publicId, status };
 }
 
@@ -206,13 +210,19 @@ async function screen(
         await signalsFor(deps, tx, { ...r, words: r.review }),
       );
 
+      // Deleting a review and sending it again must not bring back words a copyright notice keeps down.
+      const [down] = await tx
+        .select({ part: copyrightParts.part })
+        .from(copyrightParts)
+        .where(and(eq(copyrightParts.authorId, r.viewer.id), eq(copyrightParts.listingId, r.listing.id)))
+        .limit(1);
       // A proof file is worth nothing until someone looks at it, so a review that has one always goes to a person.
-      const to: ReviewStatus = (r.hasProof || r.personFirst) && result.decision === 'published' ? 'in_review' : result.decision;
+      const to: ReviewStatus = (r.hasProof || r.personFirst || down) && result.decision === 'published' ? 'in_review' : result.decision;
       const hardCode = result.decision === 'rejected' ? (result.reasons[0]?.code ?? null) : null;
       await repo.updateReview(tx, r.id, {
         status: to,
         riskScore: result.score,
-        reasonCodes: result.reasons.map((x) => x.code),
+        reasonCodes: [...(down ? [PART_DOWN] : []), ...result.reasons.map((x) => x.code)],
         publishedAt: to === 'published' ? now : null,
         updatedAt: now,
       });
@@ -465,5 +475,6 @@ export async function sweepReviews(deps: Deps): Promise<Record<string, number>> 
     writeReminders: await sendWriteReminders(deps),
     draftReminders: await sendDraftReminders(deps),
     reviewDrafts: await sweepDrafts(deps.db, deps.now()),
+    copyrightParts: await sweepCopyrightParts(deps.db, deps.now()),
   };
 }
