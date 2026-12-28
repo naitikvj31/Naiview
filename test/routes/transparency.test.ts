@@ -2,8 +2,10 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus } from '../../src/app';
+import { NEWS_WORDING } from '../../src/modules/identity/domain';
 import { users } from '../../src/modules/identity/tables';
 import { sendNews } from '../../src/modules/news';
+import { foldSmall, smallCount } from '../../src/modules/news/domain';
 import { issues } from '../../src/modules/news/tables';
 import { reviewDecisions } from '../../src/modules/reviews/tables';
 import { legalRequests } from '../../src/modules/safety/tables';
@@ -166,8 +168,13 @@ describe('approving it', () => {
     expect(meta.robots).toBe('index, follow');
     expect(html).toMatch(/Reviews checked<\/dt><dd>7</);
     expect(html).toMatch(/Removed<\/dt><dd>3</);
-    for (const s of ['Abuse, hate or threats', 'Not written by a real user', 'A court or government order', 'Court order', 'Police or agency asks for data', 'Complaint about someone’s private details']) expect(html).toContain(s);
-    expect(html).not.toContain('Government notice');
+    expect(html).toContain('A review deleted before we approved this report isn’t counted.');
+    // Every row here is under 5: one row adds them up, and none says which kind it was.
+    expect(html).toMatch(/Fake reviews found<\/dt><dd>Fewer than 5</);
+    expect(html).toMatch(/Legal orders received<\/dt><dd>Fewer than 5</);
+    expect(html).toContain('<td>Other, fewer than 5 each</td><td class="num">3</td>');
+    expect(html).toContain('<td>Other, fewer than 5 each</td><td class="num">5</td>');
+    for (const s of ['Abuse, hate or threats', 'Not written by a real user', 'A court or government order', 'Court order', 'Police or agency asks for data', 'Complaint about someone’s private details']) expect(html).not.toContain(`<td>${s}</td>`);
     // Nothing that points to a person, a review or a business.
     expect(html).not.toContain(COURT);
     expect(html).not.toContain('Patang CRM');
@@ -194,10 +201,18 @@ describe('approving it', () => {
   });
 });
 
+describe('small counts', () => {
+  it('prints 0 and 5 or more, and folds the rest into one row', () => {
+    expect([0, 1, 4, 5, 1236].map(smallCount)).toEqual(['0', 'Fewer than 5', 'Fewer than 5', '5', '1,236']);
+    expect(foldSmall([['fake', 9], ['abuse', 5], ['conflict', 4], ['off_topic', 1]])).toEqual([['fake', 9], ['abuse', 5], ['Other, fewer than 5 each', 5]]);
+    expect(foldSmall([['fake', 9]])).toEqual([['fake', 9]]);
+  });
+});
+
 describe('emailing M03', () => {
   it('goes to members with news on, and says what the report found', async () => {
     const add = async (email: string, newsletter: boolean) =>
-      env.deps.db.insert(users).values({ id: uuidv7(), emailHash: await env.deps.keys.hash('email', email), emailEnc: await env.deps.keys.encrypt(email), emailDomain: 'example.com', state: 'active', displayName: 'Reader Person', newsletter });
+      env.deps.db.insert(users).values({ id: uuidv7(), emailHash: await env.deps.keys.hash('email', email), emailEnc: await env.deps.keys.encrypt(email), emailDomain: 'example.com', state: 'active', displayName: 'Reader Person', newsletter, newsWording: newsletter ? NEWS_WORDING : null });
     for (const e of ['one@example.com', 'two@example.com', 'three@example.com']) await add(e, true);
     await add('quiet@example.com', false);
 
@@ -208,7 +223,7 @@ describe('emailing M03', () => {
     expect(m03.map((m) => m.to).sort()).toEqual(['one@example.com', 'three@example.com', 'two@example.com']);
     const mail = env.mailer.lastTo('two@example.com', 'M03')!;
     expect(mail.subject).toBe('NaiView transparency report: January to June 2026');
-    expect(mail.text).toContain('Reviews checked: 7\nRemoved: 3\nFake reviews found: 1\nLegal orders received: 3');
+    expect(mail.text).toContain('Reviews checked: 7\nRemoved: 3\nFake reviews found: Fewer than 5\nLegal orders received: Fewer than 5');
     expect(mail.text).toContain(`Read the report: ${ORIGIN}${PAGE}`);
     expect(mail.unsubscribeUrl).toMatch(/\/emails\/stop\/[0-9a-f-]{36}\.news\.[0-9a-f]{32}$/);
     expect(await (await ana.get('/transparency-reports')).text()).toContain('Emailed 3 people');

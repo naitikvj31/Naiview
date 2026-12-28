@@ -1,6 +1,6 @@
 /** NaiView news (M01, M03): the monthly newsletter and the transparency report every six months. Pure, no I/O. */
 import type { FieldError } from '../../platform/forms';
-import { tidyText } from '../../platform/text';
+import { num, tidyText } from '../../platform/text';
 import { isSitePath } from '../../views/email/kit';
 
 export type IssueKind = 'newsletter' | 'report';
@@ -86,6 +86,17 @@ export interface ReportNumbers {
   requests: [string, number][];
 }
 
+/** A count this small could point someone involved to the one case it is, so reports never print it. */
+const SMALL = 5;
+export const smallCount = (n: number): string => (n > 0 && n < SMALL ? `Fewer than ${SMALL}` : num(n));
+
+/** A report's table with its small rows added up in one, so it doesn't say which kind had them. */
+export function foldSmall(rows: [string, number][]): [string, number][] {
+  const small = rows.filter(([, n]) => n < SMALL).reduce((a, [, n]) => a + n, 0);
+  const big = rows.filter(([, n]) => n >= SMALL);
+  return small ? [...big, [`Other, fewer than ${SMALL} each`, small]] : big;
+}
+
 export interface IssueForm {
   month: string;
   lead: string;
@@ -115,10 +126,13 @@ export function checkIssue(f: IssueForm, now: Date): Checked {
   else if (items.length > NEWS.maxItems) errors.push({ field: 'items', message: `Keep it to ${NEWS.maxItems} items.` });
   else if (items.some((l) => [...l].length > NEWS.itemChars)) errors.push({ field: 'items', message: `Keep each item to ${NEWS.itemChars} characters.` });
   const path = f.path.trim();
+  // As a browser opens it: /./go/ is /go/. A % in the address could spell the same thing another way.
+  const site = isSitePath(path) && !path.split(/[?#]/)[0]!.includes('%');
+  const page = site ? new URL(path, 'https://naiview.com').pathname : '';
   if (!path) errors.push({ field: 'path', message: 'Enter the page Read more opens.' });
-  else if (!isSitePath(path) || path.length > NEWS.pathChars) errors.push({ field: 'path', message: 'Use a NaiView page: start with /, like /trust/how-we-check, with no spaces.' });
+  else if (!site || path.length > NEWS.pathChars) errors.push({ field: 'path', message: 'Use a NaiView page: start with /, like /trust/how-we-check, with no spaces.' });
   // A tracked website link would count clicks for one business from an email to every reader.
-  else if (/^\/go\//i.test(path)) errors.push({ field: 'path', message: 'Link to a NaiView page, not to a business’s website.' });
+  else if (/^\/+go\//i.test(page)) errors.push({ field: 'path', message: 'Link to a NaiView page, not to a business’s website.' });
   return errors.length ? { ok: false, errors } : { ok: true, value: { month: f.month, lead, items, path } };
 }
 

@@ -575,6 +575,13 @@
       "when": 1798438656918,
       "tag": "0081_legal_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798438878334,
+      "tag": "0082_news",
+      "breakpoints": true
     }
   ]
 }

@@ -55,7 +55,7 @@ export const issues = news.table(
   ],
 );
 
-/** Who got which issue, so an email the outbox retries never goes twice. Kept 30 days, and erased with the account. */
+/** Who got which issue, saved just before the email goes, so none goes twice. Kept 30 days, and erased with the account. */
 export const sends = news.table(
   'sends',
   {

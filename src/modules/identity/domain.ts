@@ -33,6 +33,12 @@ export const RETENTION = { spentCodeGraceMin: 60, endedSessionDays: 30 } as cons
 /** The account page's sign-in history (X07): this many days, at most this many rows. */
 export const SIGN_IN_HISTORY = { days: 7, rows: 20 } as const;
 
+/**
+ * The wording of the NaiView news box. News goes only to people who ticked this one: raise it when the box promises
+ * something else, so nobody gets emails they didn't agree to. 1 was the monthly buyer's guide.
+ */
+export const NEWS_WORDING = 2;
+
 export type Audience = 'member' | 'business';
 
 export const MSG = {

@@ -12,7 +12,7 @@ import { type Audience, type BusinessRole, LOCK_APPEAL, RETENTION, SIGN_IN_HISTO
 import type { EmailTopic } from './service';
 import type { NoteKind, NoteRow } from './notes';
 import type { PasskeyView } from './passkeys';
-import type { HistoryLine } from './sign-in-history';
+import type { SignInList } from './sign-in-history';
 import type { TwoStepView } from './two-step';
 
 export function AuthShell(props: { children: Child }) {
@@ -250,7 +250,7 @@ export function DetailsPage(props: { audience: Audience; values: DetailsValues; 
           }
         />
         <Checkbox id="adult" checked={v.adult} error={errFor(e, 'adult')} label="I am 18 or older." />
-        <Checkbox id="newsletter" checked={v.newsletter} label="Email me NaiView news: a monthly newsletter and our transparency report every six months. (Optional; you can stop it any time.)" />
+        <Checkbox id="news" checked={v.newsletter} label="Email me NaiView news: a monthly newsletter and our transparency report every six months. (Optional; you can stop it any time.)" />
         <Button size="lg" block>
           Create my account
         </Button>
@@ -311,7 +311,7 @@ export function AccountPage(props: {
   emailChange: { newMasked: string; dueAt: Date } | null;
   /** Notifications not read yet (R05). */
   unread: number;
-  history: HistoryLine[];
+  history: SignInList;
   flash?: string;
   csrf: string;
 }) {
@@ -422,7 +422,7 @@ export function AccountPage(props: {
               </form>
             ) : null}
           </Card>
-          <SignInHistory lines={props.history} />
+          <SignInHistory history={props.history} />
           <Card>
             <h2 class="h2" id="email">
               Email
@@ -529,12 +529,13 @@ export function AccountPage(props: {
 }
 
 /** Sign-in history (X07): each sign-in and each confirmation of the last 7 days, newest first. */
-function SignInHistory(props: { lines: HistoryLine[] }) {
+function SignInHistory(props: { history: SignInList }) {
+  const { lines, cut } = props.history;
   const title = `Sign-in history, last ${SIGN_IN_HISTORY.days} days`;
   return (
     <Card label={title}>
       <h2 class="h2">{title}</h2>
-      {props.lines.length ? (
+      {lines.length ? (
         <div class="tbl-wrap">
           <table class="tbl tbl-cards">
             <thead>
@@ -547,7 +548,7 @@ function SignInHistory(props: { lines: HistoryLine[] }) {
               </tr>
             </thead>
             <tbody>
-              {props.lines.map((l) => {
+              {lines.map((l) => {
                 const [day, time] = formatMoment(l.at).split(', ');
                 return (
                   <tr>
@@ -581,7 +582,9 @@ function SignInHistory(props: { lines: HistoryLine[] }) {
       ) : (
         <p class="p">Nothing in the last {SIGN_IN_HISTORY.days} days.</p>
       )}
-      <p class="small">Places show only the country. We delete sign-ins {RETENTION.endedSessionDays} days after they end.</p>
+      <p class="small">
+        {cut ? `Showing the newest ${SIGN_IN_HISTORY.rows}. ` : null}Places show only the country. We delete sign-ins {RETENTION.endedSessionDays} days after they end.
+      </p>
     </Card>
   );
 }

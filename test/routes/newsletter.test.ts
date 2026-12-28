@@ -2,11 +2,14 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus, runHousekeeping } from '../../src/app';
+import { NEWS_WORDING } from '../../src/modules/identity/domain';
 import { users } from '../../src/modules/identity/tables';
+import { accountExport, newsAddressOf, newsReaderCount, newsReadersAfter } from '../../src/modules/identity';
 import { NEWS, newsHandlers, sendNews, sweepNews } from '../../src/modules/news';
 import { issues, sends } from '../../src/modules/news/tables';
 import { dataExports } from '../../src/modules/privacy/tables';
 import { uuidv7 } from '../../src/platform/crypto';
+import { MailUnsure } from '../../src/platform/deps';
 import { auditLog, outbox } from '../../src/platform/db/tables';
 import { deskBrowser } from '../desk';
 import { Browser, makeEnv, ORIGIN, type TestEnv } from '../helpers';
@@ -37,7 +40,7 @@ const sendsOf = (userId: string) => env.deps.db.select().from(sends).where(eq(se
 async function person(email: string, over: Partial<typeof users.$inferInsert> = {}) {
   const id = uuidv7();
   await env.deps.db.insert(users).values({
-    id, emailHash: await env.deps.keys.hash('email', email), emailEnc: await env.deps.keys.encrypt(email), emailDomain: 'example.com', state: 'active', displayName: 'Reader Person', newsletter: true, ...over,
+    id, emailHash: await env.deps.keys.hash('email', email), emailEnc: await env.deps.keys.encrypt(email), emailDomain: 'example.com', state: 'active', displayName: 'Reader Person', newsletter: true, newsWording: NEWS_WORDING, ...over,
   });
   return id;
 }
@@ -90,7 +93,7 @@ describe('the newsletter on the desk', () => {
     const long = await (await vikram.post('/newsletter', { ...ISSUE, lead: 'x'.repeat(NEWS.leadChars + 1), items: 'y'.repeat(NEWS.itemChars + 1), go: 'ask' })).text();
     expect(long).toContain('Keep it to 110 characters, so the inbox preview shows all of it.');
     expect(long).toContain('Keep each item to 140 characters.');
-    for (const path of ['//elsewhere.example', '/trust/how we check', '/go/lnk_SARAL1']) expect((await vikram.post('/newsletter', { ...ISSUE, path, go: 'ask' })).status).toBe(422);
+    for (const path of ['//elsewhere.example', '/trust/how we check', '/go/lnk_SARAL1', '/./go/lnk_SARAL1', '/trust/../go/lnk_SARAL1', '/%67o/lnk_SARAL1']) expect((await vikram.post('/newsletter', { ...ISSUE, path, go: 'ask' })).status).toBe(422);
     expect(await env.deps.db.select().from(issues)).toHaveLength(0);
   });
 
@@ -172,9 +175,52 @@ describe('choosing NaiView news', () => {
     expect((await userOf(email)).newsletter).toBe(false);
     expect((await b.post('/account/emails', { news: 'yes', replies: 'yes', drafts: 'yes' })).headers.get('location')).toBe('/account#emails');
     const me = await userOf(email);
-    expect(me.newsletter).toBe(true);
+    expect(me).toMatchObject({ newsletter: true, newsWording: NEWS_WORDING });
     const logs = await env.deps.db.select({ detail: auditLog.detail }).from(auditLog).where(and(eq(auditLog.target, `user:${me.id}`), eq(auditLog.action, 'emails.started')));
-    expect(logs.map((l) => l.detail)).toContainEqual({ topic: 'news', via: 'account' });
+    expect(logs.map((l) => l.detail)).toContainEqual({ topic: 'news', via: 'account', wording: NEWS_WORDING });
+  });
+});
+
+describe('a yes to the old buyer’s guide', () => {
+  const old = 'guide@example.com';
+
+  it('isn’t a yes to news: the box starts empty, saving other choices adds no yes, and ticking it does', async () => {
+    const id = await person(old, { newsletter: true, newsWording: null });
+    const b = new Browser(env);
+    await b.signIn(old);
+    expect(await (await b.get('/account')).text()).not.toMatch(/id="f-news"[^>]*checked/);
+    expect((await accountExport(env.deps, id))!.account.emailChoices.productNews).toBe(false);
+    const readers = await newsReaderCount(env.deps.db);
+    expect(await newsAddressOf(env.deps, id)).toBeNull();
+    expect(await newsReadersAfter(env.deps.db, null, 1000)).not.toContain(id);
+
+    await b.post('/account/emails', { news: 'yes', replies: 'yes' });
+    expect(await (await b.get('/account')).text()).toMatch(/id="f-news"[^>]*checked/);
+    expect(await newsAddressOf(env.deps, id)).toBe(old);
+    expect(await newsReaderCount(env.deps.db)).toBe(readers + 1);
+    await b.post('/account/emails', { replies: 'yes' });
+    expect(await userOf(old)).toMatchObject({ newsletter: false, newsWording: null });
+    // Back to the old yes, so the send below has one to leave out.
+    await env.deps.db.update(users).set({ newsletter: true }).where(eq(users.id, id));
+  });
+
+  it('nor is an old sign-up form still open when the wording changed', async () => {
+    const join = async (email: string, box: Record<string, string>) => {
+      const id = await person(email, { newsletter: false, newsWording: null });
+      const b = new Browser(env);
+      await b.signIn(email);
+      await env.deps.db.update(users).set({ state: 'pending_details' }).where(eq(users.id, id));
+      expect((await b.post('/account/details', { as: 'member', name: 'Reader Person', display: 'first_initial', terms: 'yes', adult: 'yes', ...box })).status).toBe(303);
+      const [log] = await env.deps.db.select({ detail: auditLog.detail }).from(auditLog).where(and(eq(auditLog.target, `user:${id}`), eq(auditLog.action, 'account.created')));
+      return { user: await userOf(email), detail: log!.detail };
+    };
+    const stale = await join('stale-form@example.com', { newsletter: 'yes' });
+    expect(stale.user).toMatchObject({ state: 'active', newsletter: false, newsWording: null });
+    expect(stale.detail).toEqual({ newsletter: false });
+    const fresh = await join('fresh-form@example.com', { news: 'yes' });
+    expect(fresh.user).toMatchObject({ state: 'active', newsletter: true, newsWording: NEWS_WORDING });
+    expect(fresh.detail).toEqual({ newsletter: true, wording: NEWS_WORDING });
+    await env.deps.db.update(users).set({ newsletter: false, newsWording: null }).where(eq(users.id, fresh.user.id));
   });
 });
 
@@ -185,6 +231,7 @@ describe('sending M01', () => {
   beforeAll(async () => {
     for (let i = 0; i < NEWS.batch + 20; i++) await person(`reader${i}@example.com`);
     left.push(
+      (await userOf('guide@example.com')).id,
       await person('suspended@example.com', { state: 'suspended' }),
       await person('banned@example.com', { state: 'banned' }),
       await person('half@example.com', { state: 'pending_details' }),
@@ -202,7 +249,7 @@ describe('sending M01', () => {
     const eligible = await env.deps.db
       .select({ id: users.id })
       .from(users)
-      .where(and(eq(users.state, 'active'), eq(users.kind, 'member'), eq(users.newsletter, true), isNull(users.deleteAt)));
+      .where(and(eq(users.state, 'active'), eq(users.kind, 'member'), eq(users.newsletter, true), eq(users.newsWording, NEWS_WORDING), isNull(users.deleteAt)));
     readers = eligible.length;
     expect(readers).toBe(NEWS.batch + 22);
     expect(await (await vikram.get('/newsletter')).text()).toContain(`Sending, 0 so far`);
@@ -229,7 +276,7 @@ describe('sending M01', () => {
     const m01 = env.mailer.sent.slice(before).filter((m) => m.kind === 'M01');
     expect(m01).toHaveLength(readers - 2);
     expect(new Set(m01.map((m) => m.to)).size).toBe(readers - 2);
-    for (const to of ['reader0@example.com', 'reader1@example.com', 'suspended@example.com', 'banned@example.com', 'half@example.com', 'leaving@example.com', 'quiet@example.com', 'staffer@example.com']) {
+    for (const to of ['reader0@example.com', 'reader1@example.com', 'suspended@example.com', 'banned@example.com', 'half@example.com', 'leaving@example.com', 'quiet@example.com', 'staffer@example.com', 'guide@example.com']) {
       expect(m01.some((m) => m.to === to), to).toBe(false);
     }
     const one = env.mailer.lastTo('reader7@example.com', 'M01')!;
@@ -253,6 +300,40 @@ describe('sending M01', () => {
     await newsHandlers['news.due']!(env.deps, { ref, to: reader.id });
     expect(env.mailer.sent.length).toBe(before);
     expect((await rowOf(ref)).sent).toBe(readers - 2);
+  });
+
+  it('saves the record first: a lost connection never sends twice, and a refusal is tried again', async () => {
+    const real = env.deps.mailer;
+    const due = (to: string) => newsHandlers['news.due']!(env.deps, { ref, to });
+    const sent = (await rowOf(ref)).sent;
+    const unsure = await person('unsure@example.com');
+    const refused = await person('refused@example.com');
+    const seen: number[] = [];
+    try {
+      // SES took it, but the answer never came.
+      env.deps.mailer = {
+        send: async (m) => {
+          seen.push((await sendsOf(unsure)).length);
+          await real.send(m);
+          throw new MailUnsure('No answer');
+        },
+      };
+      await due(unsure);
+      await due(unsure);
+      expect(seen).toEqual([1]);
+      expect(await sendsOf(unsure)).toHaveLength(1);
+
+      env.deps.mailer = { send: async () => Promise.reject(new Error('SES refused M01: 429 TooManyRequests')) };
+      await expect(due(refused)).rejects.toThrow('SES refused');
+      expect(await sendsOf(refused)).toHaveLength(0);
+    } finally {
+      env.deps.mailer = real;
+    }
+    await due(refused);
+    await due(unsure);
+    expect(env.mailer.sent.filter((m) => m.to === 'unsure@example.com')).toHaveLength(1);
+    expect(env.mailer.sent.filter((m) => m.to === 'refused@example.com')).toHaveLength(1);
+    expect((await rowOf(ref)).sent).toBe(sent + 1);
   });
 
   it('stops with one click from the email, without signing in', async () => {

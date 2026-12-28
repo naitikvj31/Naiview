@@ -12,7 +12,7 @@ const M01 = define({
     month: 'December 2026',
     lead: 'Three things changed on NaiView this month.',
     items: ['Compare up to 4 tools side by side.', 'Read how we check every review before it goes live.', 'Reviews in Hindi are coming next.'],
-    path: '/blog/december-2026',
+    path: '/trust/how-we-check',
   },
   build: (v, ctx) => ({
     stream: 'news',

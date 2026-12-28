@@ -216,13 +216,16 @@ describe('the window', () => {
     const arjun = new Browser(env, { 'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) Firefox/121' });
     await arjun.signIn('arjun@saralbooks.example', 'member', 'Arjun Rao');
 
-    const lines = await signInHistory(env.deps, id);
+    const { lines, cut } = await signInHistory(env.deps, id);
     expect(lines).toHaveLength(20);
+    expect(cut).toBe(true);
+    expect(await (await rohini.get('/account')).text()).toContain('Showing the newest 20.');
     const times = lines.map((l) => l.at.getTime());
     expect(times).toEqual(times.toSorted((a, b) => b - a));
     expect(lines[0]).toEqual({ at: env.deps.now(), device: 'Not known', place: 'Not known', how: 'Email code', result: { kind: 'confirmed', what: 'download your data' } });
     expect(lines.at(-1)!.at).toEqual(new Date(now - 18 * MIN));
     expect(lines.some((l) => l.device === 'Firefox on Linux')).toBe(false);
+    expect(await (await arjun.get('/account')).text()).not.toContain('Showing the newest');
     expect((await rowsOf(arjun)).map((r) => r.slice(1))).toEqual([['Firefox on Linux', 'Not known', 'Email code', 'Signed in · new browser']]);
   });
 });

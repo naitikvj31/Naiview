@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/platform/config';
 import type { MailMessage } from '../../src/platform/deps';
+import { MailUnsure } from '../../src/platform/deps';
 import { buildMime, encodedWords, mailerFor, SesMailer, signV4 } from '../../src/platform/mail';
 
 const NOW = new Date('2026-12-22T06:00:00.000Z');
@@ -127,6 +128,17 @@ describe('sending through SES', () => {
     const err = await new SesMailer(settings, fake, () => NOW).send(MSG).catch((e: Error) => e);
     expect(err).toBeInstanceOf(Error);
     expect((err as Error).message).toBe('SES refused E01: 400 MessageRejected');
+  });
+
+  it('says when an email may have gone: no answer came, unlike a refusal', async () => {
+    const lost = (async () => {
+      throw new DOMException('The operation timed out for riya@patangcrm.example', 'TimeoutError');
+    }) as unknown as typeof fetch;
+    const err = await new SesMailer(settings, lost, () => NOW).send(MSG).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(MailUnsure);
+    expect((err as Error).message).toBe('No answer from SES for E01: TimeoutError');
+    const refused = (async () => new Response('{}', { status: 503 })) as unknown as typeof fetch;
+    expect(await new SesMailer(settings, refused, () => NOW).send(MSG).catch((e: Error) => e)).not.toBeInstanceOf(MailUnsure);
   });
 
   it('uses SES only when it is set up, and otherwise refuses to pretend', async () => {

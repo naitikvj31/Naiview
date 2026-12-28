@@ -1,7 +1,7 @@
 /** Identity's database access. Only this module touches the identity schema. */
 import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import type { SignInMethod } from './domain';
+import { NEWS_WORDING, type SignInMethod } from './domain';
 import { backupCodes, confirmations, emailChanges, leakBlocks, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, pendingSignIns, sessions, twoStep, users } from './tables';
 
 export type UserRow = typeof users.$inferSelect;
@@ -565,8 +565,8 @@ export async function activeUserIdsAfter(db: Db, after: string | null, limit: nu
   return rows.map((r) => r.id);
 }
 
-/** Who reads NaiView news: active members who turned it on and haven't asked to delete their account. */
-const newsReader = () => and(eq(users.state, 'active'), eq(users.kind, 'member'), eq(users.newsletter, true), isNull(users.deleteAt));
+/** Who reads NaiView news: active members who ticked today's wording and haven't asked to delete their account. */
+const newsReader = () => and(eq(users.state, 'active'), eq(users.kind, 'member'), eq(users.newsletter, true), eq(users.newsWording, NEWS_WORDING), isNull(users.deleteAt));
 
 /** The next readers after `after`, by id: one batch of an issue. */
 export async function newsReadersAfter(db: Db, after: string | null, limit: number): Promise<string[]> {

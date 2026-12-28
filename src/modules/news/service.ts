@@ -2,7 +2,7 @@
 import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
-import type { Deps } from '../../platform/deps';
+import { type Deps, MailUnsure } from '../../platform/deps';
 import { EDGE_TAG } from '../../platform/http/context';
 import { audit, emit, emitMany } from '../../platform/store';
 import { num } from '../../platform/text';
@@ -10,7 +10,7 @@ import { previewEmail, sendDraft, type EmailDraft } from '../../views/email/send
 import { emailStopPath, newsAddressOf, newsReadersAfter } from '../identity';
 import { decisionTally } from '../reviews';
 import { isOfficial, legalTally } from '../safety';
-import { type Issue, issueMonths, issueWhat, monthLabel, NEWS, type Period, periodById, type ReportNumbers, reportPath } from './domain';
+import { type Issue, issueMonths, issueWhat, monthLabel, NEWS, type Period, periodById, type ReportNumbers, reportPath, smallCount } from './domain';
 import { issues, sends } from './tables';
 
 const DAY = 86_400_000;
@@ -151,7 +151,7 @@ const newsletterDraft = (i: Pick<Issue, 'month' | 'lead' | 'items' | 'path'>, st
 
 const reportDraft = (p: Period, n: ReportNumbers, stopPath: string): EmailDraft => ({
   key: 'M03',
-  values: { stopPath, period: p.label, checked: num(n.checked), removed: num(n.removed), fake: num(n.fake), orders: num(n.orders), path: reportPath(p.id) },
+  values: { stopPath, period: p.label, checked: num(n.checked), removed: num(n.removed), fake: smallCount(n.fake), orders: smallCount(n.orders), path: reportPath(p.id) },
 });
 
 /** The words readers will get, for the desk to read before it goes. */
@@ -204,14 +204,21 @@ export const newsHandlers: Record<string, (deps: Deps, p: Record<string, unknown
     const to = await newsAddressOf(deps, userId);
     const draft = to ? draftFor(i, await emailStopPath(deps, userId, 'news')) : null;
     if (!to || !draft) return;
-    // The record and the email stand or fall together: a send that fails leaves no record, so the retry sends it,
-    // and a retry after a send that worked finds the record and sends nothing.
-    await deps.db.transaction(async (tx) => {
-      const [fresh] = await tx.insert(sends).values({ issueId: i.id, userId, sentAt: deps.now() }).onConflictDoNothing().returning({ userId: sends.userId });
-      if (!fresh) return;
+    // The record is saved before the email goes, so a crash or a lost connection can cost one person an issue but never
+    // sends it twice. Only an email that surely didn't go gives the record back, so the outbox's retry can send it.
+    const [fresh] = await deps.db.insert(sends).values({ issueId: i.id, userId, sentAt: deps.now() }).onConflictDoNothing().returning({ userId: sends.userId });
+    if (!fresh) return;
+    try {
       await sendDraft(deps, to, draft);
-      await tx.update(issues).set({ sent: sql`${issues.sent} + 1` }).where(eq(issues.id, i.id));
-    });
+    } catch (err) {
+      if (err instanceof MailUnsure) {
+        deps.log('warn', 'news email may not have gone', { ref: i.ref, error: err.message });
+        return;
+      }
+      await deps.db.delete(sends).where(and(eq(sends.issueId, i.id), eq(sends.userId, userId)));
+      throw err;
+    }
+    await deps.db.update(issues).set({ sent: sql`${issues.sent} + 1` }).where(eq(issues.id, i.id));
   },
 };
 

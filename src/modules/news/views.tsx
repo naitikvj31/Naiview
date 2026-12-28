@@ -3,7 +3,7 @@ import { formatDate, num } from '../../platform/text';
 import { Crumbs, KeyValue } from '../../views/ui';
 import { DECISION_REASONS, ORDER_REASON } from '../reviews';
 import { LEGAL_KINDS } from '../safety';
-import { reportPath, TRANSPARENCY_PATH } from './domain';
+import { foldSmall, reportPath, smallCount, TRANSPARENCY_PATH } from './domain';
 import type { PublishedReport } from './service';
 
 const REASON: Record<string, string> = { ...DECISION_REASONS, [ORDER_REASON]: 'A court or government order' };
@@ -22,7 +22,7 @@ function Counts(props: { head: string; unit: string; rows: [string, number][] })
           </tr>
         </thead>
         <tbody>
-          {props.rows.map(([what, n]) => (
+          {foldSmall(props.rows).map(([what, n]) => (
             <tr>
               <td>{what}</td>
               <td class="num">{num(n)}</td>
@@ -72,13 +72,13 @@ export function ReportPage(props: { report: PublishedReport }) {
           rows={[
             ['Reviews checked', num(n.checked)],
             ['Removed', num(n.removed)],
-            ['Fake reviews found', num(n.fake)],
-            ['Legal orders received', num(n.orders)],
+            ['Fake reviews found', smallCount(n.fake)],
+            ['Legal orders received', smallCount(n.orders)],
           ]}
         />
         <h2 class="h2">What we counted</h2>
         <ul class="list">
-          <li>Reviews checked: each review a person on our team decided in these six months, India time. A review decided twice counts once, by its last decision.</li>
+          <li>Reviews checked: each review a person on our team decided in these six months, India time. A review decided twice counts once, by its last decision. A review deleted before we approved this report isn’t counted.</li>
           <li>Removed: reviews we refused to publish, or took down after they went live.</li>
           <li>Fake reviews found: removed because a real customer didn’t write them.</li>
           <li>Legal orders received: court orders, government notices and police requests, answered or not.</li>

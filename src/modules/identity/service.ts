@@ -7,7 +7,7 @@ import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
 import { displayNameFor, emailDomain, maskEmail, normalizeEmail } from '../../platform/text';
 import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
+import { type Audience, CONFIRM, type DetailsOk, MSG, NEWS_WORDING, OTP, RETENTION, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
 import { closeLockAppeal, lockAppealsOf, sweepLockAppeals } from './appeals';
 import { allNotes, notify, sweepNotes } from './notes';
 import * as repo from './repo';
@@ -239,11 +239,12 @@ export async function completeDetails(deps: Deps, userId: string, d: DetailsOk):
       companyName: d.companyName,
       companyWebsite: d.companyWebsite,
       newsletter: d.newsletter,
+      newsWording: d.newsletter ? NEWS_WORDING : null,
       state: 'active',
       termsAcceptedAt: now,
       updatedAt: now,
     });
-    await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.created', target: `user:${userId}`, detail: { newsletter: d.newsletter } }, now);
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.created', target: `user:${userId}`, detail: { newsletter: d.newsletter, ...(d.newsletter ? { wording: NEWS_WORDING } : {}) } }, now);
     if (before?.state === 'pending_details') await emit(tx, 'account.created', { userId }, now);
   });
 }
@@ -366,10 +367,13 @@ export async function recipientOf(
   return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails, reviewEmails: user.reviewEmails, weeklyEmails: user.weeklyEmails, draftEmails: user.draftEmails, answerEmails: user.answerEmails };
 }
 
+/** A tick on the old buyer's guide box doesn't count: it never mentioned these emails. */
+const readsNews = (user: { newsletter: boolean; newsWording: number | null }): boolean => user.newsletter && user.newsWording === NEWS_WORDING;
+
 /** Where an issue of NaiView news goes, checked again as it is sent: null once they stopped it, or the account closed or is going. */
 export async function newsAddressOf(deps: Pick<Deps, 'db' | 'keys'>, userId: string): Promise<string | null> {
   const user = await repo.findUserById(deps.db, userId);
-  if (!user || user.state !== 'active' || user.kind !== 'member' || !user.newsletter || user.deleteAt) return null;
+  if (!user || user.state !== 'active' || user.kind !== 'member' || !readsNews(user) || user.deleteAt) return null;
   return deps.keys.decrypt(user.emailEnc);
 }
 
@@ -382,7 +386,7 @@ export async function accountFacts(deps: Pick<Deps, 'db'>, userId: string): Prom
 /** `reviews` is null until the person chooses: their business role decides until then. */
 export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; news: boolean }> {
   const user = await repo.findUserById(deps.db, userId);
-  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null, weekly: user?.weeklyEmails ?? false, drafts: user?.draftEmails ?? true, answers: user?.answerEmails ?? true, news: user?.newsletter ?? false };
+  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null, weekly: user?.weeklyEmails ?? false, drafts: user?.draftEmails ?? true, answers: user?.answerEmails ?? true, news: !!user && readsNews(user) };
 }
 
 /** The hash that stands for an email everywhere, the same one an account carries, so others can match without the address. */
@@ -419,8 +423,9 @@ export async function readStopToken(deps: Pick<Deps, 'keys'>, token: string): Pr
 export async function setEmailChoice(deps: Deps, userId: string, topic: EmailTopic, on: boolean, via: 'account' | 'link'): Promise<void> {
   const now = deps.now();
   await deps.db.transaction(async (tx) => {
-    await repo.updateUser(tx, userId, { [CHOICE[topic]]: on, updatedAt: now });
-    await audit(tx, { actorId: userId, actorKind: 'user', action: on ? 'emails.started' : 'emails.stopped', target: `user:${userId}`, detail: { topic, via } }, now);
+    const news = topic === 'news';
+    await repo.updateUser(tx, userId, { [CHOICE[topic]]: on, ...(news ? { newsWording: on ? NEWS_WORDING : null } : {}), updatedAt: now });
+    await audit(tx, { actorId: userId, actorKind: 'user', action: on ? 'emails.started' : 'emails.stopped', target: `user:${userId}`, detail: { topic, via, ...(news && on ? { wording: NEWS_WORDING } : {}) } }, now);
   });
 }
 
@@ -695,7 +700,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       companyWebsite: user.companyWebsite,
       memberSince: user.createdAt.toISOString(),
       termsAccepted: user.termsAcceptedAt?.toISOString() ?? null,
-      emailChoices: { businessReplies: user.replyEmails, newReviewsOfMyBusiness: user.reviewEmails ?? 'by role', weeklySummaryOfMyBusiness: user.weeklyEmails, draftReminder: user.draftEmails, questionsAndAnswers: user.answerEmails, productNews: user.newsletter },
+      emailChoices: { businessReplies: user.replyEmails, newReviewsOfMyBusiness: user.reviewEmails ?? 'by role', weeklySummaryOfMyBusiness: user.weeklyEmails, draftReminder: user.draftEmails, questionsAndAnswers: user.answerEmails, productNews: readsNews(user) },
       deleteOn: user.deleteAt?.toISOString() ?? null,
       publicProfile: user.profileHandle ? `/reviewers/${user.profileHandle}` : null,
       passwordSet: user.passwordSetAt?.toISOString() ?? null,
