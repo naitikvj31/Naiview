@@ -5,6 +5,7 @@ import type { Db } from './db/client';
 import type { TxtLookup } from './dns';
 import type { HumanCheck } from './human';
 import type { LeakCheck } from './password';
+import type { HookSender } from './webhooks';
 
 export interface MailMessage {
   to: string;
@@ -77,6 +78,8 @@ export interface Deps {
   leaks: LeakCheck;
   /** TXT lookups for businesses proving a domain (src/platform/dns.ts). Absent: domains wait. */
   dns?: TxtLookup;
+  /** Calls to the webhook addresses businesses set (src/platform/webhooks.ts). Absent: webhooks wait. */
+  hooks?: HookSender;
 }
 
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
