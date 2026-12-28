@@ -389,7 +389,7 @@ export function LinkPage(props: { listing: ListingRow; masked: string; expires: 
     <div class="wrap wrap-confirm">
       <Card label="Your review invite">
         <div class="row">
-          <LogoTile name={l.name} color={l.logoColor} />
+          <LogoTile name={l.name} color={l.logoColor} logo={l.logo} />
           <h1 class="h2-lg grow">
             {l.companyName} asked for your review of {l.name}
           </h1>

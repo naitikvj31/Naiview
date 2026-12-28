@@ -46,6 +46,7 @@ import { sourceRoutes } from './source-routes';
 import { categoryRoutes } from './category-routes';
 import { fixDeskRoutes } from './fix-routes';
 import { changeDeskRoutes } from './change-routes';
+import { logoDeskRoutes } from './logo-routes';
 import { signInRuleRoutes } from './signin-rules';
 import { statusDeskRoutes } from './status-routes';
 import { bankRoutes } from './bank-routes';
@@ -332,6 +333,7 @@ export function deskRoutes() {
   r.route('/', bankRoutes());
   r.route('/', fixDeskRoutes());
   r.route('/', changeDeskRoutes());
+  r.route('/', logoDeskRoutes());
   r.route('/', statusDeskRoutes());
   r.route('/', reliabilityRoutes());
   r.route('/', noticeDeskRoutes());

@@ -7,7 +7,7 @@ import { GRIEVANCE_DESK, grievanceCounts, incidentCounts, legalCounts, scamRepor
 import { burstCount } from '../invites';
 import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
-import { changesToDecideCount, fixesToCheckCount } from '../catalog';
+import { changesToDecideCount, fixesToCheckCount, logosToDecideCount } from '../catalog';
 import { openBanAppealCount, openLockAppealCount } from '../identity';
 import { askCounts } from '../privacy';
 import { disputeCounts } from '../vendors';
@@ -181,10 +181,11 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     });
   }
   if (CATALOG.includes(role)) {
-    const [maps, fixes, changes] = await Promise.all([
+    const [maps, fixes, changes, logos] = await Promise.all([
       RESEARCH.includes(role) ? mapQuestionCounts(c.var.deps.db) : null,
       fixesToCheckCount(c.var.deps.db, c.var.deps.now()),
       changesToDecideCount(c.var.deps.db),
+      logosToDecideCount(c.var.deps.db),
     ]);
     nav.push({
       title: 'Catalog',
@@ -194,7 +195,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
         { label: 'Needs', href: '/needs', icon: 'grid' },
         ...(QUESTION_BANK.includes(role) ? [{ label: 'Question bank', href: '/question-bank', icon: 'chat' as const }] : []),
         { label: 'Listing fixes', href: '/listing-fixes', icon: 'check', count: fixes },
-        { label: 'Listing changes', href: '/listing-changes', icon: 'list', count: changes },
+        { label: 'Listing changes', href: '/listing-changes', icon: 'list', count: changes + logos },
         ...(maps ? [{ label: 'Trust Map questions', href: '/map-questions', icon: 'chart' as const, count: maps.open }] : []),
       ],
     });

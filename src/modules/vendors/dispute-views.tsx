@@ -13,7 +13,7 @@ function Head(props: { listing: ListingRow; title: string }) {
   const l = props.listing;
   return (
     <div class="row">
-      <LogoTile name={l.name} color={l.logoColor} />
+      <LogoTile name={l.name} color={l.logoColor} logo={l.logo} />
       <div class="stack-xs stack grow">
         <h1 class="h2-lg">{props.title}</h1>
         <span class="small">

@@ -61,7 +61,7 @@ export function SuggestionsPage(props: {
             {props.items.map((s) => (
               <li class="row row-between">
                 <div class="row">
-                  <LogoTile name={s.listing.name} color={s.listing.logoColor} size="sm" />
+                  <LogoTile name={s.listing.name} color={s.listing.logoColor} logo={s.listing.logo} size="sm" />
                   <div class="stack stack-xs">
                     <a href={`/products/${s.listing.slug}/reviews`} class="strong">
                       {s.listing.name}

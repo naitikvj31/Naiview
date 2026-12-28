@@ -12,7 +12,7 @@ import { safeError, stackFrames } from './platform/safe-error';
 import { recordServerError, sweepServerErrors } from './platform/server-errors';
 import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
-import { listingById, sweepDeclinedDrafts } from './modules/catalog';
+import { listingById, logoHandlers, sweepDeclinedDrafts, sweepLogos } from './modules/catalog';
 import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
 import { communityHandlers, communityRoutes } from './modules/community';
 import { deskHandlers, deskRoutes } from './modules/desk';
@@ -86,7 +86,7 @@ export function createEventBus(): EventBus {
     .on('category.changed', purgeCategory)
     .on('listing.moved', listingMoved);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, newsHandlers, deskHandlers, communityHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, logoHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, newsHandlers, deskHandlers, communityHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -138,6 +138,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   await step('sweepNews', () => sweepNews(deps));
   await step('leadDetails', async () => ({ leadDetails: await sweepLeads(deps) }));
   await step('declinedListings', async () => ({ declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)) }));
+  await step('logoAnswers', async () => ({ logoAnswers: await sweepLogos(deps) }));
   await step('rateLimits', async () => ({ rateLimits: await sweepRateLimits(deps.db, now) }));
   await step('auditChecks', async () => ({ auditChecks: await dailyAuditCheck(deps.db, now) }));
   await step('sentEvents', async () => ({ sentEvents: await sweepSentEvents(deps.db, now) }));
@@ -234,6 +235,21 @@ const csvBodies = bodyLimit({
 });
 const CSV_FORMS = /^\/business\/listings\/[^/]+\/invites\/check$/;
 
+/** A logo: 512 KB, and room for the form around it. */
+const logoBodies = bodyLimit({
+  maxSize: 520 * 1024,
+  onError: (c) =>
+    render(
+      c as Ctx,
+      { title: 'That picture is too big | NaiView', robots: 'noindex, nofollow' },
+      <StatusPage icon="alert" tone="warn" title="That picture is too big">
+        <p class="sub">Go back and choose a logo under 512 KB.</p>
+      </StatusPage>,
+      413,
+    ),
+});
+const LOGO_FORM = /^\/business\/listings\/[^/]+\/logo$/;
+
 /** Account recovery for a business owner: one proof file of 10 MB, from a browser whose recovery is asking. */
 const recoveryBodies = bodyLimit({
   maxSize: 10.5 * 1024 * 1024,
@@ -254,6 +270,7 @@ const bodyLimits: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!c.var.viewer) return smallBodies(c, next);
   if (FILE_FORMS.test(c.req.path)) return fileBodies(c, next);
   if (c.req.path === '/support/new') return supportBodies(c, next);
+  if (LOGO_FORM.test(c.req.path)) return logoBodies(c, next);
   return (CSV_FORMS.test(c.req.path) ? csvBodies : smallBodies)(c, next);
 };
 

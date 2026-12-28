@@ -21,7 +21,7 @@ import { badgesExport, draftsExport, eraseAuthor, forgetVoter, liveReviewCount, 
 import { forgetInvitee, invitesExport } from '../invites';
 import { forgetNewsReader, newsExport } from '../news';
 import { forgetShortlist, hiddenSuggestionsExport, shortlistExport } from '../shortlists';
-import { fixesBy, forgetChangeAsker, forgetFixer } from '../catalog';
+import { fixesBy, forgetChangeAsker, forgetFixer, forgetLogoAsker } from '../catalog';
 import { casesForExport, forgetRequester } from '../support';
 import { legalExport } from '../safety';
 import { forgetUser } from '../trust';
@@ -409,6 +409,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     await forgetShortlist(tx, user.id);
     await forgetFixer(tx, user.id);
     await forgetChangeAsker(tx, user.id);
+    await forgetLogoAsker(tx, user.id);
     await forgetRequester(tx, user.id, now);
     await eraseLeadsOf(tx, user.id, now);
     await forgetDisputer(tx, user.id, now);
