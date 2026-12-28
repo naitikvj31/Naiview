@@ -29,7 +29,7 @@ export function seoRoutes() {
     const site = deps.config.siteUrl;
     const now = deps.now();
     // The production rules, whatever this server runs as: a test server blocks everything.
-    const blocked = robotsTxt(site, true, deps.config.hindi)
+    const blocked = robotsTxt(site, true)
       .split('\n')
       .filter((l) => l.startsWith('Disallow: '))
       .map((l) => l.slice('Disallow: '.length));
@@ -40,7 +40,7 @@ export function seoRoutes() {
     return renderDesk(
       c,
       'SEO console',
-      <SeoConsolePage d={d} moves={moves} redirects={redirects} blocked={blocked} checkedAt={now} site={site} hindi={deps.config.hindi} csrf={csrfToken(c)} form={o.form ?? NO_REDIRECT} errors={errors} done={DONE[c.req.query('done') ?? '']} />,
+      <SeoConsolePage d={d} moves={moves} redirects={redirects} blocked={blocked} checkedAt={now} site={site} csrf={csrfToken(c)} form={o.form ?? NO_REDIRECT} errors={errors} done={DONE[c.req.query('done') ?? '']} />,
       { shell: await shell(c, '/seo'), status: errors.length ? 422 : 200 },
     );
   }

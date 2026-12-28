@@ -2,7 +2,6 @@
 import type { Child } from 'hono/jsx';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { Ctx } from '../platform/http/context';
-import { known, t, tn, tx } from '../platform/words';
 import { render } from './render';
 import { Icon, type IconName, LinkButton } from './ui';
 
@@ -19,7 +18,7 @@ export function StatusPage(props: {
       {props.actions ? <div class="row">{props.actions}</div> : null}
       {props.reference ? (
         <p class="small">
-          {tx('Reference {ref}. Give this to support if you contact us.', { ref: <span class="ref">{props.reference}</span> })}
+          Reference <span class="ref">{props.reference}</span>. Give this to support if you contact us.
         </p>
       ) : null}
     </div>
@@ -33,22 +32,22 @@ function ref(c: Ctx) {
 export function notFound(c: Ctx) {
   return render(
     c,
-    { title: `${t('Page not found')} | NaiView`, robots: 'noindex, nofollow' },
+    { title: 'Page not found | NaiView', robots: 'noindex, nofollow' },
     <StatusPage
       icon="search"
       tone="warn"
-      title={t('We couldn’t find that page')}
+      title="We couldn’t find that page"
       reference={ref(c)}
       actions={
         <>
-          <LinkButton href="/">{t('Go to the home page')}</LinkButton>
+          <LinkButton href="/">Go to the home page</LinkButton>
           <LinkButton href="/search" kind="secondary" icon="search">
-            {t('Search NaiView')}
+            Search NaiView
           </LinkButton>
         </>
       }
     >
-      <p class="sub">{t('The address may be mistyped, or the page may be gone. Try searching for the product or category.')}</p>
+      <p class="sub">The address may be mistyped, or the page may be gone. Try searching for the product or category.</p>
     </StatusPage>,
     404,
   );
@@ -58,18 +57,18 @@ export function forbidden(c: Ctx, kind: 'csrf' | 'denied' = 'denied') {
   const csrf = kind === 'csrf';
   return render(
     c,
-    { title: `${csrf ? t('This form expired') : t('You can’t open this page')} | NaiView`, robots: 'noindex, nofollow' },
+    { title: csrf ? 'This form expired | NaiView' : 'You can’t open this page | NaiView', robots: 'noindex, nofollow' },
     <StatusPage
       icon="lock"
       tone="bad"
-      title={csrf ? t('This form expired') : t('You can’t open this page')}
+      title={csrf ? 'This form expired' : 'You can’t open this page'}
       reference={ref(c)}
-      actions={<LinkButton href="/">{t('Go to the home page')}</LinkButton>}
+      actions={<LinkButton href="/">Go to the home page</LinkButton>}
     >
       <p class="sub">
         {csrf
-          ? t('For your safety we only accept forms sent from a NaiView page in this browser. Go back, reload the page and send it again.')
-          : t('Your account doesn’t have access to this page. If you think it should, ask the owner of the business account.')}
+          ? 'For your safety we only accept forms sent from a NaiView page in this browser. Go back, reload the page and send it again.'
+          : 'Your account doesn’t have access to this page. If you think it should, ask the owner of the business account.'}
       </p>
     </StatusPage>,
     403,
@@ -81,10 +80,10 @@ export function tooMany(c: Ctx, retryAfterSec: number, what = 'tries') {
   c.header('Retry-After', String(retryAfterSec));
   return render(
     c,
-    { title: `${t('Please wait a moment')} | NaiView`, robots: 'noindex, nofollow' },
-    <StatusPage icon="clock" tone="warn" title={t('Please wait a moment')} reference={ref(c)} actions={<LinkButton href="/">{t('Go to the home page')}</LinkButton>}>
+    { title: 'Please wait a moment | NaiView', robots: 'noindex, nofollow' },
+    <StatusPage icon="clock" tone="warn" title="Please wait a moment" reference={ref(c)} actions={<LinkButton href="/">Go to the home page</LinkButton>}>
       <p class="sub">
-        {tn(minutes, 'Too many {what} from this connection. Try again in {n} minute. You can still browse and read reviews.', 'Too many {what} from this connection. Try again in {n} minutes. You can still browse and read reviews.', { what: known(what) })}
+        Too many {what} from this connection. Try again in {minutes} {minutes === 1 ? 'minute' : 'minutes'}. You can still browse and read reviews.
       </p>
     </StatusPage>,
     429,
@@ -94,9 +93,9 @@ export function tooMany(c: Ctx, retryAfterSec: number, what = 'tries') {
 export function serverError(c: Ctx, status: ContentfulStatusCode = 500) {
   return render(
     c,
-    { title: `${t('Something went wrong')} | NaiView`, robots: 'noindex, nofollow' },
-    <StatusPage icon="alert" tone="bad" title={t('Something went wrong on our side')} reference={ref(c)} actions={<LinkButton href="/">{t('Go to the home page')}</LinkButton>}>
-      <p class="sub">{t('It isn’t your fault. Try again in a minute. If it keeps happening, email support@naiview.com with the reference below.')}</p>
+    { title: 'Something went wrong | NaiView', robots: 'noindex, nofollow' },
+    <StatusPage icon="alert" tone="bad" title="Something went wrong on our side" reference={ref(c)} actions={<LinkButton href="/">Go to the home page</LinkButton>}>
+      <p class="sub">It isn’t your fault. Try again in a minute. If it keeps happening, email support@naiview.com with the reference below.</p>
     </StatusPage>,
     status,
   );

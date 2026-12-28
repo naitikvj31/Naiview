@@ -1,6 +1,5 @@
 /** Structured data and sitemap XML (sections 16 and 87). Pure builders: routes pass in plain values. */
-import { currentLang, to } from '../../platform/lang';
-import { catName, type CategoryRow, type ListingRow } from '../catalog';
+import type { CategoryRow, ListingRow } from '../catalog';
 import type { ReviewRow } from '../reviews';
 import type { Ranked } from './service';
 
@@ -8,7 +7,7 @@ export function breadcrumbs(site: string, items: { name: string; path: string }[
   return {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
-    itemListElement: items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: it.name, item: site + to(it.path) })),
+    itemListElement: items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: it.name, item: site + it.path })),
   };
 }
 
@@ -24,14 +23,7 @@ export function organization(site: string) {
   };
 }
 
-/** Hindi pages say which language they are in; an English page needs no block for it. */
-export function webPage(site: string, path: string, name: string) {
-  if (currentLang() !== 'hi') return [];
-  const url = site + to(path);
-  return [{ '@context': 'https://schema.org', '@type': 'WebPage', '@id': url, url, name, inLanguage: 'hi-IN', isPartOf: { '@id': `${site}/#website` } }];
-}
-
-export function website(site: string, hindi: boolean) {
+export function website(site: string) {
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
@@ -39,7 +31,7 @@ export function website(site: string, hindi: boolean) {
     name: 'NaiView',
     alternateName: 'NaiView reviews',
     url: `${site}/`,
-    inLanguage: hindi ? ['en-IN', 'hi-IN'] : 'en-IN',
+    inLanguage: 'en-IN',
     publisher: { '@id': `${site}/#org` },
   };
 }
@@ -54,7 +46,7 @@ export function itemList(site: string, items: Ranked[], name: string, from = 0) 
     itemListElement: items.map((it, i) => ({
       '@type': 'ListItem',
       position: from + i + 1,
-      url: site + to(`/products/${it.listing.slug}/reviews`),
+      url: `${site}/products/${it.listing.slug}/reviews`,
       name: it.listing.name,
     })),
   };
@@ -65,15 +57,15 @@ export function itemList(site: string, items: Ranked[], name: string, from = 0) 
  * priced plan. No rating here: section 87 shows stars in search only for review pages.
  */
 export function pricingLd(site: string, l: ListingRow, category: CategoryRow) {
-  const page = site + to(`/products/${l.slug}/pricing`);
+  const page = `${site}/products/${l.slug}/pricing`;
   const isSoftware = l.type === 'software';
   return {
     '@context': 'https://schema.org',
     '@type': isSoftware ? 'SoftwareApplication' : 'Service',
     '@id': `${site}/products/${l.slug}/reviews#product`,
     name: l.name,
-    url: site + to(`/products/${l.slug}/reviews`),
-    ...(isSoftware ? { applicationCategory: 'BusinessApplication', applicationSubCategory: catName(category), operatingSystem: 'Web' } : { serviceType: catName(category), areaServed: 'IN' }),
+    url: `${site}/products/${l.slug}/reviews`,
+    ...(isSoftware ? { applicationCategory: 'BusinessApplication', applicationSubCategory: category.name, operatingSystem: 'Web' } : { serviceType: category.name, areaServed: 'IN' }),
     offers: (l.pricing?.plans ?? [])
       .filter((p) => p.priceCents !== null)
       .map((p) => ({ '@type': 'Offer', name: p.name, price: (p.priceCents! / 100).toFixed(2), priceCurrency: 'USD', description: `${p.unit}. ${p.bestFor}.`, url: page })),
@@ -91,20 +83,18 @@ export function productLd(
   rating: { avg: number; count: number } | null,
   reviews: ReviewRow[],
 ) {
-  // One product, whatever language the page is in: its id is always the English address.
-  const id = `${site}/products/${l.slug}/reviews#product`;
-  const url = site + to(`/products/${l.slug}/reviews`);
+  const url = `${site}/products/${l.slug}/reviews`;
   const plans = l.pricing?.plans ?? [];
   const prices = plans.filter((p) => p.priceCents !== null).map((p) => p.priceCents! / 100);
   const isSoftware = l.type === 'software';
   const out: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': isSoftware ? 'SoftwareApplication' : 'Service',
-    '@id': id,
+    '@id': `${url}#product`,
     name: l.name,
     url,
     description: l.tagline ?? l.description ?? undefined,
-    ...(isSoftware ? { applicationCategory: 'BusinessApplication', applicationSubCategory: catName(category), operatingSystem: 'Web' } : { serviceType: catName(category), areaServed: 'IN' }),
+    ...(isSoftware ? { applicationCategory: 'BusinessApplication', applicationSubCategory: category.name, operatingSystem: 'Web' } : { serviceType: category.name, areaServed: 'IN' }),
     ...(isSoftware ? { author: { '@type': 'Organization', name: l.companyName } } : { provider: { '@type': 'Organization', name: l.companyName } }),
   };
   if (prices.length) {
@@ -156,14 +146,13 @@ export function sitemapIndex(locs: SitemapUrl[]): string {
 }
 
 /** Robots rules (section 87). Anything but production tells every crawler to stay out. */
-export function robotsTxt(site: string, production: boolean, hindi = false): string {
+export function robotsTxt(site: string, production: boolean): string {
   if (!production) return 'User-agent: *\nDisallow: /\n';
   return [
     'User-agent: *',
     'Allow: /',
     'Disallow: /go/',
     'Disallow: /search',
-    ...(hindi ? ['Disallow: /hi/search'] : []),
     'Disallow: /account',
     'Disallow: /api/',
     'Disallow: /r/',

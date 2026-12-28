@@ -24,8 +24,6 @@ export function SeoConsolePage(props: {
   blocked: string[];
   checkedAt: Date;
   site: string;
-  /** Hindi pages are on. */
-  hindi: boolean;
   csrf: string;
   form: RedirectForm;
   errors: FieldError[];
@@ -217,7 +215,7 @@ export function SeoConsolePage(props: {
             <dt>Sitemaps</dt>
             <dd>
               <a href={`${props.site}/sitemap.xml`}>One per page type</a>, under 50,000 addresses each, with the real last-changed date. Products split across{' '}
-              {plural(d.productFiles, 'file')}.
+              {plural(Math.max(1, d.sitemapFiles - 4), 'file')}.
             </dd>
           </div>
           <div>
@@ -230,11 +228,7 @@ export function SeoConsolePage(props: {
           </div>
           <div>
             <dt>Languages</dt>
-            <dd>
-              {props.hindi
-                ? 'hreflang en-IN, hi-IN and x-default, between buyer pages in English and the same pages in Hindi under /hi. Every other page is in English.'
-                : 'hreflang en-IN and x-default. Buyer pages are built in Hindi too, but stay off until a person who reads Hindi has checked the words: /hi answers 404 and nothing links to it.'}
-            </dd>
+            <dd>hreflang en-IN and x-default. Hindi pages aren’t built yet.</dd>
           </div>
           <div>
             <dt>AI search</dt>

@@ -50,17 +50,7 @@ describe('the SEO console', () => {
     expect(html).toContain('<strong>Fix:</strong>');
     expect(html).toContain('Clicks, positions and tracked searches');
     expect(html).toContain('Google Search Console, which isn’t connected yet');
-    expect(html).toContain('Blocks /go/, /search, /hi/search, /account, /api/, /r/');
-    expect(html).toContain('the same pages in Hindi under /hi');
-  });
-
-  it('says so when Hindi is built but off', async () => {
-    const { config } = env.deps;
-    config.hindi = false;
-    const html = await (await admin.get('/seo')).text();
-    config.hindi = true;
     expect(html).toContain('Blocks /go/, /search, /account, /api/, /r/');
-    expect(html).toContain('stay off until a person who reads Hindi has checked the words');
   });
 
   it('lists moved product addresses as 301s', async () => {

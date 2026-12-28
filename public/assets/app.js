@@ -167,7 +167,7 @@
         $('#results-status').textContent = picks() ? [title.textContent.trim(), first ? `First: ${first.textContent.trim()}` : 'No product can be ranked yet'].join('. ') : 'All products';
       };
       // Each card keeps its name across the change, so the browser slides it to its new place.
-      const name = (root) => $$('.lcard', root).forEach((el) => { const a = $('.lcard-name', el); if (a) el.style.viewTransitionName = `c-${a.pathname.split('/').at(-2)}`; });
+      const name = (root) => $$('.lcard', root).forEach((el) => { const a = $('.lcard-name', el); if (a) el.style.viewTransitionName = `c-${a.getAttribute('href').split('/')[2]}`; });
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (document.startViewTransition && !still) {
         name(box);

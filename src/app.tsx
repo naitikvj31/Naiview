@@ -8,8 +8,6 @@ import type { Deps, ZoneOf } from './platform/deps';
 import { EventBus, sweepSentEvents } from './platform/events';
 import { type AppEnv, type Ctx, type Defer, EDGE_TAG, withReaderZone } from './platform/http/context';
 import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders } from './platform/http/middleware';
-import { inLang } from './platform/lang';
-import { t } from './platform/words';
 import { safeError, stackFrames } from './platform/safe-error';
 import { recordServerError, sweepServerErrors } from './platform/server-errors';
 import { dailyAuditCheck, sweepRateLimits } from './platform/store';
@@ -311,9 +309,9 @@ function handleErrors(app: Hono<AppEnv>, deps: Deps, site: 'site' | 'desk'): voi
       if (err.status === 400) {
         return render(
           c,
-          { title: `${t('Something in the request was wrong')} | NaiView` },
-          <StatusPage icon="alert" tone="warn" title={t('We couldn’t read that request')}>
-            <p class="sub">{t('Go back, check the form and try again.')}</p>
+          { title: 'Something in the request was wrong | NaiView' },
+          <StatusPage icon="alert" tone="warn" title="We couldn’t read that request">
+            <p class="sub">Go back, check the form and try again.</p>
           </StatusPage>,
           400,
         );
@@ -327,12 +325,6 @@ function handleErrors(app: Hono<AppEnv>, deps: Deps, site: 'site' | 'desk'): voi
   });
 }
 
-/** Everything under /hi is in Hindi, its error pages too. While Hindi is off there is no such page. */
-const hindiPages: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!c.var.deps.config.hindi) return notFound(c);
-  await inLang('hi', next);
-};
-
 export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   const app = new Hono<AppEnv>();
 
@@ -345,7 +337,6 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
     app.use('/favicon.svg', opts.assets);
     app.use('/apple-touch-icon.png', opts.assets);
   }
-  app.use('/hi/*', hindiPages);
   app.get('/favicon.ico', (c) => c.redirect('/favicon.svg', 301));
   app.use('*', refuseNul);
   app.use('*', canonicalPaths);

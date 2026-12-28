@@ -187,7 +187,7 @@ export async function checkPage(page: Page) {
     };
   });
   expect(r.h1, 'exactly one h1').toBe(1);
-  expect(r.lang).toBe(/^\/hi(\/|$)/.test(new URL(page.url()).pathname) ? 'hi-IN' : 'en-IN');
+  expect(r.lang).toBe('en-IN');
   expect(r.overflow, 'page wider than the screen').toBeLessThanOrEqual(0);
   expect(r.unlabelled, 'fields without a label').toEqual([]);
   expect(r.imgsWithoutAlt).toBe(0);
