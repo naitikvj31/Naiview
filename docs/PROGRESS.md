@@ -927,6 +927,12 @@ Sources of truth:
   - Tests: test/unit/insights.test.ts, test/routes/insights.test.ts and e2e/insights.spec.ts.
   - Checks for the 28 December entries from time zones to here: 1,511 tests (150 files), 672 browser tests (340 desktop, 332 phone; the legal notice test ran past its minute on a busy machine and failed the one after it, and both passed with more time), Selenium Firefox 556 and Chrome 681, Lighthouse 22 of 22 at 100 with the product page at 209.5 KB and script 16.3 KB. Worker 1,099.9 KiB gzip.
 
+- [x] Emails in Hindi, 2026-12-28.
+  - Each account chooses English or Hindi on its email settings (`users.language`, audited, in the data download). New addresses get English. Migration 0090.
+  - 129 emails have Hindi: every one now sent to members and businesses. Links, codes and values come from the English email, so the two can't differ; where Hindi is missing, English goes. Groups B and L say the English version applies.
+  - One lookup gives the reader's zone and language, and dates are written in Hindi. The desk's Email templates page shows and previews both.
+  - docs/HINDI-EMAILS.md puts both side by side (`npm run emails:hindi`; a test keeps it current). `HINDI` stays off in production until a person has checked it. A new or changed email needs its Hindi too.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

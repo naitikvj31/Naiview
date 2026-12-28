@@ -1,0 +1,2 @@
+ALTER TABLE "identity"."users" ADD COLUMN "language" text DEFAULT 'en' NOT NULL;--> statement-breakpoint
+ALTER TABLE "identity"."users" ADD CONSTRAINT "users_language_ck" CHECK ("identity"."users"."language" in ('en','hi'));

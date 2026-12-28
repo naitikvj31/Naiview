@@ -1,7 +1,7 @@
 /** Identity use cases: one-time code sign-in, sessions and account details (sections 15 and 28). */
 import { randomDigits, randomId, randomToken, timingSafeEqual, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
-import type { Deps } from '../../platform/deps';
+import type { Deps, Lang, Reader } from '../../platform/deps';
 import { ipPrefix, type Viewer } from '../../platform/http/context';
 import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
 import { displayNameFor, emailDomain, maskEmail, normalizeEmail } from '../../platform/text';
@@ -366,18 +366,19 @@ export const placeOf = (country: unknown): string => (typeof country === 'string
 export async function recipientOf(
   deps: Pick<Deps, 'db' | 'keys'>,
   userId: string,
-): Promise<{ email: string; firstName: string; replyEmails: boolean; reviewEmails: boolean | null; weeklyEmails: boolean; draftEmails: boolean; answerEmails: boolean } | null> {
+): Promise<{ email: string; firstName: string; replyEmails: boolean; reviewEmails: boolean | null; weeklyEmails: boolean; draftEmails: boolean; answerEmails: boolean; language: Lang } | null> {
   const user = await repo.findUserById(deps.db, userId);
   if (!user) return null;
-  return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails, reviewEmails: user.reviewEmails, weeklyEmails: user.weeklyEmails, draftEmails: user.draftEmails, answerEmails: user.answerEmails };
+  return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails, reviewEmails: user.reviewEmails, weeklyEmails: user.weeklyEmails, draftEmails: user.draftEmails, answerEmails: user.answerEmails, language: user.language };
 }
 
 /** Keeps the zone this person's emails write dates in. Not in the audit log: that would keep a trail of where they were. */
 export const learnZone = (deps: Pick<Deps, 'db'>, userId: string, zone: string, guessed = false): Promise<void> => repo.keepZone(deps.db, userId, zone, guessed);
 
-/** The zone kept for the account at this address, or null. */
-export async function memberZone(deps: Pick<Deps, 'db' | 'keys'>, email: string): Promise<string | null> {
-  return (await repo.findUserByEmailHash(deps.db, await emailKey(deps, email)))?.timeZone ?? null;
+/** The zone and language kept for the account at this address. Null when there is no account. */
+export async function memberReader(deps: Pick<Deps, 'db' | 'keys'>, email: string): Promise<Reader | null> {
+  const user = await repo.findUserByEmailHash(deps.db, await emailKey(deps, email));
+  return user ? { zone: user.timeZone, lang: user.language } : null;
 }
 
 /** A tick on the old buyer's guide box doesn't count: it never mentioned these emails. */
@@ -397,9 +398,9 @@ export async function accountFacts(deps: Pick<Deps, 'db'>, userId: string): Prom
 }
 
 /** `reviews` is null until the person chooses: their business role decides until then. */
-export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; news: boolean }> {
+export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; news: boolean; language: Lang }> {
   const user = await repo.findUserById(deps.db, userId);
-  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null, weekly: user?.weeklyEmails ?? false, drafts: user?.draftEmails ?? true, answers: user?.answerEmails ?? true, news: !!user && readsNews(user) };
+  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null, weekly: user?.weeklyEmails ?? false, drafts: user?.draftEmails ?? true, answers: user?.answerEmails ?? true, news: !!user && readsNews(user), language: user?.language ?? 'en' };
 }
 
 /** The hash that stands for an email everywhere, the same one an account carries, so others can match without the address. */
@@ -439,6 +440,17 @@ export async function setEmailChoice(deps: Deps, userId: string, topic: EmailTop
     const news = topic === 'news';
     await repo.updateUser(tx, userId, { [CHOICE[topic]]: on, ...(news ? { newsWording: on ? NEWS_WORDING : null } : {}), updatedAt: now });
     await audit(tx, { actorId: userId, actorKind: 'user', action: on ? 'emails.started' : 'emails.stopped', target: `user:${userId}`, detail: { topic, via, ...(news && on ? { wording: NEWS_WORDING } : {}) } }, now);
+  });
+}
+
+/** The language a person's emails are written in. A save that changes nothing leaves no trace. */
+export async function setEmailLanguage(deps: Deps, userId: string, language: Lang): Promise<void> {
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    const [user] = await repo.lockUsers(tx, [userId]);
+    if (!user || user.language === language) return;
+    await repo.updateUser(tx, userId, { language, updatedAt: now });
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'emails.language', target: `user:${userId}`, detail: { language } }, now);
   });
 }
 
@@ -532,7 +544,7 @@ export const CONFIRM_WHAT: Record<ConfirmAction, string> = {
 
 /** A new email is proved at the new address (A10); every other change at the account's own inbox (A23). */
 async function sendConfirmCode(deps: Deps, user: repo.UserRow, action: ConfirmAction, detail: Record<string, unknown>, code: string): Promise<void> {
-  if (action === 'email.change') return sendEmail(deps, await deps.keys.decrypt(String(detail.newEnc)), 'A10', { code });
+  if (action === 'email.change') return sendEmail(deps, await deps.keys.decrypt(String(detail.newEnc)), 'A10', { code }, user.language);
   await sendEmail(deps, await deps.keys.decrypt(user.emailEnc), 'A23', { code, what: CONFIRM_WHAT[action] });
 }
 
@@ -672,6 +684,7 @@ const HISTORY: Record<string, string> = {
   'session.ended_others': 'Signed out everywhere else',
   'emails.started': 'Turned an email on',
   'emails.stopped': 'Turned an email off',
+  'emails.language': 'Changed the language of their emails',
   'confirm.passed': 'Confirmed it was them with a code',
   'confirm.second_step': 'Confirmed it was them with their second step',
   'data.requested': 'Asked for a copy of their data',
@@ -723,6 +736,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       company: user.companyName,
       companyWebsite: user.companyWebsite,
       timeZone: user.timeZone,
+      emailLanguage: user.language === 'hi' ? 'Hindi' : 'English',
       memberSince: user.createdAt.toISOString(),
       termsAccepted: user.termsAcceptedAt?.toISOString() ?? null,
       emailChoices: { businessReplies: user.replyEmails, newReviewsOfMyBusiness: user.reviewEmails ?? 'by role', weeklySummaryOfMyBusiness: user.weeklyEmails, draftReminder: user.draftEmails, questionsAndAnswers: user.answerEmails, productNews: readsNews(user) },

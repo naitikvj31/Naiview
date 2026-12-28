@@ -56,8 +56,17 @@ export class MemoryEdge implements EdgeCache {
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type Logger = (level: LogLevel, msg: string, fields?: Record<string, unknown>) => void;
 
-/** The time zone kept for the person at this address, or null when we don't know one. Emails write their dates in it. */
-export type ZoneOf = (deps: Pick<Deps, 'db' | 'keys'>, email: string) => Promise<string | null>;
+/** The languages an email can be written in. */
+export type Lang = 'en' | 'hi';
+
+/** What an email needs to know about its reader: the time zone for its dates (null when we don't know one) and the language they chose. */
+export interface Reader {
+  zone: string | null;
+  lang: Lang;
+}
+
+/** The reader at this address, or null when nobody here has it. One lookup serves both the zone and the language. */
+export type ZoneOf = (deps: Pick<Deps, 'db' | 'keys'>, email: string) => Promise<Reader | null>;
 
 export interface Deps {
   db: Db;

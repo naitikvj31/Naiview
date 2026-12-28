@@ -459,7 +459,7 @@ const C21 = define({
         { kind: 'p', text: lit(v.explanation) },
         ...(v.outcome === 'upheld'
           ? [
-                ...(v.fix ? [{ kind: 'p', text: `You can still make the change we asked for, until ${v.fix.due}.` } as Block, { kind: 'button', label: 'Fix my review', href: at(ctx.siteUrl, v.fix.path) } as Block] : []),
+                ...(v.fix ? [{ kind: 'p', text: md`You can still make the change we asked for, until ${v.fix.due}.` } as Block, { kind: 'button', label: 'Fix my review', href: at(ctx.siteUrl, v.fix.path) } as Block] : []),
                 { kind: 'small', text: 'This was your one appeal, so the decision is final.' } as Block,
               ]
           : [{ kind: 'button', label: 'See your review', href: at(ctx.siteUrl, v.reviewPath) } as Block]),

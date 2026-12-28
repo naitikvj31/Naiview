@@ -14,24 +14,6 @@ const A01 = define({
   }),
 });
 
-const A01hi = define({
-  ...row('A01', 'Sign-in code, Hindi', 'Live', 'The address typed', 'Someone asks for a code and reads NaiView in Hindi'),
-  sample: { code: '482913' },
-  build: (v) => ({
-    stream: 'security',
-    lang: 'hi',
-    subject: `${v.code} आपका NaiView कोड है`,
-    preheader: 'यह 10 मिनट तक चलेगा। किसी को न बताएँ।',
-    blocks: [
-      { kind: 'h', text: 'आपका साइन-इन कोड' },
-      { kind: 'p', text: 'इसे 10 मिनट के अंदर साइन-इन पेज पर डालें।' },
-      { kind: 'code', code: v.code },
-      { kind: 'notice', tone: 'info', text: 'NaiView यह कोड कभी नहीं माँगता। जो माँगे, वह हम नहीं हैं।' },
-      { kind: 'small', text: 'आपने साइन इन नहीं किया? इस ईमेल को छोड़ दें। कोड के बिना कोई अंदर नहीं आ सकता।' },
-    ],
-  }),
-});
-
 const A02 = define({
   ...row('A02', 'New sign-in', 'Live', 'Account holder', 'Someone signs in from a browser not used before'),
   sample: { firstName: 'Meera', when: '21 Dec 2026, 9:42 am IST', device: 'Chrome on Windows', place: 'India', securePath: '/account/secure/0190b2c4-7d1e-7a3f-9c2b-5e8d1f4a6b3c.1766290920000.5f2a9c1e7b3d4f6a8c0e2b4d6f8a0c2e', confirmPath: '/account/this-was-me' },
@@ -406,4 +388,4 @@ const A23 = define({
   }),
 });
 
-export const emailsA = { A01, A01hi, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23 };
+export const emailsA = { A01, A02, A03, A04, A05, A06, A07, A08, A09, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23 };
