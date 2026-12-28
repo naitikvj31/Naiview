@@ -25,6 +25,7 @@ const ABOUT: [href: string, about: string][] = [
   ['/legal-requests', 'Court orders, notices and police requests'],
   ['/seo', 'How pages are found in search'],
   ['/incidents', 'The public status page'],
+  ['/reliability', 'Queues, scheduled jobs and server errors'],
   ['/needs', 'What buyers need from each category'],
   ['/listing-fixes', 'Facts buyers say are wrong on a product page'],
   ['/map-questions', 'Questions for the Trust Map'],

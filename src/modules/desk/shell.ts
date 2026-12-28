@@ -15,6 +15,7 @@ import { reportedCount } from '../community';
 import { ROLE_NAME, type StaffRole } from '../staff';
 import { approvalCount } from './approvals';
 import { loadClusters } from './clusters';
+import { RELIABILITY_PATH, reliabilitySignals } from './reliability';
 
 /** Support and admins sign in to the same desk but don't decide reviews. */
 export const DECIDERS: readonly StaffRole[] = ['moderator', 'senior_moderator', 'trust_lead'];
@@ -86,6 +87,9 @@ export const STATUS_POSTERS: readonly StaffRole[] = ['admin', 'trust_lead'];
 /** Who adds staff and changes roles (A05). Admins manage access but don't decide reviews. */
 export const TEAM: readonly StaffRole[] = ['admin'];
 
+/** Who sees Reliability (Q05): queues, scheduled jobs and server errors. */
+export const RELIABILITY: readonly StaffRole[] = ['admin'];
+
 /** The Team page's “Who can do what”, built from the lists above so it can't drift from what the desk allows. */
 export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Decide new reviews and reports, reported questions and answers, and check review link bursts', DECIDERS],
@@ -107,6 +111,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Announce a change to the terms, privacy notice or subprocessors, and approve another person’s', POLICY_DESK],
   ['Write the newsletter or start a transparency report, and approve another person’s', NEWS_DESK],
   ['Post problems and maintenance on the status page', STATUS_POSTERS],
+  ['Watch queues, scheduled jobs and server errors, and retry or drop a stopped event', RELIABILITY],
   ['See review sources and the watch list', SOURCE_VIEW],
   ['Read the SEO console', SEO],
   ['Read every email template', EMAIL_VIEW],
@@ -219,6 +224,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   const control: DeskShell['nav'][number]['items'] = [];
   if (APPROVERS.includes(role)) control.push({ label: 'Approvals', href: '/approvals', icon: 'check', count: await approvalCount(c.var.deps, c.var.staff!.memberId, role) });
   if (STATUS_POSTERS.includes(role)) control.push({ label: 'Status page', href: '/incidents', icon: 'alert' });
+  if (RELIABILITY.includes(role)) control.push({ label: 'Reliability', href: RELIABILITY_PATH, icon: 'clock', count: (await reliabilitySignals(c.var.deps)).length });
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
   if (SECURITY.includes(role)) {
     const [incidents, reports] = await Promise.all([incidentCounts(c.var.deps), securityReportCounts(c.var.deps)]);

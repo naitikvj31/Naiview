@@ -1,11 +1,15 @@
 /** Composes the application: platform middleware, module routes, event handlers and error pages. Runtime-neutral. */
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import { matchedRoutes } from 'hono/route';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
+import { recordRun, type RunResult, sweepCronRuns } from './platform/cron-log';
 import type { Deps } from './platform/deps';
 import { EventBus, sweepSentEvents } from './platform/events';
 import { type AppEnv, type Ctx, type Defer, EDGE_TAG, withReaderZone } from './platform/http/context';
 import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders } from './platform/http/middleware';
+import { safeError, stackFrames } from './platform/safe-error';
+import { recordServerError, sweepServerErrors } from './platform/server-errors';
 import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
 import { listingById, sweepDeclinedDrafts } from './modules/catalog';
@@ -124,24 +128,40 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
     rateLimits: await sweepRateLimits(deps.db, now),
     auditChecks: await dailyAuditCheck(deps.db, now),
     sentEvents: await sweepSentEvents(deps.db, now),
+    jobRuns: await sweepCronRuns(deps.db, now),
+    serverErrors: await sweepServerErrors(deps.db, now),
   };
   deps.log('info', 'housekeeping done', counts);
   return counts;
 }
 
+/** "proof files 2, sessions 1": what a housekeeping run changed. */
+const inWords = (counts: Record<string, number>) =>
+  Object.entries(counts)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `${k.replace(/[A-Z]/g, (l) => ` ${l.toLowerCase()}`)} ${n}`)
+    .join(', ') || 'Nothing was due';
+
 /** What each cron trigger runs. An unknown schedule still delivers events, the safe default. */
 export async function runScheduled(deps: Deps, cron: string): Promise<void> {
-  if (cron === CRONS.housekeeping) {
-    await runHousekeeping(deps);
-    return;
-  }
+  if (cron === CRONS.housekeeping) return recordRun(deps, 'housekeeping', async () => ({ note: inWords(await runHousekeeping(deps)) }));
   if (cron !== CRONS.deliver) deps.log('warn', 'unknown cron, delivering events', { cron });
+  return recordRun(deps, 'deliver', () => deliver(deps));
+}
+
+async function deliver(deps: Deps): Promise<RunResult> {
   // A problem queueing notices or news must not hold up every other email.
-  const queued = await sendNotices(deps).catch((err) => deps.log('error', 'queueing notices failed', { error: String(err) }));
+  let problem: string | undefined;
+  const failed = (what: string) => (err: unknown) => {
+    problem = `${what}: ${safeError(err)}`;
+    deps.log('error', what, { error: safeError(err) });
+  };
+  const queued = await sendNotices(deps).catch(failed('Queueing notices failed'));
   if (queued && queued.policyEmails + queued.subprocessorEmails) deps.log('info', 'notices queued', queued);
-  const news = await sendNews(deps).catch((err) => deps.log('error', 'queueing news failed', { error: String(err) }));
+  const news = await sendNews(deps).catch(failed('Queueing news failed'));
   if (news?.newsEmails) deps.log('info', 'news queued', news);
-  await createEventBus().drainAll(deps);
+  const n = await createEventBus().drainAll(deps);
+  return { note: n ? `Events delivered: ${n}` : 'Nothing was waiting', problem };
 }
 
 export interface AppOptions {
@@ -230,13 +250,16 @@ function drainAfterWrites(deps: Deps, bus: EventBus): MiddlewareHandler<AppEnv> 
     await next();
     if (c.req.method === 'GET' || c.req.method === 'HEAD') return;
     // A handler may emit the next step (a built copy, then its email); a few passes deliver that now, not at the next cron.
-    await c.var.later(bus.drainAll(deps, 3).catch((err) => deps.log('error', 'event drain failed', { error: String(err) })));
+    await c.var.later(bus.drainAll(deps, 3).catch((err) => deps.log('error', 'event drain failed', { error: safeError(err) })));
   };
 }
 
-function handleErrors(app: Hono<AppEnv>, deps: Deps): void {
+/** "GET /products/:slug/reviews": the pattern, never the address, which can hold a key or a name. */
+const routeOf = (c: Ctx) => `${c.req.method} ${matchedRoutes(c).find((r) => r.method !== 'ALL')?.path ?? '(no route)'}`;
+
+function handleErrors(app: Hono<AppEnv>, deps: Deps, site: 'site' | 'desk'): void {
   app.notFound((c) => notFound(c));
-  app.onError((err, c) => {
+  app.onError(async (err, c) => {
     if (err instanceof HTTPException) {
       if (err.status === 403) return forbidden(c, err.message === 'origin' || err.message === 'csrf' ? 'csrf' : 'denied');
       if (err.status === 400) {
@@ -251,7 +274,9 @@ function handleErrors(app: Hono<AppEnv>, deps: Deps): void {
       }
       return err.getResponse();
     }
-    deps.log('error', 'unhandled error', { requestId: c.var.requestId, path: new URL(c.req.url).pathname, error: err instanceof Error ? (err.stack ?? err.message) : String(err) });
+    const route = routeOf(c);
+    deps.log('error', 'unhandled error', { requestId: c.var.requestId, site, route, error: safeError(err), stack: stackFrames(err) });
+    await c.var.later(recordServerError(deps, { ref: c.var.requestId, site, route, err }));
     return serverError(c);
   });
 }
@@ -303,7 +328,7 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', noticeRoutes());
   app.route('/', newsRoutes());
 
-  handleErrors(app, deps);
+  handleErrors(app, deps, 'site');
   return app;
 }
 
@@ -332,7 +357,7 @@ function createDesk(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', staffRoutes());
   app.route('/', deskRoutes());
 
-  handleErrors(app, deps);
+  handleErrors(app, deps, 'desk');
   return app;
 }
 

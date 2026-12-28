@@ -40,6 +40,7 @@ import { adminRoutes } from './admin-routes';
 import { approvalRoutes } from './approvals-routes';
 import { awardRoutes } from './awards-routes';
 import { emailRoutes } from './email-routes';
+import { reliabilityRoutes } from './reliability-routes';
 import { seoRoutes } from './seo-routes';
 import { sourceRoutes } from './source-routes';
 import { categoryRoutes } from './category-routes';
@@ -330,6 +331,7 @@ export function deskRoutes() {
   r.route('/', fixDeskRoutes());
   r.route('/', changeDeskRoutes());
   r.route('/', statusDeskRoutes());
+  r.route('/', reliabilityRoutes());
   r.route('/', noticeDeskRoutes());
   r.route('/', newsDeskRoutes());
   r.route('/', linkBurstRoutes());
