@@ -6,21 +6,24 @@ import { Alert, Button, Card, Checkbox, Chip, CsrfField, ErrorSummary, errFor, K
 import { reviewRef, STATUS_LABEL } from '../reviews';
 import {
   canLift,
+  type CopyPart,
   type DecideForm,
   decisionName,
-  DECISIONS,
+  decisionsFor,
   isOfficial,
   kindName,
   LEGAL,
   LEGAL_KINDS,
   LEGAL_STATUS,
   type LegalFile,
+  type LegalLine,
   type LegalQuarter,
   type LegalRequest,
   legalRef,
   type LiftForm,
   type LogForm,
 } from '../safety';
+import { AnswersCard, AskCard, CopyrightCard, CopyrightFields, partOf } from './legal-notice-views';
 
 const HOUR = 3_600_000;
 const STATUS_TONE: Record<LegalRequest['status'], Tone> = { open: 'warn', waiting: 'blue', answered: 'ok' };
@@ -30,8 +33,13 @@ const left = (ms: number) => {
   return h < 72 ? `${h} h` : `${Math.round(h / 24)} days`;
 };
 
-function Deadline(props: { x: LegalRequest; now: Date }) {
+function Deadline(props: { x: LegalRequest; replyBy?: Date | null; now: Date }) {
   const { x, now } = props;
+  // After a counter-notice, the clock that matters is the claimant's.
+  if (props.replyBy && !x.endedAt) {
+    const ms = props.replyBy.getTime() - now.getTime();
+    return ms > 0 ? <Chip tone="warn">Court case: {left(ms)} left</Chip> : <Chip tone="blue">Can be put back</Chip>;
+  }
   if (x.status === 'answered') {
     const late = x.answeredAt && x.answeredAt.getTime() > x.dueAt.getTime();
     return <Chip tone={late ? 'warn' : 'ok'}>{late ? `Answered ${left(x.answeredAt!.getTime() - x.dueAt.getTime())} late` : 'Answered in time'}</Chip>;
@@ -43,7 +51,7 @@ function Deadline(props: { x: LegalRequest; now: Date }) {
 
 const title = (x: Pick<LegalRequest, 'number' | 'kind'>) => `${legalRef(x.number)}: ${kindName(x.kind)}`;
 
-export function LegalRequestsPage(props: { items: LegalRequest[]; counts: { active: number; answered: number }; show: 'active' | 'answered'; now: Date; quarter: LegalQuarter; done?: string }) {
+export function LegalRequestsPage(props: { items: LegalLine[]; counts: { active: number; answered: number }; show: 'active' | 'answered'; now: Date; quarter: LegalQuarter; done?: string }) {
   const q = props.quarter;
   const tabs = [
     { show: 'active', label: 'Open', n: props.counts.active, href: '/legal-requests' },
@@ -54,7 +62,7 @@ export function LegalRequestsPage(props: { items: LegalRequest[]; counts: { acti
       <div class="desk-head">
         <div>
           <h1 class="h1">Legal requests</h1>
-          <p class="sub">Court orders, government notices and police requests. Deadlines follow India’s IT Rules 2021 and the BNSS; our lawyers recheck them every quarter.</p>
+          <p class="sub">Court orders, government notices, police requests and copyright notices. Deadlines follow India’s IT Rules 2021, the BNSS and the Copyright Rules 2013; our lawyers recheck them every quarter.</p>
         </div>
         <LinkButton href="/legal-requests/new" icon="plus">
           Log a request
@@ -74,7 +82,7 @@ export function LegalRequestsPage(props: { items: LegalRequest[]; counts: { acti
       </nav>
       {props.items.length === 0 ? (
         <Card>
-          <p class="p">{props.show === 'active' ? 'No open requests.' : 'Nothing answered yet. Each request is kept 3 years after its answer.'}</p>
+          <p class="p">{props.show === 'active' ? 'No open requests.' : 'Nothing answered yet. Each request is kept 3 years after its case ends.'}</p>
         </Card>
       ) : (
         <ul class="stack scam-list">
@@ -87,7 +95,7 @@ export function LegalRequestsPage(props: { items: LegalRequest[]; counts: { acti
                   </h2>
                   <span class="row">
                     <Chip tone={STATUS_TONE[x.status]}>{LEGAL_STATUS[x.status]}</Chip>
-                    <Deadline x={x} now={props.now} />
+                    <Deadline x={x} replyBy={x.replyBy} now={props.now} />
                   </span>
                 </div>
                 <p class="small">
@@ -109,6 +117,7 @@ export function LegalRequestsPage(props: { items: LegalRequest[]; counts: { acti
             ...q.decisions.map(([d, n]): [string, string] => [`Answered: ${d}`, num(n)]),
             ['Reviews removed', num(q.removed)],
             ['Reviews hidden in India', num(q.hidden)],
+            ['Review parts removed for copyright', num(q.parts)],
             ['Answered late or late now', num(q.late)],
           ]}
         />
@@ -156,6 +165,7 @@ export function LogLegalPage(props: { form: LogForm; errors: FieldError[]; csrf:
             error={errFor(e, 'reviews')}
             rows={3}
           />
+          <CopyrightFields form={f} errors={e} />
           <div>
             <Button>Log request</Button>
           </div>
@@ -171,11 +181,15 @@ const RULES = [
   'A government notice applies in India: hide it in India, not everywhere.',
   'A police request asks for data, not removal. Data goes only to police or a court, and only what was asked for.',
   'A court order or government notice is followed, or our lawyers challenge it.',
+  'A copyright notice takes down only the part of the review it names. If the reviewer sends a counter-notice and the claimant shows no court case within 14 days, the part can go back up.',
   'Removing, hiding or sharing data needs a second person. Nothing changes until they approve.',
 ];
 
 /** What approving will do, in plain words, so the second person knows before they press it. */
-function approveText(x: LegalRequest, live: number): string {
+function approveText(x: LegalRequest, live: number, part: CopyPart | undefined): string {
+  if (part && x.decision === 'remove') {
+    return live ? `Approving now replaces ${partOf(part)} of the review with “Removed after a copyright notice.” The reviewer gets an email on how to send a counter-notice.` : 'The review it names is already gone, so approving only records it.';
+  }
   if (x.decision === 'remove') return live ? `Approving takes down ${plural(live, 'review')} now and adds a note in their place.` : 'The reviews it names are already gone, so approving only records it.';
   if (x.decision === 'hide_in') return live ? `Approving hides ${plural(live, 'review')} from visitors in India now. People elsewhere still see ${live === 1 ? 'it' : 'them'}.` : 'The reviews it names are already gone, so approving only records it.';
   return 'Approving records it. Send only the data asked for, through the official channel. NaiView doesn’t send it for you.';
@@ -189,10 +203,12 @@ export function LegalFilePage(props: {
   csrf: string;
   form: DecideForm;
   lift: LiftForm;
+  claim: string;
+  court: string;
   errors: FieldError[];
   done?: string;
 }) {
-  const { x, names } = props.file;
+  const { x, names, notice } = props.file;
   const e = props.errors;
   const f = props.form;
   const who = (id: string | null) => (id ? (names.get(id) ?? 'Former team member') : '');
@@ -211,14 +227,14 @@ export function LegalFilePage(props: {
   const decided = x.decision ? (
     <KeyValue
       rows={[
-        ['Decision', decisionName(x.decision)],
+        ['Decision', decisionName(x.decision, x.kind)],
         ['Decided by', `${who(x.decidedBy)}, ${x.decidedAt ? formatMoment(x.decidedAt) : ''}`],
         ...(x.approvedBy ? [['Approved by', who(x.approvedBy)] as [string, string]] : []),
         ...(x.answeredAt ? [['Answered', formatMoment(x.answeredAt)] as [string, string]] : []),
-        ...(x.decision === 'remove' && x.status === 'answered' ? [['Reviews removed', num(x.removed)] as [string, string]] : []),
+        ...(x.decision === 'remove' && x.status === 'answered' ? [[x.kind === 'copyright' ? 'Parts removed' : 'Reviews removed', num(x.removed)] as [string, string]] : []),
         ...(x.decision === 'hide_in' && x.status === 'answered' ? [['Reviews hidden in India', num(x.removed)] as [string, string]] : []),
         ['Order number checked', x.numberChecked ? 'Yes' : 'No'],
-        ['Reviewer', x.tell ? 'Told, with how to contest it' : `Not told. The order says: “${x.gag}”`],
+        ['Reviewer', x.tell ? (x.kind === 'copyright' ? 'Told, with how to send a counter-notice' : 'Told, with how to contest it') : `Not told. The order says: “${x.gag}”`],
         ['Note', x.note],
       ]}
     />
@@ -232,7 +248,7 @@ export function LegalFilePage(props: {
         </div>
         <span class="row">
           <Chip tone={STATUS_TONE[x.status]}>{LEGAL_STATUS[x.status]}</Chip>
-          <Deadline x={x} now={props.now} />
+          <Deadline x={x} replyBy={notice?.replyBy} now={props.now} />
         </span>
       </div>
       {props.done ? (
@@ -253,6 +269,8 @@ export function LegalFilePage(props: {
           ]}
         />
       </Card>
+      {x.kind === 'business' && x.status === 'open' && !x.claimAskedAt && live > 0 ? <AskCard x={x} claim={props.claim} errors={e} csrf={props.csrf} /> : null}
+      {props.file.answers.length ? <AnswersCard x={x} answers={props.file.answers} now={props.now} who={who} /> : null}
       {x.status === 'open' ? (
         <Card label="Decide">
           <h2 class="h2">Decide</h2>
@@ -262,8 +280,8 @@ export function LegalFilePage(props: {
             {isOfficial(x.kind) ? (
               <Checkbox id="number" label="We checked the order or notice number with the court or department" hint="Needed before removing, hiding or sharing." checked={f.number} error={errFor(e, 'number')} />
             ) : null}
-            <RadioList id="decision" legend="Decision" options={DECISIONS} value={f.decision} error={errFor(e, 'decision')} />
-            <Checkbox id="tell" label="Tell the reviewer" hint="For a removal they get an email saying why, and how to contest it." checked={f.tell} />
+            <RadioList id="decision" legend="Decision" options={decisionsFor(x.kind)} value={f.decision} error={errFor(e, 'decision')} />
+            <Checkbox id="tell" label="Tell the reviewer" hint="For a removal they get an email saying why, and how to contest it." checked={f.tell} error={errFor(e, 'tell')} />
             <TextArea
               id="gag"
               label="If the order says not to tell them, quote that part"
@@ -303,13 +321,13 @@ export function LegalFilePage(props: {
           {x.decidedBy === props.me ? (
             <p class="p">You decided this, so someone else on the legal desk approves it. Nothing changes until they do.</p>
           ) : (
-            <p class="p">{approveText(x, live)}</p>
+            <p class="p">{approveText(x, live, notice?.part)}</p>
           )}
           <div class="row">
             {x.decidedBy === props.me ? null : (
               <form method="post" action={`/legal-requests/${x.number}/approve`}>
                 <CsrfField token={props.csrf} />
-                <Button>Approve: {decisionName(x.decision!).replace(/^./, (ch) => ch.toLowerCase())}</Button>
+                <Button>Approve: {decisionName(x.decision!, x.kind).replace(/^./, (ch) => ch.toLowerCase())}</Button>
               </form>
             )}
             <form method="post" action={`/legal-requests/${x.number}/send-back`}>
@@ -326,6 +344,7 @@ export function LegalFilePage(props: {
           {x.decision === 'share' ? <p class="small">The data went out by hand, through the official channel.</p> : null}
         </Card>
       ) : null}
+      {notice ? <CopyrightCard x={x} n={notice} now={props.now} court={props.court} errors={e} csrf={props.csrf} who={who} /> : null}
       {x.liftedAt ? (
         <Card label="Hide lifted">
           <h2 class="h2">Hide lifted</h2>

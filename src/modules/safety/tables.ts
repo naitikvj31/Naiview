@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, jsonb, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 import type { Breach, IncidentState, Party, Severity, Told } from './incident-domain';
-import type { LegalDecision, LegalKind, LegalStatus } from './legal-domain';
+import type { CopyPart, EvidenceType, LegalDecision, LegalKind, LegalStatus } from './legal-domain';
 
 export const safety = pgSchema('safety');
 
@@ -137,8 +137,9 @@ export const incidentSteps = safety.table(
 );
 
 /**
- * Legal requests (Y07): court orders, government notices and police requests, with their deadlines. What the team
- * wrote and the review numbers named, no member data. Deleted 3 years after the answer.
+ * Legal requests (Y07): court orders, government notices, police requests and copyright notices, with their deadlines.
+ * What the team wrote and the review numbers named; what reviewers and claimants sent lives in the tables below.
+ * Deleted 3 years after the case ends.
  */
 export const legalRequests = safety.table(
   'legal_requests',
@@ -175,16 +176,87 @@ export const legalRequests = safety.table(
     liftedAt: ts('lifted_at'),
     /** Reviews shown in India again. */
     lifted: integer('lifted').notNull().default(0),
+    /** A business's claim, summed up for the writers of the reviews it names (L02), and who asked them. */
+    claim: text('claim').notNull().default(''),
+    claimAskedBy: uuid('claim_asked_by'),
+    claimAskedAt: ts('claim_asked_at'),
+    /** When nothing more is expected. A counter-notice opens a copyright case again until it is settled. */
+    endedAt: ts('ended_at'),
     createdBy: uuid('created_by').notNull(),
     createdAt: ts('created_at').notNull(),
   },
   (t) => [
-    check('legal_requests_kind_ck', sql`${t.kind} in ('court','gov','police','privacy','intimate','business')`),
+    check('legal_requests_kind_ck', sql`${t.kind} in ('court','gov','police','privacy','intimate','business','copyright')`),
     check('legal_requests_status_ck', sql`${t.status} in ('open','waiting','answered')`),
     check('legal_requests_decision_ck', sql`${t.decision} in ('remove','hide_in','keep','more','share')`),
     check('legal_requests_second_ck', sql`${t.approvedBy} is null or ${t.approvedBy} <> ${t.decidedBy}`),
     check('legal_requests_lift_ck', sql`${t.liftedBy} is null or ${t.liftedBy} <> ${t.liftAskedBy}`),
-    index('legal_requests_open_idx').on(t.dueAt).where(sql`${t.status} <> 'answered'`),
+    index('legal_requests_active_idx').on(t.dueAt).where(sql`${t.endedAt} is null`),
     index('legal_requests_received_idx').on(t.receivedAt),
   ],
+);
+
+/**
+ * Each named review's writer answering a business's claim that it is false (L02), within 7 days. Only the legal desk
+ * reads the answers. The evidence file is sealed with its own key, kept in the row, and deleted when the request is answered.
+ */
+export const legalAnswers = safety.table(
+  'legal_answers',
+  {
+    id: uuid('id').primaryKey(),
+    requestId: uuid('request_id')
+      .notNull()
+      .references(() => legalRequests.id, { onDelete: 'cascade' }),
+    /** Public id of the review. */
+    reviewId: text('review_id').notNull(),
+    dueAt: ts('due_at').notNull(),
+    body: text('body'),
+    answeredAt: ts('answered_at'),
+    fileKey: text('file_key'),
+    fileBox: text('file_box'),
+    fileType: text('file_type').$type<EvidenceType>(),
+    fileSize: integer('file_size'),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('legal_answers_one_uq').on(t.requestId, t.reviewId),
+    index('legal_answers_review_idx').on(t.reviewId, t.createdAt),
+    check('legal_answers_type_ck', sql`${t.fileType} in ('application/pdf','image/png','image/jpeg')`),
+  ],
+);
+
+/**
+ * A copyright notice (L03, L04): the one part of one review that a claimant says copies their material. Approved, the
+ * part reads “Removed after a copyright notice.” and the original stays here encrypted, for the record and to put back.
+ * The claimant's email is encrypted, and deleted a year after the case ends.
+ */
+export const copyrightNotices = safety.table(
+  'copyright_notices',
+  {
+    requestId: uuid('request_id')
+      .primaryKey()
+      .references(() => legalRequests.id, { onDelete: 'cascade' }),
+    /** Public id of the review. */
+    reviewId: text('review_id').notNull(),
+    part: text('part').notNull().$type<CopyPart>(),
+    claimant: text('claimant').notNull(),
+    claimantEmailEnc: text('claimant_email_enc'),
+    /** What the claimant says, as they wrote it. */
+    words: text('words').notNull(),
+    originalEnc: text('original_enc'),
+    removedAt: ts('removed_at'),
+    /** The reviewer's counter-notice: the material is theirs, or they may use it. */
+    counter: text('counter').notNull().default(''),
+    counterAt: ts('counter_at'),
+    /** Until when the claimant can tell us about a court case. */
+    replyBy: ts('reply_by'),
+    court: text('court').notNull().default(''),
+    courtBy: uuid('court_by'),
+    courtAt: ts('court_at'),
+    restoredBy: uuid('restored_by'),
+    restoredAt: ts('restored_at'),
+    /** False when the review had changed since, so nothing was put back. */
+    restored: boolean('restored').notNull().default(false),
+  },
+  (t) => [index('copyright_notices_review_idx').on(t.reviewId), check('copyright_notices_part_ck', sql`${t.part} in ('title','likes','dislikes','problem')`)],
 );

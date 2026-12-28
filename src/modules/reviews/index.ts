@@ -23,6 +23,7 @@ export {
 } from './domain';
 export { draftProofListingIds } from './proofs';
 export { releaseByOrder, removeByOrder, withholdByOrder } from './orders';
+export { removePart, restorePart, writerOf } from './copyright';
 export { takeDown, takeDownRing } from './rings';
 export { type DeskPulse, deskPulse, placeOf, PULSE } from './pulse';
 export { checkSourceFix, correctSource, SOURCE_FIX, type SourceFixForm } from './sources';

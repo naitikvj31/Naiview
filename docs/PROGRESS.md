@@ -871,6 +871,10 @@ Sources of truth:
   - The account page lists the last 7 days of sign-ins, ended ones too, and each time the person confirmed it was them, with an email code or their second step. Each row shows when (in their time zone), the device, the country, how and the result, and a browser's first sign-in says "new browser". Newest first, 20 at most, only their own.
   - Sessions now keep the country they signed in from (two letters, never a city). Cloudflare's XX and T1 show as "Not known", in the new-device emails too. A second step given before a change is audited (`confirm.second_step`) in the transaction that marks the session, and `confirm.passed` now names the session. The data download adds each sign-in's country and the second steps; the privacy notice says the country is kept.
   - Two more queries, run with the page's others: GET /account takes 3.5 to 3.9 ms in tests; the history alone takes 0.3 ms (0.8 ms with 3,000 old audit rows). The card adds 212 B gzip with one row and 386 B with 20. Migration 0080. Tests: test/routes/sign-in-history.test.ts (9) and e2e/sign-in-history.spec.ts on both sizes.
+- [x] Legal notices (L02, L03, L04), 2026-12-28.
+  - When a business says a review is false, the legal desk can ask the reviewer. They get L02 and 7 days to write their side, with one file if they like; only the desk sees it, and the file goes when the request is decided.
+  - A copyright notice names one part of one review. After a second person approves, only that part is replaced by a note and the original is kept encrypted. The reviewer gets L03 and can send a counter-notice; the claimant then gets L04 and 14 days to go to court. After that the desk can put the part back, or record the court case.
+  - Files and claimants' emails go a year after a case ends, the record after 3 years. Migration 0081. Tests: test/routes/legal-notices.test.ts (11), e2e/legal-notices.spec.ts on both sizes.
 
 ## Module wiring plan (no import cycles)
 
