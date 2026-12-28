@@ -4,7 +4,9 @@
  */
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { users } from '../../src/modules/identity/tables';
+import { fileLockAppeal } from '../../src/modules/identity/appeals';
+import { unlockAccount } from '../../src/modules/identity';
+import { accountAppeals, users } from '../../src/modules/identity/tables';
 import { sweepPrivacy } from '../../src/modules/privacy';
 import { listings } from '../../src/modules/catalog/tables';
 import { reviews } from '../../src/modules/reviews/tables';
@@ -93,6 +95,14 @@ describe('lock order', () => {
 });
 
 describe('checks made with the account locked', () => {
+  it('refuses an appeal when the account is unlocked just before it is saved', async () => {
+    const id = people[0]!.id;
+    const text = 'Those reviews came from our shared office laptop, and I can send invoices.';
+    const db = racing(() => unlockAccount(env.deps, { userId: id, by: uuidv7(), reason: 'Locked by mistake' }));
+    expect(await fileLockAppeal({ ...env.deps, db }, id, text)).toEqual({ kind: 'closed' });
+    expect(await env.deps.db.select().from(accountAppeals).where(eq(accountAppeals.userId, id))).toEqual([]);
+  });
+
   it('keeps an account whose owner chose to just before the erasure', async () => {
     const [u] = await env.deps.db.select().from(users).where(eq(users.emailHash, await env.deps.keys.hash('email', 'confirm@locktest.example')));
     env.clock.advance(31 * DAY);
