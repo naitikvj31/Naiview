@@ -13,7 +13,7 @@ import { currentZone, zoneLabel } from '../../platform/zone';
 import { zip, type ZipEntry } from '../../platform/zip';
 import { emailDate, sendEmail } from '../../views/email/send';
 import {
-  accountExport, bansOf, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, notify, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
+  accountExport, bansOf, clearDeletion, deletionsDue, eraseAccount, holdDueAccount, markDeletion, markReminded, notify, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
 import { eraseLeadsOf, leadsExport } from '../commerce';
 import { eraseCommunityAuthor, postReportsExport, postsExport } from '../community';
@@ -341,11 +341,12 @@ export async function replayLedger(deps: Deps, entries: LedgerEntry[]): Promise<
 }
 
 /** Erases one account whose 30 days are over. Everything in one transaction: it happens whole or not at all. */
-async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKeepReviews: boolean | null }): Promise<void> {
+async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKeepReviews: boolean | null }): Promise<boolean> {
   const now = deps.now();
   const keep = user.deleteKeepReviews ?? true;
   const [to, live] = await Promise.all([recipientOf(deps, user.id), liveReviewCount(deps.db, user.id)]);
-  await deps.db.transaction(async (tx) => {
+  return deps.db.transaction(async (tx) => {
+    if (!(await holdDueAccount(tx, user.id, now))) return false;
     const reviews = await eraseAuthor(tx, user.id, keep, now);
     await eraseCommunityAuthor(tx, user.id, keep, now);
     await forgetVoter(tx, user.id);
@@ -367,6 +368,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     for (const { storeKey } of copies) if (storeKey) await emit(tx, 'privacy.copy_dropped', { storeKey }, now);
     await eraseAccount(tx, user, { keptReviews: reviews.kept, deletedReviews: reviews.deleted, leftTeams: teams }, now);
     if (to) await emit(tx, 'privacy.erased', { to: await deps.keys.encrypt(JSON.stringify({ email: to.email, firstName: to.firstName })), keepReviews: keep, reviews: live }, now);
+    return true;
   });
 }
 
@@ -386,8 +388,7 @@ export async function sweepPrivacy(deps: Deps): Promise<{ deletionReminders: num
   let erased = 0;
   for (const u of await deletionsDue(deps.db, now, 25)) {
     try {
-      await erase(deps, u);
-      erased++;
+      if (await erase(deps, u)) erased++;
     } catch (err) {
       // One that fails waits for the next hour; the others still go.
       deps.log('error', 'erasing an account failed', { userId: u.id, error: String(err) });

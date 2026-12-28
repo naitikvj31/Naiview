@@ -80,7 +80,7 @@ export async function approveBan(deps: Pick<Deps, 'db' | 'now'>, publicId: strin
     if (!ban) return { kind: 'gone' };
     if (ban.askedBy === by) return { kind: 'same-person' };
     if (!leads.some((id) => id !== ban.askedBy && id !== by)) return { kind: 'refused', message: NO_THIRD };
-    const [u] = await tx.select().from(users).where(eq(users.id, ban.userId)).limit(1).for('update');
+    const [u] = await repo.lockUsers(tx, [ban.userId]);
     const why = await refusal(tx, u);
     if (why || !u) return { kind: 'refused', message: why ?? 'This account no longer exists.' };
     await repo.updateUser(tx, u.id, { state: 'banned', lockReason: null, lockedAt: null, lockedBy: null, updatedAt: now });

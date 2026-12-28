@@ -21,7 +21,7 @@ export { passwordRoutes } from './password-routes';
 export { sendResetByStaff } from './passwords';
 export { identityRoutes, requireViewer, setFlash, signInWithCode, takeFlash, withViewer } from './routes';
 export {
-  accountExport, accountFacts, accountIdOf, clearDeletion, clearSecondStep, placeOf, secureAccount, summariseAgent, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, lockAccount, lockAccounts,
+  accountExport, accountFacts, accountIdOf, clearDeletion, clearSecondStep, placeOf, secureAccount, summariseAgent, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, holdAccounts, holdDueAccount, lockAccount, lockAccounts,
   markDeletion, markReminded, newsAddressOf, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
   sweepIdentity, teammates, unlockAccount, useConfirmation, type ConfirmResult,
 } from './service';
