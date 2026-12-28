@@ -202,7 +202,7 @@ function BanCard(props: { p: PersonView; ban: BanLine | null; forms: PersonForms
         <p class="small">
           {b.state === 'waiting'
             ? `Ban ${b.ref} waits for a second trust lead. Nothing changes until one approves it.`
-            : `Banned with ${b.ref}${b.decidedAt ? ` on ${formatDate(b.decidedAt)}` : ''}. ${b.appealOutcome === 'kept' ? 'Their appeal was turned down.' : b.appealedAt ? 'Their appeal waits for a trust lead who had no part in the ban.' : 'They can appeal once, within 30 days.'}`}
+            : `${b.ref}: banned${b.decidedAt ? ` on ${formatDate(b.decidedAt)}` : ''}. ${b.appealOutcome === 'kept' ? 'Their appeal was turned down.' : b.appealedAt ? 'Their appeal waits for a trust lead who had no part in the ban.' : b.appealBy ? `Last day to appeal: ${formatDate(b.appealBy)}.` : ''}`}
         </p>
         <div>
           <LinkButton href={`/bans/${b.publicId}`} kind="secondary">
@@ -216,8 +216,8 @@ function BanCard(props: { p: PersonView; ban: BanLine | null; forms: PersonForms
     <Card class="stack stack-sm" label="Ban">
       <h2 class="h3">Ban</h2>
       <p class="small">
-        A second trust lead approves it. Then every session ends, they can’t sign in again, and they get an email with one appeal. Their published reviews stay; remove one from the queue
-        if it breaks the rules.
+        Another trust lead must approve it. Then every session ends, they can’t sign in, and their email offers one appeal. Their published reviews stay; remove one from the queue if it
+        breaks the rules.
       </p>
       <ErrorSummary errors={f.errors} />
       <form method="post" action={`/people/${props.p.id}/ban`} class="stack stack-sm" novalidate>

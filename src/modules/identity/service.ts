@@ -337,8 +337,8 @@ export async function clearSecondStep(tx: Deps['db'], userId: string, now: Date,
 }
 
 /**
- * Cancels a waiting change of email inside a bigger change: securing the account or locking it. Someone who got in for a
- * moment could have asked for one, and it must not finish after the owner took the account back.
+ * Cancels a waiting change of email inside a bigger change: securing the account, or locking or banning it. Someone who got
+ * in for a moment could have asked for one, and it must not finish after the owner took the account back.
  */
 export async function dropOpenEmailChange(tx: Deps['db'], userId: string, now: Date, why: 'secured' | 'locked' | 'banned' | 'link' | 'account', actor: { id: string | null; kind: 'user' | 'staff' | 'system' }): Promise<boolean> {
   const open = await repo.findOpenEmailChange(tx, userId);
