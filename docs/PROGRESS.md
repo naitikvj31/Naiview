@@ -901,6 +901,10 @@ Sources of truth:
   - Every email writes its dates in its recipient's zone, chosen as it is sent, so nobody's request can put their zone in another person's email. Before, 45 emails could show the wrong day or time. When we don't know the zone, dates say "(UTC)"; legal deadlines still print the same day for everyone.
   - The zone is kept on the account (members and staff), learned from the browser, else the country, and written only when it changes. Those changes stay out of the audit log on purpose: it would keep a trail of where someone was.
   - The time zone script is now `zone.js` (738 bytes), on signed-in pages, sign-in and the desk. The privacy notice, data download and erasure cover the zone. Migration 0086. Tests: test/routes/email-zones.test.ts and e2e/email-zones.spec.ts.
+- [x] Question bank (K11), 2026-12-28.
+  - Trust leads and admins manage optional extra questions on the review form, stars or thumbs, for one category or all: add, reword, reorder, turn on or off. A different trust lead or admin approves each change, listed on Approvals; the database refuses the same person. The core questions show as fixed.
+  - A review asks at most four extras. An answered question is never reworded: new words start a new version and old answers keep theirs. Drafts, the fix form, moves, erasure and the data download handle the answers; edits leave them as they are.
+  - Answers show on the writer's own page, the desk and the business's insights and CSV (from 5 answers), not to buyers: the smallest useful block is 0.69 KB and the product page has 0.5 KB left. With no extra questions the form's HTML is unchanged. The five part ratings stay fixed. Migration 0087. Tests: test/routes/question-bank.test.ts (16) and e2e/question-bank.spec.ts on both sizes.
 
 ## Module wiring plan (no import cycles)
 

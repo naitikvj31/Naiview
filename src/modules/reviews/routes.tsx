@@ -16,6 +16,8 @@ import { type EditForm, EMPTY_FORM, isOwnCompany, isPublicId, keepDown, MEMBER_R
 import { editState, sendEdit } from './edits';
 import { decisionFor, fileAppeal, reviewByDecision } from './moderation';
 import { draftOf, dropDraft, saveDraft } from './drafts';
+import { type ExtraQuestion, extraFormValue } from './question-rules';
+import { liveQuestions, questionsToFix } from './questions';
 import { draftProof, dropDraftProof, proofFor, saveDraftProof } from './proofs';
 import { answerRequest, requestToAnswer } from './reports';
 import { canDelete, deleteOwnReview } from './privacy';
@@ -68,7 +70,7 @@ async function summary(c: Ctx, l: ListingRow): Promise<ListingSummary> {
   return { slug: l.slug, name: l.name, companyName: l.companyName, categoryName: cat?.name ?? '', logoColor: l.logoColor, priceNote: priceNote(l), features: l.attributes.features ?? [] };
 }
 
-function readForm(body: Record<string, unknown>, needs: NeedRow[], features: string[]): ReviewForm {
+function readForm(body: Record<string, unknown>, needs: NeedRow[], features: string[], extras: ExtraQuestion[]): ReviewForm {
   return {
     relationship: str(body, 'relationship', 30),
     role: str(body, 'role', 30),
@@ -80,6 +82,7 @@ function readForm(body: Record<string, unknown>, needs: NeedRow[], features: str
     rating: str(body, 'rating', 2),
     parts: Object.fromEntries(PARTS.map(([k]) => [k, str(body, `part_${k}`, 3)])),
     features: Object.fromEntries(features.map((name, i) => [name, str(body, `feat_${i}`, 4)])),
+    extras: Object.fromEntries(extras.map((q) => [q.id, str(body, `extra_${q.id}`, 4)])),
     recommend: str(body, 'recommend', 3),
     title: str(body, 'title', 400),
     likes: str(body, 'likes', 6000),
@@ -106,6 +109,7 @@ function formOf(review: ReviewRow, needs: NeedRow[], fullName: string | null, fe
     rating: String(review.rating),
     parts: Object.fromEntries(PARTS.map(([k]) => [k, review.parts[k] === 0 ? 'na' : String(review.parts[k])])),
     features: Object.fromEntries(features.map((name) => [name, thumb(name)])),
+    extras: Object.fromEntries(review.extraAnswers.map((a) => [a.id, extraFormValue(a)])),
     recommend: String(review.recommendScore),
     title: review.title,
     likes: review.likesText,
@@ -222,7 +226,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
     if (!writable(l)) return notFound(c);
     const viewer = c.var.viewer!;
-    const [sum, needs] = await Promise.all([summary(c, l), needsOf(c.var.deps.db, l.primaryCategoryId)]);
+    const [sum, needs, extras] = await Promise.all([summary(c, l), needsOf(c.var.deps.db, l.primaryCategoryId), liveQuestions(c.var.deps.db, l.primaryCategoryId)]);
     const inside = await insider(c, l);
     if (inside) {
       return render(
@@ -253,6 +257,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
       <WritePage
         listing={sum}
         needs={needs}
+        extras={extras}
         form={draft?.form ?? EMPTY_FORM}
         errors={[]}
         csrf={csrfToken(c)}
@@ -270,9 +275,13 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     const deps = c.var.deps;
     const viewer = c.var.viewer!;
     const body = await c.req.parseBody();
-    const [sum, needs] = await Promise.all([summary(c, l), needsOf(deps.db, l.primaryCategoryId)]);
+    const [sum, needs, extras] = await Promise.all([
+      summary(c, l),
+      needsOf(deps.db, l.primaryCategoryId),
+      fix ? questionsToFix(deps.db, l.primaryCategoryId, fix.review.extraAnswers) : liveQuestions(deps.db, l.primaryCategoryId),
+    ]);
     const down = fix?.request.down ?? [];
-    const form = keepDown(readForm(body, needs, sum.features), down);
+    const form = keepDown(readForm(body, needs, sum.features, extras), down);
     const intent = str(body, 'intent', 12);
     const token = str(body, 't', 80);
     const invite = fix ? null : inviteIn(str(body, 'invite', 40));
@@ -283,6 +292,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
         <WritePage
           listing={sum}
           needs={needs}
+          extras={extras}
           form={form}
           errors={errors}
           csrf={csrfToken(c)}
@@ -315,7 +325,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
       setFlash(c, 'draft_saved');
       return c.redirect(back, 303);
     }
-    const checked = validateReview(form, { product: l.name, company: l.companyName }, needs.map((n) => n.id), sum.features, down);
+    const checked = validateReview(form, { product: l.name, company: l.companyName }, needs.map((n) => n.id), sum.features, down, extras);
     // A review sent back for changes already exists, so only a new one gets the reminder, and the promise.
     const tooSoon = !fix && form.duration === 'lt1m';
     if (tooSoon) await rememberTooSoon(deps.db, viewer.id, l.id, deps.now());
@@ -382,13 +392,20 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     if ('goTo' in found) return c.redirect(found.goTo, 303);
     const { listing, fix } = found;
     const viewer = c.var.viewer!;
-    const [sum, needs, proof] = await Promise.all([summary(c, listing), needsOf(c.var.deps.db, listing.primaryCategoryId), draftProof(c.var.deps.db, viewer.id, listing.id)]);
+    const db = c.var.deps.db;
+    const [sum, needs, extras, proof] = await Promise.all([
+      summary(c, listing),
+      needsOf(db, listing.primaryCategoryId),
+      questionsToFix(db, listing.primaryCategoryId, fix.review.extraAnswers),
+      draftProof(db, viewer.id, listing.id),
+    ]);
     return render(
       c,
       meta(listing.name),
       <WritePage
         listing={sum}
         needs={needs}
+        extras={extras}
         form={formOf(fix.review, needs, viewer.displayName, sum.features)}
         errors={[]}
         csrf={csrfToken(c)}

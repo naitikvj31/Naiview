@@ -21,6 +21,10 @@ export {
   CHANGE_REASONS, COMPANY_SIZE, COPY_NOTE, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, STARS_AFTER_REPLY_DAYS, FIX_REASONS, FREQUENCY, isPublicId, labelOf, ORDER_REASON, PART_DOWN, PARTS, PROOF, proofLine, proofTypeOf, REJECT_REASONS, REMOVE_REASONS,
   REPLY_MAX, REPLY_MIN, REPLY_RATE, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportDecisionForm, type ReportOutcome, reviewRef, VENDOR_REASONS,
 } from './domain';
+export { BANK, extraAnswerText, KIND_NAME } from './question-rules';
+export {
+  approveChange, askChange, type AskResult, type BankChange, type BankQuestion, bankQuestions, changesWaiting, changeWhat, closeChange, lastBankChange, liveQuestions, questionAnswerCounts,
+} from './questions';
 export { draftProofListingIds } from './proofs';
 export { releaseByOrder, removeByOrder, withholdByOrder } from './orders';
 export { removePart, restorePart, writerOf } from './copyright';

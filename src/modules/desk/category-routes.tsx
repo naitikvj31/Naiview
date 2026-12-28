@@ -117,6 +117,9 @@ function CategoriesPage(props: { lines: Line[]; form: CategoryForm; errors: Fiel
                         <a href={`/needs?category=${l.c.slug}`} aria-label={`Needs of ${l.c.name}`}>
                           Needs
                         </a>
+                        <a href={`/question-bank?category=${l.c.slug}`} aria-label={`Questions of ${l.c.name}`}>
+                          Questions
+                        </a>
                       </span>
                     </td>
                   </tr>

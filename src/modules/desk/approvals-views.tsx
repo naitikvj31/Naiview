@@ -22,6 +22,7 @@ const NEEDS_TWO = [
   'Banning a member account: trust leads only',
   'Announcing a change to the terms, the privacy notice or the subprocessors',
   'Sending the newsletter, and publishing a transparency report',
+  'Adding, changing or turning off an extra question on the review form',
 ];
 
 export function ApprovalsPage(props: { items: Approval[]; now: Date }) {

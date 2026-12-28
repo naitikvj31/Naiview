@@ -3,7 +3,7 @@ import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMonth, num, plural } from '../../platform/text';
 import {
-  Alert, Bar, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, LogoTile, RadioList, Segmented,
+  Alert, Bar, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, KeyValue, LinkButton, LogoTile, RadioList, Segmented,
   SelectField, Stars, Stat, TextArea, TextField,
 } from '../../views/ui';
 import {
@@ -11,6 +11,7 @@ import {
   RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, THUMB_ANSWERS, writingSuggestions, FEATURE_THUMBS_MAX,
   proofOf, reportPriority, REQUEST, reviewRef, EDIT_REASON_OPTS, EDIT_WINDOW_DAYS, EDITS_ALLOWED, type EditForm, STARS_AFTER_REPLY_DAYS, BADGE_RULES, COPY_NOTE, partsDown, type ReviewPart,
 } from './domain';
+import { EXTRA_CHOICES, type ExtraAnswer, extraAnswerText, type ExtraQuestion } from './question-rules';
 import type { EditRow, EditState } from './edits';
 import type { NeedRow } from '../catalog';
 import type { DecisionView } from './moderation';
@@ -171,9 +172,55 @@ const PART_ASK: Record<ReviewPart, string> = {
   problem: 'What changed after you started using it?',
 };
 
+/** The question bank's extra questions: all optional, and named by id so a change to the bank can't mix up answers. */
+function Extras(props: { extras: ExtraQuestion[]; form: ReviewForm; company: string; product: string }) {
+  if (!props.extras.length) return null;
+  return (
+    <fieldset class="fs" id="f-extras">
+      <legend>
+        A little more about {props.product}
+        <span class="opt"> (optional)</span>
+      </legend>
+      <span class="hint">Answer any you like. They don’t show on your public review; {props.company} sees totals only, once 5 people have answered.</span>
+      <div class="need-asks">
+        {props.extras.map((q) => (
+          <div class="need-ask">
+            <span class="label" id={`l-extra_${q.id}`}>{q.text}</span>
+            <div class={`seg ${q.kind === 'stars' ? 'seg-num' : 'seg-3'}`} role="radiogroup" aria-labelledby={`l-extra_${q.id}`}>
+              {EXTRA_CHOICES[q.kind].map(([v, t]) => (
+                <label>
+                  <input type="radio" name={`extra_${q.id}`} value={v} checked={props.form.extras[q.id] === v} />
+                  <span>{t}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** What the writer answered to the extra questions, for the writer only. */
+function ExtraAnswers(props: { answers: ExtraAnswer[] }) {
+  if (!props.answers.length) return null;
+  return (
+    <section class="stack stack-sm" aria-labelledby="more-answers">
+      <h2 class="h2" id="more-answers">
+        Your other answers
+      </h2>
+      <Card>
+        <KeyValue rows={props.answers.map((a) => [a.text, extraAnswerText(a)])} />
+        <p class="small">These don’t show on your public review.</p>
+      </Card>
+    </section>
+  );
+}
+
 export function WritePage(props: {
   listing: ListingSummary;
   needs: NeedRow[];
+  extras: ExtraQuestion[];
   form: ReviewForm;
   errors: StepError[];
   csrf: string;
@@ -348,6 +395,7 @@ export function WritePage(props: {
                     </div>
                   </fieldset>
                 ) : null}
+                <Extras extras={props.extras} form={f} company={l.companyName} product={l.name} />
               </Step>
 
               <Step n={4} title="In your words">
@@ -620,6 +668,7 @@ export function SentPage(props: { review: ReviewRow; listing: { name: string; sl
           <ReviewCard review={r} voteCounts />
         </section>
       ) : null}
+      <ExtraAnswers answers={r.extraAnswers} />
       {asked && d.canAppeal && d.reason !== 'no_proof' ? (
         <p class="small">
           Think we got this wrong? <a href={`/appeals/new?d=${d.ref}`}>Ask us to look again</a>.

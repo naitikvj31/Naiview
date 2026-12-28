@@ -26,6 +26,7 @@ const ABOUT: [href: string, about: string][] = [
   ['/seo', 'How pages are found in search'],
   ['/incidents', 'The public status page'],
   ['/needs', 'What buyers need from each category'],
+  ['/question-bank', 'Extra questions on the review form'],
   ['/listing-fixes', 'Facts buyers say are wrong on a product page'],
   ['/map-questions', 'Questions for the Trust Map'],
   ['/scam-reports', 'Reports from “Is this really NaiView?”'],

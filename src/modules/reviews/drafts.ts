@@ -7,6 +7,7 @@ import { emailDate, sendEmail } from '../../views/email/send';
 import { listingById, listingsByIds } from '../catalog';
 import { emailStopPath, recipientOf } from '../identity';
 import { EMPTY_FORM, type ReviewForm } from './domain';
+import { questionWords } from './questions';
 import { reviewDrafts, reviews } from './tables';
 
 const DAY = 86_400_000;
@@ -63,7 +64,9 @@ export async function sweepDrafts(db: Db, now: Date): Promise<number> {
 export async function draftsExport(db: Db, userId: string) {
   const rows = await db.select().from(reviewDrafts).where(eq(reviewDrafts.authorId, userId));
   const names = new Map((await listingsByIds(db, rows.map((r) => r.listingId))).map((l) => [l.id, l.name]));
-  return rows.map((d) => ({ product: names.get(d.listingId) ?? 'A removed listing', saved: d.savedAt.toISOString(), reminded: d.remindedAt?.toISOString() ?? null, draft: d.form }));
+  const words = await questionWords(db, [...new Set(rows.flatMap((d) => Object.keys(d.form.extras ?? {})))]);
+  const named = (f: ReviewForm) => ({ ...f, extras: Object.fromEntries(Object.entries(f.extras ?? {}).map(([id, v]) => [words.get(id) ?? id, v])) });
+  return rows.map((d) => ({ product: names.get(d.listingId) ?? 'A removed listing', saved: d.savedAt.toISOString(), reminded: d.remindedAt?.toISOString() ?? null, draft: named(d.form) }));
 }
 
 export async function eraseDrafts(tx: Db, userId: string): Promise<void> {

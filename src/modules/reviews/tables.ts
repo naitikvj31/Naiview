@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, index, integer, jsonb, numeric, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { ReviewForm, ReviewPart } from './domain';
+import type { ChangeKind, ExtraAnswer, QuestionKind, QuestionState } from './question-rules';
 
 export const reviewsSchema = pgSchema('reviews');
 
@@ -41,6 +42,8 @@ export const reviews = reviewsSchema.table(
     needAnswers: jsonb('need_answers').notNull().$type<Record<string, boolean>>().default({}),
     /** Thumbs on the product's features, by the feature's words when rated: true is up. Up to 5 (section 48). */
     featureThumbs: jsonb('feature_thumbs').notNull().$type<Record<string, boolean>>().default({}),
+    /** Answers to the question bank's extra questions, each with the words it answered (section 55). */
+    extraAnswers: jsonb('extra_answers').notNull().$type<ExtraAnswer[]>().default([]),
     recommendScore: smallint('recommend_score').notNull(),
     title: text('title').notNull(),
     likesText: text('likes_text').notNull(),
@@ -87,6 +90,8 @@ export const reviews = reviewsSchema.table(
     // Exactly the public rule (repo LIVE): with any other predicate the planner leaves this index for a slower one.
     index('reviews_listing_published_idx').on(t.listingId, t.publishedAt).where(sql`${t.status} = 'published'`),
     index('reviews_author_idx').on(t.authorId, t.createdAt),
+    // The few reviews that answered an extra question, for the question bank's counts.
+    index('reviews_extra_idx').on(t.id).where(sql`${t.extraAnswers} <> '[]'::jsonb`),
     index('reviews_network_idx').on(t.ipPrefixHash, t.createdAt),
     // The public notes left where reviews were removed: a handful per listing at most.
     index('reviews_removed_idx').on(t.listingId, t.updatedAt).where(sql`${t.status} = 'removed'`),
@@ -440,5 +445,68 @@ export const copyrightParts = reviewsSchema.table(
     primaryKey({ columns: [t.reviewId, t.part] }),
     index('copyright_parts_author_idx').on(t.authorId, t.listingId),
     check('copyright_parts_part_ck', sql`${t.part} in ('title','likes','dislikes','problem')`),
+  ],
+);
+
+/** Every change asked for in the question bank (section 55), with who asked, why, and who decided. Kept as the bank's history. */
+export const questionChanges = reviewsSchema.table(
+  'question_changes',
+  {
+    id: uuid('id').primaryKey(),
+    ref: text('ref').notNull().unique(),
+    what: text('what').notNull().$type<ChangeKind>(),
+    /** The question it is about; null when it adds one. */
+    questionId: uuid('question_id'),
+    /** Null: asked in every category. */
+    categoryId: uuid('category_id'),
+    kind: text('kind').notNull().$type<QuestionKind>(),
+    /** The question's words once the change is in. */
+    text: text('text').notNull(),
+    /** Its new place among its category's questions, when that changes. */
+    place: smallint('place'),
+    reason: text('reason').notNull(),
+    status: text('status').notNull().$type<'waiting' | 'approved' | 'closed'>(),
+    askedBy: uuid('asked_by').notNull(),
+    askedAt: ts('asked_at').notNull(),
+    decidedBy: uuid('decided_by'),
+    decidedAt: ts('decided_at'),
+  },
+  (t) => [
+    check('question_changes_what_ck', sql`${t.what} in ('add','change','on','off') and (${t.what} = 'add') = (${t.questionId} is null)`),
+    check('question_changes_kind_ck', sql`${t.kind} in ('stars','thumbs')`),
+    check('question_changes_text_ck', sql`char_length(${t.text}) between 3 and 40`),
+    check('question_changes_status_ck', sql`${t.status} in ('waiting','approved','closed')`),
+    check('question_changes_two_people_ck', sql`${t.status} <> 'approved' or (${t.decidedBy} is not null and ${t.decidedBy} <> ${t.askedBy})`),
+    uniqueIndex('question_changes_one_waiting_uq').on(t.questionId).where(sql`${t.status} = 'waiting'`),
+  ],
+);
+
+/**
+ * The review form's extra questions. A row's words never change: a new wording is a new row of the same family, and the
+ * old one is 'replaced'. Rows are never deleted.
+ */
+export const formQuestions = reviewsSchema.table(
+  'form_questions',
+  {
+    id: uuid('id').primaryKey(),
+    /** The first version's id, shared by every wording since. */
+    family: uuid('family').notNull(),
+    version: smallint('version').notNull(),
+    categoryId: uuid('category_id'),
+    kind: text('kind').notNull().$type<QuestionKind>(),
+    text: text('text').notNull(),
+    state: text('state').notNull().$type<QuestionState>(),
+    sort: smallint('sort').notNull(),
+    /** The approved change that brought it in: no question exists without one. */
+    changeId: uuid('change_id')
+      .notNull()
+      .references(() => questionChanges.id),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [
+    check('form_questions_kind_ck', sql`${t.kind} in ('stars','thumbs')`),
+    check('form_questions_state_ck', sql`${t.state} in ('live','off','replaced')`),
+    check('form_questions_text_ck', sql`char_length(${t.text}) between 3 and 40`),
+    uniqueIndex('form_questions_one_current_uq').on(t.family).where(sql`${t.state} <> 'replaced'`),
   ],
 );

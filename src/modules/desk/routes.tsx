@@ -47,6 +47,7 @@ import { fixDeskRoutes } from './fix-routes';
 import { changeDeskRoutes } from './change-routes';
 import { signInRuleRoutes } from './signin-rules';
 import { statusDeskRoutes } from './status-routes';
+import { bankRoutes } from './bank-routes';
 import { questionDeskRoutes } from './question-routes';
 import { DECIDERS, decider, shell } from './shell';
 import { EMPTY_REPORT_FORM, ReportCasePage, type ReportFormValues, ReportsPage } from './report-views';
@@ -327,6 +328,7 @@ export function deskRoutes() {
   r.route('/', approvalRoutes());
   r.route('/', adminRoutes());
   r.route('/', categoryRoutes());
+  r.route('/', bankRoutes());
   r.route('/', fixDeskRoutes());
   r.route('/', changeDeskRoutes());
   r.route('/', statusDeskRoutes());

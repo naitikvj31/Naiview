@@ -14,6 +14,7 @@ import { forgetScores } from '../trust';
 import {
   COMPANY_SIZE, DECISION_REASONS, type DecisionReason, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, RELATIONSHIP, REPORT_REASON_SHORT, reviewRef, ROLES, THUMB_ANSWERS,
 } from './domain';
+import { extraAnswerText } from './question-rules';
 import { editsExport, eraseEdits } from './edits';
 import { readProof } from './proofs';
 import { eraseDrafts } from './drafts';
@@ -73,6 +74,7 @@ export async function reviewsExport(db: Db, authorId: string) {
       problemItSolves: r.problemText,
       doesTheJob: Object.fromEntries(Object.entries(r.needAnswers).map(([id, works]) => [needName.get(id) ?? id, labelOf(NEED_ANSWERS, works ? 'yes' : 'no') ?? String(works)])),
       features: Object.fromEntries(Object.entries(r.featureThumbs).map(([name, up]) => [name, labelOf(THUMB_ANSWERS, up ? 'up' : 'down') ?? String(up)])),
+      moreQuestions: r.extraAnswers.map((a) => ({ asked: a.text, answered: extraAnswerText(a) })),
       aboutYou: {
         relationship: labelOf(RELATIONSHIP(company), r.relationship),
         role: labelOf(ROLES, r.reviewerRole),
@@ -215,7 +217,7 @@ export async function eraseAuthor(tx: Db, authorId: string, keepLive: boolean, n
   const forget = { displayName: FORMER_MEMBER, ipPrefixHash: null, deviceHash: null, updatedAt: now };
   if (kept.length) await tx.update(reviews).set(forget).where(inArray(reviews.id, kept.map((r) => r.id)));
   if (notes.length) {
-    await tx.update(reviews).set({ ...forget, title: '', likesText: '', dislikesText: '', problemText: '' }).where(inArray(reviews.id, notes.map((r) => r.id)));
+    await tx.update(reviews).set({ ...forget, title: '', likesText: '', dislikesText: '', problemText: '', extraAnswers: [] }).where(inArray(reviews.id, notes.map((r) => r.id)));
   }
   await eraseEdits(tx, authorId);
   await eraseReminders(tx, authorId);

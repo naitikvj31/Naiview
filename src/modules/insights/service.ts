@@ -2,7 +2,7 @@
 import type { Deps } from '../../platform/deps';
 import { type ListingRow, needsOf } from '../catalog';
 import { linkFunnel } from '../invites';
-import { COMPANY_SIZE, liveSince, PARTS } from '../reviews';
+import { COMPANY_SIZE, liveQuestions, liveSince, PARTS } from '../reviews';
 import { byMonth, type Fact, type Funnel, type Group, INCENTIVE, type IncentiveCheck, incentiveCheck, type PeriodKey, type Summary, summarize, windowOf } from './domain';
 
 const SOURCES: [string, string][] = [
@@ -30,15 +30,16 @@ export async function insightsOf(deps: Deps, listing: ListingRow, period: Period
   const w = windowOf(period, to);
   const since90 = new Date(to.getTime() - INCENTIVE.days * DAY);
   const earliest = since90 < w.before ? since90 : w.before;
-  const [facts, funnel, funnelBefore, needs] = await Promise.all([
+  const [facts, funnel, funnelBefore, needs, extras] = await Promise.all([
     liveSince(deps.db, listing.id, earliest),
     linkFunnel(deps.db, listing.id, w.from),
     linkFunnel(deps.db, listing.id, w.before, w.from),
     needsOf(deps.db, listing.primaryCategoryId),
+    liveQuestions(deps.db, listing.primaryCategoryId),
   ]);
   const promised = new Set(listing.promises);
   const asked = needs.map((n) => ({ id: n.id, name: n.name, promised: promised.has(n.id) }));
-  const sum = (xs: Fact[]) => summarize(xs, PARTS, SOURCES, COMPANY_SIZE, asked, listing.attributes.features ?? []);
+  const sum = (xs: Fact[]) => summarize(xs, PARTS, SOURCES, COMPANY_SIZE, asked, listing.attributes.features ?? [], extras);
   const current = facts.filter((f) => f.publishedAt >= w.from);
   return {
     period,

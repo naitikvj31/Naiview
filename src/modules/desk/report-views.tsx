@@ -3,7 +3,7 @@ import type { FieldError } from '../../platform/forms';
 import { formatDate, num, plural } from '../../platform/text';
 import { Alert, Button, Card, Chip, CsrfField, errFor, ErrorSummary, Icon, SelectField, Stars, Stat, TextArea } from '../../views/ui';
 import {
-  CHANGE_REASONS, DECISION_REASONS, describeFile, proofLine, REMOVE_REASONS, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportCase, type ReportCaseRow, type ReportCounts,
+  CHANGE_REASONS, DECISION_REASONS, describeFile, extraAnswerText, proofLine, REMOVE_REASONS, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportCase, type ReportCaseRow, type ReportCounts,
   type ReportDecisionForm, type ReportOutcome, type ReportShow, reviewRef,
 } from '../reviews';
 
@@ -165,6 +165,7 @@ export function ReportCasePage(props: {
     ['Does well', r.likesText],
     ['Lets them down', r.dislikesText],
     ['What changed', r.problemText],
+    ['Extra questions', r.extraAnswers.map((a) => `${a.text}: ${extraAnswerText(a)}`).join(', ')],
   ];
   return (
     <>

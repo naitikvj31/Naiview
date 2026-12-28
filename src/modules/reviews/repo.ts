@@ -3,6 +3,7 @@ import { and, asc, count, countDistinct, desc, eq, gt, gte, inArray, isNotNull, 
 import { uuidv7 } from '../../platform/crypto';
 import { isPublicId } from './domain';
 import type { Db } from '../../platform/db/client';
+import type { ExtraAnswer } from './question-rules';
 import { type PartRatings, reviewQueue, reviewReports, reviews, reviewStatusHistory, type ReviewStatus, vendorReplies, vendorReplyVersions } from './tables';
 
 export type ReviewRow = typeof reviews.$inferSelect;
@@ -195,6 +196,7 @@ export interface InsightFact {
   parts: { [K in keyof PartRatings]: number };
   needAnswers: Record<string, boolean>;
   featureThumbs: Record<string, boolean>;
+  extraAnswers: ExtraAnswer[];
   recommendScore: number;
   source: string;
   companySizeBand: string | null;
@@ -209,6 +211,7 @@ export async function liveSince(db: Db, listingId: string, since: Date): Promise
       parts: reviews.parts,
       needAnswers: reviews.needAnswers,
       featureThumbs: reviews.featureThumbs,
+      extraAnswers: reviews.extraAnswers,
       recommendScore: reviews.recommendScore,
       source: reviews.source,
       companySizeBand: reviews.companySizeBand,
