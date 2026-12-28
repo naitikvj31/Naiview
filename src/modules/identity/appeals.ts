@@ -64,15 +64,17 @@ export type LockAppealResult = { kind: 'ok' } | { kind: 'closed' } | { kind: 'in
 
 export async function fileLockAppeal(deps: Deps, userId: string, text: string): Promise<LockAppealResult> {
   const now = deps.now();
-  const u = await repo.findUserById(deps.db, userId);
-  const state = await lockStateOf(deps, userId);
-  if (!u || !state?.canAppeal) return { kind: 'closed' };
+  if (!(await lockStateOf(deps, userId))?.canAppeal) return { kind: 'closed' };
   const body = tidyText(text);
   const errors = checkLockAppeal(body);
   if (errors.length) return { kind: 'invalid', errors };
   const limit = await hitLimit(deps.db, `lock-appeal:${userId}`, LOCK_APPEAL.perDay, 86_400, now);
   if (!limit.ok) return { kind: 'too_many', retryAfterSec: limit.retryAfterSec };
   return deps.db.transaction(async (tx): Promise<LockAppealResult> => {
+    // Read again with the account locked: an unlock closes the appeals it finds, so one sent just after would stay open.
+    const [u] = await repo.lockUsers(tx, [userId]);
+    const state = await lockStateOf({ db: tx, now: deps.now }, userId);
+    if (!u || !state?.canAppeal) return { kind: 'closed' };
     const id = uuidv7(now.getTime());
     const [added] = await tx
       .insert(accountAppeals)

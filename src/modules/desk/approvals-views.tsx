@@ -20,6 +20,7 @@ const NEEDS_TWO = [
   'Locking a review ring’s accounts or taking down its reviews: trust leads only',
   'Closing a business’s review collection or showing a consumer alert: trust leads only',
   'Banning a member account: trust leads only',
+  'Deleting an account when a member who can’t sign in asked by email: support and trust leads',
   'Announcing a change to the terms, the privacy notice or the subprocessors',
   'Sending the newsletter, and publishing a transparency report',
   'Adding, changing or turning off an extra question on the review form',

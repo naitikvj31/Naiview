@@ -5,8 +5,9 @@ import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
-import { banStateOf, banTokenUser, fileBanAppeal } from './bans';
+import { banStateOf, banTokenUser, fileBanAppeal, keepPath } from './bans';
 import { LOCK_APPEAL } from './domain';
+import { pendingDeletion } from './service';
 import { BannedPage } from './views';
 
 const PAGE = { title: 'Your account is banned | NaiView', robots: 'noindex, nofollow' as const };
@@ -19,7 +20,9 @@ export function banRoutes() {
     // Lifted: the account signs in as usual again.
     if (!state) return c.redirect('/signin', 303);
     const errors = p.errors ?? [];
-    return render(c, PAGE, <BannedPage state={state} token={token} body={p.body ?? ''} errors={errors} sent={c.req.query('appeal') === 'sent'} csrf={csrfToken(c)} />, errors.length ? 422 : 200);
+    const going = await pendingDeletion(c.var.deps, userId);
+    const deletion = going ? { at: going.at, keepHref: await keepPath(c.var.deps, userId, going.at) } : null;
+    return render(c, PAGE, <BannedPage state={state} deletion={deletion} token={token} body={p.body ?? ''} errors={errors} sent={c.req.query('appeal') === 'sent'} csrf={csrfToken(c)} />, errors.length ? 422 : 200);
   };
 
   r.get('/account/ban/:token', async (c) => {

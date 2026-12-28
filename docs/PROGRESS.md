@@ -912,6 +912,11 @@ Sources of truth:
   - Finding events to deliver with 300,000 stopped: 306 ms before, 1.1 ms after. Signals add about 5 ms to an admin page. Migration 0088. Tests: test/routes/reliability.test.ts (18), test/unit/safe-error.test.ts (3), e2e/reliability.spec.ts.
   - Not built: read-only mode (page views, jobs and deliveries all write, so one switch can't hold it), rollback, paging, uptime and partner health.
 
+- [x] Privacy requests by email (B22), 2026-12-28.
+  - Support or a trust lead logs a copy or a deletion a banned member emailed; the 15 days run from when it came. A signed link goes only to the account's own address, 3 in 30 days at most, and nothing happens until it is confirmed there. Staff send everyone the same reply, account or not.
+  - The copy comes as a link that works once, for 48 hours, and staff never see it. A deletion needs a second person (the database refuses the same one), then gets the usual 30 days with a signed link to keep the account. Requests nobody confirms close by themselves. Tests: test/routes/emailed-privacy.test.ts and e2e/emailed-privacy.spec.ts on both sizes.
+  - Locks are taken in one order: accounts, reviews, audit log. On Postgres, 60 rounds of a ring approval against single locks went from 86 deadlock errors to none. An appeal sent during an unlock no longer stays open, an erasure checks again that its owner didn't keep the account, and a blocked domain needs two people in the database. Migration 0089. Tests: test/routes/lock-order.test.ts.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

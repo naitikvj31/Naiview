@@ -1,6 +1,7 @@
 /** Rules for a person's own data (section 59): what a download holds, how often, and how deleting works. Pure. */
 import type { FieldError } from '../../platform/forms';
 import { charCount, normalizeEmail, num, tidyText } from '../../platform/text';
+import { readLocal } from '../../platform/zone';
 
 export const EXPORT_PARTS = ['account', 'reviews', 'reports', 'signins', 'proofs'] as const;
 export type ExportPart = (typeof EXPORT_PARTS)[number];
@@ -87,7 +88,34 @@ export const NOMINEE_KINDS = [
 export type NomineeKind = (typeof NOMINEE_KINDS)[number][0];
 export const isNomineeKind = (k: string): k is NomineeKind => NOMINEE_KINDS.some(([x]) => x === k);
 
-export const askLabel = (k: string): string => [...ASK_KINDS, ...NOMINEE_KINDS].find(([x]) => x === k)?.[1] ?? 'Something else about my data';
+/**
+ * A request emailed to privacy@naiview.com by someone who can't sign in. Nothing happens until they confirm it from a
+ * link sent to the account's own address. At most 3 such links in 30 days, so nobody's inbox can be filled this way.
+ */
+export const EMAILED = { linkHours: 72, sendsMax: 3, windowDays: 30, backdateDays: 30, copyHours: 48 } as const;
+
+export const EMAILED_KINDS = [
+  ['emailed_copy', 'Send me a copy of my data'],
+  ['emailed_delete', 'Delete my account'],
+] as const;
+export type EmailedKind = (typeof EMAILED_KINDS)[number][0];
+
+export function checkEmailed(f: { kind: string; received: string }, now: Date, zone: string): { ok: true; value: { kind: EmailedKind; arrivedAt: Date } } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  const kind = EMAILED_KINDS.find(([k]) => k === f.kind)?.[0];
+  if (!kind) errors.push({ field: 'kind', message: 'Choose what they asked for.' });
+  let arrivedAt = now;
+  if (f.received.trim()) {
+    const at = readLocal(f.received, zone);
+    if (!at) errors.push({ field: 'received', message: 'Enter a date and time.' });
+    else if (at > now) errors.push({ field: 'received', message: 'It can’t be in the future.' });
+    else if (now.getTime() - at.getTime() > EMAILED.backdateDays * DAY_MS) errors.push({ field: 'received', message: `Go back ${EMAILED.backdateDays} days at most.` });
+    else arrivedAt = at;
+  }
+  return kind && !errors.length ? { ok: true, value: { kind, arrivedAt } } : { ok: false, errors };
+}
+
+export const askLabel = (k: string): string => [...ASK_KINDS, ...NOMINEE_KINDS, ...EMAILED_KINDS].find(([x]) => x === k)?.[1] ?? 'Something else about my data';
 
 export function checkNominee(f: { name: string; email: string }): { ok: true; value: { name: string; email: string } } | { ok: false; errors: FieldError[] } {
   const errors: FieldError[] = [];

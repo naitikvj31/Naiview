@@ -80,7 +80,7 @@ export async function approveBan(deps: Pick<Deps, 'db' | 'now'>, publicId: strin
     if (!ban) return { kind: 'gone' };
     if (ban.askedBy === by) return { kind: 'same-person' };
     if (!leads.some((id) => id !== ban.askedBy && id !== by)) return { kind: 'refused', message: NO_THIRD };
-    const [u] = await tx.select().from(users).where(eq(users.id, ban.userId)).limit(1).for('update');
+    const [u] = await repo.lockUsers(tx, [ban.userId]);
     const why = await refusal(tx, u);
     if (why || !u) return { kind: 'refused', message: why ?? 'This account no longer exists.' };
     await repo.updateUser(tx, u.id, { state: 'banned', lockReason: null, lockedAt: null, lockedBy: null, updatedAt: now });
@@ -219,6 +219,17 @@ export async function banPath(deps: Pick<Deps, 'keys'>, userId: string): Promise
 export async function banTokenUser(deps: Pick<Deps, 'keys'>, token: string): Promise<string | null> {
   const m = /^([0-9a-f-]{36})\.([0-9a-f]{32})$/.exec(token);
   return m && (await deps.keys.verify('account-ban', m[1]!, m[2]!)) ? m[1]! : null;
+}
+
+/** Keep my account, for someone who can't sign in: signed for one deletion, so a later one needs its own link. */
+export async function keepPath(deps: Pick<Deps, 'keys'>, userId: string, deleteAt: Date): Promise<string> {
+  const at = deleteAt.getTime();
+  return `/privacy/keep/${userId}.${at}.${await deps.keys.sign('keep-account', `${userId}:${at}`)}`;
+}
+
+export async function readKeepToken(deps: Pick<Deps, 'keys'>, token: string): Promise<{ userId: string; at: Date } | null> {
+  const m = /^([0-9a-f-]{36})\.(\d{1,16})\.([0-9a-f]{32})$/.exec(token);
+  return m && (await deps.keys.verify('keep-account', `${m[1]}:${m[2]}`, m[3]!)) ? { userId: m[1]!, at: new Date(Number(m[2])) } : null;
 }
 
 async function standingBan(db: Db, userId: string): Promise<BanRow | undefined> {

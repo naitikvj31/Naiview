@@ -128,7 +128,7 @@ describe('one event, several readers', () => {
 
   it('falls back to UTC by name for an account with no zone, or one this server can’t read', async () => {
     env.mailer.sent.length = 0;
-    const send = (to: string) => sendEmail(env.deps, to, 'B04', { firstName: 'Asha', date: emailDate(LATE) });
+    const send = (to: string) => sendEmail(env.deps, to, 'B04', { firstName: 'Asha', date: emailDate(LATE), keepPath: '/account/delete/cancel' });
     await send(NOWHERE);
     expect(env.mailer.lastTo(NOWHERE)!.text).toContain('24 Dec 2026 (UTC)');
     await env.deps.db.update(users).set({ timeZone: 'Not/A_Zone' }).where(eq(users.id, (await userOf(NOWHERE)).id));

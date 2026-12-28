@@ -23,9 +23,14 @@ export async function findUserById(db: Db, id: string): Promise<UserRow | undefi
 /**
  * For a check that must still hold when the change is written: the rows stay locked until the transaction ends. Always in
  * one order, so two changes that share accounts can't each hold a row the other waits for.
+ *
+ * A transaction that needs more takes its locks in this order: accounts, then reviews, then the audit log. The audit log
+ * is one lock for the whole site, held until commit, so a row waited for after it can deadlock with whoever holds that
+ * row and wants to write its own entry. "No key update" lets others still add rows that point to the account, such as a
+ * notification, which would otherwise be such a wait.
  */
 export async function lockUsers(tx: Db, ids: string[]): Promise<UserRow[]> {
-  return tx.select().from(users).where(inArray(users.id, ids)).orderBy(users.id).for('update');
+  return tx.select().from(users).where(inArray(users.id, ids)).orderBy(users.id).for('no key update');
 }
 
 export async function insertUser(db: Db, row: typeof users.$inferInsert): Promise<UserRow> {

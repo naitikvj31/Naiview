@@ -18,6 +18,8 @@ export const dataExports = privacy.table(
     userId: uuid('user_id').notNull(),
     /** A nominee the desk sent this copy to, instead of the account's owner. */
     toUserId: uuid('to_user_id'),
+    /** Asked for by email by someone who can't sign in: a signed link to the account's own address downloads it, once. */
+    byLink: boolean('by_link').notNull().default(false),
     parts: jsonb('parts').notNull().$type<ExportPart[]>(),
     status: text('status').notNull().$type<'preparing' | 'ready' | 'expired'>(),
     storeKey: text('store_key'),
@@ -87,6 +89,17 @@ export const privacyAsks = privacy.table(
     proofType: text('proof_type'),
     proofSize: integer('proof_size'),
     proofAt: ts('proof_at'),
+    /** A request that came by email from someone who can't sign in: who on the desk logged it, and when the email came. */
+    loggedBy: uuid('logged_by'),
+    arrivedAt: ts('arrived_at'),
+    /** The identity check: how many links went to the account's own address (only the newest works), and the answer. */
+    checkSends: smallint('check_sends').notNull().default(0),
+    checkSentAt: ts('check_sent_at'),
+    checkUntil: ts('check_until'),
+    confirmedAt: ts('confirmed_at'),
+    /** For a deletion: whether their published reviews stay, as they chose. */
+    keepReviews: boolean('keep_reviews'),
+    outcome: text('outcome').$type<'done' | 'turned_down' | 'not_me' | 'unconfirmed'>(),
     answer: text('answer'),
     answeredBy: uuid('answered_by'),
     createdAt: ts('created_at').notNull(),
@@ -97,7 +110,15 @@ export const privacyAsks = privacy.table(
     uniqueIndex('privacy_asks_ref_uq').on(t.ref),
     index('privacy_asks_user_idx').on(t.userId, t.createdAt),
     index('privacy_asks_open_idx').on(t.dueAt).where(sql`${t.status} = 'open'`),
+    uniqueIndex('privacy_asks_emailed_open_uq').on(t.userId, t.kind).where(sql`${t.status} = 'open' and ${t.loggedBy} is not null`),
     check('privacy_asks_status_ck', sql`${t.status} in ('open','answered')`),
+    check('privacy_asks_emailed_ck', sql`(${t.kind} in ('emailed_copy','emailed_delete')) = (${t.loggedBy} is not null) and (${t.loggedBy} is null or ${t.arrivedAt} is not null)`),
+    check(
+      'privacy_asks_outcome_ck',
+      sql`(${t.outcome} is not null) = (${t.loggedBy} is not null and ${t.status} = 'answered') and (${t.outcome} is null or ${t.outcome} in ('done','turned_down','not_me','unconfirmed'))`,
+    ),
+    check('privacy_asks_confirmed_ck', sql`${t.outcome} is distinct from 'done' or ${t.confirmedAt} is not null`),
+    check('privacy_asks_two_people_ck', sql`${t.kind} <> 'emailed_delete' or ${t.outcome} is distinct from 'done' or (${t.answeredBy} is not null and ${t.answeredBy} <> ${t.loggedBy})`),
   ],
 );
 

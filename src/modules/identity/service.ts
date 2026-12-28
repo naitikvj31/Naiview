@@ -614,6 +614,8 @@ export async function useConfirmation(
     return tries >= CONFIRM.maxTries ? { kind: 'usedUp', message: MSG.confirmUsedUp } : { kind: 'wrong', message: MSG.confirmWrong(CONFIRM.maxTries - tries) };
   }
   const done = await db.transaction(async (tx) => {
+    // Most of these changes write to the account, and the audit entry below comes first.
+    await repo.lockUsers(tx, [viewer.id]);
     if (!(await repo.spendConfirmation(tx, row.id, now))) return false;
     // The session names the device and country in the sign-in history (X07).
     await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'confirm.passed', target: `user:${viewer.id}`, detail: { for: row.action, session: viewer.sessionId } }, now);
@@ -649,6 +651,11 @@ export async function pendingDeletion(deps: Pick<Deps, 'db'>, userId: string): P
 }
 
 export const deletionsDue = repo.deletionsDue;
+/** Holds the account and says whether it is still due: the person may have kept it since it was listed. */
+export async function holdDueAccount(tx: Db, userId: string, now: Date): Promise<boolean> {
+  const [u] = await repo.lockUsers(tx, [userId]);
+  return !!u?.deleteAt && u.deleteAt <= now;
+}
 export const remindersDue = repo.remindersDue;
 export const markReminded = repo.markReminded;
 
@@ -858,6 +865,9 @@ export async function lockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
     return true;
   });
 }
+
+/** Holds these accounts for the rest of the caller's transaction, before it takes a lock that must come later (see lockUsers). */
+export const holdAccounts = async (tx: Db, userIds: string[]): Promise<void> => void (await repo.lockUsers(tx, userIds));
 
 /** Locks each account named that isn't locked already, inside the caller's transaction (O04: a review ring). */
 export async function lockAccounts(tx: Db, by: string, userIds: string[], reason: string, now: Date): Promise<number> {

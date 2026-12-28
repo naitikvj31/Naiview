@@ -873,7 +873,7 @@ export function LockedPage(props: { state: LockState | null; csrf: string; sent?
 }
 
 /** A banned account (B14): why and since when, and its one appeal on the same page. */
-export function BannedPage(props: { state: BanState; token: string; body: string; errors: FieldError[]; sent: boolean; csrf: string }) {
+export function BannedPage(props: { state: BanState; deletion: { at: Date; keepHref: string } | null; token: string; body: string; errors: FieldError[]; sent: boolean; csrf: string }) {
   const st = props.state;
   const a = st.appeal;
   return (
@@ -885,7 +885,13 @@ export function BannedPage(props: { state: BanState; token: string; body: string
           </Alert>
         ) : null}
         <p class="p">{st.at && st.reasonText ? `Two people on our Trust team banned it on ${formatDate(st.at)}, because ${st.reasonText}` : 'Our Trust team banned it.'}</p>
-        <p class="p">You can’t sign in or post on NaiView. To get a copy of your data or have it deleted, email privacy@naiview.com.</p>
+        <p class="p">You can’t sign in or post on NaiView. To get a copy of your data or have it deleted, email privacy@naiview.com. We’ll send a link to this account’s email address to check it’s you.</p>
+        {props.deletion ? (
+          <p class="p">
+            Your account is set to be deleted on {formatDate(props.deletion.at)}
+            {a && !a.outcome ? ', or once your appeal is decided if that is later' : ''}. <a href={props.deletion.keepHref}>Keep my account</a>
+          </p>
+        ) : null}
         {st.canAppeal && st.appealBy ? (
           <p class="p">Think we got this wrong? You can appeal once, until {formatDate(st.appealBy)}. A trust lead who had no part in the ban decides within 5 working days.</p>
         ) : a && !a.outcome ? (

@@ -7,4 +7,6 @@ export { RECOVERY } from './recovery-domain';
 export { answerAsk, askByRef, askCounts, askList, type DeskAsk } from './asks';
 export { answerNominee, type NomineeAct } from './nominee-desk';
 export { nomineeProof } from './nominees';
-export { ASK, askLabel } from './domain';
+export { emailedDeletionsWaiting } from './emailed';
+export { approveEmailedDeletion, closeEmailed, logEmailed, resendLink, turnDownEmailed } from './emailed-desk';
+export { ASK, askLabel, checkEmailed, EMAILED, EMAILED_KINDS } from './domain';

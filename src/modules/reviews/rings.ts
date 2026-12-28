@@ -26,7 +26,7 @@ export const takeDownRing = (tx: Db, staffId: string, publicIds: string[], ref: 
 export async function takeDown(tx: Db, staffId: string, publicIds: string[], why: Why, now: Date): Promise<{ rejected: number; removed: number; left: number }> {
   const out = { rejected: 0, removed: 0, left: 0 };
   if (!publicIds.length) return out;
-  const rows = await tx.select().from(reviews).where(inArray(reviews.publicId, publicIds)).for('update');
+  const rows = await tx.select().from(reviews).where(inArray(reviews.publicId, publicIds)).orderBy(reviews.id).for('update');
   const ids = rows.map((r) => r.id);
   const [queued, listings] = await Promise.all([
     ids.length ? tx.select({ reviewId: reviewQueue.reviewId, kind: reviewQueue.kind }).from(reviewQueue).where(inArray(reviewQueue.reviewId, ids)) : [],

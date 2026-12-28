@@ -11,7 +11,7 @@ import { csrfToken } from '../../platform/http/middleware';
 import { renderDesk } from '../../views/desk';
 import { emailDate, previewEmail } from '../../views/email/send';
 import { listingById } from '../catalog';
-import { lockAccounts } from '../identity';
+import { holdAccounts, lockAccounts } from '../identity';
 import { INVITE, pauseInvites } from '../invites';
 import { takeDownRing } from '../reviews';
 import { namesOf, requireStaff } from '../staff';
@@ -122,6 +122,8 @@ export function clusterRoutes() {
     if (!key) return c.notFound();
     const me = c.var.staff!.memberId;
     const res = await approveRing(c.var.deps, me, key.kind, key.hash, async (tx, x, now) => {
+      // Taking a review down writes to the audit log, so the accounts are held first, as a single lock does.
+      if (x.lockAccounts) await holdAccounts(tx, x.userIds);
       const taken = x.takeDown ? await takeDownRing(tx, me, x.reviewIds, x.ref, now) : { rejected: 0, removed: 0, left: 0 };
       const locked = x.lockAccounts ? await lockAccounts(tx, me, x.userIds, LOCK_REASON[key.kind], now) : 0;
       // The business as it is now: a product given up since the ask has no one to tell.

@@ -9,7 +9,7 @@ import { twoStepEmailHandlers } from './two-step';
 
 export { decideLockAppeal, type LockAppealLine, lockAppealByRef, lockAppealList, openLockAppealCount } from './appeals';
 export {
-  approveBan, askBan, banAppealForTeam, banAppealList, banByRef, type BanLine, banOfPerson, bansOf, bansWaiting, decideBanAppeal, openBanAppealCount, sendBackBan, sweepBans,
+  approveBan, askBan, banAppealForTeam, banAppealList, banByRef, type BanLine, banOfPerson, bansOf, bansWaiting, decideBanAppeal, isBanned, keepPath, openBanAppealCount, readKeepToken, sendBackBan, sweepBans,
 } from './bans';
 export { banRoutes } from './ban-routes';
 export { BAN, BAN_REASONS, type BusinessRole, CONFIRM, LOCK_APPEAL, OTP, PASSWORD, parseCode, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
@@ -21,7 +21,7 @@ export { passwordRoutes } from './password-routes';
 export { sendResetByStaff } from './passwords';
 export { identityRoutes, requireViewer, setFlash, signInWithCode, takeFlash, withViewer } from './routes';
 export {
-  accountExport, accountFacts, accountIdOf, clearDeletion, clearSecondStep, placeOf, secureAccount, summariseAgent, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, lockAccount, lockAccounts,
+  accountExport, accountFacts, accountIdOf, clearDeletion, clearSecondStep, placeOf, secureAccount, summariseAgent, confirmationView, deletionsDue, emailKey, emailKeyOf, emailStopPath, eraseAccount, findPeople, holdAccounts, holdDueAccount, lockAccount, lockAccounts,
   markDeletion, markReminded, memberZone, newsAddressOf, pendingDeletion, type PersonLine, type PersonView, personFor, profileByHandle, profilesOf, recipientOf, remindersDue, resendConfirmation, signOutEverywhere, startConfirmation,
   sweepIdentity, teammates, unlockAccount, useConfirmation, type ConfirmResult,
 } from './service';

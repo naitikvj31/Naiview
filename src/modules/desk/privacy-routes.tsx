@@ -1,17 +1,27 @@
-/** Privacy requests (B09, B10): the desk answers each within 15 days, and the person gets the answer by email. */
+/** Privacy requests (B09, B10, B22): the desk answers each within 15 days, and the person gets the answer by email. */
 import { Hono } from 'hono';
-import { str } from '../../platform/forms';
+import { type FieldError, str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { charCount, tidyText } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
 import { notFound } from '../../views/errors';
-import { answerAsk, answerNominee, ASK, askByRef, askCounts, askList, type NomineeAct, nomineeProof } from '../privacy';
-import { requireStaff } from '../staff';
-import { PrivacyAskPage, PrivacyAsksPage } from './privacy-views';
+import { currentZone } from '../../platform/zone';
+import { personFor } from '../identity';
+import {
+  answerAsk, answerNominee, approveEmailedDeletion, ASK, askByRef, askCounts, askList, checkEmailed, closeEmailed, type DeskAsk, logEmailed, type NomineeAct, nomineeProof, resendLink, turnDownEmailed,
+} from '../privacy';
+import { namesOf, requireStaff } from '../staff';
+import { ownedAlone } from '../vendors';
+import { EmailedAskPage, LogEmailedPage, type LogEmailedForm, PrivacyAskPage, PrivacyAsksPage } from './privacy-views';
 import { PRIVACY_DESK, shell } from './shell';
 
-const DONE: Record<string, string> = { sent: 'Answer sent. They have it by email.', gone: 'Someone already answered that one.' };
+const DONE: Record<string, string> = { sent: 'Answer sent. They have it by email.', gone: 'Someone already answered that one.', closed: 'Closed. We emailed nobody.', approved: 'Approved. They have the date by email, with a link to keep the account.' };
+const STEP: Record<string, string> = {
+  logged: 'Logged. We emailed a link to the account’s own address. Nothing happens until they confirm.',
+  resent: 'New link sent. The older one no longer works.',
+};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ACTS: NomineeAct[] = ['delete', 'copy', 'none'];
 
 export function privacyDeskRoutes() {
@@ -26,9 +36,53 @@ export function privacyDeskRoutes() {
     });
   });
 
-  const askPage = async (c: Ctx, o: { answer?: string; act?: string; errors?: { field: string; message: string }[] } = {}) => {
+  const logPage = async (c: Ctx, id: string, form: LogEmailedForm = { kind: '', received: '' }, o: { errors?: FieldError[]; problem?: string } = {}) => {
+    const person = UUID.test(id) ? await personFor(c.var.deps, id) : null;
+    if (!person) return notFound(c);
+    return renderDesk(c, 'Log an emailed request', <LogEmailedPage person={person} form={form} errors={o.errors ?? []} problem={o.problem} csrf={csrfToken(c)} />, {
+      shell: await shell(c, '/privacy-requests'),
+      status: o.errors?.length || o.problem ? 422 : 200,
+    });
+  };
+
+  // From a person's page: finding the account is limited and logged there.
+  r.get('/privacy-requests/new', only, (c) => logPage(c, c.req.query('person') ?? ''));
+
+  r.post('/privacy-requests/new', only, async (c) => {
+    const body = await c.req.parseBody();
+    const id = str(body, 'person', 36);
+    const form = { kind: str(body, 'kind', 20), received: str(body, 'received', 40) };
+    if (!UUID.test(id)) return notFound(c);
+    const checked = checkEmailed(form, c.var.deps.now(), currentZone());
+    if (!checked.ok) return logPage(c, id, form, { errors: checked.errors });
+    const res = await logEmailed(c.var.deps, c.var.staff!.memberId, id, checked.value);
+    if (res.kind === 'gone') return notFound(c);
+    if (res.kind === 'refused') return logPage(c, id, form, { problem: res.message });
+    return c.redirect(`/privacy-requests/${res.ref}?done=logged`, 303);
+  });
+
+  const emailedPage = async (c: Ctx, a: DeskAsk, o: { answer?: string; errors?: FieldError[]; problem?: string } = {}) => {
+    const e = a.emailed!;
+    const deps = c.var.deps;
+    const [names, alone] = await Promise.all([
+      namesOf(deps, [e.loggedBy, ...(e.answeredBy ? [e.answeredBy] : [])]),
+      e.kind === 'emailed_delete' && a.status === 'open' ? ownedAlone(deps, e.userId) : [],
+    ]);
+    return renderDesk(
+      c,
+      a.ref,
+      <EmailedAskPage
+        a={a} e={e} names={names} me={c.var.staff!.memberId} ownedAlone={alone} now={deps.now()}
+        answer={o.answer ?? ''} errors={o.errors ?? []} problem={o.problem} done={STEP[c.req.query('done') ?? '']} csrf={csrfToken(c)}
+      />,
+      { shell: await shell(c, '/privacy-requests'), status: o.errors?.length || o.problem ? 422 : 200 },
+    );
+  };
+
+  const askPage = async (c: Ctx, o: { answer?: string; act?: string; errors?: FieldError[] } = {}) => {
     const a = await askByRef(c.var.deps, c.req.param('ref') ?? '');
     if (!a) return notFound(c);
+    if (a.emailed) return emailedPage(c, a, o);
     return renderDesk(c, a.ref, <PrivacyAskPage a={a} now={c.var.deps.now()} answer={o.answer ?? ''} act={o.act ?? ''} errors={o.errors ?? []} csrf={csrfToken(c)} />, {
       shell: await shell(c, '/privacy-requests'),
       status: o.errors?.length ? 422 : 200,
@@ -43,11 +97,15 @@ export function privacyDeskRoutes() {
     const act = str(body, 'act', 10);
     const a = await askByRef(c.var.deps, c.req.param('ref'));
     if (!a) return notFound(c);
-    const errors: { field: string; message: string }[] = [];
+    const errors: FieldError[] = [];
     if (a.nominee && !ACTS.includes(act as NomineeAct)) errors.push({ field: 'act', message: 'Choose what you did.' });
     const n = charCount(answer);
     if (n < ASK.answerMin || n > ASK.answerMax) errors.push({ field: 'answer', message: `Use ${ASK.answerMin} to ${ASK.answerMax} characters.` });
     if (errors.length) return askPage(c, { answer, act, errors });
+    if (a.emailed) {
+      const res = await turnDownEmailed(c.var.deps, c.var.staff!.memberId, a.ref, answer);
+      return c.redirect(`/privacy-requests?done=${res.kind === 'ok' ? 'sent' : 'gone'}`, 303);
+    }
     if (!a.nominee) {
       const ok = await answerAsk(c.var.deps, c.var.staff!.memberId, a.ref, answer);
       return c.redirect(`/privacy-requests?done=${ok ? 'sent' : 'gone'}`, 303);
@@ -56,6 +114,18 @@ export function privacyDeskRoutes() {
     if (done.kind === 'error') return askPage(c, { answer, act, errors: [{ field: 'act', message: done.message }] });
     return c.redirect(`/privacy-requests?done=${done.kind}`, 303);
   });
+
+  /** A step on an emailed request: back to its page with the reason when it can't be done. */
+  const step = (run: typeof resendLink, done: (ref: string) => string) => async (c: Ctx) => {
+    const a = await askByRef(c.var.deps, c.req.param('ref') ?? '');
+    if (!a?.emailed) return notFound(c);
+    const res = await run(c.var.deps, c.var.staff!.memberId, a.ref);
+    if (res.kind === 'refused') return emailedPage(c, a, { problem: res.message });
+    return c.redirect(res.kind === 'ok' ? done(a.ref) : '/privacy-requests?done=gone', 303);
+  };
+  r.post('/privacy-requests/:ref/resend', only, step(resendLink, (ref) => `/privacy-requests/${ref}?done=resent`));
+  r.post('/privacy-requests/:ref/approve', only, step(approveEmailedDeletion, () => '/privacy-requests?done=approved'));
+  r.post('/privacy-requests/:ref/close', only, step(closeEmailed, () => '/privacy-requests?done=closed'));
 
   // An attachment, never shown inline: a file someone sent must not run on the desk's own address.
   r.get('/privacy-requests/:ref/proof', only, async (c) => {
