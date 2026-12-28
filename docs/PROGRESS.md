@@ -896,6 +896,7 @@ Sources of truth:
   - Words taken down for copyright stay down: editing, fixing or an edit already being checked can't bring them back, and a repost of a deleted review goes to a person first. Two notices on one part both have to end before it goes back up.
   - Each legal email opens its own case, so a review with two cases can answer both. Deadlines run to the end of the printed day everywhere.
   - The data download has legal-cases.json; files sent to the legal desk go with the review or account. The privacy page says answers, counter-notices and removed words are kept 3 years after a case. Migration 0085. Tests: test/routes/copyright-parts.test.ts (16).
+  - Checks for every 28 December entry: 1,437 tests (144 files), 662 browser tests (335 desktop, 327 phone; two failed on a test staff name two specs shared and passed once renamed), Selenium Firefox 556 and Chrome 681, Lighthouse 22 of 22 at 100 with the product page at 209.5 KB and script 16.3 KB. Worker 1,066.7 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
