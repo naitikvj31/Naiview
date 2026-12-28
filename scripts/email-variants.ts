@@ -35,7 +35,7 @@ const FORMS: Partial<Record<EmailKey, Record<string, unknown[]>>> = {
   E03: { message: [undefined, OWN_WORDS] },
   E05: { message: [undefined, OWN_WORDS] },
   G06: { outcome: ['kept', 'removed', 'edit'] },
-  G13: { what: ['category', 'name'] },
+  G13: { what: ['category', 'name', 'logo'], outcome: ['refused', 'approved', 'taken_down'] },
   G15: { removed: [9, 0] },
 };
 

@@ -8,15 +8,16 @@ import { formatDate } from '../../platform/text';
 import { notFound, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Button, Card, Chip, CsrfField, Icon, LinkButton, LogoTile } from '../../views/ui';
-import { allCategories, categoryById, changesOf, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, listingsByIds, MAX_PLANS, openFixesFor, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
+import { allCategories, categoryById, changesOf, checkListingDetails, LOGO_COLORS, type ListingRow, listingBySlug, listingsByIds, logosOf, MAX_PLANS, openFixesFor, requestsBy, searchListings, TEAM_SIZES } from '../catalog';
 import { businessGraceEnds, requireViewer, takeFlash, twoStepSince } from '../identity';
 import { fileReport, findByPublicId, isLive, isPublicId, listPublished, repliesFor, replyCounts, replyRateFor, REPLY_MAX, ReportPage, ReportSentPage, reportOf, reviewPulse, saveReply, STATUS_LABEL, statusCounts, VENDOR_REASONS } from '../reviews';
 import { healthOf } from './dashboard';
 import { type Buyers, type DashboardData, HealthCard, KpiTiles, NeedsYou, WeeklyReviews } from './dashboard-views';
 import type { Db } from '../../platform/db/client';
-import { canEditListing, canManageTeam } from './domain';
+import { canEditListing, canManageTeam, REQUEST_ROLES } from './domain';
 import { changeLine, changeRoutes, decisionLine } from './change-routes';
 import { fixRoutes } from './fixes';
+import { LogoCard, logoRoutes } from './logo-routes';
 import { draftNote, newListingRoutes } from './new-listing';
 import { stepFirst } from './step-up';
 import { requestsWaiting } from './team';
@@ -34,6 +35,12 @@ import { type DetailsValues, ForBusinessesPage, type InboxTab, ListingDetailsPag
 const META = { robots: 'noindex, nofollow' as const, area: 'business' as const };
 /** A name or category decision stays on the dashboard this long. */
 const CHANGE_NEWS_DAYS = 14;
+
+const DETAILS_DONE: Record<string, string> = {
+  saved: 'Saved. Your public page shows it within a minute.',
+  logo: 'Logo sent. We’ll email you when our team has checked it.',
+  'logo-gone': 'Logo removed. Buyers see your initials.',
+};
 
 /** Business pages note the team's network, so a review of the business's own product from it gets a person's look. */
 const noteTeamNetwork: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -135,6 +142,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
             <LinkButton href="/business/new" kind="secondary">
               List a new product
             </LinkButton>
+            {mine.some((m) => m.status === 'active' && REQUEST_ROLES.includes(m.role)) ? (
+              <LinkButton href="/business/my-day" kind="secondary" icon="mail">
+                My day
+              </LinkButton>
+            ) : null}
             {onTeam ? (
               <LinkButton href="/business/team" kind="secondary" icon="users">
                 Team
@@ -162,7 +174,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
                 return (
                   <Card>
                     <div class="row">
-                      <LogoTile name={l.name} color={l.logoColor} />
+                      <LogoTile name={l.name} color={l.logoColor} logo={l.logo} />
                       <div class="stack-xs stack grow">
                         <span class="strong">{l.name}</span>
                         <span class="small">{l.websiteDomain}</span>
@@ -176,7 +188,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
               return (
               <Card>
                 <div class="row">
-                  <LogoTile name={l.name} color={l.logoColor} />
+                  <LogoTile name={l.name} color={l.logoColor} logo={l.logo} />
                   <div class="stack-xs stack grow">
                     <span class="strong">{l.name}</span>
                     <span class="small">{l.websiteDomain}</span>
@@ -234,7 +246,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
           {found.map((l) => (
             <Card class="card-tight">
               <div class="row">
-                <LogoTile name={l.name} color={l.logoColor} size="sm" />
+                <LogoTile name={l.name} color={l.logoColor} logo={l.logo} size="sm" />
                 <div class="stack-xs stack grow">
                   <span class="strong">{l.name}</span>
                   <span class="small">
@@ -266,7 +278,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
       <div class="wrap wrap-narrow">
         <Card>
           <div class="row">
-            <LogoTile name={l.name} color={l.logoColor} />
+            <LogoTile name={l.name} color={l.logoColor} logo={l.logo} />
             <div class="stack-xs stack grow">
               <h1 class="h2-lg">{l.state === 'claimed' ? `Join ${l.name}` : `Claim ${l.name}`}</h1>
               <span class="small">
@@ -361,7 +373,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
         ) : null}
         <div class="row row-between">
           <div class="row">
-            <LogoTile name={l.name} color={l.logoColor} />
+            <LogoTile name={l.name} color={l.logoColor} logo={l.logo} />
             <div class="stack-xs stack">
               <h1 class="h1">{l.name}</h1>
               <span class="small">
@@ -426,20 +438,17 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
             </div>
           </Card>
           <Card>
-            <h2 class="h2">Promises, badges and widget</h2>
-            <p class="p">Say what {l.name} does best. When reviewers agree, your page says so. Show your rating, reviews and awards on your own website.</p>
+            <h2 class="h2">Badges and widget</h2>
+            <p class="p">Say what {l.name} does best. When reviewers agree, you earn a badge. Show your badges, rating and reviews on your own website.</p>
             <div class="row">
-              <LinkButton href={`/business/listings/${l.slug}/promises`} icon="check">
-                {l.promises.length ? 'See your promises' : 'Make a promise'}
+              <LinkButton href={`/business/listings/${l.slug}/badges`} icon="award">
+                Badges
               </LinkButton>
-              <LinkButton href={`/business/listings/${l.slug}/badge`} kind="secondary" icon="award">
-                Rating badge
+              <LinkButton href={`/business/listings/${l.slug}/promises`} kind="secondary" icon="check">
+                {l.promises.length ? 'See your promises' : 'Make a promise'}
               </LinkButton>
               <LinkButton href={`/business/listings/${l.slug}/widget`} kind="secondary" icon="grid">
                 Reviews widget
-              </LinkButton>
-              <LinkButton href={`/business/listings/${l.slug}/awards`} kind="secondary" icon="star">
-                Award badges
               </LinkButton>
             </div>
           </Card>
@@ -466,7 +475,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
           </Card>
           <Card>
             <h2 class="h2">Requests from buyers</h2>
-            <p class="p">Buyers ask for a demo or a pricing call from your page. Owners and admins see who asked, and get an email each time.</p>
+            <p class="p">Buyers ask for a demo or a pricing call from your page. Give each one to someone on your team. Only owners, admins and that person see who asked.</p>
             <div>
               <LinkButton href={`/business/listings/${l.slug}/leads`} kind="secondary" icon="mail">
                 See requests
@@ -538,7 +547,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
 
   async function detailsPage(c: Ctx, l: ListingRow, values: DetailsValues, extra: { errors?: FieldError[]; flash?: { tone: 'ok' | 'warn'; text: string } } = {}, status: 200 | 409 | 422 = 200) {
     const db = c.var.deps.db;
-    const [cat, changes, role] = await Promise.all([categoryById(db, l.primaryCategoryId), changesOf(db, l.id), svc.roleFor(c.var.deps, c.var.viewer!.id, l)]);
+    const [cat, changes, role, logos] = await Promise.all([categoryById(db, l.primaryCategoryId), changesOf(db, l.id), svc.roleFor(c.var.deps, c.var.viewer!.id, l), logosOf(db, l.id)]);
     const change = { open: changes.open ? changeLine(changes.open, await allCategories(db)) : null, canAsk: canManageTeam(role) };
     return render(
       c,
@@ -547,6 +556,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
         listing={l}
         categoryName={cat?.name ?? ''}
         change={change}
+        logo={<LogoCard listing={l} logos={logos} csrf={csrfToken(c)} error={extra.errors?.find((e) => e.field === 'logo')?.message} />}
         values={values}
         version={l.updatedAt.getTime()}
         csrf={csrfToken(c)}
@@ -563,9 +573,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
   r.get('/business/listings/:slug/details', requireViewer('business'), async (c) => {
     const l = await editableListing(c);
     if (!l) return notFound(c);
-    const flash = c.req.query('done') === 'saved' ? { tone: 'ok' as const, text: 'Saved. Your public page shows it within a minute.' } : undefined;
-    return detailsPage(c, l, valuesOf(l), { flash });
+    const text = DETAILS_DONE[c.req.query('done') ?? ''];
+    return detailsPage(c, l, valuesOf(l), { flash: text ? { tone: 'ok', text } : undefined });
   });
+
+  logoRoutes(r, { listing: editableListing, refused: (c, l, message) => detailsPage(c, l, valuesOf(l), { errors: [{ field: 'logo', message }] }, 422) });
 
   r.post('/business/listings/:slug/details', requireViewer('business'), async (c) => {
     const l = await editableListing(c);

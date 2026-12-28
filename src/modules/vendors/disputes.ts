@@ -415,7 +415,7 @@ export async function decideDispute(deps: Deps, who: Decider, ref: string, outco
       { actorId: who.id, actorKind: 'staff', action: 'vendor.dispute_decided', target: `vendor:${row.vendorId}`, detail: { ref: row.ref, outcome: status, claimantId: row.claimantId, removed, domains, files, note } },
       now,
     );
-    await emit(tx, 'vendor.dispute_decided', { id: row.id, leads }, now);
+    await emit(tx, 'vendor.dispute_decided', { id: row.id, vendorId: row.vendorId, leads }, now);
     return { kind: 'done', outcome: status } as DecideResult;
   });
 }

@@ -26,7 +26,7 @@ test('ask for a pricing call, the owner marks it contacted, then withdraw it', a
   await expect(page.locator('#error-summary')).toContainText('Tick the box to share your details with them');
   await checkPage(page);
   await page.locator('#f-kind label:has(input[value="pricing"])').click();
-  await page.getByLabel('Company').fill('Lotus Prints');
+  await page.getByRole('textbox', { name: 'Company' }).fill('Lotus Prints');
   await page.getByLabel('Phone').fill('+91 98200 12345');
   await page.getByLabel('What do you want to see?').fill('Prices for 8 people, paid yearly.');
   await page.getByLabel(`Share my details with ${biz.company} for this request`).check();

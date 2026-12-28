@@ -89,7 +89,7 @@ export const hindiG = {
       h(`${v.product} ने अवॉर्ड जीता है`),
       p(md`${hey(v.firstName)} ${v.product} को यह अवॉर्ड मिला है: ${v.award}। आधार: ${say(v.basis)}। इसके लिए किसी ने पैसे नहीं दिए, और न कोई दे सकता है।`),
       notice(md`हम इसका ऐलान ${v.announce} को करेंगे। कृपया उससे पहले इसे शेयर न करें।`),
-      button('अपनी अवॉर्ड किट लें'),
+      button('अपने बैज देखें'),
     ],
   }),
   G11: (v) => ({
@@ -117,19 +117,25 @@ export const hindiG = {
   }),
   G13: (v, to) => {
     const whose = v.what === 'name' ? 'आपके प्रोडक्ट' : v.product;
+    const approved = v.outcome === 'approved';
+    const down = v.outcome === 'taken_down';
+    // Our own words for a logo; otherwise a name, which stays as written.
+    const from = v.what === 'logo' ? say(v.from) : v.from;
     return {
-      subject: v.approved ? `${v.product} में आपका बदलाव लाइव है` : `हम यह नहीं बदल सकते: ${v.product} · ${say(v.what)}`,
-      preheader: `${v.from} से ${say(v.to)}`,
+      subject: down ? `हमने ${v.product} का लोगो हटा दिया है` : approved ? `${v.product} में आपका बदलाव लाइव है` : `हम यह नहीं बदल सकते: ${v.product} · ${say(v.what)}`,
+      preheader: down ? 'अब आपके नाम के अक्षर दिखते हैं।' : `${from} से ${say(v.to)}`,
       blocks: [
-        h(v.approved ? 'बदलाव मंज़ूर हुआ' : 'बदलाव मंज़ूर नहीं हुआ'),
+        h(down ? 'लोगो हटा दिया गया' : approved ? 'बदलाव मंज़ूर हुआ' : 'बदलाव मंज़ूर नहीं हुआ'),
         p(
-          v.approved
-            ? md`${hey(v.firstName)} हमने ${whose} की यह जानकारी बदल दी है। ${say(v.what)}: ${v.from} से ${say(v.to)}। यह अब आपके पेज पर दिखता है।`
-            : md`${hey(v.firstName)} हम ${whose} में यह बदलाव नहीं कर सकते। ${say(v.what)}: ${v.from} से ${say(v.to)}। वजह: ${v.reason}।`,
+          down
+            ? md`${hey(v.firstName)} हमने ${v.product} का लोगो हटा दिया है। वजह: ${v.reason}। उसकी जगह आपके नाम के अक्षर दिखते हैं।`
+            : approved
+            ? md`${hey(v.firstName)} हमने ${whose} की यह जानकारी बदल दी है। ${say(v.what)}: ${from} से ${say(v.to)}। यह अब आपके पेज पर दिखता है।`
+            : md`${hey(v.firstName)} हम ${whose} में यह बदलाव नहीं कर सकते। ${say(v.what)}: ${from} से ${say(v.to)}। वजह: ${v.reason}।`,
         ),
-        ...when(v.approved && v.what === 'name', small('इसका वेब पता वही रहेगा, इसलिए पुराने लिंक चलते रहेंगे।')),
-        ...when(v.approved && v.what === 'category' && v.promises, small('वादे कैटेगरी की ज़रूरतों से जुड़े होते हैं, इसलिए नई कैटेगरी के लिए अपने वादे दोबारा करें।')),
-        ...when(!v.approved, small(md`आप ${to('अपने पेज की सेटिंग')} से और जानकारी देकर दोबारा कह सकते हैं।`)),
+        ...when(approved && v.what === 'name', small('इसका वेब पता वही रहेगा, इसलिए पुराने लिंक चलते रहेंगे।')),
+        ...when(approved && v.what === 'category' && v.promises, small('वादे कैटेगरी की ज़रूरतों से जुड़े होते हैं, इसलिए नई कैटेगरी के लिए अपने वादे दोबारा करें।')),
+        ...when(!approved, small(v.what === 'logo' ? md`आप ${to('अपने पेज की सेटिंग')} से दूसरा लोगो भेज सकते हैं।` : md`आप ${to('अपने पेज की सेटिंग')} से और जानकारी देकर दोबारा कह सकते हैं।`)),
       ],
     };
   },

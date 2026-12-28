@@ -301,7 +301,7 @@ export function ShareLanding(props: { listing: ListingRow; code: string; short: 
     <div class="wrap wrap-confirm">
       <Card label={`Review ${l.name}`}>
         <div class="row">
-          <LogoTile name={l.name} color={l.logoColor} />
+          <LogoTile name={l.name} color={l.logoColor} logo={l.logo} />
           <div class="stack stack-xs grow">
             <h1 class="h2-lg">{l.name}</h1>
             <span class="small">by {l.companyName}</span>

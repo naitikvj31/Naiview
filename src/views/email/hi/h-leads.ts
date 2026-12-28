@@ -25,4 +25,15 @@ export const hindiH = {
       button('अपने अनुरोध देखें'),
     ],
   }),
+  H18: (v) => ({
+    subject: `जवाब आपको देना है: ${say(v.wants)} · ${v.product}`,
+    preheader: `${v.name} आपके जवाब का इंतज़ार कर रहे हैं।`,
+    blocks: [
+      h('यह अनुरोध आपका है'),
+      p(md`${hey(v.firstName)} ${v.name} ने ${v.product} के लिए यह माँगा है: ${say(v.wants)}। यह “My day” पेज पर आपकी लिस्ट में है।`),
+      facts(['क्या चाहिए', say(v.wants)], ['कंपनी', say(v.company)]),
+      button('अपना अनुरोध खोलें'),
+      small('उनका ईमेल और मैसेज अनुरोध में है। इन्हें सिर्फ़ इसी अनुरोध के लिए इस्तेमाल करें।'),
+    ],
+  }),
 } satisfies HindiFor<typeof emailsH>;

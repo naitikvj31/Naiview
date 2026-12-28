@@ -8,6 +8,7 @@ import { NEEDS, promiseState, statsFor } from '../../src/modules/discovery';
 import { users } from '../../src/modules/identity/tables';
 import { reviews } from '../../src/modules/reviews/tables';
 import { vendorMembers } from '../../src/modules/vendors/tables';
+import { answersToKeep } from '../../src/modules/promises/badges-page';
 import { uuidv7 } from '../../src/platform/crypto';
 import { emit } from '../../src/platform/store';
 import { Browser, failFirst, makeEnv, type TestEnv } from '../helpers';
@@ -67,9 +68,40 @@ describe('a promise badge earned', () => {
     const [mail] = g08();
     expect(mail!.subject).toBe(`Patang CRM earned a badge: Promise kept: ${need.name}`);
     expect(mail!.text).toContain(`${yes + k} of ${total + k} reviewers saying it works`);
-    expect(mail!.text).toContain('/business/listings/patang-crm/promises');
+    expect(mail!.text).toContain(`/business/listings/patang-crm/badges?show=promise-${need.slug}`);
 
     await confirm(need.id, 1);
     expect(g08()).toHaveLength(2);
+
+    // The email's link opens with that badge picked, its code ready, and the promise under Earned.
+    const owner = new Browser(env);
+    await owner.signIn(OWNER, 'business');
+    const html = await (await owner.get(`/business/listings/patang-crm/badges?show=promise-${need.slug}`)).text();
+    expect(html).toContain('Earned (2)');
+    expect(html).toContain(`<option value="promise-${need.slug}" selected=""`);
+    expect(html).toContain(`<h3 class="h3">${need.name}</h3>`);
+    expect(html).toContain(`/badge/patang-crm/${need.slug}.svg&quot;`);
+    expect(html).toContain('Every promise you made is kept.');
+  });
+
+  it('says how far a promise is from its badge, in answers that agree', () => {
+    expect(answersToKeep(undefined)).toBe(5);
+    expect(answersToKeep({ yes: 4, total: 4 })).toBe(1);
+    expect(answersToKeep({ yes: 7, total: 10 })).toBe(5);
+    expect(answersToKeep({ yes: 8, total: 10 })).toBe(0);
+  });
+
+  it('keeps every badge on one page, for the business that owns the listing only', async () => {
+    const owner = new Browser(env);
+    await owner.signIn(OWNER, 'business');
+    expect(await (await owner.get('/business/listings/patang-crm')).text()).toContain('href="/business/listings/patang-crm/badges"');
+    const html = await (await owner.get('/business/listings/patang-crm/badges?show=rating')).text();
+    expect(html.match(/never be bought/g)).toHaveLength(1);
+    expect(html).toContain('src="/badge/patang-crm.svg"');
+    expect(html).toContain('Next awards');
+    for (const detail of ['promises', 'awards', 'widget']) expect(html).toContain(`href="/business/listings/patang-crm/${detail}"`);
+    for (const old of ['promises', 'awards', 'badge']) expect((await owner.get(`/business/listings/patang-crm/${old}`)).status, old).toBe(200);
+    expect((await owner.get('/business/listings/saral-sales/badges')).status).toBe(404);
+    expect((await new Browser(env).get('/business/listings/patang-crm/badges')).status).toBe(303);
   });
 });

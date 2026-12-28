@@ -2,8 +2,11 @@
 import type { FieldError } from '../../platform/forms';
 import { formatDate, plural } from '../../platform/text';
 import { Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, LinkButton, RadioList, SelectField, Stat, TextArea, TextField } from '../../views/ui';
-import type { ListingRow } from '../catalog';
-import { LEAD, LEAD_KIND_LABEL, LEAD_KIND_NOTE, LEAD_MOVES, LEAD_STATUS_LABEL, type LeadDetails } from './domain';
+import { type ListingRow, TEAM_SIZES } from '../catalog';
+import { LEAD, LEAD_KIND_LABEL, LEAD_KIND_NOTE, LEAD_MOVES, LEAD_STATUS_LABEL, type LeadDetails, type LeadForm } from './domain';
+import { AssignCard, PlanCard } from './lead-team-views';
+import type { PlanForm } from './lead-team';
+import { isOpen, type LeadAccess } from './leads';
 import { LEAD_KINDS, type LeadKind, type LeadStatus } from './tables';
 
 const TONE: Record<LeadStatus, 'neutral' | 'teal' | 'ok' | 'warn' | 'bad' | 'blue'> = {
@@ -15,7 +18,7 @@ const TONE: Record<LeadStatus, 'neutral' | 'teal' | 'ok' | 'warn' | 'bad' | 'blu
   withdrawn: 'neutral',
 };
 
-const StatusChip = (props: { status: LeadStatus }) => <Chip tone={TONE[props.status]}>{LEAD_STATUS_LABEL[props.status]}</Chip>;
+export const StatusChip = (props: { status: LeadStatus }) => <Chip tone={TONE[props.status]}>{LEAD_STATUS_LABEL[props.status]}</Chip>;
 
 /** What the buyer sees: whether the business has got back to them, never its sales labels. */
 const BUYER_STATUS: Record<LeadStatus, string> = { new: 'Sent', contacted: 'Replied', qualified: 'Replied', won: 'Replied', lost: 'Closed', withdrawn: 'Withdrawn' };
@@ -23,12 +26,13 @@ const BUYER_STATUS: Record<LeadStatus, string> = { new: 'Sent', contacted: 'Repl
 export function RequestPage(props: {
   listing: ListingRow;
   you: { name: string; email: string };
-  form: { kind: string; company: string; phone: string; message: string; consent: boolean };
+  form: LeadForm;
   errors: FieldError[];
   csrf: string;
 }) {
   const l = props.listing;
   const f = props.form;
+  const languages = l.attributes.languages ?? [];
   return (
     <div class="wrap wrap-narrow stack stack-lg">
       <Crumbs items={[{ name: 'Home', href: '/' }, { name: l.name, href: `/products/${l.slug}/reviews` }, { name: 'Ask for a demo' }]} />
@@ -54,6 +58,10 @@ export function RequestPage(props: {
           <p class="small">From your account. They reply to this email.</p>
         </Card>
         <TextField id="company" label="Company" value={f.company} optional maxlength={LEAD.companyMax} autocomplete="organization" error={errFor(props.errors, 'company')} />
+        <SelectField id="size" label="Company size" options={TEAM_SIZES.map((s) => [s, `${s} people`])} value={f.size} optional placeholder="Not saying" error={errFor(props.errors, 'size')} />
+        {languages.length > 1 ? (
+          <SelectField id="language" label="Language for the call" options={languages.map((x) => [x, x])} value={f.language} optional placeholder="Any" error={errFor(props.errors, 'language')} />
+        ) : null}
         <TextField id="phone" label="Phone" type="tel" value={f.phone} optional autocomplete="tel" inputmode="tel" hint="Only if you want a call." error={errFor(props.errors, 'phone')} />
         <TextArea id="message" label="What do you want to see?" value={f.message} optional rows={4} maxlength={LEAD.messageMax} hint="Helps them prepare." error={errFor(props.errors, 'message')} />
         <Checkbox
@@ -188,14 +196,15 @@ const base = (l: ListingRow) => `/business/listings/${l.slug}`;
 
 export function LeadsPage(props: {
   listing: ListingRow;
-  access: 'all' | 'count';
+  access: LeadAccess;
   counts: { all: number; fresh: number };
-  items: { ref: string; publicId: string; kind: LeadKind; status: LeadStatus; createdAt: Date; details: LeadDetails | null }[];
+  items: { ref: string; publicId: string; kind: LeadKind; status: LeadStatus; createdAt: Date; holder: string | null; details: LeadDetails | null }[];
   paused: boolean;
   csrf: string;
   flash?: string;
 }) {
   const l = props.listing;
+  const all = props.access === 'all';
   return (
     <div class="wrap stack stack-lg">
       <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: base(l) }, { name: 'Requests' }]} />
@@ -214,17 +223,28 @@ export function LeadsPage(props: {
         <Stat label="Taking requests" value={props.paused ? 'Off' : 'On'} note={props.paused ? 'The button is hidden on your page' : 'Buyers see Ask for a demo'} />
       </div>
       {props.access === 'count' ? (
-        <Alert tone="info">Only owners and admins see who asked. Ask one of them to add you as an admin.</Alert>
+        <Alert tone="info">Only owners, admins and the person a request is given to see who asked. Your role shows counts.</Alert>
       ) : (
         <>
-          <form method="post" action={`${base(l)}/leads/pause`} class="row">
-            <CsrfField token={props.csrf} />
-            <input type="hidden" name="paused" value={props.paused ? 'no' : 'yes'} />
-            <Button kind="secondary">{props.paused ? 'Take requests again' : 'Stop taking requests'}</Button>
-          </form>
+          <div class="row">
+            <LinkButton href="/business/my-day">My day</LinkButton>
+            {all ? (
+              <>
+                <LinkButton href={`${base(l)}/leads/rules`} kind="secondary">
+                  Who gets requests
+                </LinkButton>
+                <form method="post" action={`${base(l)}/leads/pause`}>
+                  <CsrfField token={props.csrf} />
+                  <input type="hidden" name="paused" value={props.paused ? 'no' : 'yes'} />
+                  <Button kind="secondary">{props.paused ? 'Take requests again' : 'Stop taking requests'}</Button>
+                </form>
+              </>
+            ) : null}
+          </div>
+          {all ? null : <p class="p">You see the requests given to you. Owners and admins see them all.</p>}
           {props.items.length === 0 ? (
             <Card>
-              <p class="p">No requests yet. They show here, and we email your owners and admins, as soon as a buyer asks.</p>
+              <p class="p">{all ? 'No requests yet. They show here, and we email your owners and admins, as soon as a buyer asks.' : 'Nothing is yours right now. We email you when a request is.'}</p>
             </Card>
           ) : (
             <div class="tbl-wrap">
@@ -234,6 +254,7 @@ export function LeadsPage(props: {
                     <th>Who</th>
                     <th>Wants</th>
                     <th>Status</th>
+                    {all ? <th>With</th> : null}
                     <th>Received</th>
                   </tr>
                 </thead>
@@ -247,11 +268,12 @@ export function LeadsPage(props: {
                           {r.ref}
                         </div>
                       </td>
-                      <td>{LEAD_KIND_LABEL[r.kind]}</td>
-                      <td>
+                      <td data-label="Wants">{LEAD_KIND_LABEL[r.kind]}</td>
+                      <td data-label="Status">
                         <StatusChip status={r.status} />
                       </td>
-                      <td>{formatDate(r.createdAt)}</td>
+                      {all ? <td data-label="With">{r.holder ?? 'Nobody yet'}</td> : null}
+                      <td data-label="Received">{formatDate(r.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -270,7 +292,13 @@ export function LeadsPage(props: {
 
 export function LeadPage(props: {
   listing: ListingRow;
-  lead: { ref: string; publicId: string; kind: LeadKind; status: LeadStatus; createdAt: Date; updatedAt: Date; details: LeadDetails | null };
+  lead: { ref: string; publicId: string; kind: LeadKind; status: LeadStatus; createdAt: Date; updatedAt: Date; followUpOn: string | null; note: string; details: LeadDetails | null };
+  access: LeadAccess;
+  people: { id: string; name: string }[];
+  holder: string | null;
+  /** What was typed, after a save that needs fixing. */
+  plan?: PlanForm;
+  errors?: FieldError[];
   csrf: string;
   flash?: string;
 }) {
@@ -285,6 +313,7 @@ export function LeadPage(props: {
           {props.flash}
         </Alert>
       ) : null}
+      <ErrorSummary errors={props.errors ?? []} />
       <div class="row row-between">
         <h1 class="h1">{d ? d.name : 'A withdrawn request'}</h1>
         <StatusChip status={r.status} />
@@ -307,6 +336,16 @@ export function LeadPage(props: {
                 <dd>{d.company || 'Not given'}</dd>
               </div>
               <div class="stack stack-xs">
+                <dt class="small">Company size</dt>
+                <dd>{d.size ? `${d.size} people` : 'Not given'}</dd>
+              </div>
+              {d.language ? (
+                <div class="stack stack-xs">
+                  <dt class="small">Language for the call</dt>
+                  <dd>{d.language}</dd>
+                </div>
+              ) : null}
+              <div class="stack stack-xs">
                 <dt class="small">Phone</dt>
                 <dd>{d.phone ? <a href={`tel:${d.phone.replace(/[^0-9+]/g, '')}`}>{d.phone}</a> : 'Not given'}</dd>
               </div>
@@ -318,11 +357,13 @@ export function LeadPage(props: {
           </Card>
           <form method="post" action={`${base(l)}/leads/${r.publicId}/status`} class="stack stack-sm">
             <CsrfField token={props.csrf} />
-            <SelectField id="status" label="Status" options={LEAD_MOVES.map((s) => [s, LEAD_STATUS_LABEL[s]])} value={r.status} hint="Your team sees it. The buyer sees only Sent, Replied or Closed." />
+            <SelectField id="status" label="Status" options={LEAD_MOVES.map((s) => [s, LEAD_STATUS_LABEL[s]])} value={r.status} hint="Owners, admins and whoever has the request see it. The buyer sees only Sent, Replied or Closed." />
             <div>
               <Button kind="secondary">Save status</Button>
             </div>
           </form>
+          <AssignCard action={`${base(l)}/leads/${r.publicId}/assign`} people={props.people} holder={props.holder} canAssign={props.access === 'all'} csrf={props.csrf} />
+          <PlanCard action={`${base(l)}/leads/${r.publicId}/plan`} plan={props.plan ?? { followUp: r.followUpOn ?? '', note: r.note }} open={isOpen(r.status)} errors={props.errors ?? []} csrf={props.csrf} />
         </>
       ) : (
         <Card>

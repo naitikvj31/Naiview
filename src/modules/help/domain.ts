@@ -239,9 +239,10 @@ export const ARTICLES: Article[] = [
       'Open your listing and choose Promises.',
       'Pick up to 3 things your product does well, from what buyers of your category ask for.',
       'Your page then shows whether reviewers agree. It’s free.',
+      'A kept promise earns a badge. Open Badges on your listing to put it on your website.',
     ],
     go: { href: '/business', label: 'Your listings' },
-    updated: '2026-12-23',
+    updated: '2026-12-28',
   },
   {
     slug: 'website-links-and-visits',

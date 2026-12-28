@@ -29,4 +29,46 @@
     };
     img.src = b.dataset.png;
   });
+
+  // A logo is made square and small here, before it is sent: a picture off a website is often wide and heavy. Without
+  // this file, or when the browser can't read the picture, it goes as it is and the server says what to change.
+  document.querySelectorAll('form[data-logo]').forEach((form) => {
+    const input = form.querySelector('input[type=file]');
+    const button = form.querySelector('button');
+    const side = Number(form.dataset.logo);
+    let last = 0;
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      const mine = ++last;
+      form.querySelector('canvas')?.remove();
+      if (!/^image\/(png|jpeg|webp)$/.test(file?.type ?? '')) {
+        button.disabled = false;
+        return;
+      }
+      button.disabled = true;
+      try {
+        const pic = await createImageBitmap(file);
+        const c = document.createElement('canvas');
+        c.width = c.height = side;
+        const k = Math.min(side / pic.width, side / pic.height);
+        const [w, h] = [pic.width * k, pic.height * k];
+        const g = c.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(pic, (side - w) / 2, (side - h) / 2, w, h);
+        const made = (await Promise.all(['image/webp', 'image/png'].map((type) => new Promise((ok) => { c.toBlob(ok, type, 0.9); })))).filter(Boolean).sort((a, b) => a.size - b.size)[0];
+        if (!made || mine !== last) return;
+        const box = new DataTransfer();
+        box.items.add(new File([made], 'logo', { type: made.type }));
+        input.files = box.files;
+        c.className = 'tile tile-lg';
+        c.setAttribute('role', 'img');
+        c.setAttribute('aria-label', 'The logo as buyers would see it');
+        input.closest('.field').after(c);
+      } catch {
+        // Not a picture this browser can draw: the server answers.
+      } finally {
+        if (mine === last) button.disabled = false;
+      }
+    });
+  });
 })();

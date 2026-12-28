@@ -939,6 +939,13 @@ Sources of truth:
   - Polls: one vote a person, counts from 5. New accounts post less and can't vote; the same words twice are refused, on product questions too. Export, erasure, audit and desk cover all of it. Migration 0091.
   - Not built: groups, events, helpful votes on answers, a check before a first post goes live, hiding a post after 3 reports.
 
+- **Badges on one page, logos, and buyer requests for a team (S10, V01, V02)**
+  - Badges: `/business/listings/{slug}/badges` puts earned badges, the next ones, the website code and where buyers check them on one page. Promises, awards, badge and widget stay as detail pages.
+  - Logos: PNG, JPEG or WebP, checked by content and written again by hand in `src/platform/picture.ts`, 32 KB at most once kept. The desk approves each at `/listing-logos/{id}` before buyers see it, and can take one down. Served from `/logos/{hash}`; G13 tells the person who sent it.
+  - Requests: rules checked from the top, turns within a group and a Try it box, who has a request, a follow-up date, a private note, and `/business/my-day`. H18 (new, in Hindi too) tells the person. Leaving the team or the account hands open requests back.
+  - The note is personal data: encrypted, in the buyer's copy, and wiped with their details (`leads_note_ck`). Migration 0092.
+  - Open: a product page with a logo goes about 2 to 4 KB over the 210 KB budget. Not built: demos, passing on after 15 minutes, working hours, daily caps, editing a rule.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

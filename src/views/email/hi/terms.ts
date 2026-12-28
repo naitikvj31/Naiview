@@ -121,6 +121,10 @@ export const PHRASES: Record<string, string> = {
   'Nothing yet': 'अभी कुछ नहीं',
   category: 'कैटेगरी',
   name: 'नाम',
+  logo: 'लोगो',
+  'your initials': 'आपके नाम के अक्षर',
+  'the old one': 'पुराना लोगो',
+  'the one you sent': 'आपका भेजा लोगो',
   'another category': 'दूसरी कैटेगरी',
   // Leads.
   'Product demo': 'प्रोडक्ट डेमो',

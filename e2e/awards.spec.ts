@@ -21,7 +21,16 @@ test('awards: the public rules, a badge check, and a draft approved by a second 
 
   await signIn(page, 'riya@patangcrm.example', { as: 'business' });
   await page.goto('/business/listings/patang-crm');
-  await page.getByRole('link', { name: 'Award badges' }).click();
+  // Every badge is on one page (S10); picking another one shows its picture and code.
+  await page.getByRole('link', { name: 'Badges', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Badges');
+  await expect(page.getByRole('heading', { name: /^Earned \(\d+\)$/ })).toBeVisible();
+  await page.getByLabel('Badge', { exact: true }).selectOption('rating');
+  await expect(page).toHaveURL(/show=rating/);
+  await expect(page.locator('#code-badge')).toHaveValue(/\/badge\/patang-crm\.svg"/);
+  await expect(page.getByRole('img', { name: 'Rating badge' })).toHaveJSProperty('naturalWidth', 300);
+  await checkPage(page);
+  await page.getByRole('link', { name: 'Award kit' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Award badges');
   await expect(page.getByRole('heading', { name: 'Where you stand today' })).toBeVisible();
   await expect(page.getByText(/^Top rated:/)).toBeVisible();

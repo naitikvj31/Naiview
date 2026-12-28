@@ -124,17 +124,21 @@ describe('asking a business for a demo', () => {
     expect(await (await riya.get('/products/patang-crm/demo')).text()).toContain('This is your business’s page');
   });
 
-  it('shows the rest of the team counts only', async () => {
+  it('shows an editor only what is theirs, and an analyst counts only', async () => {
     const dev = new Browser(env);
     await dev.signIn('dev@patangcrm.example', 'business', 'Dev Mehta');
     const [u] = await env.deps.db.select({ id: users.id }).from(users).where(eq(users.displayName, 'Dev Mehta'));
     const [l] = await env.deps.db.select({ vendorId: listings.vendorId }).from(listings).where(eq(listings.slug, 'patang-crm'));
     await env.deps.db.insert(vendorMembers).values({ vendorId: l!.vendorId!, userId: u!.id, role: 'editor', status: 'active' }).onConflictDoUpdate({ target: [vendorMembers.vendorId, vendorMembers.userId], set: { role: 'editor', status: 'active' } });
     const page = await (await dev.get('/business/listings/patang-crm/leads')).text();
-    expect(page).toContain('Only owners and admins see who asked');
+    expect(page).toContain('You see the requests given to you');
     expect(page).not.toContain('Kavya Raman');
     expect((await dev.get(`/business/listings/patang-crm/leads/${publicId}`)).status).toBe(404);
     expect((await dev.post('/business/listings/patang-crm/leads/pause', { paused: 'yes' })).status).toBe(404);
+    await env.deps.db.update(vendorMembers).set({ role: 'analyst' }).where(eq(vendorMembers.userId, u!.id));
+    const counts = await (await dev.get('/business/listings/patang-crm/leads')).text();
+    expect(counts).toContain('Your role shows counts');
+    expect(counts).not.toContain('Kavya Raman');
   });
 
   it('stops and restarts requests, and the product page follows', async () => {

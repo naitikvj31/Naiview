@@ -25,7 +25,7 @@ function Item(props: { r: Row; i: number; compare: boolean; csrf: string; noteEr
     <article class="card shortlist-item" id={`s-${l.slug}`} aria-label={l.name}>
       <div class="row row-between">
         <div class="row">
-          <LogoTile name={l.name} color={l.logoColor} size="sm" />
+          <LogoTile name={l.name} color={l.logoColor} logo={l.logo} size="sm" />
           <div class="stack stack-xs">
             {r.listed ? (
               <a class="lcard-name" href={`/products/${l.slug}/reviews`}>
@@ -124,7 +124,7 @@ export function ShortlistPage(props: {
               <Card label={`Save ${props.add.listing.name}`}>
                 <div class="row row-between">
                   <div class="row">
-                    <LogoTile name={props.add.listing.name} color={props.add.listing.logoColor} size="sm" />
+                    <LogoTile name={props.add.listing.name} color={props.add.listing.logoColor} logo={props.add.listing.logo} size="sm" />
                     <strong>Save {props.add.listing.name} to your shortlist?</strong>
                   </div>
                   <form method="post" action={`${BASE}/add`}>

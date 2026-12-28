@@ -10,7 +10,7 @@ import { notFound } from '../../views/errors';
 import { renderDesk } from '../../views/desk';
 import {
   addNeed, allCategories, type CategoryRow, categoryListingIds, changeNeed, checkNeed, declineDraft, deleteNeed, deskListings, draftsWaiting, listedAt, type ListingRow, type ListingStanding,
-  listingBySlug, moveNeedUp, type NeedChange, needById, type NeedRow, needsOf, promiseCounts, publishDraft, requestOf, setStanding, standingOf,
+  listingBySlug, logosOf, moveNeedUp, type NeedChange, needById, type NeedRow, needsOf, promiseCounts, publishDraft, requestOf, setStanding, standingOf,
 } from '../catalog';
 import { personFor } from '../identity';
 import { needAnswerCounts, statusCounts } from '../reviews';
@@ -52,7 +52,10 @@ function historyText(a: { action: string; detail: Record<string, unknown> }, by:
     const changed = (a.detail as { changed?: string[] }).changed ?? [];
     return changed.length ? `Details changed by ${listing.companyName}: ${changed.join(', ')}` : `Details saved by ${listing.companyName}, nothing changed`;
   }
+  if (a.action === 'listing.logo_decided') return a.detail.approved ? `Logo approved by ${by}` : `Logo refused by ${by}`;
+  if (a.action === 'listing.logo_removed') return `Logo removed by ${listing.companyName}`;
   const d = a.detail as { to?: ListingStanding; reason?: string; note?: string };
+  if (a.action === 'listing.logo_taken_down') return `Logo taken down by ${by}: ${d.reason}`;
   const why = d.reason ?? d.note;
   if (d.to === 'suspended') return `Suspended by ${by}${why ? `: ${why}` : ''}`;
   if (d.to === 'discontinued') return `Marked no longer sold by ${by}${why ? `: ${why}` : ''}`;
@@ -154,12 +157,13 @@ export function catalogRoutes() {
   async function listingPage(c: Ctx, l: ListingRow, o: { form?: StandingForm; errors?: FieldError[]; done?: string } = {}) {
     const deps = c.var.deps;
     const standing = standingOf(l)!;
-    const [counts, cats, standingTrail, detailsTrail] = await Promise.all([
+    const [counts, cats, standingTrail, detailsTrail, logos] = await Promise.all([
       statusCounts(deps.db, [l.id]),
       allCategories(deps.db),
       auditTrail(deps.db, `listing:${l.id}`, ['listing.requested', 'listing.published', 'listing.claimed', 'listing.standing']),
       // Fetched apart, so a business saving often never pushes a suspension out of view.
-      auditTrail(deps.db, `listing:${l.id}`, ['listing.details'], 5),
+      auditTrail(deps.db, `listing:${l.id}`, ['listing.details', 'listing.logo_decided', 'listing.logo_removed', 'listing.logo_taken_down'], 5),
+      logosOf(deps.db, l.id),
     ]);
     const trail = [...standingTrail, ...detailsTrail].sort((a, b) => a.seq - b.seq);
     const staff = await namesOf(deps, [...new Set(trail.filter((a) => a.actorKind === 'staff' && a.actorId).map((a) => a.actorId!))]);
@@ -178,6 +182,7 @@ export function catalogRoutes() {
         csrf={csrfToken(c)}
         done={o.done}
         siteUrl={deps.config.siteUrl}
+        logoId={logos.live?.id}
       />,
       { shell: await shell(c, '/listings'), status: o.errors?.length ? 422 : 200 },
     );

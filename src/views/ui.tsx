@@ -191,12 +191,20 @@ export function Card(props: { class?: string; label?: string; id?: string; tag?:
 
 const TILE_COLORS = ['indigo', 'orange', 'green', 'pink', 'blue', 'violet', 'teal'] as const;
 
-export function LogoTile(props: { name: string; color?: string; size?: 'sm' | 'md' | 'lg' }) {
+/** The tile sizes in app.css, given in the markup too so the page doesn't move when a picture arrives. */
+const TILE_SIDE = { sm: 40, md: 54, lg: 74 } as const;
+
+/** A product's logo, or its initials until the desk has approved one. Only the large one at a page's top loads at once. */
+export function LogoTile(props: { name: string; color?: string; size?: 'sm' | 'md' | 'lg'; logo?: string | null }) {
+  const size = props.size ?? 'md';
+  if (props.logo) {
+    return <img class={`tile tile-${size}`} src={`/logos/${props.logo}`} width={TILE_SIDE[size]} height={TILE_SIDE[size]} alt={`${props.name} logo`} loading={size === 'lg' ? undefined : 'lazy'} />;
+  }
   const words = props.name.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean);
   const ini = ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? words[0]?.[1] ?? '')).toUpperCase();
   const color = TILE_COLORS.includes(props.color as never) ? props.color : 'indigo';
   return (
-    <span class={`tile tile-${color} tile-${props.size ?? 'md'}`} aria-hidden="true">
+    <span class={`tile tile-${color} tile-${size}`} aria-hidden="true">
       {ini}
     </span>
   );
@@ -522,14 +530,14 @@ export function RadioList(props: { id: string; legend: string; hint?: string; op
   );
 }
 
-export function Checkbox(props: { id: string; label: Child; checked?: boolean; error?: string; hint?: string; value?: string }) {
+export function Checkbox(props: { id: string; name?: string; label: Child; checked?: boolean; error?: string; hint?: string; value?: string }) {
   return (
     <div class="check-field">
       <label class="check" for={`f-${props.id}`}>
         <input
           type="checkbox"
           id={`f-${props.id}`}
-          name={props.id}
+          name={props.name ?? props.id}
           value={props.value ?? 'yes'}
           checked={props.checked}
           aria-invalid={props.error ? 'true' : undefined}

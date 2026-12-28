@@ -68,7 +68,7 @@ function ListingCard(props: { item: Ranked; rank?: number; link?: string; from: 
     <Card class={tile ? 'lcard lcard-tile' : 'lcard'} id={props.picked?.length ? `m-${l.slug}` : undefined}>
       <div class="lcard-head">
         {props.rank ? <span class="rank">#{props.rank}</span> : null}
-        <LogoTile name={l.name} color={l.logoColor} />
+        <LogoTile name={l.name} color={l.logoColor} logo={l.logo} />
         <div class="stack-xs stack grow">
           <a class="lcard-name" href={`/products/${l.slug}/reviews`}>
             {l.name}
@@ -554,7 +554,7 @@ export function NeedPage(props: {
       </div>
       {best ? (
         <section class="winner" aria-label="Best result">
-          <LogoTile name={best.listing.name} color={best.listing.logoColor} size="lg" />
+          <LogoTile name={best.listing.name} color={best.listing.logoColor} logo={best.listing.logo} size="lg" />
           <div class="stack stack-xs grow">
             <h2 class="winner-name">{best.listing.name}</h2>
             <p class="winner-line">
@@ -577,7 +577,7 @@ export function NeedPage(props: {
               <li>
                 <div class="rank-who">
                   <span class="rank">#{i + 1}</span>
-                  <LogoTile name={it.listing.name} color={it.listing.logoColor} size="sm" />
+                  <LogoTile name={it.listing.name} color={it.listing.logoColor} logo={it.listing.logo} size="sm" />
                   <div class="stack stack-xs">
                     <a class="lcard-name" href={`/products/${it.listing.slug}/reviews`}>
                       {it.listing.name}
@@ -915,7 +915,7 @@ export function ProductPage(props: {
       <Card>
         <div class="phero">
           <div class="phero-main">
-            <LogoTile name={l.name} color={l.logoColor} size="lg" />
+            <LogoTile name={l.name} color={l.logoColor} logo={l.logo} size="lg" />
             <div class="phero-body">
               <div class="phero-name">
                 <h1>{l.name} reviews</h1>
@@ -1176,7 +1176,7 @@ export function ProductPage(props: {
               <h2 class="h2">Compare with</h2>
               {props.alternatives.slice(0, 4).map((alt) => (
                 <a class="row row-sm" href={comparePath(l.slug, alt.listing.slug)}>
-                  <LogoTile name={alt.listing.name} color={alt.listing.logoColor} size="sm" />
+                  <LogoTile name={alt.listing.name} color={alt.listing.logoColor} logo={alt.listing.logo} size="sm" />
                   <span class="grow">
                     {l.name} vs {alt.listing.name}
                   </span>
@@ -1303,7 +1303,7 @@ export function PricingPage(props: { listing: ListingRow; category: CategoryRow;
         <div class="side">
           <Card>
             <div class="row">
-              <LogoTile name={l.name} color={l.logoColor} />
+              <LogoTile name={l.name} color={l.logoColor} logo={l.logo} />
               <div class="stack-xs stack grow">
                 <a class="strong" href={`/products/${l.slug}/reviews`}>
                   {l.name}
@@ -1335,7 +1335,7 @@ function ListingCardWithCompare(props: { item: Ranked; rank: number; link: strin
     <Card class="lcard">
       <div class="lcard-head">
         <span class="rank">#{props.rank}</span>
-        <LogoTile name={alt.name} color={alt.logoColor} />
+        <LogoTile name={alt.name} color={alt.logoColor} logo={alt.logo} />
         <div class="stack-xs stack grow">
           <a class="lcard-name" href={`/products/${alt.slug}/reviews`}>
             {alt.name}
@@ -1393,7 +1393,7 @@ export function ComparePage(props: { items: Ranked[]; category: CategoryRow | un
               {cols.map((c) => (
                 <th>
                   <div class="stack stack-sm">
-                    <LogoTile name={c.listing.name} color={c.listing.logoColor} size="sm" />
+                    <LogoTile name={c.listing.name} color={c.listing.logoColor} logo={c.listing.logo} size="sm" />
                     <a class="lcard-name" href={`/products/${c.listing.slug}/reviews`}>
                       {c.listing.name}
                     </a>

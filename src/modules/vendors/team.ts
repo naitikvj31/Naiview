@@ -8,7 +8,7 @@ import { audit, emit, hitLimit } from '../../platform/store';
 import { formatDate, maskEmail } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { type ConfirmResult, emailKey, emailKeyOf, findPeople, recipientOf, startConfirmation, teammates, useConfirmation } from '../identity';
-import { canChangeMember, canManageTeam, checkTeamInvite, type GivenRole, inviteState, type InviteState, ROLE_NAMES, TEAM, type TeamInviteForm, type VendorRole } from './domain';
+import { canChangeMember, canManageTeam, checkTeamInvite, type GivenRole, inviteState, type InviteState, REQUEST_ROLES, ROLE_NAMES, TEAM, type TeamInviteForm, type VendorRole } from './domain';
 import * as repo from './repo';
 import { domainsOf, syncSessionRules } from './security';
 import { teamHandovers, teamInvites, vendorMembers } from './tables';
@@ -88,6 +88,36 @@ export async function teamPeople(deps: Pick<Deps, 'db' | 'keys'>, vendorId: stri
 
 /** A business's active owners: who may let support in, and who hears about it. */
 export const ownerIds = (deps: Pick<Deps, 'db'>, vendorId: string) => repo.activeOwners(deps.db, vendorId);
+
+/** The people a buyer's request can go to, by a name the team can tell apart. */
+export async function requestPeople(deps: Pick<Deps, 'db' | 'keys'>, vendorId: string): Promise<{ id: string; name: string }[]> {
+  const rows = await deps.db
+    .select()
+    .from(vendorMembers)
+    .where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.status, 'active'), inArray(vendorMembers.role, [...REQUEST_ROLES])));
+  const people = await teammates(deps, rows.map((r) => r.userId));
+  const list = rows.map((r) => ({ id: r.userId, name: people.get(r.userId)?.name ?? 'Name not given', local: people.get(r.userId)?.local ?? '' }));
+  return list
+    .map((p) => ({ id: p.id, name: list.some((o) => o.id !== p.id && o.name === p.name) ? `${p.name} (${p.local})` : p.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Whether this person can be given a request now. Their place stays locked, so nobody removes them halfway. */
+export async function lockRequestPerson(tx: Db, vendorId: string, userId: string): Promise<boolean> {
+  const [m] = await tx
+    .select({ role: vendorMembers.role })
+    .from(vendorMembers)
+    .where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.userId, userId), eq(vendorMembers.status, 'active')))
+    .for('share');
+  return !!m && REQUEST_ROLES.includes(m.role as VendorRole);
+}
+
+/** The businesses whose requests this person can be given, and whether they see every one there. */
+export async function requestTeams(deps: Pick<Deps, 'db'>, userId: string): Promise<{ vendorId: string; all: boolean }[]> {
+  return (await repo.membershipsOf(deps.db, userId))
+    .filter((m) => m.status === 'active' && REQUEST_ROLES.includes(m.role as VendorRole))
+    .map((m) => ({ vendorId: m.vendorId, all: canManageTeam(m.role as VendorRole) }));
+}
 
 /** Its active owners and admins: who hears a badge was earned. */
 export const leadIds = (deps: Pick<Deps, 'db'>, vendorId: string) => repo.activeWithRoles(deps.db, vendorId, ['owner', 'admin']);

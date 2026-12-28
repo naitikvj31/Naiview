@@ -1,4 +1,4 @@
-/** Promises HTTP interface: the business's promises page, its rating badge page, and the public badges. */
+/** Promises HTTP interface: the business's badges page and the pages behind it, and the public badges. */
 import { Hono } from 'hono';
 import { str } from '../../platform/forms';
 import { type AppEnv, type Ctx, cachePublic, EDGE_TAG } from '../../platform/http/context';
@@ -12,6 +12,7 @@ import { requireViewer } from '../identity';
 import { canEditListing, roleFor } from '../vendors';
 import { badgePath, WIDGET_LAYOUTS, WIDGET_MINS, type WidgetLayout, type WidgetMin } from './domain';
 import { AwardKitPage } from './awards-kit';
+import { BadgesPage } from './badges-page';
 import * as svc from './service';
 import { Badge, PromisesPage, RatingBadge, RatingBadgePage, WidgetPage } from './views';
 
@@ -30,6 +31,20 @@ export function promiseRoutes() {
     const role = l ? await roleFor(c.var.deps, c.var.viewer!.id, l) : null;
     return l && role ? { listing: l, canEdit: canEditListing(role) } : null;
   }
+
+  r.get('/business/listings/:slug/badges', requireViewer('business'), async (c) => {
+    const found = await mine(c);
+    if (!found) return notFound(c);
+    const l = found.listing;
+    const deps = c.var.deps;
+    const now = deps.now();
+    const [standings, awards, coming, progress] = await Promise.all([svc.standings(deps, l), liveAwardsOf(deps.db, l.id, now), comingAwardsOf(deps.db, l.id, now), awardProgress(deps.db, l.id, now)]);
+    return render(
+      c,
+      { title: `${l.name} badges | NaiView`, robots: 'noindex, nofollow', area: 'business' },
+      <BadgesPage listing={l} site={deps.config.siteUrl} standings={standings} awards={awards} coming={coming} progress={progress} show={c.req.query('show') ?? ''} />,
+    );
+  });
 
   r.get('/business/listings/:slug/promises', requireViewer('business'), async (c) => {
     const found = await mine(c);

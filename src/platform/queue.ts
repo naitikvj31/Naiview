@@ -21,6 +21,7 @@ const KEEP: Record<string, string> = {
   'support.file_dropped': 'It deletes a private file.',
   'dispute.file_dropped': 'It deletes a private file.',
   'legal.file_dropped': 'It deletes a private file.',
+  'listing.logo_dropped': 'It deletes a logo nobody should see any more.',
   'review.deleted_by_writer': 'It deletes private files.',
   'review.writer_left': 'It deletes private files.',
   'privacy.copy_asked': 'Someone is waiting for a copy of their data.',

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, jsonb, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, pgSchema, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const catalog = pgSchema('catalog');
 
@@ -88,6 +88,8 @@ export const listings = catalog.table(
     attributes: jsonb('attributes').notNull().$type<ListingAttributes>().default({}),
     pricing: jsonb('pricing').$type<{ plans: PricingPlan[]; checkedAt: string } | null>(),
     logoColor: text('logo_color').notNull().default('indigo'),
+    /** The approved logo's file name, its content hash and kind. Kept here so a list of products needs no other query. */
+    logo: text('logo'),
     /** Needs the business promises this product meets. Reviewers' answers decide whether it keeps them. */
     promises: uuid('promises').array().notNull().default(sql`'{}'::uuid[]`),
     /** A consumer alert from a business sanction (G18), shown until `until`. Kept here so the page needs no other query. */
@@ -103,6 +105,7 @@ export const listings = catalog.table(
     check('listings_state_ck', sql`${t.state} in ('draft','unclaimed','claimed','suspended','discontinued','merged')`),
     check('listings_type_ck', sql`${t.type} in ('software','ai_tool','developer_tool','service','d2c','local')`),
     check('listings_slug_ck', sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+    check('listings_logo_ck', sql`${t.logo} ~ '^[0-9a-f]{32}[.](png|jpg|webp)$'`),
     check('listings_promises_ck', sql`cardinality(${t.promises}) <= ${sql.raw(String(MAX_PROMISES))}`),
   ],
 );
@@ -155,6 +158,47 @@ export const listingChanges = catalog.table(
     uniqueIndex('listing_changes_open_ux').on(t.listingId).where(sql`${t.status} = 'open'`),
     index('listing_changes_listing_idx').on(t.listingId, t.createdAt),
     index('listing_changes_asker_idx').on(t.askedBy),
+  ],
+);
+
+/**
+ * A logo a business sent. It waits for the desk, because a logo can pass for another brand's; then it is live until the
+ * business or the desk takes it down. Only a waiting or live one has a file. The others keep the reason for 90 days.
+ */
+export const listingLogos = catalog.table(
+  'listing_logos',
+  {
+    id: uuid('id').primaryKey(),
+    listingId: uuid('listing_id').notNull(),
+    /** The business that sent it. If another one runs the listing by the time the desk looks, it can't go live. */
+    vendorId: uuid('vendor_id').notNull(),
+    askedBy: uuid('asked_by'),
+    status: text('status').notNull().default('waiting').$type<'waiting' | 'live' | 'refused' | 'taken_down'>(),
+    /** The address buyers' browsers keep for a year: a changed picture gets another one. */
+    file: text('file').notNull(),
+    contentType: text('content_type').notNull().$type<'image/png' | 'image/jpeg' | 'image/webp'>(),
+    side: smallint('side').notNull(),
+    size: integer('size').notNull(),
+    storeKey: text('store_key').unique(),
+    /** The file's own key, encrypted with ENC_KEY. */
+    keyBox: text('key_box'),
+    createdAt: ts('created_at').notNull(),
+    decidedBy: uuid('decided_by'),
+    decidedAt: ts('decided_at'),
+    /** Why the desk said no or took it down, as it reads after "because". */
+    answer: text('answer'),
+  },
+  (t) => [
+    check('listing_logos_status_ck', sql`${t.status} in ('waiting','live','refused','taken_down')`),
+    check('listing_logos_type_ck', sql`${t.contentType} in ('image/png','image/jpeg','image/webp')`),
+    // A logo is never live without a person's decision, and a file goes with its key.
+    check('listing_logos_decided_ck', sql`(${t.status} = 'waiting') = (${t.decidedBy} is null)`),
+    check('listing_logos_file_ck', sql`(${t.status} in ('waiting','live')) = (${t.storeKey} is not null) and (${t.storeKey} is null) = (${t.keyBox} is null)`),
+    uniqueIndex('listing_logos_waiting_ux').on(t.listingId).where(sql`${t.status} = 'waiting'`),
+    uniqueIndex('listing_logos_live_ux').on(t.listingId).where(sql`${t.status} = 'live'`),
+    index('listing_logos_listing_idx').on(t.listingId, t.createdAt),
+    index('listing_logos_file_idx').on(t.file).where(sql`${t.status} = 'live'`),
+    index('listing_logos_asker_idx').on(t.askedBy),
   ],
 );
 

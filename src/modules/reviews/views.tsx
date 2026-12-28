@@ -27,6 +27,7 @@ export interface ListingSummary {
   companyName: string;
   categoryName: string;
   logoColor: string;
+  logo: string | null;
   priceNote: string | null;
   /** The product's features, for thumbs up or down. */
   features: string[];
@@ -447,7 +448,7 @@ export function WritePage(props: {
         <div class="side">
           <Card class="sticky-side">
             <div class="row row-top">
-              <LogoTile name={l.name} color={l.logoColor} size="sm" />
+              <LogoTile name={l.name} color={l.logoColor} logo={l.logo} size="sm" />
               <div class="stack-xs stack grow">
                 <span class="strong">{l.name}</span>
                 <span class="small">

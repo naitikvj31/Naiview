@@ -2,6 +2,7 @@
 import type { FieldError } from '../../platform/forms';
 import { charCount, containsEmail, containsPhone, hostBelongsTo, isShortener, num, toCsv } from '../../platform/text';
 import { zoneLabel } from '../../platform/zone';
+import { TEAM_SIZES } from '../catalog';
 import { LEAD_KINDS, type LeadKind, type LeadStatus, LINK_PURPOSES, type LinkPurpose } from './tables';
 
 export const LINK_ID = /^lnk_[A-Z0-9]{5,10}$/;
@@ -185,7 +186,7 @@ export function visitsCsv(name: string, v: Visits): string {
 
 // ---- Requests to a business (B04) ------------------------------------------------------------------------------------
 
-export const LEAD = { perDay: 5, againDays: 30, keepDays: 365, companyMax: 100, messageMax: 1000 } as const;
+export const LEAD = { perDay: 5, againDays: 30, keepDays: 365, companyMax: 100, messageMax: 1000, noteMax: 1000, followUpDays: 365 } as const;
 
 export const LEAD_KIND_LABEL: Record<LeadKind, string> = { demo: 'Product demo', pricing: 'Pricing call' };
 export const LEAD_KIND_NOTE: Record<LeadKind, string> = {
@@ -211,6 +212,8 @@ export interface LeadForm {
   company: string;
   phone: string;
   message: string;
+  size: string;
+  language: string;
   consent: boolean;
 }
 
@@ -220,6 +223,9 @@ export interface LeadDetails {
   company: string;
   phone: string;
   message: string;
+  /** Both came later, so requests before them have neither. */
+  size?: string;
+  language?: string;
 }
 
 /** A phone number as people type it: digits with spaces, dashes, brackets and one leading plus; 7 to 15 digits. */
@@ -231,12 +237,14 @@ export function tidyPhone(s: string): string | null {
   return digits >= 7 && digits <= 15 ? t : null;
 }
 
-export function checkLead(f: LeadForm): FieldError[] {
+export function checkLead(f: LeadForm, languages: readonly string[]): FieldError[] {
   const errors: FieldError[] = [];
   if (!(LEAD_KINDS as readonly string[]).includes(f.kind)) errors.push({ field: 'kind', message: 'Choose a demo or a pricing call.' });
   if (charCount(f.company) > LEAD.companyMax) errors.push({ field: 'company', message: `Keep the company name under ${LEAD.companyMax} characters.` });
   if (tidyPhone(f.phone) === null) errors.push({ field: 'phone', message: 'Enter a phone number with 7 to 15 digits, or leave it empty.' });
   if (charCount(f.message) > LEAD.messageMax) errors.push({ field: 'message', message: `Keep it under ${num(LEAD.messageMax)} characters.` });
+  if (f.size && !(TEAM_SIZES as readonly string[]).includes(f.size)) errors.push({ field: 'size', message: 'Choose a company size from the list.' });
+  if (f.language && !languages.includes(f.language)) errors.push({ field: 'language', message: 'Choose a language from the list.' });
   if (!f.consent) errors.push({ field: 'consent', message: 'Tick the box to share your details with them, or don’t send the request.' });
   return errors;
 }

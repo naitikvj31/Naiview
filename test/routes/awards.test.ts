@@ -122,7 +122,7 @@ describe('awards', () => {
     const top = won.find((m) => m.text.includes('Patang CRM is Top rated in CRM software, Q1 2027, based on'))!;
     expect(top.subject).toBe('Patang CRM won a NaiView award');
     expect(top.text).toContain('We announce it on 1 Jan 2027 (UTC). Please don’t share it before then.');
-    expect(top.text).toContain('http://localhost/business/listings/patang-crm/awards');
+    expect(top.text).toContain('http://localhost/business/listings/patang-crm/badges');
     // The whole list as CSV: staff only, never cached, logged.
     expect((await new Browser(env).get('/awards.csv')).status).not.toBe(200);
     const csv = await admin.get('/awards.csv');
@@ -154,6 +154,9 @@ describe('awards', () => {
     expect(kit).not.toContain(top.code);
     expect(kit).toMatch(/Top rated:<\/strong> meets the minimum, \d+ verified reviews\./);
     expect(kit).toContain('Customers’ choice:</strong> ');
+    const badges = await (await owner.get('/business/listings/patang-crm/badges')).text();
+    expect(badges).toContain('Coming on 1 Jan 2027');
+    expect(badges).not.toContain(top.code);
 
     env.clock.now = new Date('2027-01-01T01:00:00Z');
     expect(await (await owner.get('/business/listings/patang-crm/awards')).text()).not.toContain('Coming on');
@@ -176,7 +179,11 @@ describe('awards', () => {
     const [top] = await env.deps.db.select().from(awardWins).where(and(eq(awardWins.listingId, listingId), eq(awardWins.kind, 'top_rated')));
     const owner = new Browser(env);
     await owner.signIn('riya@patangcrm.example', 'business');
-    expect(await (await owner.get('/business/listings/patang-crm')).text()).toContain('href="/business/listings/patang-crm/awards"');
+    expect(await (await owner.get('/business/listings/patang-crm')).text()).toContain('href="/business/listings/patang-crm/badges"');
+    const all = await (await owner.get(`/business/listings/patang-crm/badges?show=${top!.code}`)).text();
+    expect(all).toContain(`Top rated · Q1 2027`);
+    expect(all).toContain(`href="/badge/${top!.code}"`);
+    expect(all).toContain(`src="/badge/${top!.code}.svg?style=colour&amp;shape=arch"`);
     const kit = await (await owner.get(`/business/listings/patang-crm/awards?award=${top!.code}`)).text();
     expect(kit).toContain('<h1 class="h1">Award badges</h1>');
     expect(kit).toContain(`/badge/${top!.code}.svg?style=colour&amp;shape=arch`);

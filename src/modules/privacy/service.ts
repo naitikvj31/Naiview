@@ -15,13 +15,13 @@ import { emailDate, emailMoment, sendEmail } from '../../views/email/send';
 import {
   accountExport, bansOf, clearDeletion, deletionsDue, eraseAccount, holdAccounts, holdDueAccount, isBanned, keepPath, markDeletion, markReminded, notify, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
-import { eraseLeadsOf, leadsExport } from '../commerce';
+import { eraseLeadsOf, leadsExport, returnLeadsOf } from '../commerce';
 import { eraseCommunityAuthor, followsExport, forgetFollower, holdPostsOf, pollVotesExport, postReportsExport, postsExport } from '../community';
 import { badgesExport, draftsExport, eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, remindersExport, reportsExport, reviewsExport, votesExport } from '../reviews';
 import { forgetInvitee, invitesExport } from '../invites';
 import { forgetNewsReader, newsExport } from '../news';
 import { forgetShortlist, hiddenSuggestionsExport, shortlistExport } from '../shortlists';
-import { fixesBy, forgetChangeAsker, forgetFixer } from '../catalog';
+import { fixesBy, forgetChangeAsker, forgetFixer, forgetLogoAsker } from '../catalog';
 import { casesForExport, forgetRequester } from '../support';
 import { legalExport } from '../safety';
 import { forgetUser } from '../trust';
@@ -217,7 +217,7 @@ async function keepLink(deps: Deps, userId: string, at: Date): Promise<{ keepPat
 }
 
 const README: Record<ExportPart, string> = {
-  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; nominee.json: the nominee you named; privacy-requests.json: what you asked us about your data and what we answered; news-emails.json: the NaiView news emails we sent you in the last 30 days',
+  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for, with any note the business keeps about you; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; nominee.json: the nominee you named; privacy-requests.json: what you asked us about your data and what we answered; news-emails.json: the NaiView news emails we sent you in the last 30 days',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; legal-cases.json: claims and copyright notices about your reviews, what you answered and the kind and size of any file you sent; badges.json: the reviewer badges you hold; questions.json: the questions you asked and the answers you wrote, with our decisions, and your poll votes; following.json: the questions and categories you follow',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on; question-reports.json: the reports you sent about questions and answers',
   signins: 'sign-ins.json: the devices you signed in on, your passkeys, and what you did with your account',
@@ -412,10 +412,13 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     await forgetShortlist(tx, user.id);
     await forgetFixer(tx, user.id);
     await forgetChangeAsker(tx, user.id);
+    await forgetLogoAsker(tx, user.id);
     await forgetRequester(tx, user.id, now);
     await eraseLeadsOf(tx, user.id, now);
     await forgetDisputer(tx, user.id, now);
     const teams = await leaveAllTeams(tx, user.id);
+    // After the teams: a request coming in now waits for that, then sees the person is gone.
+    await returnLeadsOf(tx, user.id, now);
     await forgetUser(tx, user.id);
     await forgetInvitee(tx, user.emailHash, now);
     await forgetTeamInvites(tx, user.emailHash);

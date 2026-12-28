@@ -49,7 +49,7 @@ async function tellKept(deps: Deps, p: Record<string, unknown>): Promise<void> {
     product: k.l.name,
     badge: `Promise kept: ${need.name}`,
     basis: `${num(a.yes)} of ${num(a.total)} reviewers saying it works`,
-    kitPath: `/business/listings/${k.l.slug}/promises`,
+    kitPath: `/business/listings/${k.l.slug}/badges?show=promise-${need.slug}`,
   });
 }
 

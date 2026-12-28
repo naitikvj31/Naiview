@@ -1,4 +1,5 @@
 /** Business pages: the public page for businesses and the reviews inbox. */
+import type { Child } from 'hono/jsx';
 import { num } from '../../platform/text';
 import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, type FieldError, Icon, LinkButton, LogoTile, SelectField, TextArea, TextField } from '../../views/ui';
 import type { ListingRow } from '../catalog';
@@ -291,6 +292,8 @@ export function ListingDetailsPage(props: {
   categoryName: string;
   /** A name or category change waiting for the desk, and whether this person may ask for one. */
   change: { open: string | null; canAsk: boolean };
+  /** The logo has its own form, because the desk checks it. */
+  logo: Child;
   values: DetailsValues;
   /** The `updatedAt` this form was drawn from, so a save over someone else's is caught. */
   version: number;
@@ -341,6 +344,7 @@ export function ListingDetailsPage(props: {
           <p class="small">Our team checks these three, so they can’t be changed here.</p>
         )}
       </section>
+      {props.logo}
       <form method="post" action={`/business/listings/${l.slug}/details`} class="stack stack-lg" novalidate>
         {/* Enter in any field saves: the first submit button in a form is the one Enter presses. */}
         <button type="submit" name="op" value="save" class="visually-hidden" tabindex={-1} aria-hidden="true">
@@ -420,7 +424,7 @@ export function ListingDetailsPage(props: {
             <legend>
               <h2 class="h2">Logo colour</h2>
             </legend>
-            <p class="p">Your logo shows as your initials on this colour.</p>
+            <p class="p">Without a logo, your initials show on this colour.</p>
             <div class="swatches">
               {props.colours.map((c) => (
                 <label class="swatch">
@@ -456,6 +460,7 @@ const FIELD_NAMES: Record<string, string> = {
   languages: 'Languages',
   support: 'Support hours',
   colour: 'Logo colour',
+  logo: 'Logo',
 };
 const PLAN_PARTS: Record<string, string> = { name: 'name', price: 'price', unit: 'per', best: 'best for', trial: 'free trial' };
 

@@ -2,7 +2,7 @@
 
 Made by `npm run emails:hindi` from the code that sends the emails. Don’t edit it here: change `src/views/email/hi`, then run it again.
 
-130 emails have Hindi. Any other email goes out in English. Please check that the Hindi says what the English says, sounds natural, and keeps every warning exact. Links show their address in brackets. Names, numbers and dates are samples; a real email writes its dates in Hindi.
+131 emails have Hindi. Any other email goes out in English. Please check that the Hindi says what the English says, sounds natural, and keeps every warning exact. Links show their address in brackets. Names, numbers and dates are samples; a real email writes its dates in Hindi.
 
 “Also” rows are the words that change in other cases, such as an appeal against a ban instead of a lock.
 
@@ -1298,7 +1298,7 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Heading | A new badge for your page | आपके पेज के लिए नया बैज |
 | Text | Hi Nikhil, LedgerLeaf earned “Promise kept: GST returns” with 18 of 20 reviewers saying it works. It shows on your page now. | नमस्ते Nikhil, LedgerLeaf को “Promise kept: GST returns” बैज मिला है। वजह: रिव्यू लिखने वाले 20 में से 18 लोगों ने कहा कि यह काम करता है। यह अब आपके पेज पर दिखता है। |
 | Text | You can add it to your website. It links to your NaiView page and updates itself. | आप इसे अपनी वेबसाइट पर लगा सकते हैं। यह आपके NaiView पेज से जुड़ा रहता है और अपने आप अपडेट होता है। |
-| Button | Get the badge: /business/listings/ledgerleaf/promises | बैज लें: /business/listings/ledgerleaf/promises |
+| Button | Get the badge: /business/listings/ledgerleaf/badges | बैज लें: /business/listings/ledgerleaf/badges |
 
 ### G10 You won an award
 
@@ -1309,7 +1309,7 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Heading | LedgerLeaf won an award | LedgerLeaf ने अवॉर्ड जीता है |
 | Text | Hi Nikhil, LedgerLeaf is Best Accounting Software for Small Teams 2027, based on 212 verified reviews. No one paid for it, and no one can. | नमस्ते Nikhil, LedgerLeaf को यह अवॉर्ड मिला है: Best Accounting Software for Small Teams 2027। आधार: 212 जाँचे हुए रिव्यू। इसके लिए किसी ने पैसे नहीं दिए, और न कोई दे सकता है। |
 | Notice | We announce it on 15 Jan 2027, 10:00 am IST. Please don’t share it before then. | हम इसका ऐलान 15 Jan 2027, 10:00 am IST को करेंगे। कृपया उससे पहले इसे शेयर न करें। |
-| Button | Get your award kit: /business/listings/ledgerleaf/awards | अपनी अवॉर्ड किट लें: /business/listings/ledgerleaf/awards |
+| Button | See your badges: /business/listings/ledgerleaf/badges | अपने बैज देखें: /business/listings/ledgerleaf/badges |
 
 ### G11 A buyer suggested a fix
 
@@ -1346,11 +1346,19 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Small text | You can ask again with more detail from your page settings (/business/listings/ledgerleaf/change). | आप अपने पेज की सेटिंग (/business/listings/ledgerleaf/change) से और जानकारी देकर दोबारा कह सकते हैं। |
 | Also: subject | We can’t change the name of LedgerLeaf | हम यह नहीं बदल सकते: LedgerLeaf · नाम |
 | Also: text | Hi Nikhil, we can’t change the name of your product from Invoicing to Accounting, because most of its features and reviews are about invoicing, not full accounting. | नमस्ते Nikhil, हम आपके प्रोडक्ट में यह बदलाव नहीं कर सकते। नाम: Invoicing से Accounting। वजह: most of its features and reviews are about invoicing, not full accounting। |
+| Also: subject | We can’t change the logo of LedgerLeaf | हम यह नहीं बदल सकते: LedgerLeaf · लोगो |
+| Also: text | Hi Nikhil, we can’t change the logo of LedgerLeaf from Invoicing to Accounting, because most of its features and reviews are about invoicing, not full accounting. | नमस्ते Nikhil, हम LedgerLeaf में यह बदलाव नहीं कर सकते। लोगो: Invoicing से Accounting। वजह: most of its features and reviews are about invoicing, not full accounting। |
+| Also: small text | You can send another logo from your page settings (/business/listings/ledgerleaf/change). | आप अपने पेज की सेटिंग (/business/listings/ledgerleaf/change) से दूसरा लोगो भेज सकते हैं। |
 | Also: subject | Your change to LedgerLeaf is live | LedgerLeaf में आपका बदलाव लाइव है |
 | Also: heading | Change approved | बदलाव मंज़ूर हुआ |
 | Also: text | Hi Nikhil, we changed the category of LedgerLeaf from Invoicing to Accounting. It shows on your page now. | नमस्ते Nikhil, हमने LedgerLeaf की यह जानकारी बदल दी है। कैटेगरी: Invoicing से Accounting। यह अब आपके पेज पर दिखता है। |
 | Also: text | Hi Nikhil, we changed the name of your product from Invoicing to Accounting. It shows on your page now. | नमस्ते Nikhil, हमने आपके प्रोडक्ट की यह जानकारी बदल दी है। नाम: Invoicing से Accounting। यह अब आपके पेज पर दिखता है। |
 | Also: small text | Its web address stays the same, so links to it keep working. | इसका वेब पता वही रहेगा, इसलिए पुराने लिंक चलते रहेंगे। |
+| Also: text | Hi Nikhil, we changed the logo of LedgerLeaf from Invoicing to Accounting. It shows on your page now. | नमस्ते Nikhil, हमने LedgerLeaf की यह जानकारी बदल दी है। लोगो: Invoicing से Accounting। यह अब आपके पेज पर दिखता है। |
+| Also: subject | We took down the logo of LedgerLeaf | हमने LedgerLeaf का लोगो हटा दिया है |
+| Also: inbox line | Your initials show instead. | अब आपके नाम के अक्षर दिखते हैं। |
+| Also: heading | Logo taken down | लोगो हटा दिया गया |
+| Also: text | Hi Nikhil, we took down the logo of LedgerLeaf, because most of its features and reviews are about invoicing, not full accounting. Your initials show instead. | नमस्ते Nikhil, हमने LedgerLeaf का लोगो हटा दिया है। वजह: most of its features and reviews are about invoicing, not full accounting। उसकी जगह आपके नाम के अक्षर दिखते हैं। |
 | Also: small text | Promises belong to a category’s needs, so make yours again for the new one. | वादे कैटेगरी की ज़रूरतों से जुड़े होते हैं, इसलिए नई कैटेगरी के लिए अपने वादे दोबारा करें। |
 
 ### G14 Warning
@@ -1486,6 +1494,18 @@ Emails about accounts, privacy and legal notices (B and L) end with this line in
 | Text | Hi Kavya, we sent Brightdesk Labs your request for a product demo of LedgerLeaf. They reply to you by email. | नमस्ते Kavya, LedgerLeaf के लिए आपका अनुरोध (प्रोडक्ट डेमो) हमने Brightdesk Labs को भेज दिया है। वे आपको ईमेल से जवाब देंगे। |
 | Small text | We shared your name, your email and the details you gave, and nothing else. Withdraw the request any time, and they lose your details. | हमने आपका नाम, ईमेल और आपकी दी हुई जानकारी उन्हें दी है, और कुछ नहीं। आप जब चाहें अनुरोध वापस ले सकते हैं, और तब आपकी जानकारी उनके पास से हट जाएगी। |
 | Button | See your requests: /account/requests | अपने अनुरोध देखें: /account/requests |
+
+### H18 A request is yours
+
+| | English | हिंदी |
+| --- | --- | --- |
+| Subject | Yours to answer: product demo of LedgerLeaf | जवाब आपको देना है: प्रोडक्ट डेमो · LedgerLeaf |
+| Inbox line | Kavya Nair is waiting to hear from you. | Kavya Nair आपके जवाब का इंतज़ार कर रहे हैं। |
+| Heading | A request is yours | यह अनुरोध आपका है |
+| Text | Hi Nikhil, Kavya Nair asked for a product demo of LedgerLeaf. It’s on your list in My day. | नमस्ते Nikhil, Kavya Nair ने LedgerLeaf के लिए यह माँगा है: प्रोडक्ट डेमो। यह “My day” पेज पर आपकी लिस्ट में है। |
+| Facts | Wants: Product demo<br>Company: Northwind Traders | क्या चाहिए: प्रोडक्ट डेमो<br>कंपनी: Northwind Traders |
+| Button | Open your request: /business/listings/ledgerleaf/leads/6C3H2K | अपना अनुरोध खोलें: /business/listings/ledgerleaf/leads/6C3H2K |
+| Small text | Their email and message are in the request. Use them only for this request. | उनका ईमेल और मैसेज अनुरोध में है। इन्हें सिर्फ़ इसी अनुरोध के लिए इस्तेमाल करें। |
 
 ## J. Support cases
 
@@ -1787,6 +1807,10 @@ Reasons, roles and labels our code puts into the emails above. Some are written 
 |  | Nothing yet | अभी कुछ नहीं |
 |  | category | कैटेगरी |
 |  | name | नाम |
+|  | logo | लोगो |
+|  | your initials | आपके नाम के अक्षर |
+|  | the old one | पुराना लोगो |
+|  | the one you sent | आपका भेजा लोगो |
 |  | another category | दूसरी कैटेगरी |
 |  | Product demo | प्रोडक्ट डेमो |
 |  | product demo | प्रोडक्ट डेमो |

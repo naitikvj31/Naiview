@@ -15,3 +15,6 @@ export {
   addFix, answerFix, checkedNotes, checkFix, clearCheckedNotes, decideFix, FIX, FIX_FIELD_LABEL, FIX_FIELDS, type FixForm, type FixRow, fixById, fixByRef, fixesBy,
   fixesToCheck, fixesToCheckCount, forgetFixer, isFixRef, openFixesFor,
 } from './fixes';
+export {
+  decideLogo, forgetLogoAsker, liveLogo, LOGO, logoById, logoHandlers, type LogoRow, logosOf, logosToDecide, logosToDecideCount, readLogo, removeLogo, sendLogo, sweepLogos, takeLogoDown,
+} from './logos';

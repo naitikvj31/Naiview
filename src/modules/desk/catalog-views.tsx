@@ -158,6 +158,8 @@ export function ListingPage(props: {
   done?: string;
   /** The public site: the desk runs on its own address, where /products leads nowhere. */
   siteUrl: string;
+  /** The live logo, if it has one. */
+  logoId?: string;
 }) {
   const { listing: l, form, errors } = props;
   const owner = l.vendorId ? `Claimed by ${l.companyName}` : `${l.companyName}, not claimed`;
@@ -171,10 +173,17 @@ export function ListingPage(props: {
             {owner} · {plural(props.published, 'published review')} · {props.category}
           </p>
         </div>
-        <a href={`${props.siteUrl}/products/${l.slug}/reviews`} class="btn btn-secondary" target="_blank" rel="noopener">
-          See the page
-          <Icon name="external" size={16} />
-        </a>
+        <div class="row">
+          {props.logoId ? (
+            <a href={`/listing-logos/${props.logoId}`} class="btn btn-secondary">
+              Its logo
+            </a>
+          ) : null}
+          <a href={`${props.siteUrl}/products/${l.slug}/reviews`} class="btn btn-secondary" target="_blank" rel="noopener">
+            See the page
+            <Icon name="external" size={16} />
+          </a>
+        </div>
       </div>
       {props.done ? (
         <Alert tone="info" role="status">

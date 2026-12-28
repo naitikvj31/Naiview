@@ -645,6 +645,13 @@
       "when": 1798465630461,
       "tag": "0091_community_hub",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1798465955174,
+      "tag": "0092_listing_logos_lead_team",
+      "breakpoints": true
     }
   ]
 }

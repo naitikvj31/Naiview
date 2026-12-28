@@ -9,7 +9,7 @@ export const vendorEmailHandlers = { ...serviceHandlers, ...disputeHandlers };
 export {
   conflictOf, decideDispute, type DeskDispute, DISPUTE, disputeByRef, disputeCounts, type DisputeLine, disputeList, disputesExport, forgetDisputer, isDisputeRef, openDisputeFile, sweepDisputes,
 } from './disputes';
-export { forgetTeamInvites, leadIds, ownerIds, sweepTeam, teamFor, teamPeople } from './team';
+export { forgetTeamInvites, leadIds, lockRequestPerson, ownerIds, requestPeople, requestTeams, sweepTeam, teamFor, teamPeople } from './team';
 export { ROLE_NAMES } from './domain';
 export { businessRoleOf } from './review-mail';
 export { sendWeeklies } from './weekly';

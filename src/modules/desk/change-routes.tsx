@@ -1,4 +1,4 @@
-/** Listing changes (G13): businesses asking to rename a product or move it to another category. Approving changes the page. */
+/** Listing changes (G13): businesses asking to rename a product, move it to another category or show a logo. Approving changes the page. */
 import { Hono } from 'hono';
 import { type FieldError, str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
@@ -8,7 +8,7 @@ import { formatDate } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
 import { notFound } from '../../views/errors';
 import { Alert, Button, Card, CsrfField, ErrorSummary, errFor, KeyValue, TextArea } from '../../views/ui';
-import { allCategories, applyChange, CHANGE, changeAnswer, changeById, type ChangeRow, changesToDecide, decideChange, type ListingRow, listingById, listingsByIds } from '../catalog';
+import { allCategories, applyChange, CHANGE, changeAnswer, changeById, type ChangeRow, changesToDecide, decideChange, type ListingRow, listingById, listingsByIds, type LogoRow, logosToDecide } from '../catalog';
 import { requireStaff } from '../staff';
 import { CATALOG, shell } from './shell';
 
@@ -28,13 +28,13 @@ interface Found {
   blocked: string | null;
 }
 
-function ChangesPage(props: { items: { c: ChangeRow; product: string; to: string }[]; done?: string }) {
+function ChangesPage(props: { items: { c: ChangeRow; product: string; to: string }[]; logos: { x: LogoRow; product: string }[]; done?: string }) {
   return (
     <>
       <div class="desk-head">
         <div>
           <h1 class="h1">Listing changes</h1>
-          <p class="sub">Businesses asking to rename a product or move it to another category. The page’s web address never changes.</p>
+          <p class="sub">Businesses asking to rename a product, move it to another category or show a logo. The page’s web address never changes.</p>
         </div>
       </div>
       {props.done ? (
@@ -43,7 +43,7 @@ function ChangesPage(props: { items: { c: ChangeRow; product: string; to: string
         </Alert>
       ) : null}
       <Card tag="section" label="To decide">
-        {props.items.length ? (
+        {props.items.length || props.logos.length ? (
           <div class="tbl-wrap">
             <table class="tbl tbl-cards">
               <thead>
@@ -63,6 +63,15 @@ function ChangesPage(props: { items: { c: ChangeRow; product: string; to: string
                     </td>
                     <td data-label="Product">{product}</td>
                     <td data-label="Asked">{formatDate(c.createdAt)}</td>
+                  </tr>
+                ))}
+                {props.logos.map(({ x, product }) => (
+                  <tr>
+                    <td data-label="Change">
+                      <a href={`/listing-logos/${x.id}`}>Logo for {product}</a>
+                    </td>
+                    <td data-label="Product">{product}</td>
+                    <td data-label="Asked">{formatDate(x.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -147,11 +156,11 @@ export function changeDeskRoutes() {
 
   r.get('/listing-changes', only, async (c) => {
     const db = c.var.deps.db;
-    const [changes, cats] = await Promise.all([changesToDecide(db), allCategories(db)]);
-    const names = new Map((await listingsByIds(db, [...new Set(changes.map((x) => x.listingId))])).map((l) => [l.id, l.name]));
+    const [changes, cats, logos] = await Promise.all([changesToDecide(db), allCategories(db), logosToDecide(db)]);
+    const names = new Map((await listingsByIds(db, [...new Set([...changes, ...logos].map((x) => x.listingId))])).map((l) => [l.id, l.name]));
     const catName = new Map(cats.map((x) => [x.id, x.name]));
     const items = changes.map((x) => ({ c: x, product: names.get(x.listingId) ?? 'Removed listing', to: x.toName ?? catName.get(x.toCategoryId!) ?? 'A removed category' }));
-    return renderDesk(c, 'Listing changes', <ChangesPage items={items} done={DONE[c.req.query('done') ?? '']} />, { shell: await shell(c, '/listing-changes') });
+    return renderDesk(c, 'Listing changes', <ChangesPage items={items} logos={logos.map((x) => ({ x, product: names.get(x.listingId) ?? 'a removed listing' }))} done={DONE[c.req.query('done') ?? '']} />, { shell: await shell(c, '/listing-changes') });
   });
 
   /** The request in the address while it waits, with its listing and whether it can still be approved. */

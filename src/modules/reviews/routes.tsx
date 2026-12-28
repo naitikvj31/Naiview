@@ -67,7 +67,7 @@ function priceNote(l: ListingRow): string | null {
 
 async function summary(c: Ctx, l: ListingRow): Promise<ListingSummary> {
   const cat = await categoryById(c.var.deps.db, l.primaryCategoryId);
-  return { slug: l.slug, name: l.name, companyName: l.companyName, categoryName: cat?.name ?? '', logoColor: l.logoColor, priceNote: priceNote(l), features: l.attributes.features ?? [] };
+  return { slug: l.slug, name: l.name, companyName: l.companyName, categoryName: cat?.name ?? '', logoColor: l.logoColor, logo: l.logo, priceNote: priceNote(l), features: l.attributes.features ?? [] };
 }
 
 function readForm(body: Record<string, unknown>, needs: NeedRow[], features: string[], extras: ExtraQuestion[]): ReviewForm {
@@ -206,7 +206,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
           {list.map((l) => (
             <Card class="card-tight">
               <div class="row">
-                <LogoTile name={l.name} color={l.logoColor} size="sm" />
+                <LogoTile name={l.name} color={l.logoColor} logo={l.logo} size="sm" />
                 <div class="stack-xs stack grow">
                   <span class="strong">{l.name}</span>
                   <span class="small">{l.companyName}</span>
