@@ -332,6 +332,31 @@ export function isFromNaiView(header, body, secret) {
 }`,
       },
       {
+        title: 'What a call looks like',
+        text: `{
+  "id": "01a2bcee-9d2c-7768-91d9-fcdcbf36eea2",
+  "type": "review.published",
+  "created_at": "2026-12-28T06:00:00.000Z",
+  "product": {
+    "slug": "ledgerleaf",
+    "name": "LedgerLeaf",
+    "url": "https://naiview.com/products/ledgerleaf"
+  },
+  "data": {
+    "review": {
+      "id": "04ezjazr",
+      "stars": 4,
+      "title": "Quick to file",
+      "excerpt": "Returns take half the time now.",
+      "by": "Aarav S."
+    }
+  }
+}
+
+Other types: review.waiting, decision.made, award.earned,
+promise.kept, request.created, week.summary, order.delivered, test`,
+      },
+      {
         title: 'Tell us an order was delivered',
         text: `curl -X POST https://naiview.com/hooks/orders \\
   -H "Authorization: Bearer YOUR_ORDER_KEY" \\

@@ -134,7 +134,7 @@ export function ArticlePage(props: { a: Article; csrf: string }) {
             {(a.code ?? []).map((x) => (
               <>
                 <h2 class="h3">{x.title}</h2>
-                <div class="tbl-wrap" tabindex={0} role="region" aria-label={x.title}>
+                <div class="preview tbl-wrap" tabindex={0} role="region" aria-label={x.title}>
                   <pre>
                     <code>{x.text}</code>
                   </pre>

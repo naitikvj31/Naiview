@@ -71,7 +71,7 @@ describe('articles match the rules', () => {
     expect(text).toContain(`within ${HOOK_TIMEOUT_MS / 1000} seconds`);
     expect(text).toContain(`${AUTO.hookAfterMin.length} times over ${AUTO.hookAfterMin.at(-1)! / 60} hours`);
     expect(text).toContain(`two v1 values for ${AUTO.overlapHours} hours`);
-    const [check, order] = ARTICLES.find((a) => a.slug === 'webhooks')!.code!;
+    const [check, , order] = ARTICLES.find((a) => a.slug === 'webhooks')!.code!;
     const js = check!.text.replace(/^import .*$/m, '').replace('export function', 'return function');
     const isFromNaiView = new Function('createHmac', 'timingSafeEqual', js)(createHmac, timingSafeEqual) as (h: string, b: string, s: string) => boolean;
     const body = '{"id":"1"}';

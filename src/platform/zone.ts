@@ -54,7 +54,9 @@ export function isZone(z: string | undefined | null): z is string {
 
 /** The zone for a country with one time zone; countries with several start on UTC. */
 export const zoneFor = (country: string | null | undefined): string => ZONE_OF[country ?? ''] ?? 'UTC';
-export const zoneLabel = (z: string): string => ZONES.find(([k]) => k === z)?.[1] ?? z.replace(/_/g, ' ');
+/** Browsers still report the older names of these zones. */
+const RENAMED: Record<string, string> = { 'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Katmandu': 'Asia/Kathmandu' };
+export const zoneLabel = (z: string): string => ZONES.find(([k]) => k === (RENAMED[z] ?? z))?.[1] ?? z.replace(/_/g, ' ');
 
 // Building a formatter costs far more than using one, so each zone's is built once.
 const PARTS = new Map<string, Intl.DateTimeFormat>();

@@ -11,6 +11,7 @@ import { AUTO } from '../../src/modules/automations/domain';
 import { automationsExport, forgetFromAutomations } from '../../src/modules/automations/service';
 import { asked, automations, hooks, orderKeys, orders, runs, steps } from '../../src/modules/automations/tables';
 import { listings } from '../../src/modules/catalog/tables';
+import { ARTICLES } from '../../src/modules/help/domain';
 import { users } from '../../src/modules/identity/tables';
 import { fromBase32, hotp, stepAt } from '../../src/modules/identity/two-step-domain';
 import { inviteStops, reviewLinks } from '../../src/modules/invites/tables';
@@ -252,6 +253,9 @@ describe('the webhook', () => {
     expect(v1).toBe(createHmac('sha256', secret).update(`${t}.${call.body}`).digest('hex'));
     const body = JSON.parse(call.body) as { id: string; type: string; data: { review: Record<string, unknown> } };
     expect(body.type).toBe('review.published');
+    const sample = JSON.parse(ARTICLES.find((a) => a.slug === 'webhooks')!.code![1]!.text.split('\n\n')[0]!) as typeof body;
+    expect(Object.keys(sample)).toEqual(Object.keys(body));
+    expect(Object.keys(sample.data.review)).toEqual(Object.keys(body.data.review));
     expect(Object.keys(body.data.review).sort()).toEqual(['by', 'excerpt', 'id', 'stars', 'title']);
     const [r] = await env.deps.db.select().from(reviews).where(eq(reviews.id, reviewId));
     const [author] = await env.deps.db.select().from(users).where(eq(users.id, r!.authorId!));

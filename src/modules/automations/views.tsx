@@ -300,7 +300,7 @@ export function FormPage(props: {
                   <p class="p">Leave these empty for every order. Only facts about the order can be checked, never how the customer feels.</p>
                 </div>
                 <div class="fields">
-                  <TextField id="min_value" label="Worth at least" value={f.minValue} error={errFor(e, 'min_value')} inputmode="decimal" maxlength={12} optional autocomplete="off" />
+                  <TextField id="min_value" label="Worth at least" hint="A number, like 50." value={f.minValue} error={errFor(e, 'min_value')} inputmode="decimal" maxlength={12} optional autocomplete="off" />
                   <TextField id="currency" label="Currency" hint="3 letters, like USD." value={f.currency} error={errFor(e, 'currency')} maxlength={3} autocomplete="off" />
                   <TextField id="product" label="Item ordered" hint="Exactly as your system sends it." value={f.product} error={errFor(e, 'product')} maxlength={100} optional autocomplete="off" />
                   <TextField id="country" label="Country" hint="2 letters, like IN." value={f.country} error={errFor(e, 'country')} maxlength={2} optional autocomplete="off" />
@@ -309,9 +309,12 @@ export function FormPage(props: {
             ) : null}
             {timed ? (
               <Card label="Wait">
-                <h2 class="h2">Wait</h2>
+                <div class="stack stack-xs">
+                  <h2 class="h2">Wait</h2>
+                  <p class="p">0 runs it at once. {AUTO.waitDaysMax} days at most.</p>
+                </div>
                 <div class="fields">
-                  <TextField id="wait" label="How long" hint={`0 to run at once, ${AUTO.waitDaysMax} days at most.`} value={f.wait} error={errFor(e, 'wait')} inputmode="numeric" maxlength={3} autocomplete="off" />
+                  <TextField id="wait" label="How long" value={f.wait} error={errFor(e, 'wait')} inputmode="numeric" maxlength={3} autocomplete="off" />
                   <SelectField id="wait_unit" label="Hours or days" options={[['hours', 'Hours'], ['days', 'Days']]} value={f.waitUnit} />
                 </div>
                 {canAsk ? <p class="small">Review invites also wait for daytime, 10:00 to 19:00 {zoneLabel(props.zone)} time.</p> : null}
