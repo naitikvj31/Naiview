@@ -112,7 +112,7 @@ export interface RunView {
   order: string | null;
 }
 
-export const LOG_PAGE = 25;
+const LOG_PAGE = 25;
 const ownRuns = (l: ListingRow) => and(eq(runs.listingId, l.id), eq(runs.vendorId, l.vendorId!));
 
 export interface LogFilter {

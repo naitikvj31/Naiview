@@ -62,9 +62,9 @@ export function actionsFor(trigger: Trigger, setting: Setting = {}): ActionKind[
 
 /** Words that sort customers by how they feel. A product name is the only free text a check has, so it can't carry them. */
 const FEELING = /\b(nps|csat|ces|stars?|ratings?|rated|scores?|sentiment|surveys?|happy|unhappy|satisf\w*|dissatisf\w*|unsatisf\w*|angry|promoters?|detractors?|passives?|positive|negative|likes?|loves?|loved|complain\w*|feedback)\b/i;
-export const soundsLikeFeeling = (s: string): boolean => FEELING.test(s.normalize('NFKC').replace(/[_-]+/g, ' '));
+const soundsLikeFeeling = (s: string): boolean => FEELING.test(s.normalize('NFKC').replace(/[_-]+/g, ' '));
 
-export const GATING = 'Checks that guess how a customer feels aren’t allowed. Invites go to every customer who matches the order rules.';
+const GATING = 'Checks that guess how a customer feels aren’t allowed. Invites go to every customer who matches the order rules.';
 
 /** The guardrails, for a form being saved and again for a run about to act. Null when the automation may run. */
 export function brokenRule(s: Spec): string | null {
@@ -271,7 +271,7 @@ export function nextWeekly(now: Date, zone: string, weekday: number, hour: numbe
 
 // ---- An order from the business's system ------------------------------------------------------------------
 
-export interface OrderIn {
+interface OrderIn {
   ref: string;
   firstName: string;
   email: string;

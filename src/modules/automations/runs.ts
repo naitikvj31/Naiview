@@ -380,7 +380,9 @@ async function doInvite(deps: Deps, d: Doing): Promise<Result> {
     if (res.kind === 'refused') return res.next ? { state: 'waiting', note: res.message, nextAt: res.next } : { state: 'skipped', note: res.message };
   } catch (err) {
     deps.log('warn', 'automation invite failed', { runId: d.run.id, error: safeError(err) });
-    return again(d.step, now, 'The invite couldn’t be sent.');
+    const res = again(d.step, now, 'The invite couldn’t be sent.');
+    // The customer's details go with the run, so trying it again later couldn't send anything.
+    return res.state === 'failed' ? { ...res, fix: 'Invite this customer yourself from Invite customers.' } : res;
   }
   await deps.db.insert(asked).values({ listingId: d.run.listingId, emailHash, at: now });
   return { state: 'done', note: 'Review invite sent.' };
