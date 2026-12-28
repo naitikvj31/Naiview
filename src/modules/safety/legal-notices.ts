@@ -2,13 +2,13 @@
  * The steps after a legal request names reviews: asking their writers about a business's claim (L02), and a copyright
  * notice's counter-notice (L03, L04). Files and the claimant's email are kept only as long as the case needs them.
  */
-import { and, desc, eq, inArray, isNotNull, lt, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { canPutBack, canRecordCourt, type CopyPart, type EvidenceType, evidenceProblem, evidenceTypeOf, LEGAL, legalRef } from './legal-domain';
+import { canPutBack, canRecordCourt, type CopyPart, deadlineIn, type EvidenceType, evidenceProblem, evidenceTypeOf, lastDay, LEGAL, legalRef } from './legal-domain';
 import { copyrightNotices, legalAnswers, legalRequests } from './tables';
 
 const DAY = 86_400_000;
@@ -32,6 +32,10 @@ async function dropFiles(tx: Db, where: SQL, now: Date): Promise<number> {
 
 /** An answered request keeps what the reviewers wrote, never their files. */
 export const dropAnswerFiles = (tx: Db, requestId: string, now: Date) => dropFiles(tx, eq(legalAnswers.requestId, requestId), now);
+
+const dropFilesOf = async (deps: Deps, publicIds: string[]): Promise<void> => {
+  await deps.db.transaction((tx) => dropFiles(tx, inArray(legalAnswers.reviewId, publicIds), deps.now()));
+};
 
 // ---- Asking the reviewer (L02) ------------------------------------------------------------------------
 
@@ -59,7 +63,7 @@ export async function askReviewers(deps: Deps, staffId: string, n: number, claim
     if (row?.kind !== 'business' || row.status !== 'open' || row.claimAskedAt) return 'gone';
     const named = live.filter((id) => row.reviewIds.includes(id));
     if (!named.length) return 0;
-    const dueAt = new Date(now.getTime() + LEGAL.answerDays * DAY);
+    const dueAt = deadlineIn(LEGAL.answerDays, now);
     await tx.update(legalRequests).set({ claim, claimAskedBy: staffId, claimAskedAt: now }).where(eq(legalRequests.id, row.id));
     for (const reviewId of named) {
       const id = uuidv7(now.getTime());
@@ -71,7 +75,7 @@ export async function askReviewers(deps: Deps, staffId: string, n: number, claim
   });
 }
 
-/** The newest claim a review's writer was asked about, for their page. */
+/** A claim a review's writer was asked about, for their page. */
 export interface ClaimView {
   id: string;
   ref: string;
@@ -82,15 +86,21 @@ export interface ClaimView {
   open: boolean;
 }
 
-export async function claimOf(db: Db, publicId: string): Promise<ClaimView | null> {
-  const [r] = await db
-    .select({ id: legalAnswers.id, dueAt: legalAnswers.dueAt, answeredAt: legalAnswers.answeredAt, number: legalRequests.number, claim: legalRequests.claim, status: legalRequests.status })
+export const canAnswer = (x: Pick<ClaimView, 'open' | 'answeredAt' | 'dueAt'>, now: Date): boolean => x.open && !x.answeredAt && now.getTime() <= x.dueAt.getTime();
+
+/** The case the link names. Without one, the oldest still waiting for the writer, so an earlier case is never hidden by a later one. */
+const pick = <T extends { number: number }>(rows: T[], ref: string | undefined, waiting: (r: T) => boolean): T | undefined =>
+  ref === undefined ? (rows.find(waiting) ?? rows.at(-1)) : rows.find((r) => legalRef(r.number) === ref);
+
+export async function claimOf(db: Db, publicId: string, ref: string | undefined, now: Date): Promise<ClaimView | null> {
+  const rows = await db
+    .select({ id: legalAnswers.id, dueAt: legalAnswers.dueAt, answeredAt: legalAnswers.answeredAt, number: legalRequests.number, claim: legalRequests.claim, open: sql<boolean>`${legalRequests.status} <> 'answered'` })
     .from(legalAnswers)
     .innerJoin(legalRequests, eq(legalRequests.id, legalAnswers.requestId))
     .where(eq(legalAnswers.reviewId, publicId))
-    .orderBy(desc(legalAnswers.createdAt))
-    .limit(1);
-  return r ? { id: r.id, ref: legalRef(r.number), claim: r.claim, dueAt: r.dueAt, answeredAt: r.answeredAt, open: r.status !== 'answered' } : null;
+    .orderBy(asc(legalAnswers.createdAt), asc(legalRequests.number));
+  const r = pick(rows, ref, (x) => canAnswer(x, now));
+  return r ? { id: r.id, ref: legalRef(r.number), claim: r.claim, dueAt: r.dueAt, answeredAt: r.answeredAt, open: r.open } : null;
 }
 
 export type AnswerResult = { kind: 'sent' } | { kind: 'closed' } | { kind: 'limit' } | { kind: 'file'; error: string };
@@ -161,13 +171,33 @@ export async function claimMail(db: Db, answerId: string): Promise<{ reviewId: s
 // ---- Copyright notices (L03, L04) ---------------------------------------------------------------------
 
 /** The notice as the legal desk sees it: the claimant's email while it is kept, and what the part said. */
-export type NoticeView = Omit<NoticeRow, 'requestId' | 'claimantEmailEnc' | 'originalEnc'> & { email: string | null; original: string | null };
+export type NoticeView = Omit<NoticeRow, 'requestId' | 'claimantEmailEnc' | 'originalEnc'> & {
+  email: string | null;
+  original: string | null;
+  /** Another notice keeps the same part down too. */
+  shared: boolean;
+};
+
+/** Taken in every step that takes a part down or puts it back, so two cases about one review can't cross. */
+export const lockParts = (tx: Db, reviewId: string) => tx.execute(sql`select pg_advisory_xact_lock(724002, hashtext(${reviewId}))`);
+
+/** Another case that keeps the same part of the review down now, with what the part said. */
+export async function otherDown(db: Db, x: { requestId: string; reviewId: string; part: CopyPart }): Promise<{ originalEnc: string | null } | undefined> {
+  const [r] = await db
+    .select({ originalEnc: copyrightNotices.originalEnc })
+    .from(copyrightNotices)
+    .where(
+      and(eq(copyrightNotices.reviewId, x.reviewId), eq(copyrightNotices.part, x.part), ne(copyrightNotices.requestId, x.requestId), isNotNull(copyrightNotices.removedAt), isNull(copyrightNotices.restoredAt)),
+    )
+    .limit(1);
+  return r;
+}
 
 export async function noticeView(deps: Deps, requestId: string): Promise<NoticeView | null> {
   const [r] = await deps.db.select().from(copyrightNotices).where(eq(copyrightNotices.requestId, requestId)).limit(1);
   if (!r) return null;
   const { requestId: _, claimantEmailEnc, originalEnc, ...rest } = r;
-  return { ...rest, email: claimantEmailEnc ? await deps.keys.decrypt(claimantEmailEnc) : null, original: originalEnc ? await deps.keys.decrypt(originalEnc) : null };
+  return { ...rest, email: claimantEmailEnc ? await deps.keys.decrypt(claimantEmailEnc) : null, original: originalEnc ? await deps.keys.decrypt(originalEnc) : null, shared: !!(await otherDown(deps.db, r)) };
 }
 
 /** A notice that took part of this review down, as its writer sees it. */
@@ -183,20 +213,25 @@ export interface NoticeForWriter {
   replyBy: Date | null;
   courtAt: Date | null;
   restoredAt: Date | null;
-  /** False when the review had changed by then, so nothing went back. */
+  /** False when nothing went back. */
   restored: boolean;
+  /** The case ended, but another notice on the same part keeps it down. */
+  held: boolean;
   /** A counter-notice can still be sent: the claimant's email is kept to tell them. */
   open: boolean;
 }
 
-export async function noticeOf(deps: Deps, publicId: string): Promise<NoticeForWriter | null> {
-  const [r] = await deps.db
+type CounterStage = Pick<NoticeForWriter, 'open' | 'counterAt' | 'courtAt' | 'restoredAt'>;
+export const canCounter = (n: CounterStage): boolean => n.open && !n.counterAt && !n.courtAt && !n.restoredAt;
+
+export async function noticeOf(deps: Deps, publicId: string, ref: string | undefined): Promise<NoticeForWriter | null> {
+  const rows = await deps.db
     .select({ n: copyrightNotices, number: legalRequests.number })
     .from(copyrightNotices)
     .innerJoin(legalRequests, eq(legalRequests.id, copyrightNotices.requestId))
     .where(and(eq(copyrightNotices.reviewId, publicId), isNotNull(copyrightNotices.removedAt)))
-    .orderBy(desc(copyrightNotices.removedAt))
-    .limit(1);
+    .orderBy(asc(copyrightNotices.removedAt), asc(legalRequests.number));
+  const r = pick(rows, ref, (x) => canCounter({ ...x.n, open: !!x.n.claimantEmailEnc }));
   if (!r) return null;
   const x = r.n;
   return {
@@ -211,6 +246,7 @@ export async function noticeOf(deps: Deps, publicId: string): Promise<NoticeForW
     courtAt: x.courtAt,
     restoredAt: x.restoredAt,
     restored: x.restored,
+    held: x.held,
     open: !!x.claimantEmailEnc,
   };
 }
@@ -225,7 +261,7 @@ export async function sendCounter(deps: Deps, viewerId: string, requestId: strin
     const row = await lockRequest(tx, eq(legalRequests.id, requestId));
     const x = row ? await lockNotice(tx, row.id) : undefined;
     if (!row || !x?.removedAt || x.counterAt || x.courtAt || x.restoredAt || !x.claimantEmailEnc) return { kind: 'closed' };
-    await tx.update(copyrightNotices).set({ counter, counterAt: now, replyBy: new Date(now.getTime() + LEGAL.claimantDays * DAY) }).where(eq(copyrightNotices.requestId, row.id));
+    await tx.update(copyrightNotices).set({ counter, counterAt: now, replyBy: deadlineIn(LEGAL.claimantDays, now) }).where(eq(copyrightNotices.requestId, row.id));
     await tx.update(legalRequests).set({ endedAt: null }).where(eq(legalRequests.id, row.id));
     await log(tx, { kind: 'user', id: viewerId }, row.number, 'counter_notice', now);
     await emit(tx, 'legal.counter_sent', { id: row.id }, now);
@@ -247,12 +283,15 @@ export async function recordCourt(deps: Deps, staffId: string, n: number, court:
   });
 }
 
-/** Puts the original part back inside the same transaction. False when the review no longer shows the note. */
+/** Puts the original part back inside the same transaction. False when the review is gone. */
 export type PutBackAct = (tx: Db, x: { reviewId: string; part: CopyPart; original: string; ref: string; now: Date }) => Promise<boolean>;
 
-export type PutBackResult = { kind: 'ok'; restored: boolean } | { kind: 'early' } | { kind: 'gone' };
+export type PutBackResult = { kind: 'ok'; restored: boolean; held: boolean } | { kind: 'early' } | { kind: 'gone' };
 
-/** No court case by the claimant's deadline: the part goes back up, and its writer is told on NaiView. */
+/**
+ * No court case by the claimant's deadline: the case ends, and its writer is told on NaiView. The part goes back up,
+ * unless another notice still keeps it down.
+ */
 export async function putBack(deps: Deps, staffId: string, n: number, act: PutBackAct): Promise<PutBackResult> {
   const now = deps.now();
   return deps.db.transaction(async (tx): Promise<PutBackResult> => {
@@ -260,28 +299,33 @@ export async function putBack(deps: Deps, staffId: string, n: number, act: PutBa
     const x = row ? await lockNotice(tx, row.id) : undefined;
     if (!row || !x?.originalEnc || !canRecordCourt(x)) return { kind: 'gone' };
     if (!canPutBack(x, now)) return { kind: 'early' };
-    const restored = await act(tx, { reviewId: x.reviewId, part: x.part, original: await deps.keys.decrypt(x.originalEnc), ref: legalRef(n), now });
-    await tx.update(copyrightNotices).set({ restoredBy: staffId, restoredAt: now, restored }).where(eq(copyrightNotices.requestId, row.id));
+    await lockParts(tx, x.reviewId);
+    const held = !!(await otherDown(tx, x));
+    const restored = !held && (await act(tx, { reviewId: x.reviewId, part: x.part, original: await deps.keys.decrypt(x.originalEnc), ref: legalRef(n), now }));
+    await tx.update(copyrightNotices).set({ restoredBy: staffId, restoredAt: now, restored, held }).where(eq(copyrightNotices.requestId, row.id));
     await tx.update(legalRequests).set({ endedAt: now }).where(eq(legalRequests.id, row.id));
-    await log(tx, { kind: 'staff', id: staffId }, n, 'put_back', now, { restored });
-    if (restored && row.tell) await emit(tx, 'legal.put_back', { id: row.id }, now);
-    return { kind: 'ok', restored };
+    await log(tx, { kind: 'staff', id: staffId }, n, 'put_back', now, { restored, held });
+    if ((restored || held) && row.tell) await emit(tx, 'legal.put_back', { id: row.id }, now);
+    return { kind: 'ok', restored, held };
   });
 }
 
 /** What L03 and the put-back notification need to reach the writer. */
-export async function noticeMail(db: Db, requestId: string): Promise<{ reviewId: string; part: CopyPart; claimant: string; ref: string; down: boolean } | null> {
+export async function noticeMail(db: Db, requestId: string): Promise<{ reviewId: string; part: CopyPart; claimant: string; ref: string; down: boolean; held: boolean } | null> {
   const [r] = await db
     .select({ n: copyrightNotices, number: legalRequests.number })
     .from(copyrightNotices)
     .innerJoin(legalRequests, eq(legalRequests.id, copyrightNotices.requestId))
     .where(eq(copyrightNotices.requestId, requestId))
     .limit(1);
-  return r ? { reviewId: r.n.reviewId, part: r.n.part, claimant: r.n.claimant, ref: legalRef(r.number), down: !!r.n.removedAt && !r.n.restoredAt } : null;
+  return r ? { reviewId: r.n.reviewId, part: r.n.part, claimant: r.n.claimant, ref: legalRef(r.number), down: !!r.n.removedAt && !r.n.restoredAt, held: r.n.held } : null;
 }
 
 export const legalNoticeHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
   'legal.file_dropped': (deps, p) => deps.files.delete(String(p.storeKey)),
+  // The review or its writer's account is gone: what they wrote stays for the case, their files don't.
+  'review.deleted_by_writer': (deps, p) => dropFilesOf(deps, [String(p.publicId)]),
+  'review.writer_left': (deps, p) => dropFilesOf(deps, p.publicIds as string[]),
   // L04: the claimant hears that the reviewer answered, and until when they can tell us about a court case.
   'legal.counter_sent': async (deps, p) => {
     const [r] = await deps.db
@@ -291,18 +335,49 @@ export const legalNoticeHandlers: Record<string, (deps: Deps, p: Record<string, 
       .where(eq(copyrightNotices.requestId, String(p.id)))
       .limit(1);
     if (!r?.n.claimantEmailEnc || !r.n.replyBy || r.n.restoredAt) return;
-    await sendEmail(deps, await deps.keys.decrypt(r.n.claimantEmailEnc), 'L04', { name: r.n.claimant, sent: emailDate(r.receivedAt), due: emailDate(r.n.replyBy), caseId: legalRef(r.number) });
+    await sendEmail(deps, await deps.keys.decrypt(r.n.claimantEmailEnc), 'L04', { name: r.n.claimant, sent: emailDate(r.receivedAt), due: lastDay(r.n.replyBy), caseId: legalRef(r.number) });
   },
 };
 
-/** A year after a case ends, its files and the claimant's email go. What the team and the reviewers wrote stays with the request. */
+/** What the writer was asked and what they sent, for their data download. The desk's own notes and the claimant's email stay out. */
+export async function legalExport(db: Db, publicIds: string[]) {
+  if (!publicIds.length) return { claims: [], copyrightNotices: [] };
+  const [claims, notices] = await Promise.all([
+    db
+      .select({ a: legalAnswers, number: legalRequests.number, claim: legalRequests.claim })
+      .from(legalAnswers)
+      .innerJoin(legalRequests, eq(legalRequests.id, legalAnswers.requestId))
+      .where(inArray(legalAnswers.reviewId, publicIds))
+      .orderBy(asc(legalAnswers.createdAt)),
+    db
+      .select({ n: copyrightNotices, number: legalRequests.number })
+      .from(copyrightNotices)
+      .innerJoin(legalRequests, eq(legalRequests.id, copyrightNotices.requestId))
+      .where(and(inArray(copyrightNotices.reviewId, publicIds), isNotNull(copyrightNotices.removedAt)))
+      .orderBy(asc(copyrightNotices.removedAt)),
+  ]);
+  return {
+    claims: claims.map(({ a, number, claim }) => ({
+      case: legalRef(number), review: a.reviewId, asked: a.createdAt, claim, yourAnswer: a.body, answered: a.answeredAt, file: a.fileType ? { type: a.fileType, bytes: a.fileSize } : null,
+    })),
+    copyrightNotices: notices.map(({ n, number }) => ({
+      case: legalRef(number), review: n.reviewId, part: n.part, claimant: n.claimant, takenDown: n.removedAt, yourCounterNotice: n.counter || null, sent: n.counterAt, putBack: n.restored ? n.restoredAt : null,
+    })),
+  };
+}
+
+/**
+ * A year after a case ends, its files and the claimant's email go; a file goes a year after we asked for it even if the
+ * case never ended. What the team and the reviewers wrote stays with the request.
+ */
 export async function sweepLegalNotices(deps: Deps): Promise<{ legalFiles: number; claimantEmails: number }> {
   const now = deps.now();
+  const cutoff = new Date(now.getTime() - LEGAL.contactDays * DAY);
   const ended = deps.db
     .select({ id: legalRequests.id })
     .from(legalRequests)
-    .where(and(isNotNull(legalRequests.endedAt), lt(legalRequests.endedAt, new Date(now.getTime() - LEGAL.contactDays * DAY))));
-  const legalFiles = await deps.db.transaction((tx) => dropFiles(tx, inArray(legalAnswers.requestId, ended), now));
+    .where(and(isNotNull(legalRequests.endedAt), lt(legalRequests.endedAt, cutoff)));
+  const legalFiles = await deps.db.transaction((tx) => dropFiles(tx, or(inArray(legalAnswers.requestId, ended), lt(legalAnswers.createdAt, cutoff))!, now));
   const emails = await deps.db
     .update(copyrightNotices)
     .set({ claimantEmailEnc: null })

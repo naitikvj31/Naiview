@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, index, integer, jsonb, numeric, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import type { ReviewForm } from './domain';
+import type { ReviewForm, ReviewPart } from './domain';
 
 export const reviewsSchema = pgSchema('reviews');
 
@@ -268,7 +268,7 @@ export const reviewEdits = reviewsSchema.table(
     before: jsonb('before').notNull().$type<ReviewWords>(),
     riskScore: smallint('risk_score'),
     reasonCodes: jsonb('reason_codes').notNull().$type<string[]>().default([]),
-    /** Why a person looks first, if one must: 'stars_after_reply'. */
+    /** Why a person looks first, if one must: 'stars_after_reply', or 'part_down' while a copyright notice keeps a part of the review down. */
     personFirst: text('person_first'),
     decidedBy: uuid('decided_by'),
     createdAt: ts('created_at').notNull(),
@@ -419,4 +419,24 @@ export const reviewDrafts = reviewsSchema.table(
     remindedAt: ts('reminded_at'),
   },
   (t) => [primaryKey({ columns: [t.authorId, t.listingId] }), index('review_drafts_due_idx').on(t.savedAt).where(sql`${t.remindedAt} is null`)],
+);
+
+/**
+ * Parts of reviews now down after a copyright notice. Deleting the review and writing it again must not bring the words
+ * back unseen, so the row outlives the review. It goes when the part goes back up, with the writer's account, or after 3 years.
+ */
+export const copyrightParts = reviewsSchema.table(
+  'copyright_parts',
+  {
+    reviewId: uuid('review_id').notNull(),
+    part: text('part').notNull().$type<ReviewPart>(),
+    authorId: uuid('author_id').notNull(),
+    listingId: uuid('listing_id').notNull(),
+    downAt: ts('down_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.reviewId, t.part] }),
+    index('copyright_parts_author_idx').on(t.authorId, t.listingId),
+    check('copyright_parts_part_ck', sql`${t.part} in ('title','likes','dislikes','problem')`),
+  ],
 );

@@ -22,6 +22,7 @@ import { forgetInvitee, invitesExport } from '../invites';
 import { forgetShortlist, hiddenSuggestionsExport, shortlistExport } from '../shortlists';
 import { fixesBy, forgetChangeAsker, forgetFixer } from '../catalog';
 import { casesForExport, forgetRequester } from '../support';
+import { legalExport } from '../safety';
 import { forgetUser } from '../trust';
 import { disputesExport, forgetDisputer, forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
 import { DAY_MS, DELETION, EXPORT, EXPORT_PARTS, type ExportPart, fileSize, partsOf } from './domain';
@@ -170,7 +171,7 @@ export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise
 
 const README: Record<ExportPart, string> = {
   account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended',
-  reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; badges.json: the reviewer badges you hold; questions.json: the questions you asked and the answers you wrote about products, with our decisions',
+  reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; legal-cases.json: claims and copyright notices about your reviews, what you answered and the kind and size of any file you sent; badges.json: the reviewer badges you hold; questions.json: the questions you asked and the answers you wrote about products, with our decisions',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on; question-reports.json: the reports you sent about questions and answers',
   signins: 'sign-ins.json: the devices you signed in on, and what you did with your account',
   proofs: 'proof-files: proof files a moderator hasn’t decided on yet (decided ones are already deleted)',
@@ -203,7 +204,9 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'ownership-claims.json', data: json(await disputesExport(deps, row.userId)) });
     }
     if (part === 'reviews') {
-      entries.push({ name: 'reviews.json', data: json(await reviewsExport(deps.db, row.userId)) });
+      const mine = await reviewsExport(deps.db, row.userId);
+      entries.push({ name: 'reviews.json', data: json(mine) });
+      entries.push({ name: 'legal-cases.json', data: json(await legalExport(deps.db, mine.map((r) => r.id))) });
       entries.push({ name: 'badges.json', data: json(await badgesExport(deps.db, row.userId)) });
       entries.push({ name: 'review-reminders.json', data: json(await remindersExport(deps.db, row.userId)) });
       entries.push({ name: 'review-drafts.json', data: json(await draftsExport(deps.db, row.userId)) });

@@ -7,14 +7,14 @@ import { csrfToken } from '../../platform/http/middleware';
 import { notFound } from '../../views/errors';
 import { render } from '../../views/render';
 import { checkAnswer, checkCounter, LEGAL } from './legal-domain';
-import { answerClaim, type ClaimView, claimOf, type NoticeForWriter, noticeOf, sendCounter } from './legal-notices';
+import { answerClaim, canAnswer, canCounter, type ClaimView, claimOf, type NoticeForWriter, noticeOf, sendCounter } from './legal-notices';
 import { ClaimDonePage, ClaimPage, CounterDonePage, CounterPage } from './legal-notice-views';
 
 export interface SafetyFeeds {
   /** Signed in, with an account in good standing. */
   member: MiddlewareHandler<AppEnv>;
-  /** Who wrote a review, and the product it is about. */
-  writerOf: (db: Db, publicId: string) => Promise<{ authorId: string; product: string } | null>;
+  /** Who wrote a review, the product it is about, and whether it is up. */
+  writerOf: (db: Db, publicId: string) => Promise<{ authorId: string; product: string; live: boolean } | null>;
 }
 
 const PUBLIC_ID = /^[0-9a-z]{8}$/;
@@ -22,7 +22,7 @@ const CLAIM_META = { title: 'Answer a claim about your review | NaiView', robots
 const COUNTER_META = { title: 'Send a counter-notice | NaiView', robots: 'noindex, nofollow' } as const;
 const LIMIT: FieldError = { field: 'answer', message: 'You’ve sent a lot of answers. Try again in an hour.' };
 
-type Mine = { publicId: string; product: string };
+type Mine = { publicId: string; product: string; live: boolean };
 
 export function legalNoticeRoutes(feeds: SafetyFeeds) {
   const r = new Hono<AppEnv>();
@@ -31,28 +31,28 @@ export function legalNoticeRoutes(feeds: SafetyFeeds) {
   const mine = async (c: Ctx): Promise<Mine | null> => {
     const id = c.req.param('publicId') ?? '';
     const w = PUBLIC_ID.test(id) ? await feeds.writerOf(c.var.deps.db, id) : null;
-    return w && w.authorId === c.var.viewer!.id ? { publicId: id, product: w.product } : null;
+    return w && w.authorId === c.var.viewer!.id ? { publicId: id, product: w.product, live: w.live } : null;
   };
-  const answerable = (x: ClaimView, now: Date) => x.open && !x.answeredAt && now.getTime() <= x.dueAt.getTime();
-  const counterable = (n: NoticeForWriter) => n.open && !n.counterAt && !n.courtAt && !n.restoredAt;
+  /** The case an email or a form names, as LR-021. */
+  const caseIn = (c: Ctx) => c.req.query('case');
 
   const claimPage = (c: Ctx, m: Mine, claim: ClaimView, answer = '', errors: FieldError[] = [], status: 200 | 422 | 429 = 200) =>
     render(c, CLAIM_META, <ClaimPage product={m.product} publicId={m.publicId} claim={claim} answer={answer} errors={errors} csrf={csrfToken(c)} />, errors.length && status === 200 ? 422 : status);
 
   r.get('/account/reviews/:publicId/claim', feeds.member, async (c) => {
     const m = await mine(c);
-    const claim = m ? await claimOf(c.var.deps.db, m.publicId) : null;
+    const claim = m ? await claimOf(c.var.deps.db, m.publicId, caseIn(c), c.var.deps.now()) : null;
     if (!m || !claim) return notFound(c);
-    return answerable(claim, c.var.deps.now()) ? claimPage(c, m, claim) : render(c, CLAIM_META, <ClaimDonePage claim={claim} />);
+    return canAnswer(claim, c.var.deps.now()) ? claimPage(c, m, claim) : render(c, CLAIM_META, <ClaimDonePage claim={claim} />);
   });
 
   r.post('/account/reviews/:publicId/claim', feeds.member, async (c) => {
     const deps = c.var.deps;
     const m = await mine(c);
-    const claim = m ? await claimOf(deps.db, m.publicId) : null;
+    const claim = m ? await claimOf(deps.db, m.publicId, caseIn(c), deps.now()) : null;
     if (!m || !claim) return notFound(c);
-    const done = () => c.redirect(`/account/reviews/${m.publicId}/claim`, 303);
-    if (!answerable(claim, deps.now())) return done();
+    const done = () => c.redirect(`/account/reviews/${m.publicId}/claim?case=${claim.ref}`, 303);
+    if (!canAnswer(claim, deps.now())) return done();
     const form = await c.req.parseBody();
     const answer = str(form, 'answer', LEGAL.answerMax * 2);
     const v = checkAnswer(answer);
@@ -68,24 +68,24 @@ export function legalNoticeRoutes(feeds: SafetyFeeds) {
     render(
       c,
       COUNTER_META,
-      <CounterPage product={m.product} publicId={m.publicId} notice={n} counter={o.counter} confirm={o.confirm} errors={errors} csrf={csrfToken(c)} />,
+      <CounterPage product={m.product} live={m.live} publicId={m.publicId} notice={n} counter={o.counter} confirm={o.confirm} errors={errors} csrf={csrfToken(c)} />,
       errors.length && status === 200 ? 422 : status,
     );
 
   r.get('/account/reviews/:publicId/counter-notice', feeds.member, async (c) => {
     const m = await mine(c);
-    const n = m ? await noticeOf(c.var.deps, m.publicId) : null;
+    const n = m ? await noticeOf(c.var.deps, m.publicId, caseIn(c)) : null;
     if (!m || !n) return notFound(c);
-    return counterable(n) ? counterPage(c, m, n) : render(c, COUNTER_META, <CounterDonePage notice={n} />);
+    return canCounter(n) ? counterPage(c, m, n) : render(c, COUNTER_META, <CounterDonePage notice={n} />);
   });
 
   r.post('/account/reviews/:publicId/counter-notice', feeds.member, async (c) => {
     const deps = c.var.deps;
     const m = await mine(c);
-    const n = m ? await noticeOf(deps, m.publicId) : null;
+    const n = m ? await noticeOf(deps, m.publicId, caseIn(c)) : null;
     if (!m || !n) return notFound(c);
-    const done = () => c.redirect(`/account/reviews/${m.publicId}/counter-notice`, 303);
-    if (!counterable(n)) return done();
+    const done = () => c.redirect(`/account/reviews/${m.publicId}/counter-notice?case=${n.ref}`, 303);
+    if (!canCounter(n)) return done();
     const form = await c.req.parseBody();
     const o = { counter: str(form, 'counter', LEGAL.answerMax * 2), confirm: bool(form, 'confirm') };
     const v = checkCounter(o);

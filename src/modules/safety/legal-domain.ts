@@ -4,8 +4,8 @@
  * quarter; this is a plan, not legal advice.
  */
 import type { FieldError } from '../../platform/forms';
-import { charCount, normalizeEmail, tidyText } from '../../platform/text';
-import { readLocal } from '../../platform/zone';
+import { charCount, formatDate, normalizeEmail, tidyText } from '../../platform/text';
+import { inZone, readLocal } from '../../platform/zone';
 
 export type LegalKind = 'court' | 'gov' | 'police' | 'privacy' | 'intimate' | 'business' | 'copyright';
 export const LEGAL_KINDS: [LegalKind, string, string][] = [
@@ -88,6 +88,15 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 export const dueOf = (kind: LegalKind, receivedAt: Date): Date => new Date(receivedAt.getTime() + HOURS[kind] * HOUR);
+/** The last place on earth where a day ends (UTC−12). */
+const LAST_ZONE = 'Etc/GMT+12';
+/**
+ * A deadline `days` away that we print as a day. It ends when that day has ended everywhere, so nobody is cut off on
+ * their last day, wherever they are.
+ */
+export const deadlineIn = (days: number, now: Date): Date => new Date((Math.floor((now.getTime() - 12 * HOUR) / DAY) + days + 1) * DAY + 12 * HOUR - 1);
+/** That day, the same for every reader. */
+export const lastDay = (deadline: Date): string => inZone(LAST_ZONE, () => formatDate(deadline));
 export const legalRef = (n: number): string => `LR-${String(n).padStart(3, '0')}`;
 
 /** Why a decision can't be made on this kind of request, or null. The rules of section 64. */
@@ -152,8 +161,6 @@ export const COPY_PARTS: [CopyPart, string][] = [
   ['problem', 'What changed'],
 ];
 const isPart = (v: string): v is CopyPart => COPY_PARTS.some(([k]) => k === v);
-/** What the review shows in the part's place while it is down. */
-export const COPY_NOTE = 'Removed after a copyright notice.';
 export const partName = (p: CopyPart): string => COPY_PARTS.find(([k]) => k === p)![1];
 /** The part as its writer reads it: “the title of your review”. */
 export const yourPart = (p: CopyPart): string => (p === 'title' ? 'the title of your review' : `the “${partName(p)}” part of your review`);

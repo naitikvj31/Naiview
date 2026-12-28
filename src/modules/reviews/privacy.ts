@@ -20,7 +20,7 @@ import { eraseDrafts } from './drafts';
 import { eraseReminders } from './reminders';
 import { isLive, LIVE, repliesFor } from './repo';
 import {
-  reviewAppeals, reviewDecisions, reviewEdits, reviewerBadges, reviewProofs, reviewQueue, reviewReports, reviews, reviewStatusHistory, vendorReplies, vendorReplyVersions,
+  copyrightParts, reviewAppeals, reviewDecisions, reviewEdits, reviewerBadges, reviewProofs, reviewQueue, reviewReports, reviews, reviewStatusHistory, vendorReplies, vendorReplyVersions,
 } from './tables';
 import { STATUS_LABEL } from './views';
 import { dropVotesOn } from './votes';
@@ -208,7 +208,7 @@ export const deleteHandlers: Record<string, (deps: Deps, p: Record<string, unkno
  * Run inside the erasing transaction.
  */
 export async function eraseAuthor(tx: Db, authorId: string, keepLive: boolean, now: Date): Promise<{ kept: number; deleted: number }> {
-  const rows = await tx.select({ id: reviews.id, status: reviews.status, listingId: reviews.listingId }).from(reviews).where(eq(reviews.authorId, authorId));
+  const rows = await tx.select({ id: reviews.id, publicId: reviews.publicId, status: reviews.status, listingId: reviews.listingId }).from(reviews).where(eq(reviews.authorId, authorId));
   const kept = keepLive ? rows.filter((r) => isLive(r.status)) : [];
   const notes = rows.filter((r) => r.status === 'removed');
   const gone = rows.filter((r) => !kept.includes(r) && !notes.includes(r));
@@ -220,6 +220,7 @@ export async function eraseAuthor(tx: Db, authorId: string, keepLive: boolean, n
   await eraseEdits(tx, authorId);
   await eraseReminders(tx, authorId);
   await eraseDrafts(tx, authorId);
+  await tx.delete(copyrightParts).where(eq(copyrightParts.authorId, authorId));
   await tx.delete(reviewerBadges).where(eq(reviewerBadges.userId, authorId));
   // Every proof file this person added, sent or not: the rows hold the only keys, and the files follow.
   const files = await tx.delete(reviewProofs).where(eq(reviewProofs.authorId, authorId)).returning({ storeKey: reviewProofs.storeKey });
@@ -228,5 +229,7 @@ export async function eraseAuthor(tx: Db, authorId: string, keepLive: boolean, n
   // Stats and every cached page that showed these reviews or this name.
   const touched = new Set([...kept, ...notes, ...gone.filter((r) => isLive(r.status))].map((r) => r.listingId));
   for (const listingId of touched) await emit(tx, 'review.erased', { listingId }, now);
+  // What the writer sent the legal desk about these reviews, kept or not.
+  if (rows.length) await emit(tx, 'review.writer_left', { publicIds: rows.map((r) => r.publicId) }, now);
   return { kept: kept.length, deleted: gone.length };
 }

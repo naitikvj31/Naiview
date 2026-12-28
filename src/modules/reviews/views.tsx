@@ -9,7 +9,7 @@ import {
 import {
   APPEAL_MAX, APPEAL_MIN, COMPANY_SIZE, describeFile, DISPLAY, DURATION, FREQUENCY, INDUSTRY, labelOf, NEED_ANSWERS, PARTS, REPORT_MAX, REPORT_MIN, REPORT_REASON_TEXT, type ReviewForm,
   RELATIONSHIP, ROLES, STAR_WORDS, STEPS, type StepError, starsDisagree, THUMB_ANSWERS, writingSuggestions, FEATURE_THUMBS_MAX,
-  proofOf, reportPriority, REQUEST, reviewRef, EDIT_REASON_OPTS, EDIT_WINDOW_DAYS, EDITS_ALLOWED, type EditForm, STARS_AFTER_REPLY_DAYS, BADGE_RULES,
+  proofOf, reportPriority, REQUEST, reviewRef, EDIT_REASON_OPTS, EDIT_WINDOW_DAYS, EDITS_ALLOWED, type EditForm, STARS_AFTER_REPLY_DAYS, BADGE_RULES, COPY_NOTE, partsDown, type ReviewPart,
 } from './domain';
 import type { EditRow, EditState } from './edits';
 import type { NeedRow } from '../catalog';
@@ -145,10 +145,31 @@ export interface FixRequest {
   wantsProof: boolean;
   /** Proof was accepted before: no need to ask again. */
   proven: boolean;
+  /** Parts a copyright notice keeps down, and where the writer can answer it. */
+  down: ReviewPart[];
+  counterPath: string;
 }
+
+/** A part the legal desk took down: the writer can't change it here, only answer the notice. */
+const PartDown = (props: { label: string; href: string }) => (
+  <div class="field">
+    <p class="label">{props.label}</p>
+    <p class="p">{COPY_NOTE}</p>
+    <p class="small">
+      You can’t change this part while it’s down. <a href={props.href}>See the notice</a>.
+    </p>
+  </div>
+);
 
 /** Patang Labs’ invite, Meghdoot’s invite. */
 const owns = (name: string) => (/s$/i.test(name) ? `${name}’` : `${name}’s`);
+
+const PART_ASK: Record<ReviewPart, string> = {
+  title: 'Title',
+  likes: 'What does it do well for you?',
+  dislikes: 'Where does it let you down?',
+  problem: 'What changed after you started using it?',
+};
 
 export function WritePage(props: {
   listing: ListingSummary;
@@ -171,6 +192,7 @@ export function WritePage(props: {
   const { listing: l, form: f, errors: e, fix } = props;
   const bad = new Set(e.map((x) => x.step));
   const action = fix?.action ?? `/products/${l.slug}/write`;
+  const down = (part: ReviewPart) => (fix?.down.includes(part) ? <PartDown label={PART_ASK[part]} href={fix.counterPath} /> : null);
   const ratingNum = Number(f.rating);
   const recNum = f.recommend === '' ? -1 : Number(f.recommend);
   return (
@@ -329,10 +351,10 @@ export function WritePage(props: {
               </Step>
 
               <Step n={4} title="In your words">
-                <TextField id="title" label="Title" hint="10 to 80 characters. Sum up your experience." value={f.title} error={errFor(e, 'title')} maxlength={120} />
-                <TextArea id="likes" label="What does it do well for you?" value={f.likes} error={errFor(e, 'likes')} minChars={40} maxlength={2200} placeholder="For example: The WhatsApp inbox saves our sales team about an hour a day." />
-                <TextArea id="dislikes" label="Where does it let you down?" value={f.dislikes} error={errFor(e, 'dislikes')} minChars={20} maxlength={2200} />
-                <TextArea id="problem" label="What changed after you started using it?" value={f.problem} error={errFor(e, 'problem')} maxlength={2200} optional />
+                {down('title') ?? <TextField id="title" label="Title" hint="10 to 80 characters. Sum up your experience." value={f.title} error={errFor(e, 'title')} maxlength={120} />}
+                {down('likes') ?? <TextArea id="likes" label="What does it do well for you?" value={f.likes} error={errFor(e, 'likes')} minChars={40} maxlength={2200} placeholder="For example: The WhatsApp inbox saves our sales team about an hour a day." />}
+                {down('dislikes') ?? <TextArea id="dislikes" label="Where does it let you down?" value={f.dislikes} error={errFor(e, 'dislikes')} minChars={20} maxlength={2200} />}
+                {down('problem') ?? <TextArea id="problem" label="What changed after you started using it?" value={f.problem} error={errFor(e, 'problem')} maxlength={2200} optional />}
               </Step>
 
               <Step n={5} title="Check and send">
@@ -976,6 +998,8 @@ export function EditReviewPage(props: {
   const sent = props.sent ? SENT_COPY[props.sent] : undefined;
   const personFirst = state.edits[0]?.personFirst === 'stars_after_reply' && props.sent !== 'published' && props.sent !== 'rejected';
   const reasons = EDIT_REASON_OPTS(l.companyName);
+  const isDown = partsDown(r);
+  const down = (part: ReviewPart) => (isDown.includes(part) ? <PartDown label={PART_ASK[part]} href={`/account/reviews/${r.publicId}/counter-notice`} /> : null);
   return (
     <div class="wrap wrap-form">
       <div class="stack stack-sm">
@@ -1027,8 +1051,8 @@ export function EditReviewPage(props: {
                   error={errFor(e, 'rating')}
                   class="seg-stars"
                 />
-                <TextArea id="likes" label="What does it do well for you?" value={f.likes} error={errFor(e, 'likes')} minChars={40} maxlength={2200} />
-                <TextArea id="dislikes" label="Where does it let you down?" value={f.dislikes} error={errFor(e, 'dislikes')} minChars={20} maxlength={2200} />
+                {down('likes') ?? <TextArea id="likes" label="What does it do well for you?" value={f.likes} error={errFor(e, 'likes')} minChars={40} maxlength={2200} />}
+                {down('dislikes') ?? <TextArea id="dislikes" label="Where does it let you down?" value={f.dislikes} error={errFor(e, 'dislikes')} minChars={20} maxlength={2200} />}
                 <SelectField id="reason" label="Why are you editing?" options={reasons} value={f.reason} error={errFor(e, 'reason')} />
                 <div data-show-if="f-reason=asked">
                   <RadioList

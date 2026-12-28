@@ -158,6 +158,7 @@ export function pageRoutes() {
           <li>If you name a nominee: their name and email, until you remove them or they say no. If they ask us to act, what they send as proof, until we answer. Nominees ask from <a href="/account/privacy/act-as-nominee">this page</a>.</li>
           <li>A review you save as a draft, to finish later. Only you see it. It goes 30 days after you last save it, or when you send the review; we remind you once after 3 days unless you turn that off.</li>
           <li>Questions you ask and answers you write on product pages, under the name you chose, and the reports you send about them. Everyone sees the posts; only our moderators see who reported one.</li>
+          <li>If a business claims your review is false, or a copyright notice takes part of it down: what you answer, and any file you add. Stored files are encrypted, and only our legal desk opens them.</li>
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
           <li>A shortened IP address and a device cookie. We use them to stop fake reviews and abuse, and to count a website visit only once.</li>
           <li>The kind of network a review comes from, as Cloudflare reports it (for example a data centre or Tor). We don’t keep it; only the check’s result stays with the review.</li>
@@ -193,7 +194,10 @@ export function pageRoutes() {
           <li>Sign-in codes: about an hour after they are used or expire. Password reset links and counts of wrong passwords: a day. Passkey requests: about an hour after they expire. A sign-in waiting for its second step: 10 minutes. A two-step setup you didn’t finish: a day.</li>
           <li>Proof files: until the moderator decides, and never more than 30 days.</li>
           <li>Notifications in your account: 6 months.</li>
-          <li>Legal requests, with the review numbers they name: 3 years after we answer.</li>
+          <li>Legal requests, with the review numbers they name: 3 years after the case ends.</li>
+          <li>What you send our legal desk about a claim or a copyright notice, and what the part we took down said: 3 years after the case ends, even if you delete the review or your account, because the case may still be challenged. We delete any file you add once we decide, or sooner if you delete the review or your account, and never keep it over a year.</li>
+          <li>The email of someone who sends a copyright notice: a year after the case ends. Their name and what they wrote: 3 years after it ends.</li>
+          <li>A note that part of your review is down after a copyright notice: until it goes back up or you delete your account, 3 years at most.</li>
           <li>Support cases: 2 years after they close.</li>
           <li>Files you attach to a support case: until the case closes, 90 days at most. We keep only the file, never its name.</li>
           <li>Support access to a business, and the pages support opened: 1 year.</li>

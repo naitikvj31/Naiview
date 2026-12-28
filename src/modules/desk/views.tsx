@@ -5,7 +5,7 @@ import { Alert, Bar, Button, Card, Chip, CsrfField, errFor, ErrorSummary, Icon, 
 import type { NeedRow } from '../catalog';
 import {
   DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, FIX_REASONS, FREQUENCY, type HeldEdit, type HeldReview, labelOf, PARTS, type QueueCounts,
-  type QueueItem, REJECT_REASONS, reviewRef, STARS_AFTER_REPLY_DAYS,
+  PART_DOWN, type QueueItem, REJECT_REASONS, reviewRef, STARS_AFTER_REPLY_DAYS,
 } from '../reviews';
 import { REASON_TEXT } from '../trust';
 
@@ -22,6 +22,7 @@ export function why(item: QueueItem): string {
   if (item.queue.kind === 'appeal') return 'Appeal against a decision';
   if (item.queue.kind === 'edit') return 'An edit to a live review';
   if (item.queue.question) return 'A moderator has a question';
+  if (item.review.reasonCodes.includes(PART_DOWN)) return 'Its writer’s earlier words are down for copyright';
   if (item.review.riskScore === null) return 'The automatic checks didn’t finish';
   return REASON_TEXT[item.review.reasonCodes[0] ?? ''] ?? 'Nothing unusual';
 }
@@ -215,6 +216,11 @@ export function DecidePage(props: {
       {q.question ? (
         <Alert tone="info" title={`${props.names.get(q.askedBy ?? '') ?? 'A moderator'} asks`}>
           <p>{q.question}</p>
+        </Alert>
+      ) : null}
+      {r.reasonCodes.includes(PART_DOWN) ? (
+        <Alert tone="warn" title="A copyright notice is in force">
+          Part of what this person wrote about {product} is down after a copyright notice. If this review may bring those words back, ask a senior to check with the legal desk before it goes live.
         </Alert>
       ) : null}
       {appeal ? (
@@ -448,6 +454,11 @@ export function EditDecidePage(props: {
       {e.personFirst === 'stars_after_reply' ? (
         <Alert tone="warn" title="Stars went up after a reply">
           {props.company} replied to this review within {STARS_AFTER_REPLY_DAYS} days, and the edit raises the stars. Check that nothing was offered for it.
+        </Alert>
+      ) : null}
+      {e.personFirst === 'part_down' ? (
+        <Alert tone="warn" title="A copyright notice is in force">
+          A part of this review is down, and stays down whatever this edit says. If the edit may bring its words back in another part, ask a senior to check with the legal desk.
         </Alert>
       ) : null}
       <form method="post" action={`${base}/edit-decide`} class="desk-grid decide" novalidate>

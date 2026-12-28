@@ -12,7 +12,7 @@ import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
 import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, type NeedRow, needsOf, searchListings } from '../catalog';
 import { requireViewer, setFlash, takeFlash, withViewer } from '../identity';
 import { REASON_TEXT } from '../trust';
-import { type EditForm, EMPTY_FORM, isOwnCompany, isPublicId, MEMBER_REASONS, PARTS, REPORT_REASON_TEXT, type ReviewForm, type StepError, validateReview } from './domain';
+import { type EditForm, EMPTY_FORM, isOwnCompany, isPublicId, keepDown, MEMBER_REASONS, PARTS, partsDown, REPORT_REASON_TEXT, type ReviewForm, type StepError, validateReview } from './domain';
 import { editState, sendEdit } from './edits';
 import { decisionFor, fileAppeal, reviewByDecision } from './moderation';
 import { draftOf, dropDraft, saveDraft } from './drafts';
@@ -271,7 +271,8 @@ export function reviewRoutes(feeds: ReviewFeeds) {
     const viewer = c.var.viewer!;
     const body = await c.req.parseBody();
     const [sum, needs] = await Promise.all([summary(c, l), needsOf(deps.db, l.primaryCategoryId)]);
-    const form = readForm(body, needs, sum.features);
+    const down = fix?.request.down ?? [];
+    const form = keepDown(readForm(body, needs, sum.features), down);
     const intent = str(body, 'intent', 12);
     const token = str(body, 't', 80);
     const invite = fix ? null : inviteIn(str(body, 'invite', 40));
@@ -314,7 +315,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
       setFlash(c, 'draft_saved');
       return c.redirect(back, 303);
     }
-    const checked = validateReview(form, { product: l.name, company: l.companyName }, needs.map((n) => n.id), sum.features);
+    const checked = validateReview(form, { product: l.name, company: l.companyName }, needs.map((n) => n.id), sum.features, down);
     // A review sent back for changes already exists, so only a new one gets the reminder, and the promise.
     const tooSoon = !fix && form.duration === 'lt1m';
     if (tooSoon) await rememberTooSoon(deps.db, viewer.id, l.id, deps.now());
@@ -369,6 +370,8 @@ export function reviewRoutes(feeds: ReviewFeeds) {
       due: d.replyBy,
       wantsProof: d.reason === 'no_proof' && review.verificationLevel < 3,
       proven: review.verificationLevel >= 3,
+      down: partsDown(review),
+      counterPath: `/account/reviews/${review.publicId}/counter-notice`,
     };
     return { listing, fix: { review, request } };
   }

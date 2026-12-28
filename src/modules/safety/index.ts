@@ -6,7 +6,7 @@ export { closeSecurityReport, securityReportByNumber, securityReportCounts, secu
 export { checkClose, SEC_REPORT, securityRef } from './security-domain';
 export { addStep, assessIncident, closeIncident, containIncident, type IncidentFile, type IncidentLine, incidentByNumber, incidentCounts, incidentList, openIncident, recordNotice, reopenIncident, setRoles } from './incidents';
 export { approveLegal, approveLift, askLift, decideLegal, dropLift, legalByNumber, legalCounts, type LegalFile, type LegalLine, legalList, type LegalQuarter, legalQuarter, type LegalRequest, legalWaiting, logLegal, sendBackLegal } from './legal';
-export { type AnswerLine, answerFile, askReviewers, claimMail, type NoticeView, noticeMail, putBack, recordCourt } from './legal-notices';
+export { type AnswerLine, answerFile, askReviewers, claimMail, legalExport, type NoticeView, noticeMail, putBack, recordCourt } from './legal-notices';
 export {
   canLift,
   canPutBack,
@@ -16,7 +16,6 @@ export {
   checkDecide,
   checkLift,
   checkLog,
-  COPY_NOTE,
   COPY_PARTS,
   type CopyPart,
   type LiftForm,
@@ -25,6 +24,7 @@ export {
   decisionsFor,
   isOfficial,
   kindName,
+  lastDay,
   LEGAL,
   LEGAL_KINDS,
   legalRef,

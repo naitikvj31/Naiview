@@ -37,6 +37,11 @@ export async function updateReview(db: Db, id: string, set: Partial<typeof revie
   await db.update(reviews).set(set).where(eq(reviews.id, id));
 }
 
+/** The review, held until the transaction ends, so its words can't change between reading and writing them. */
+export async function lockReview(tx: Db, id: string): Promise<ReviewRow | undefined> {
+  return (await tx.select().from(reviews).where(eq(reviews.id, id)).limit(1).for('update'))[0];
+}
+
 /** Updates the review only if it still has this status. Returns whether it did. */
 export async function updateIfStatus(db: Db, id: string, status: ReviewStatus, set: Partial<typeof reviews.$inferInsert>): Promise<boolean> {
   const rows = await db.update(reviews).set(set).where(and(eq(reviews.id, id), eq(reviews.status, status))).returning({ id: reviews.id });

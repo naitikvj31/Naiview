@@ -4,11 +4,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus, runHousekeeping } from '../../src/app';
 import { listings } from '../../src/modules/catalog/tables';
 import { notifications, users } from '../../src/modules/identity/tables';
+import { lastDay } from '../../src/modules/safety';
 import { copyrightNotices, legalAnswers, legalRequests } from '../../src/modules/safety/tables';
 import { reviews } from '../../src/modules/reviews/tables';
 import { auditLog } from '../../src/platform/db/tables';
 import { verifyAuditChain } from '../../src/platform/store';
-import { emailDate } from '../../src/views/email/send';
 import { deskBrowser } from '../desk';
 import { Browser, DESK, makeEnv, type TestEnv } from '../helpers';
 
@@ -107,17 +107,17 @@ describe('answering a business’s claim (L02)', () => {
     expect(done(await vikram.post(`/legal-requests/${n}/ask`, { claim: CLAIM }))).toBe('gone');
     await drain();
 
-    const due = emailDate(new Date(env.deps.now().getTime() + 7 * DAY));
+    const due = lastDay(new Date(env.deps.now().getTime() + 7 * DAY));
     const mail = env.mailer.lastTo(WRITER, 'L02')!;
     expect(mail.subject).toBe(`A company says your ${products[0]} review is false`);
     expect(mail.text).toContain(CLAIM);
     expect(mail.text).toContain(`Send your side by ${due}.`);
-    expect(mail.text).toContain(`http://localhost/account/reviews/${ids[0]}/claim`);
+    expect(mail.text).toContain(`http://localhost/account/reviews/${ids[0]}/claim?case=LR-00${n}`);
     expect(mail.text).toContain('The company never sees it or your contact details.');
-    expect(env.mailer.lastTo(OTHER, 'L02')!.text).toContain(`http://localhost/account/reviews/${ids[1]}/claim`);
+    expect(env.mailer.lastTo(OTHER, 'L02')!.text).toContain(`http://localhost/account/reviews/${ids[1]}/claim?case=LR-00${n}`);
     expect(env.mailer.sent.filter((m) => m.kind === 'L02')).toHaveLength(2);
-    const [note] = await env.deps.db.select().from(notifications).where(and(eq(notifications.userId, await idOf(WRITER)), eq(notifications.href, `/account/reviews/${ids[0]}/claim`)));
-    expect(note).toMatchObject({ text: `A company says your ${products[0]} review is false. Send your side by ${due}.`, href: `/account/reviews/${ids[0]}/claim` });
+    const [note] = await env.deps.db.select().from(notifications).where(and(eq(notifications.userId, await idOf(WRITER)), eq(notifications.href, `/account/reviews/${ids[0]}/claim?case=LR-00${n}`)));
+    expect(note).toMatchObject({ text: `A company says your ${products[0]} review is false. Send your side by ${due}.`, href: `/account/reviews/${ids[0]}/claim?case=LR-00${n}` });
 
     const after = await (await vikram.get(`/legal-requests/${n}`)).text();
     expect(after).not.toContain('Ask the reviewer</button>');
@@ -154,7 +154,7 @@ describe('answering a business’s claim (L02)', () => {
     expect((await writer.post(`/account/reviews/${ids[0]}/claim`, { answer: ANSWER }, { csrf: 'wrong' })).status).toBe(403);
 
     const sent = await writer.postForm(`/account/reviews/${ids[0]}/claim`, { answer: ANSWER }, pdf(), 'evidence');
-    expect(sent.headers.get('location')).toBe(`/account/reviews/${ids[0]}/claim`);
+    expect(sent.headers.get('location')).toBe(`/account/reviews/${ids[0]}/claim?case=LR-001`);
     expect(await (await writer.get(`/account/reviews/${ids[0]}/claim`)).text()).toContain('We’ve got your answer');
     const [a] = await env.deps.db.select().from(legalAnswers).where(eq(legalAnswers.reviewId, ids[0]!));
     expect(a).toMatchObject({ body: ANSWER, fileType: 'application/pdf' });
@@ -268,7 +268,7 @@ describe('a copyright notice (L03) and a counter-notice (L04)', () => {
     const mail = env.mailer.lastTo(WRITER, 'L03')!;
     expect(mail.subject).toBe(`We removed part of your ${products[2]} review after a copyright notice`);
     expect(mail.text).toContain(`Brightdesk Labs says the “Does well” part of your review of ${products[2]} copies their material`);
-    expect(mail.text).toContain(`http://localhost/account/reviews/${ids[2]}/counter-notice`);
+    expect(mail.text).toContain(`http://localhost/account/reviews/${ids[2]}/counter-notice?case=LR-00${n}`);
     expect(mail.text).not.toContain(CLAIMANT);
     const notes = await env.deps.db.select().from(notifications).where(eq(notifications.key, `legal-copy:${(await requestOf(n)).id}`));
     expect(notes[0]?.text).toBe(`We removed the “Does well” part of your review of ${products[2]} after a copyright notice.`);
@@ -296,10 +296,10 @@ describe('a copyright notice (L03) and a counter-notice (L04)', () => {
     expect(await unconfirmed.text()).toContain('Confirm that the material is yours, or that you may use it.');
     expect(await (await writer.post(`/account/reviews/${ids[2]}/counter-notice`, { counter: 'Mine.', confirm: 'yes' })).text()).toContain('Write at least 20 characters.');
     const sent = await writer.post(`/account/reviews/${ids[2]}/counter-notice`, { counter: COUNTER, confirm: 'yes' });
-    expect(sent.headers.get('location')).toBe(`/account/reviews/${ids[2]}/counter-notice`);
+    expect(sent.headers.get('location')).toBe(`/account/reviews/${ids[2]}/counter-notice?case=LR-00${n}`);
     await drain();
 
-    const due = emailDate(new Date(env.deps.now().getTime() + 14 * DAY));
+    const due = lastDay(new Date(env.deps.now().getTime() + 14 * DAY));
     const mail = env.mailer.lastTo(CLAIMANT, 'L04')!;
     expect(mail.subject).toBe(`The reviewer answered your copyright notice LR-00${n}`);
     expect(mail.text).toContain('Hi Brightdesk Labs, the reviewer says the material you reported on');
@@ -315,7 +315,7 @@ describe('a copyright notice (L03) and a counter-notice (L04)', () => {
     expect((await requestOf(n)).endedAt).toBeNull();
     const list = await (await vikram.get('/legal-requests')).text();
     expect(list).toContain(`LR-00${n}: Copyright notice`);
-    expect(list).toContain('Court case: 14 days left');
+    expect(list).toMatch(/Court case: 1[45] days left/);
     const desk = await (await vikram.get(`/legal-requests/${n}`)).text();
     expect(desk).toContain(COUNTER);
     expect(desk).toContain('Record a court case');
@@ -328,7 +328,7 @@ describe('a copyright notice (L03) and a counter-notice (L04)', () => {
     expect((await reviewOf(ids[2]!)).likesText).toBe('Removed after a copyright notice.');
     expect((await mod.post(`/legal-requests/${n}/put-back`, {})).status).toBe(403);
 
-    env.clock.advance(14 * DAY + 3_600_000);
+    env.clock.advance(15 * DAY);
     lead = await deskBrowser(env, 'farah', 'Farah Khan', 'trust_lead');
     expect(await (await lead.get('/legal-requests')).text()).toContain('Can be put back');
     expect(await (await lead.get(`/legal-requests/${n}`)).text()).toContain('Put it back</button>');

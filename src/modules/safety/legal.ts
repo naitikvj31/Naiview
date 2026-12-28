@@ -6,7 +6,7 @@ import type { Db } from '../../platform/db/client';
 import { audit, emit } from '../../platform/store';
 import { namesOf } from '../staff';
 import { canLift, type CopyPart, type DecideValues, DECISIONS, decisionName, dueOf, type LegalDecision, type LegalKind, LEGAL_KINDS, legalRef, type LogValues, needsSecond, reportQuarter } from './legal-domain';
-import { type AnswerLine, answersOf, dropAnswerFiles, type NoticeView, noticeView } from './legal-notices';
+import { type AnswerLine, answersOf, dropAnswerFiles, lockParts, type NoticeView, noticeView, otherDown } from './legal-notices';
 import { copyrightNotices, legalRequests } from './tables';
 
 type Row = typeof legalRequests.$inferSelect;
@@ -100,14 +100,15 @@ export async function decideLegal(deps: Deps, staffId: string, n: number, v: Dec
 
 /**
  * Carries out an approved decision on the reviews named, inside the approval's transaction. `part` is set for a
- * copyright notice: only that part comes down, and what it said comes back to be kept encrypted.
+ * copyright notice: only that part comes down, and what it said comes back to be kept encrypted. `down` says an
+ * earlier notice already took it down.
  */
 export type LegalAct = (
   tx: Db,
   x: { decision: LegalDecision; reviewIds: string[]; part: CopyPart | null; tell: boolean; ref: string; sender: string; receivedAt: Date; now: Date },
-) => Promise<{ changed: number; original?: string | null }>;
+) => Promise<{ changed: number; original?: string; down?: boolean }>;
 
-export type ApproveResult = { kind: 'ok'; decision: LegalDecision; removed: number; part: CopyPart | null } | { kind: 'gone' } | { kind: 'same-person' };
+export type ApproveResult = { kind: 'ok'; decision: LegalDecision; removed: number; part: CopyPart | null; shared: boolean } | { kind: 'gone' } | { kind: 'same-person' };
 
 /** The second person. Whoever decided can't approve their own decision; the database refuses it too. */
 export async function approveLegal(deps: Deps, staffId: string, n: number, act: LegalAct): Promise<ApproveResult> {
@@ -118,15 +119,19 @@ export async function approveLegal(deps: Deps, staffId: string, n: number, act: 
     if (row.decidedBy === staffId) return { kind: 'same-person' };
     const [notice] = row.kind === 'copyright' ? await tx.select().from(copyrightNotices).where(eq(copyrightNotices.requestId, row.id)).limit(1) : [];
     const part = row.decision === 'remove' ? (notice?.part ?? null) : null;
+    if (notice) await lockParts(tx, notice.reviewId);
     const done = await act(tx, { decision: row.decision, reviewIds: row.reviewIds, part, tell: row.tell, ref: legalRef(n), sender: row.sender, receivedAt: row.receivedAt, now });
-    if (part && done.original) {
-      await tx.update(copyrightNotices).set({ originalEnc: await deps.keys.encrypt(done.original), removedAt: now }).where(eq(copyrightNotices.requestId, row.id));
+    // Down already for another notice: this one now holds it down too, with its own copy of what the part said.
+    const first = notice && done.down ? await otherDown(tx, notice) : undefined;
+    const originalEnc = part && done.original ? await deps.keys.encrypt(done.original) : (first?.originalEnc ?? null);
+    if (originalEnc) {
+      await tx.update(copyrightNotices).set({ originalEnc, removedAt: now }).where(eq(copyrightNotices.requestId, row.id));
       if (row.tell) await emit(tx, 'legal.part_removed', { id: row.id }, now);
     }
     await tx.update(legalRequests).set({ status: 'answered', approvedBy: staffId, answeredAt: now, endedAt: now, removed: done.changed }).where(eq(legalRequests.id, row.id));
     await dropAnswerFiles(tx, row.id, now);
     await log(tx, staffId, n, 'approved', now, { decision: row.decision, removed: done.changed, ...(part ? { part } : {}) });
-    return { kind: 'ok', decision: row.decision, removed: done.changed, part };
+    return { kind: 'ok', decision: row.decision, removed: done.changed, part, shared: !!first };
   });
 }
 
