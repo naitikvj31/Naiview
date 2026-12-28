@@ -946,6 +946,12 @@ Sources of truth:
   - The note is personal data: encrypted, in the buyer's copy, and wiped with their details (`leads_note_ck`). Migration 0092.
   - Open: a product page with a logo goes about 2 to 4 KB over the 210 KB budget. Not built: demos, passing on after 15 minutes, working hours, daily caps, editing a rule.
 
+- **Buyer pages in Hindi**
+  - Home, categories, best-for, product, alternatives, pricing, compare, search and error pages also open under `/hi`, behind `HINDI` (off in production: `/hi` is 404 and nothing mentions it). Reviews and company text stay as written, marked with their language.
+  - The address alone picks the language, so the edge never mixes the two. Each has its own canonical, hreflang both ways, sitemap files and the same cache tags. Search understands Hindi and Hinglish words for categories, in English too.
+  - Words live in `src/platform/words-hi.ts`; one missing from `t()` fails the type check. `docs/HINDI-PAGES.md` is the sheet for a Hindi reader to check.
+  - Open before `HINDI=on`: that check, and the Hindi product page, 228.8 KB against the 210 KB budget.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

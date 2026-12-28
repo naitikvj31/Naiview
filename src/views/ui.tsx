@@ -1,6 +1,8 @@
 /** Design-system components (section 19). Markup only: every style lives in /assets/app.css. */
 import type { Child } from 'hono/jsx';
 import { raw } from 'hono/html';
+import { langAttr, to } from '../platform/lang';
+import { t, tn, tx } from '../platform/words';
 
 const ICONS = {
   search: '<circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path>',
@@ -78,7 +80,7 @@ function LogoMark(props: { size?: number }) {
 export function Logo(props: { sub?: string }) {
   return (
     // The spoken name starts with the words on screen, so voice control finds the link by what it shows.
-    <a href="/" class="logo" aria-label={props.sub ? `NaiView ${props.sub}, home` : 'NaiView home'}>
+    <a href={to('/')} class="logo" aria-label={props.sub ? `NaiView ${props.sub}, home` : t('NaiView home')}>
       <LogoMark />
       <span class="wordmark">
         Nai<span>View</span>
@@ -92,7 +94,7 @@ const STAR_PATH = 'M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.3l-5.8 3 1.1-6.4-
 
 export function Stars(props: { rating: number; size?: number }) {
   const s = props.size ?? 16;
-  const label = `${props.rating.toFixed(1).replace(/\.0$/, '')} out of 5 stars`;
+  const label = t('{n} out of 5 stars', { n: props.rating.toFixed(1).replace(/\.0$/, '') });
   return (
     <span class="stars" role="img" aria-label={label}>
       {[0, 1, 2, 3, 4].map((i) => (
@@ -109,7 +111,7 @@ export function RatingLine(props: { avg: number | null; count: number; size?: nu
   if (props.avg === null || props.count < 3) {
     return (
       <span class="rating-line">
-        <span class="muted">{props.count === 0 ? 'No reviews yet' : `${props.count} ${props.count === 1 ? 'review' : 'reviews'} · not enough for a rating yet`}</span>
+        <span class="muted">{props.count === 0 ? t('No reviews yet') : tn(props.count, '{n} review · not enough for a rating yet', '{n} reviews · not enough for a rating yet')}</span>
       </span>
     );
   }
@@ -117,7 +119,7 @@ export function RatingLine(props: { avg: number | null; count: number; size?: nu
     <span class="rating-line">
       <Stars rating={props.avg} size={props.size ?? 16} />
       <strong>{props.avg.toFixed(1)}</strong>
-      <span class="muted">({num(props.count)} {props.count === 1 ? 'review' : 'reviews'})</span>
+      <span class="muted">{tn(props.count, '({n} review)', '({n} reviews)')}</span>
     </span>
   );
 }
@@ -145,7 +147,7 @@ export function LinkButton(props: {
   rel?: string; label?: string; class?: string; children: Child;
 }) {
   return (
-    <a href={props.href} class={btnClass(props.kind, props.size, props.block, props.class)} rel={props.rel} aria-label={props.label}>
+    <a href={to(props.href)} class={btnClass(props.kind, props.size, props.block, props.class)} rel={props.rel} aria-label={props.label}>
       {props.icon ? <Icon name={props.icon} size={17} /> : null}
       {props.children}
       {props.iconRight ? <Icon name={props.iconRight} size={17} /> : null}
@@ -198,7 +200,7 @@ const TILE_SIDE = { sm: 40, md: 54, lg: 74 } as const;
 export function LogoTile(props: { name: string; color?: string; size?: 'sm' | 'md' | 'lg'; logo?: string | null }) {
   const size = props.size ?? 'md';
   if (props.logo) {
-    return <img class={`tile tile-${size}`} src={`/logos/${props.logo}`} width={TILE_SIDE[size]} height={TILE_SIDE[size]} alt={`${props.name} logo`} loading={size === 'lg' ? undefined : 'lazy'} />;
+    return <img class={`tile tile-${size}`} src={`/logos/${props.logo}`} width={TILE_SIDE[size]} height={TILE_SIDE[size]} alt={t('{name} logo', { name: props.name })} loading={size === 'lg' ? undefined : 'lazy'} />;
   }
   const words = props.name.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean);
   const ini = ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? words[0]?.[1] ?? '')).toUpperCase();
@@ -212,11 +214,11 @@ export function LogoTile(props: { name: string; color?: string; size?: 'sm' | 'm
 
 export function Crumbs(props: { items: { name: string; href?: string }[] }) {
   return (
-    <nav class="crumbs" aria-label="Breadcrumb">
+    <nav class="crumbs" aria-label={t('Breadcrumb')}>
       <ol>
         {props.items.map((it, i) => (
           <li>
-            {it.href && i < props.items.length - 1 ? <a href={it.href}>{it.name}</a> : <span aria-current={i === props.items.length - 1 ? 'page' : undefined}>{it.name}</span>}
+            {it.href && i < props.items.length - 1 ? <a href={to(it.href)}>{it.name}</a> : <span aria-current={i === props.items.length - 1 ? 'page' : undefined}>{it.name}</span>}
           </li>
         ))}
       </ol>
@@ -282,14 +284,24 @@ function Strip(props: { yes: number; total: number }) {
   return <span class={`strip n${Math.min(total, 20)} y${filled}`} aria-hidden="true"></span>;
 }
 
+/** Words a person or a business wrote, or a name we have only in English: marked with their language when it isn't the page's. */
+export function Own(props: { text: string }) {
+  const lang = langAttr(props.text);
+  return lang ? <span lang={lang}>{props.text}</span> : <>{props.text}</>;
+}
+
 /** "Works for 12 of 13", with the boxes. */
 export function WorksFor(props: { name?: string; yes: number; total: number }) {
   return (
     <span class="works">
       <span class="works-line">
-        {props.name ? <span class="strong">{props.name}</span> : null}
+        {props.name ? (
+          <span class="strong" lang={langAttr(props.name)}>
+            {props.name}
+          </span>
+        ) : null}
         <span>
-          Works for <strong>{num(props.yes)}</strong> of {num(props.total)}
+          {tx('Works for {yes} of {total}', { yes: <strong>{num(props.yes)}</strong>, total: num(props.total) })}
         </span>
       </span>
       <Strip yes={props.yes} total={props.total} />
@@ -469,7 +481,7 @@ export function SelectField(props: {
         aria-invalid={props.error ? 'true' : undefined}
         aria-describedby={describedBy(props.id, props.hint, props.error)}
       >
-        <option value="">{props.placeholder ?? 'Choose…'}</option>
+        <option value="">{props.placeholder ?? t('Choose…')}</option>
         {props.options.map(([v, t]) => (
           <option value={v} selected={props.value === v}>
             {t}

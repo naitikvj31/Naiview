@@ -75,7 +75,7 @@ export const canonicalPaths = createMiddleware<AppEnv>(async (c, next) => {
     const url = new URL(c.req.url);
     let path = url.pathname.replace(/\/{2,}/g, '/');
     if (path.length > 1 && path.endsWith('/')) path = path.replace(/\/+$/, '') || '/';
-    if (/^\/(products|categories|compare)\//.test(path.toLowerCase()) && path !== path.toLowerCase()) path = path.toLowerCase();
+    if (/^\/(hi\/)?(products|categories|compare)\//.test(path.toLowerCase()) && path !== path.toLowerCase()) path = path.toLowerCase();
     if (path !== url.pathname) return c.redirect(path + url.search, 301);
   }
   await next();

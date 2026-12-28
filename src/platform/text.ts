@@ -1,4 +1,5 @@
 /** Text and address rules shared by every module. Dates follow the request's zone (see zone.ts). */
+import { currentLang, type Lang } from './lang';
 import { currentZone, inZone } from './zone';
 
 const EMAIL_IN_TEXT = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/i;
@@ -170,8 +171,9 @@ export function safeNextPath(input: string | undefined | null, fallback = '/'): 
 }
 
 // Building a formatter costs far more than using one, and a list page formats hundreds of values, so each is built once.
-const WHOLE = new Intl.NumberFormat('en-US');
-const CENTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const CENTS_STYLE = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+const WHOLE: Record<Lang, Intl.NumberFormat> = { en: new Intl.NumberFormat('en-US'), hi: new Intl.NumberFormat('hi-IN') };
+const CENTS: Record<Lang, Intl.NumberFormat> = { en: new Intl.NumberFormat('en-US', CENTS_STYLE), hi: new Intl.NumberFormat('hi-IN', CENTS_STYLE) };
 const DATE_STYLES = {
   day: { day: 'numeric', month: 'short', year: 'numeric' },
   month: { month: 'short', year: 'numeric' },
@@ -181,24 +183,25 @@ const DATE_STYLES = {
 const DATES = new Map<string, Intl.DateTimeFormat>();
 function dates(style: keyof typeof DATE_STYLES): Intl.DateTimeFormat {
   const zone = currentZone();
-  const key = `${style} ${zone}`;
+  const lang = currentLang();
+  const key = `${style} ${zone} ${lang}`;
   let f = DATES.get(key);
   if (!f) {
-    f = new Intl.DateTimeFormat('en-GB', { ...DATE_STYLES[style], timeZone: zone });
+    f = new Intl.DateTimeFormat(lang === 'hi' ? 'hi-IN' : 'en-GB', { ...DATE_STYLES[style], ...(lang === 'hi' ? { month: 'long' } : {}), timeZone: zone });
     DATES.set(key, f);
   }
   return f;
 }
 
-/** 1200 as "1,200". */
-export const num = (n: number): string => WHOLE.format(n);
+/** 1200 as "1,200". A lakh is "100,000" in English and "1,00,000" in Hindi. */
+export const num = (n: number): string => WHOLE[currentLang()].format(n);
 
 export function formatUsd(cents: number): string {
   const dollars = cents / 100;
-  return `$${Number.isInteger(dollars) ? num(dollars) : CENTS.format(dollars)}`;
+  return `$${Number.isInteger(dollars) ? num(dollars) : CENTS[currentLang()].format(dollars)}`;
 }
 
-/** "21 Dec 2026", in the reader's zone on signed-in pages, else UTC. */
+/** "21 Dec 2026", in the reader's zone on signed-in pages, else UTC. Hindi pages spell the month out: "21 दिसंबर 2026". */
 export const formatDate = (d: Date): string => dates('day').format(d);
 
 /** The day in UTC, for words that are kept and shown to everyone: never the zone of whoever wrote them. */

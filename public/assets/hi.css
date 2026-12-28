@@ -1,0 +1,20 @@
+/* Loaded only on Hindi pages, after app.css. The fonts are the reader's own: nothing is downloaded. */
+body {
+  font-family: 'Inter', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Nirmala UI', 'Devanagari Sangam MN', 'Mangal', ui-sans-serif, system-ui, sans-serif;
+}
+/* Letters joined by a headline must not be pulled together or apart. */
+.h1, .h1-hero, .phero-name h1, .plan-price, .ratings-big .num, .cmp .grp th { letter-spacing: normal; }
+/* Vowel signs sit above and below the line, so lines need more room than in English. */
+.h1, .phero-name h1 { line-height: 44px; }
+.h1-hero { font-size: 42px; line-height: 60px; }
+.h2, .h3, .h2-lg, .winner-name, .sell-title { line-height: 1.55; }
+.sub, .lead, .p, .prose, .hint, .alert, .review dd { line-height: 1.7; }
+.small, .chip, .ftr-brand p { line-height: 1.6; }
+.btn { line-height: 1.4; }
+.chip { white-space: normal; }
+@media (max-width: 760px) {
+  .h1, .phero-name h1 { line-height: 38px; }
+  .h1-hero { font-size: 30px; line-height: 46px; }
+  /* Hindi button labels run longer: they wrap instead of pushing the page wider than the phone. */
+  .btn { white-space: normal; flex: 0 1 auto; text-align: center; }
+}
