@@ -73,6 +73,8 @@ export interface Owner {
   by: string;
   /** The sender's time zone, for reminder times and the dates in invite emails. */
   zone: string;
+  /** Sent by an automation, not by a person pressing Send: `linkId` is fixed, so trying again can't send a second one. */
+  auto?: { automationId: string; linkId: string };
 }
 
 /** Links that ran out still say "open"; close them so the person can be invited again. */
@@ -119,7 +121,7 @@ async function insertLinks(deps: Deps, o: Owner, people: (Customer & { hash: str
       const code = await freshCode(deps);
       return {
         row: {
-          id: uuidv7(now.getTime()),
+          id: o.auto?.linkId ?? uuidv7(now.getTime()),
           listingId: o.listing.id,
           vendorId: o.vendorId,
           batchId,
@@ -145,22 +147,24 @@ async function insertLinks(deps: Deps, o: Owner, people: (Customer & { hash: str
       await tx.insert(inviteSends).values(part.map((r) => ({ emailHash: r.row.emailHash, at: now })));
     }
     for (const r of rows) await emit(tx, 'invite.send', { linkId: r.row.id, code: r.sealed, kind: 'E01' }, now);
-    await audit(tx, { actorId: o.by, actorKind: 'user', action: 'invites.sent', target: `listing:${o.listing.id}`, detail: { count: rows.length, batchId } }, now);
+    const actor = o.auto ? ({ actorId: null, actorKind: 'system' } as const) : ({ actorId: o.by, actorKind: 'user' } as const);
+    await audit(tx, { ...actor, action: 'invites.sent', target: `listing:${o.listing.id}`, detail: { count: rows.length, batchId, ...(o.auto ? { automationId: o.auto.automationId } : {}) } }, now);
     await noteUsage(tx, { vendorId: o.vendorId, listingId: o.listing.id }, now);
   });
   return rows.map((r) => r.row.id);
 }
 
-export type InviteResult = { kind: 'sent' } | { kind: 'refused'; message: string };
+export type InviteResult = { kind: 'sent' } | { kind: 'refused'; message: string; /** The plan's invites are used: the day more come. */ next?: Date };
 
 /** One customer, from the form. */
 export async function inviteOne(deps: Deps, o: Owner, person: Customer, days: number): Promise<InviteResult> {
   const now = deps.now();
+  if (o.auto && (await linkOfListing(deps.db, o.listing.id, o.auto.linkId))) return { kind: 'sent' };
   const stop = await inviteStop(deps.db, o.vendorId, now);
   if (stop) return { kind: 'refused', message: MSG[stop.kind](formatDate(stop.until)) };
   const hash = await emailKey(deps, person.email);
   const use = await monthUse(deps.db, o.vendorId, now);
-  if (use.left < 1) return { kind: 'refused', message: MSG.none(formatDate(use.next)) };
+  if (use.left < 1) return { kind: 'refused', message: MSG.none(formatDate(use.next)), next: use.next };
   const { stopped, full } = await blocked(deps.db, [hash], now);
   if (stopped.has(hash)) return { kind: 'refused', message: MSG.stopped };
   if (full.has(hash)) return { kind: 'refused', message: MSG.tooMany };

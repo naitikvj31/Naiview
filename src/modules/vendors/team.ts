@@ -77,13 +77,18 @@ export async function teamView(deps: Pick<Deps, 'db' | 'keys' | 'now'>, t: Team)
   };
 }
 
-/** Active people on a business, by name and role only: what NaiView support may see with permission (Y05). */
-export async function teamPeople(deps: Pick<Deps, 'db' | 'keys'>, vendorId: string): Promise<{ name: string; role: VendorRole }[]> {
+/** Active people on a business, to choose who an automation emails. */
+export async function teamMembers(deps: Pick<Deps, 'db' | 'keys'>, vendorId: string): Promise<{ id: string; name: string; role: VendorRole }[]> {
   const rows = await deps.db.select().from(vendorMembers).where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.status, 'active')));
   const people = await teammates(deps, rows.map((r) => r.userId));
   return rows
-    .map((r) => ({ name: people.get(r.userId)?.name ?? 'Name not given', role: r.role as VendorRole }))
+    .map((r) => ({ id: r.userId, name: people.get(r.userId)?.name ?? 'Name not given', role: r.role as VendorRole }))
     .sort((a, b) => ORDER[a.role] - ORDER[b.role] || a.name.localeCompare(b.name));
+}
+
+/** Active people on a business, by name and role only: what NaiView support may see with permission (Y05). */
+export async function teamPeople(deps: Pick<Deps, 'db' | 'keys'>, vendorId: string): Promise<{ name: string; role: VendorRole }[]> {
+  return (await teamMembers(deps, vendorId)).map(({ name, role }) => ({ name, role }));
 }
 
 /** A business's active owners: who may let support in, and who hears about it. */

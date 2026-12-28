@@ -426,6 +426,15 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
             </div>
           </Card>
           <Card>
+            <h2 class="h2">Automations</h2>
+            <p class="p">Ask for reviews after a delivery, tell the team what needs a reply, or call your own system.</p>
+            <div>
+              <LinkButton href={`/business/listings/${l.slug}/automations`} kind="secondary" icon="clock">
+                See automations
+              </LinkButton>
+            </div>
+          </Card>
+          <Card>
             <h2 class="h2">Promises, badges and widget</h2>
             <p class="p">Say what {l.name} does best. When reviewers agree, your page says so. Show your rating, reviews and awards on your own website.</p>
             <div class="row">

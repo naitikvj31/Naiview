@@ -20,6 +20,7 @@ const KEEPS: [string, string, string, string][] = [
   ['Privacy requests you send us', 'To answer them', 'One year after our answer', 'Our privacy team'],
   ['Review drafts you saved', 'To let you finish a review later', '30 days after you last save it', 'Only you'],
   ['Questions you ask and answers you write', 'To help buyers decide', 'Until a moderator removes them or you delete your account. Kept under “Former member” if you keep your reviews', 'Everyone, under the name you chose'],
+  ['An order a business told us was delivered: your first name, email and order number', 'To ask you for a review once, when the business set that up', 'Name and email: until you’re asked or won’t be, 60 days at most. The rest: 90 days', 'The business that sent it'],
   ['Review invites a business sent you', 'To send the invite and tell if a review came from it', '30 days after the invite ends', 'The business that invited you: whether you opened it and reviewed'],
 ];
 

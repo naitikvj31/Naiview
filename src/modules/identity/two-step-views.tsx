@@ -70,7 +70,7 @@ export function TwoStepPage(props: { view: TwoStepView; flash?: string; needed?:
         <Alert tone="warn" title="Your business needs it">
           {props.needed === 'company'
             ? 'Your business team asks everyone for two-step sign-in. Turn it on here to open the business pages again.'
-            : 'Team changes, security settings and removal requests need two-step sign-in. Turn it on here, then try again.'}
+            : 'Team changes, security settings, webhooks and removal requests need two-step sign-in. Turn it on here, then try again.'}
         </Alert>
       ) : null}
       {v.setup ? (
