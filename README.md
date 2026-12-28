@@ -38,6 +38,7 @@ Sign in with any email: the one-time code prints in the terminal. Every company,
 ```
 src/
   app.tsx            composition: middleware, routes, event handlers, cron jobs
+  crons.ts           runs the Worker's cron jobs on the Node server
   server.ts          Node entry (development, tests)
   worker.ts          Cloudflare Workers entry
   platform/          config, crypto, database, HTTP security, rate limits, outbox, audit log
