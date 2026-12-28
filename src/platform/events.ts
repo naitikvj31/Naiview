@@ -6,13 +6,13 @@
  */
 import { and, asc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from './db/client';
-import type { Deps } from './deps';
-import { outbox } from './db/tables';
+import { type Deps, MailUnsure } from './deps';
+import { ATTEMPTS_LIMIT, MAX_ATTEMPTS, outbox } from './db/tables';
+import { safeError } from './safe-error';
 import { inZone } from './zone';
 
 export type Handler = (deps: Deps, payload: Record<string, unknown>) => Promise<void>;
 
-const MAX_ATTEMPTS = 8;
 const CLAIM_MS = 60_000;
 /** Delivered events are kept a week for debugging. Events that failed MAX_ATTEMPTS times stay until a person acts. */
 const SENT_KEEP_MS = 7 * 86_400_000;
@@ -24,6 +24,23 @@ export async function sweepSentEvents(db: Db, now: Date): Promise<number> {
     .where(lt(outbox.sentAt, new Date(now.getTime() - SENT_KEEP_MS)))
     .returning({ one: sql<number>`1` });
   return gone.length;
+}
+
+/** Counts the emails a handler sends, or may have sent, so the desk can say whether a retry would repeat any. */
+function countingMail(deps: Deps): { deps: Deps; sent: () => number } {
+  let n = 0;
+  const mailer: Deps['mailer'] = {
+    async send(m) {
+      try {
+        await deps.mailer.send(m);
+        n++;
+      } catch (err) {
+        if (err instanceof MailUnsure) n++;
+        throw err;
+      }
+    },
+  };
+  return { deps: { ...deps, mailer }, sent: () => n };
 }
 
 export class EventBus {
@@ -41,7 +58,7 @@ export class EventBus {
     const waiting = db
       .select({ id: outbox.id })
       .from(outbox)
-      .where(and(isNull(outbox.sentAt), lt(outbox.attempts, MAX_ATTEMPTS), or(isNull(outbox.claimedUntil), lt(outbox.claimedUntil, now))))
+      .where(and(isNull(outbox.sentAt), sql`${outbox.attempts} < ${ATTEMPTS_LIMIT}`, or(isNull(outbox.claimedUntil), lt(outbox.claimedUntil, now))))
       .orderBy(asc(outbox.createdAt))
       .limit(limit)
       .for('update', { skipLocked: true });
@@ -56,16 +73,23 @@ export class EventBus {
     for (const ev of claimed) {
       const handlers = this.handlers.get(ev.topic) ?? [];
       let at = ev.handled;
+      let mail = countingMail(deps);
       try {
         // An event is handled in whichever request comes next, so that reader's zone must not reach its emails.
-        for (; at < handlers.length; at++) await inZone('UTC', () => handlers[at]!(deps, ev.payload));
+        for (; at < handlers.length; at++) {
+          mail = countingMail(deps);
+          const { deps: counted } = mail;
+          await inZone('UTC', () => handlers[at]!(counted, ev.payload));
+        }
         await db.update(outbox).set({ sentAt: deps.now(), claimedUntil: null }).where(eq(outbox.id, ev.id));
         done++;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = safeError(err);
+        // Stopped at the same handler as last time: what it sent then counts too.
+        const mailSent = Math.max(mail.sent(), at === ev.handled ? (ev.mailSent ?? 0) : 0);
         await db
           .update(outbox)
-          .set({ attempts: ev.attempts + 1, handled: at, lastError: message.slice(0, 500), claimedUntil: null })
+          .set({ attempts: ev.attempts + 1, handled: at, lastError: message, mailSent, claimedUntil: null })
           .where(eq(outbox.id, ev.id));
         deps.log(ev.attempts + 1 >= MAX_ATTEMPTS ? 'error' : 'warn', 'event handler failed', { topic: ev.topic, event: ev.id, attempt: ev.attempts + 1, error: message });
       }

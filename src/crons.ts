@@ -1,6 +1,7 @@
 /** The Worker's cron jobs on a timer, for the Node server, which has no cron triggers. */
 import { CRONS, runScheduled } from './app';
 import type { Deps } from './platform/deps';
+import { safeError } from './platform/safe-error';
 
 type Job = keyof typeof CRONS;
 const EVERY_MS: Record<Job, number> = { deliver: 5 * 60_000, housekeeping: 60 * 60_000 };
@@ -18,7 +19,7 @@ export function startCrons(deps: Deps, run: typeof runScheduled = runScheduled):
     try {
       if (!stopped) await run(deps, CRONS[job]);
     } catch (err) {
-      deps.log('error', 'scheduled job failed', { job, error: String(err) });
+      deps.log('error', 'scheduled job failed', { job, error: safeError(err) });
     } finally {
       pending.delete(job);
     }

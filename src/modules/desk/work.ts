@@ -11,7 +11,8 @@ import { type Decider, queuePage, REPORT_REASON_SHORT, reportCases, reviewRef } 
 import { ASKS, grievanceList, scamReportList, topicLabel } from '../safety';
 import { quarterDue, type StaffRole, teamOf } from '../staff';
 import { deskList, URGENT_LABEL } from '../support';
-import { CATALOG, DECIDERS, LOCK, GRIEVANCES, SAFETY, SUPPORT_DESK, TEAM } from './shell';
+import { reliabilitySignals } from './reliability';
+import { CATALOG, DECIDERS, LOCK, GRIEVANCES, RELIABILITY, SAFETY, SUPPORT_DESK, TEAM } from './shell';
 import { why } from './views';
 
 export interface WorkItem {
@@ -35,7 +36,7 @@ const urgency = (w: WorkItem) => (w.dueAt ?? new Date(w.since.getTime() + DAY)).
 export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Date): Promise<WorkItem[]> {
   const has = (list: readonly StaffRole[]) => list.includes(role);
   const db = deps.db;
-  const [queue, reports, bursts, locks, bansToApprove, banAppeals, grievances, scams, noAnswers, drafts, cases, fixes, team] = await Promise.all([
+  const [queue, reports, bursts, locks, bansToApprove, banAppeals, grievances, scams, noAnswers, drafts, cases, fixes, team, signals] = await Promise.all([
     has(DECIDERS) ? queuePage(db, who, EACH) : [],
     has(DECIDERS) ? reportCases(db, who, 'all', now, EACH) : [],
     has(DECIDERS) ? burstList(deps) : [],
@@ -49,11 +50,13 @@ export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Da
     has(SUPPORT_DESK) ? deskList(deps, 'open', { limit: EACH }) : [],
     has(CATALOG) ? fixesToCheck(db, now, EACH) : [],
     has(TEAM) ? teamOf(deps) : [],
+    has(RELIABILITY) ? reliabilitySignals(deps) : [],
   ]);
   const products = new Map((await listingsByIds(db, [...new Set([...queue.map((q) => q.review.listingId), ...reports.map((r) => r.listingId), ...fixes.map((f) => f.listingId)])])).map((l) => [l.id, l.name]));
   const product = (id: string) => products.get(id) ?? 'a product';
   const items: WorkItem[] = [];
 
+  for (const s of signals) items.push({ ...s, dueAt: null });
   for (const q of queue) {
     const holder = q.queue.claimedUntil && q.queue.claimedUntil >= now ? q.queue.claimedBy : null;
     if (holder && holder !== who.id) continue;

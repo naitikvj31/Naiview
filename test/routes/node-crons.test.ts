@@ -79,6 +79,6 @@ describe('scheduled jobs on the Node server', () => {
     await vi.advanceTimersByTimeAsync(10 * MIN);
     await crons.stop();
     expect(run).toHaveBeenCalledTimes(2);
-    expect(env.logs).toEqual([{ level: 'error', msg: 'scheduled job failed', fields: { job: 'deliver', error: 'Error: database away' } }]);
+    expect(env.logs).toEqual([{ level: 'error', msg: 'scheduled job failed', fields: { job: 'deliver', error: 'database away' } }]);
   });
 });
