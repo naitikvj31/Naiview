@@ -1,4 +1,4 @@
-/** Safety HTTP interface: “Is this really NaiView?” and the Grievance Officer, for anyone, signed in or not. */
+/** Safety HTTP interface: “Is this really NaiView?” and the Grievance Officer, for anyone, signed in or not; a reviewer's legal pages. */
 import { Hono } from 'hono';
 import { str } from '../../platform/forms';
 import { HUMAN, humanNeeded } from '../../platform/human';
@@ -8,13 +8,14 @@ import { formatDate, maskEmail } from '../../platform/text';
 import type { HumanAsk } from '../../views/ui';
 import { absUrl, render } from '../../views/render';
 import { checkGrievance, checkReport, GRIEVANCE, type GrievanceForm, SCAM } from './domain';
+import { legalNoticeRoutes, type SafetyFeeds } from './legal-notice-routes';
 import * as svc from './service';
 import { checkSecurityReport, SECURITY_REPORT_PATH, type SecurityReportForm, securityRef } from './security-domain';
 import { reportSecurity, securityReportDue } from './security-reports';
 import { GRIEVANCE_EMAIL, GRIEVANCE_PATH, GrievancePage, type GrievanceSent, PATH, type ReportValues, ScamCheckPage, SecurityReportPage, type SecuritySent } from './views';
 
 const META = {
-  title: 'Is this really NaiView? Check an email, link or phone number | NaiView',
+  title: 'Is this really NaiView? Check a link or email | NaiView',
   description: 'Check whether an email, link or phone number is really NaiView, see what NaiView never asks for, and report a scam.',
 };
 const BLANK: ReportValues = { text: '', email: '', asked: [] };
@@ -80,8 +81,9 @@ async function securityPage(c: Ctx, o: { form?: SecurityReportForm; errors?: { f
   );
 }
 
-export function safetyRoutes() {
+export function safetyRoutes(feeds: SafetyFeeds) {
   const r = new Hono<AppEnv>();
+  r.route('/', legalNoticeRoutes(feeds));
 
   r.get(PATH, (c) => page(c));
 

@@ -92,12 +92,12 @@ export const ARTICLES: Article[] = [
     title: 'Appeal a decision about your review',
     kw: 'removed rejected unfair disagree appeal',
     steps: [
-      'The email about the decision says why we made it.',
+      'The email about the decision says why we made it. Open the review from My reviews and choose Ask us to look again.',
       'You can appeal once, within 30 days.',
       'Someone who wasn’t part of the first decision answers within 5 working days.',
     ],
-    go: { href: '/appeals/new', label: 'Start an appeal' },
-    updated: '2026-12-23',
+    go: { href: '/account/reviews', label: 'My reviews' },
+    updated: '2026-12-28',
   },
   {
     slug: 'download-or-delete-your-data',
@@ -123,6 +123,32 @@ export const ARTICLES: Article[] = [
       'Then every device is signed out. Sign in with the new address: your reviews, badges and shortlist stay.',
     ],
     go: { href: '/account/email', label: 'Change your email' },
+    updated: '2026-12-27',
+  },
+  {
+    slug: 'finish-a-review-later',
+    role: 'reviewers',
+    title: 'Save a review and finish it later',
+    kw: 'draft save continue unfinished half written',
+    steps: [
+      'While writing a review, choose Save draft on any step. Only you can see it until you send it.',
+      'Open the same product’s Write a review page within 30 days and your words are back. The honesty tick is asked again when you send it.',
+      'We email you once after 3 days if you haven’t sent it. Delete draft removes it at once.',
+    ],
+    go: { href: '/search', label: 'Find the product' },
+    updated: '2026-12-27',
+  },
+  {
+    slug: 'name-a-nominee',
+    role: 'reviewers',
+    title: 'Name someone to act for you',
+    kw: 'nominee death family heir legal representative',
+    steps: [
+      'On Your data and privacy, add your nominee’s name and email. It can’t be your own email.',
+      'If you die or can’t act for yourself, they can ask us to delete your account or send them a copy of your data. We ask them for proof first, such as a death certificate.',
+      'We email them once, with a link to say no. You can remove them any time.',
+    ],
+    go: { href: '/account/privacy#nominee', label: 'Name a nominee' },
     updated: '2026-12-27',
   },
   {
@@ -158,7 +184,7 @@ export const ARTICLES: Article[] = [
     kw: 'request reviews email csv upload customers links',
     steps: [
       'Open your listing and choose Invite customers.',
-      'Add one person, or upload a CSV file of up to 1,000 rows. The Free plan sends 50 invites a month.',
+      'Add one person, or upload a CSV file of up to 1,000 rows. The Free plan sends 50 invites a month, and we email the owners at 80% and when they run out.',
       'NaiView sends each email, never you. Each link works once, and the review shows “Invited by the business”.',
       'One person gets at most 2 invite emails in 30 days, from all businesses together.',
     ],
@@ -181,7 +207,7 @@ export const ARTICLES: Article[] = [
   {
     slug: 'reply-to-reviews',
     role: 'businesses',
-    title: 'Reply to reviews',
+    title: 'Reply to reviews of your product',
     kw: 'reply respond answer comment public response rate',
     steps: [
       'Open Reviews on your listing and choose Reply.',
@@ -243,9 +269,49 @@ export const ARTICLES: Article[] = [
     go: { href: '/business', label: 'Your listings' },
     updated: '2026-12-23',
   },
+  {
+    slug: 'dispute-who-owns-a-page',
+    role: 'businesses',
+    title: 'Dispute who owns a business page',
+    kw: 'wrong owner claimed taken former employee agency ownership',
+    steps: [
+      'Sign in with an email at the page’s website domain, open the claim page and choose Dispute ownership.',
+      'Both sides send documents within 7 days. Each side sees only its own files.',
+      'Someone on our Trust team linked to neither side decides: the team stays, or the page moves to you. The documents are deleted then.',
+      'You can open 2 disputes in 30 days, and wait 90 days after a decision to dispute the same business again.',
+    ],
+    go: { href: '/business/claim', label: 'Find the page' },
+    updated: '2026-12-27',
+  },
+  {
+    slug: 'hear-about-policy-changes',
+    role: 'businesses',
+    title: 'Hear about changes to our terms and subprocessors',
+    kw: 'privacy notice terms subprocessor vendor data processing change email',
+    steps: [
+      'We announce a change to the terms, the privacy notice or our subprocessors at least 30 days before it starts.',
+      'Members get an email, and the page shows what’s coming. Not a member? Enter your email on the Subprocessors page and confirm it from the email we send.',
+      'Every one of these emails stops in one click.',
+    ],
+    go: { href: '/trust/subprocessors', label: 'Subprocessors' },
+    updated: '2026-12-27',
+  },
 ];
 
 export const articleBySlug = (slug: string): Article | undefined => ARTICLES.find((a) => a.slug === slug);
+
+/** Whole sentences from the steps, until there are enough for a search result: 70 to 155 characters. */
+export function articleDescription(a: Article): string {
+  const sentences = a.steps.join(' ').match(/[^.!?]+[.!?]+/g)?.map((s) => s.trim()) ?? [];
+  let out = '';
+  for (const s of sentences) {
+    const next = out ? `${out} ${s}` : s;
+    if (next.length > 155) break;
+    out = next;
+    if (out.length >= 70) break;
+  }
+  return out || a.steps[0]!.slice(0, 155);
+}
 
 /** About 200 words a minute, never less than a minute. */
 export function readingMinutes(a: Article): number {

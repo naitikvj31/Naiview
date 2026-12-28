@@ -32,6 +32,8 @@ export const users = identity.table(
     weeklyEmails: boolean('weekly_emails').notNull().default(false),
     /** One reminder about a review saved as a draft (C11). */
     draftEmails: boolean('draft_emails').notNull().default(true),
+    /** An answer to the person's question (C26), and their answer marked as the one that helped (C27). */
+    answerEmails: boolean('answer_emails').notNull().default(true),
     termsAcceptedAt: ts('terms_accepted_at'),
     /** When the person asked us to delete the account, we erase it at this time; null when nothing is waiting. */
     deleteAt: ts('delete_at'),
@@ -125,6 +127,8 @@ export const sessions = identity.table(
     secondStepAt: ts('second_step_at'),
     /** How the sign-in began, for the admin home (Z01). Null for sessions from before it was kept. */
     signInMethod: text('sign_in_method').$type<'code' | 'password' | 'passkey'>(),
+    /** The two-letter country the sign-in came from, for the sign-in history (X07). Never a city. */
+    country: text('country'),
   },
   (t) => [
     index('sessions_user_idx').on(t.userId),

@@ -152,6 +152,18 @@ export async function listSessions(db: Db, userId: string, now: Date) {
     .orderBy(sql`${sessions.lastSeenAt} desc`);
 }
 
+/**
+ * Sessions alive at some time since `since`, newest first: each sign-in since then, and each session a confirmation since
+ * then was given in, even one that began earlier. A session's end never moves before a request it served.
+ */
+export async function sessionsSince(db: Db, userId: string, since: Date) {
+  return db
+    .select({ id: sessions.id, createdAt: sessions.createdAt, userAgent: sessions.userAgent, country: sessions.country, newDevice: sessions.newDevice, signInMethod: sessions.signInMethod })
+    .from(sessions)
+    .where(and(eq(sessions.userId, userId), gte(sessions.expiresAt, since), or(isNull(sessions.revokedAt), gte(sessions.revokedAt, since))))
+    .orderBy(desc(sessions.createdAt));
+}
+
 export async function revokeSessionById(db: Db, userId: string, id: string, now: Date): Promise<void> {
   await db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.id, id), eq(sessions.userId, userId), isNull(sessions.revokedAt)));
 }
@@ -261,7 +273,7 @@ export async function eraseUser(db: Db, user: Pick<UserRow, 'id' | 'emailHash'>)
 /** Every session, ended ones too, newest first: the sign-in history in a data download. */
 export async function allSessions(db: Db, userId: string) {
   return db
-    .select({ createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, expiresAt: sessions.expiresAt, revokedAt: sessions.revokedAt, userAgent: sessions.userAgent, signInMethod: sessions.signInMethod })
+    .select({ createdAt: sessions.createdAt, lastSeenAt: sessions.lastSeenAt, expiresAt: sessions.expiresAt, revokedAt: sessions.revokedAt, userAgent: sessions.userAgent, country: sessions.country, signInMethod: sessions.signInMethod })
     .from(sessions)
     .where(eq(sessions.userId, userId))
     .orderBy(desc(sessions.createdAt));

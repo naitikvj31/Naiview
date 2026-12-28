@@ -96,6 +96,16 @@ export function pageRoutes() {
         </ul>
         <h2 class="h2">Rewards</h2>
         <p class="p">We don’t publish reviews that someone paid for with a gift card, a discount or a free month. The form asks about this, so please answer honestly. If a business offers you something for a good review, tell us at trust@naiview.com.</p>
+        <h2 class="h2" id="questions">
+          Questions and answers
+        </h2>
+        <ul class="list">
+          <li>Ask about the product, and answer from your own use of it.</li>
+          <li>No advertising, and no links, emails or phone numbers.</li>
+          <li>No hate, threats, or anyone’s personal details.</li>
+          <li>If you work for the business, answer from its team on NaiView, so your answer shows as from the business. Don’t answer for a rival.</li>
+          <li>Anyone signed in can report a post. A moderator decides, and if a post comes down, its writer gets an email with the reason.</li>
+        </ul>
       </Article>,
     ),
   );
@@ -147,6 +157,7 @@ export function pageRoutes() {
           <li>If the review form stops you because you’ve used a product for under a month: which product, and when, so we can email you once 30 days later. It goes when that email does, or when you write the review.</li>
           <li>If you name a nominee: their name and email, until you remove them or they say no. If they ask us to act, what they send as proof, until we answer. Nominees ask from <a href="/account/privacy/act-as-nominee">this page</a>.</li>
           <li>A review you save as a draft, to finish later. Only you see it. It goes 30 days after you last save it, or when you send the review; we remind you once after 3 days unless you turn that off.</li>
+          <li>Questions you ask and answers you write on product pages, under the name you chose, and the reports you send about them. Everyone sees the posts; only our moderators see who reported one.</li>
           <li>An invoice or screenshot, if you add one as proof of use. Stored encrypted; only the moderator reading your review can open it.</li>
           <li>A shortened IP address and a device cookie. We use them to stop fake reviews and abuse, and to count a website visit only once.</li>
           <li>The kind of network a review comes from, as Cloudflare reports it (for example a data centre or Tor). We don’t keep it; only the check’s result stays with the review.</li>
@@ -154,7 +165,7 @@ export function pageRoutes() {
           <li>Only when sign-in is flooded with requests: Cloudflare Turnstile checks you’re a person, and Cloudflare sees your IP address and browser details for that check.</li>
           <li>If a business invites you to review its product: the first name and email it gave us, to send the invite. Stored encrypted.</li>
           <li>Which reviews you voted helpful or not, and a coded form of the network and device you voted from, so many votes from one place count once.</li>
-          <li>For each device you’re signed in on: its browser and system, when and how you signed in (email code, password or passkey) and a coded form of its network. You see them under Signed-in devices and can sign any out.</li>
+          <li>For each device you’re signed in on: its browser and system, the country it signed in from, when and how you signed in (email code, password or passkey) and a coded form of its network. You see them under Signed-in devices and Sign-in history, and can sign any out.</li>
           <li>A cookie with a short code for each account that signed in on your browser, so we can tell you when a browser we don’t know signs in. It holds no name or email.</li>
           <li>On business pages, a cookie with your browser’s time zone (such as Asia/Kolkata), so dates, times and reports show in your own time.</li>
           <li>The products you save to your shortlist, and your notes on them. No business sees them.</li>
@@ -204,6 +215,7 @@ export function pageRoutes() {
           <li>A ban, with your appeal against it: while the ban stands, then one year after it is lifted. A ban our team asked for but didn’t approve: one year. Both go when you delete your account.</li>
           <li>Your reviews: until you delete one from My reviews, or delete your account. A deleted review goes with its reply, votes and proof; our log keeps only that it was deleted, its product and its stars.</li>
           <li>Earlier versions of your reviews: as long as the review, and erased with your account even if you keep the review up.</li>
+          <li>Questions and answers: until a moderator removes them or you delete your account. If you keep your reviews up, your questions and answers stay too, under the name “Former member”. A removed post stays with our moderators until you delete your account.</li>
           <li>A copy of your data you download: 7 days.</li>
           <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>
           <li>Your account: until you delete it. We erase it 30 days after you ask, and you choose whether your published reviews stay up under the name “Former member”.</li>

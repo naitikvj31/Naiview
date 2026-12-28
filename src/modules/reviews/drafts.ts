@@ -10,7 +10,7 @@ import { EMPTY_FORM, type ReviewForm } from './domain';
 import { reviewDrafts, reviews } from './tables';
 
 const DAY = 86_400_000;
-const DRAFT = { remindDays: 3, keepDays: 30 };
+export const DRAFT = { remindDays: 3, keepDays: 30 };
 
 export type Draft = { form: ReviewForm; seconds: number; invite: string | null; savedAt: Date };
 

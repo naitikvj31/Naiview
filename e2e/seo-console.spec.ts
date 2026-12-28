@@ -16,6 +16,17 @@ test('an admin reads the SEO console and the email templates', async ({ page }, 
   await page.getByRole('link', { name: 'Check again now' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('SEO console');
 
+  const old = `/old-guide-${info.project.name}`;
+  await page.getByRole('button', { name: 'Add redirect' }).click();
+  await expect(page.getByText('Enter the old address on NaiView.').first()).toBeVisible();
+  await checkPage(page);
+  await page.getByLabel('From', { exact: true }).fill(old);
+  await page.getByLabel('To', { exact: true }).fill('/help');
+  await page.getByRole('button', { name: 'Add redirect' }).click();
+  await expect(page.getByRole('status')).toContainText('Redirect added.');
+  await expect(page.getByRole('button', { name: `Remove the redirect from ${old}` })).toBeVisible();
+  await checkPage(page);
+
   if (info.project.name === 'phone') await page.getByLabel('Desk menu').click();
   await page.getByRole('link', { name: 'Email templates' }).filter({ visible: true }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Email templates');

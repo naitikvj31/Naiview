@@ -11,6 +11,7 @@ import { changesToDecideCount, fixesToCheckCount } from '../catalog';
 import { openBanAppealCount, openLockAppealCount } from '../identity';
 import { askCounts } from '../privacy';
 import { disputeCounts } from '../vendors';
+import { reportedCount } from '../community';
 import { ROLE_NAME, type StaffRole } from '../staff';
 import { approvalCount } from './approvals';
 import { loadClusters } from './clusters';
@@ -85,7 +86,7 @@ export const TEAM: readonly StaffRole[] = ['admin'];
 
 /** The Team page's “Who can do what”, built from the lists above so it can't drift from what the desk allows. */
 export const WHO_CAN: [string, readonly StaffRole[]][] = [
-  ['Decide new reviews and reports, and check review link bursts', DECIDERS],
+  ['Decide new reviews and reports, reported questions and answers, and check review link bursts', DECIDERS],
   ['Decide high-risk reviews, appeals and questions from moderators', DECIDERS.filter((r) => r !== 'moderator')],
   ['Mark a fraud-signal cluster normal', CLUSTER_CLOSERS],
   ['Warn or strike a business, and ask to close its review collection or show a consumer alert', SANCTIONS],
@@ -140,7 +141,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     const who = decider(c);
     const now = c.var.deps.now();
     const appeals = APPEALS.includes(role);
-    const [q, rep, bursts, clusters, nReviewAppeals, nLockAppeals, nBanAppeals, disputes] = await Promise.all([
+    const [q, rep, bursts, clusters, nReviewAppeals, nLockAppeals, nBanAppeals, disputes, posts] = await Promise.all([
       queueCounts(c.var.deps.db, who, now),
       reportCounts(c.var.deps.db, who, now),
       burstCount(c.var.deps),
@@ -149,6 +150,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
       LOCK.includes(role) ? openLockAppealCount(c.var.deps.db) : 0,
       LOCK.includes(role) ? openBanAppealCount(c.var.deps.db) : 0,
       DISPUTE_DESK.includes(role) ? disputeCounts(c.var.deps.db) : null,
+      reportedCount(c.var.deps),
     ]);
     nav.push({
       title: 'Reviews and trust',
@@ -156,6 +158,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
         { label: 'Review queue', href: '/reviews', icon: 'list', count: q.waiting },
         ...(appeals ? [{ label: 'Appeals', href: '/appeals', icon: 'compare' as const, count: nReviewAppeals + nLockAppeals + nBanAppeals }] : []),
         { label: 'Reports', href: '/reports', icon: 'flag', count: rep.open },
+        { label: 'Questions and answers', href: '/questions', icon: 'chat', count: posts },
         { label: 'Review link bursts', href: '/review-links', icon: 'link', count: bursts },
         { label: 'Fraud signals', href: '/clusters', icon: 'shield', count: clusters.filter((x) => x.state === 'look').length },
         ...(SANCTIONS.includes(role) ? [{ label: 'Business sanctions', href: '/sanctions', icon: 'alert' as const }] : []),

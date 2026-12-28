@@ -7,8 +7,34 @@ import { csrfToken } from '../../platform/http/middleware';
 import { currentZone } from '../../platform/zone';
 import { renderDesk } from '../../views/desk';
 import { notFound } from '../../views/errors';
-import { byPublicIds, releaseByOrder, removeByOrder, reviewRef, withholdByOrder } from '../reviews';
-import { approveLegal, approveLift, askLift, checkDecide, checkLift, checkLog, type DecideForm, decideLegal, dropLift, type LiftForm, legalByNumber, legalCounts, legalList, legalQuarter, legalRef, type LogForm, logLegal, sendBackLegal } from '../safety';
+import { byPublicIds, releaseByOrder, removeByOrder, removePart, restorePart, reviewRef, withholdByOrder } from '../reviews';
+import {
+  answerFile,
+  approveLegal,
+  approveLift,
+  askLift,
+  askReviewers,
+  checkClaim,
+  checkCourt,
+  checkDecide,
+  checkLift,
+  checkLog,
+  COPY_NOTE,
+  type DecideForm,
+  decideLegal,
+  dropLift,
+  type LiftForm,
+  legalByNumber,
+  legalCounts,
+  legalList,
+  legalQuarter,
+  legalRef,
+  type LogForm,
+  logLegal,
+  putBack,
+  recordCourt,
+  sendBackLegal,
+} from '../safety';
 import { requireStaff } from '../staff';
 import { LegalFilePage, LegalRequestsPage, LogLegalPage } from './legal-views';
 import { LEGAL_DESK, shell } from './shell';
@@ -26,9 +52,18 @@ const DONE: Record<string, string> = {
   'lift-dropped': 'Sent back. The reviews stay hidden in India.',
   same: 'You decided this one, so someone else approves it.',
   gone: 'Someone already changed that request.',
+  asked: 'Sent. Each reviewer has 7 days to answer, and their answers show here.',
+  nobody: 'None of the reviews it names is up, so there is nobody to ask.',
+  'part-removed': 'Approved. The part it names now reads “Removed after a copyright notice.” The reviewer has an email on how to send a counter-notice.',
+  court: 'Recorded. The part stays down while the court has the case.',
+  'put-back': 'Put back. The review shows the part again, and the reviewer has a notification.',
+  'not-back': 'The review changed since, so nothing went back. The case is closed.',
+  early: 'The claimant still has time to tell us about a court case. You can put it back once their date has passed.',
 };
 
-const EMPTY_LOG: LogForm = { kind: '', from: '', about: '', ask: '', received: '', reviews: '' };
+const APPROVED: Partial<Record<string, string>> = { remove: 'removed', hide_in: 'hidden' };
+
+const EMPTY_LOG: LogForm = { kind: '', from: '', about: '', ask: '', received: '', reviews: '', part: '', claimant: '', claimantEmail: '', words: '' };
 const EMPTY_DECIDE: DecideForm = { decision: '', source: false, number: false, tell: true, gag: '', note: '' };
 
 export function legalRoutes() {
@@ -51,7 +86,18 @@ export function legalRoutes() {
 
   r.post('/legal-requests/new', only, async (c) => {
     const b = await c.req.parseBody();
-    const form: LogForm = { kind: str(b, 'kind', 20), from: str(b, 'from', 800), about: str(b, 'about', 800), ask: str(b, 'ask', 1000), received: str(b, 'received', 40), reviews: str(b, 'reviews', 4000) };
+    const form: LogForm = {
+      kind: str(b, 'kind', 20),
+      from: str(b, 'from', 800),
+      about: str(b, 'about', 800),
+      ask: str(b, 'ask', 1000),
+      received: str(b, 'received', 40),
+      reviews: str(b, 'reviews', 4000),
+      part: str(b, 'part', 20),
+      claimant: str(b, 'claimant', 500),
+      claimantEmail: str(b, 'claimantEmail', 320),
+      words: str(b, 'words', 8000),
+    };
     const v = checkLog(form, c.var.deps.now(), currentZone());
     if (!v.ok) return logPage(c, form, v.errors);
     const found = new Set((await byPublicIds(c.var.deps.db, v.value.reviews)).map((x) => x.publicId));
@@ -63,7 +109,7 @@ export function legalRoutes() {
 
   const num = (c: Ctx) => Number(c.req.param('n'));
 
-  const filePage = async (c: Ctx, o: { form?: DecideForm; lift?: LiftForm; errors?: FieldError[] } = {}) => {
+  const filePage = async (c: Ctx, o: { form?: DecideForm; lift?: LiftForm; claim?: string; court?: string; errors?: FieldError[] } = {}) => {
     const file = await legalByNumber(c.var.deps, num(c));
     if (!file) return notFound(c);
     const reviews = await byPublicIds(c.var.deps.db, file.x.reviewIds);
@@ -78,6 +124,8 @@ export function legalRoutes() {
         csrf={csrfToken(c)}
         form={o.form ?? EMPTY_DECIDE}
         lift={o.lift ?? { source: false, note: '' }}
+        claim={o.claim ?? ''}
+        court={o.court ?? ''}
         errors={o.errors ?? []}
         done={DONE[c.req.query('done') ?? '']}
       />,
@@ -100,14 +148,16 @@ export function legalRoutes() {
 
   r.post('/legal-requests/:n{[0-9]{1,9}}/approve', only, async (c) => {
     const me = c.var.staff!.memberId;
-    const res = await approveLegal(c.var.deps, me, num(c), (tx, x) =>
-      x.decision === 'remove'
-        ? removeByOrder(tx, me, x.reviewIds, { ref: x.ref, tell: x.tell }, x.now)
-        : x.decision === 'hide_in'
-          ? withholdByOrder(tx, me, x.reviewIds, { ref: x.ref, tell: x.tell, country: 'IN', authority: x.sender, received: x.receivedAt }, x.now)
-          : Promise.resolve(0),
-    );
-    const done = res.kind === 'ok' ? (res.decision === 'remove' ? 'removed' : res.decision === 'hide_in' ? 'hidden' : 'recorded') : res.kind === 'same-person' ? 'same' : 'gone';
+    const res = await approveLegal(c.var.deps, me, num(c), async (tx, x) => {
+      if (x.part) {
+        const original = await removePart(tx, me, x.reviewIds[0]!, x.part, { ref: x.ref, note: COPY_NOTE }, x.now);
+        return { changed: original === null ? 0 : 1, original };
+      }
+      if (x.decision === 'remove') return { changed: await removeByOrder(tx, me, x.reviewIds, { ref: x.ref, tell: x.tell }, x.now) };
+      if (x.decision === 'hide_in') return { changed: await withholdByOrder(tx, me, x.reviewIds, { ref: x.ref, tell: x.tell, country: 'IN', authority: x.sender, received: x.receivedAt }, x.now) };
+      return { changed: 0 };
+    });
+    const done = res.kind === 'same-person' ? 'same' : res.kind === 'gone' ? 'gone' : res.part ? (res.removed ? 'part-removed' : 'recorded') : (APPROVED[res.decision] ?? 'recorded');
     return c.redirect(back(num(c), done), 303);
   });
 
@@ -129,6 +179,47 @@ export function legalRoutes() {
   r.post('/legal-requests/:n{[0-9]{1,9}}/lift/send-back', only, async (c) => {
     const ok = await dropLift(c.var.deps, c.var.staff!.memberId, num(c));
     return c.redirect(back(num(c), ok ? 'lift-dropped' : 'gone'), 303);
+  });
+
+  // A business says a review is false: the writers of the reviews it names tell their side first (L02).
+  r.post('/legal-requests/:n{[0-9]{1,9}}/ask', only, async (c) => {
+    const file = await legalByNumber(c.var.deps, num(c));
+    if (!file) return notFound(c);
+    const claim = str(await c.req.parseBody(), 'claim', 4000);
+    const v = checkClaim(claim);
+    if (!v.ok) return filePage(c, { claim, errors: v.errors });
+    const live = (await byPublicIds(c.var.deps.db, file.x.reviewIds)).filter((x) => x.status === 'published' || x.status === 'flagged').map((x) => x.publicId);
+    const res = await askReviewers(c.var.deps, c.var.staff!.memberId, num(c), v.value.claim, live);
+    return c.redirect(back(num(c), res === 'gone' ? 'gone' : res === 0 ? 'nobody' : 'asked'), 303);
+  });
+
+  // An attachment, never shown inline: a file someone sent must not run on the desk's own address.
+  r.get('/legal-requests/:n{[0-9]{1,9}}/answers/:review{[0-9a-z]{8}}/file', only, async (c) => {
+    const f = await answerFile(c.var.deps, c.var.staff!.memberId, num(c), c.req.param('review'));
+    if (!f) return notFound(c);
+    const ext = f.type === 'application/pdf' ? 'pdf' : f.type === 'image/png' ? 'png' : 'jpg';
+    return c.body(f.bytes, 200, {
+      'Content-Type': f.type,
+      'Content-Disposition': `attachment; filename="${legalRef(num(c))}-${reviewRef(c.req.param('review'))}.${ext}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+  });
+
+  // After a counter-notice: the claimant showed a court case, so the part stays down.
+  r.post('/legal-requests/:n{[0-9]{1,9}}/court', only, async (c) => {
+    const court = str(await c.req.parseBody(), 'court', 800);
+    const v = checkCourt(court);
+    if (!v.ok) return filePage(c, { court, errors: v.errors });
+    const ok = await recordCourt(c.var.deps, c.var.staff!.memberId, num(c), v.value.court);
+    return c.redirect(back(num(c), ok ? 'court' : 'gone'), 303);
+  });
+
+  // No court case by the claimant's date: the part goes back up. Refused before that date.
+  r.post('/legal-requests/:n{[0-9]{1,9}}/put-back', only, async (c) => {
+    const me = c.var.staff!.memberId;
+    const res = await putBack(c.var.deps, me, num(c), (tx, x) => restorePart(tx, me, x.reviewId, x.part, x.original, { ref: x.ref, note: COPY_NOTE }, x.now));
+    return c.redirect(back(num(c), res.kind === 'ok' ? (res.restored ? 'put-back' : 'not-back') : res.kind), 303);
   });
 
   r.post('/legal-requests/:n{[0-9]{1,9}}/send-back', only, async (c) => {

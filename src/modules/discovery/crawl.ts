@@ -2,6 +2,7 @@
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { allCategories, allNeeds, type CategoryRow, listingCounts, type NeedRow } from '../catalog';
+import { answeredQuestions, anyAnswered } from '../community';
 import { ARTICLES } from '../help';
 import { comparePath, enoughAnswers, INDEX_RULES, SITEMAP } from './domain';
 import type { SitemapUrl } from './seo';
@@ -46,7 +47,8 @@ export async function needPages(db: Db, byCat: Map<string, Place[]>): Promise<{ 
 export async function sitemapNames(db: Db): Promise<string[]> {
   const total = [...(await listingCounts(db)).values()].reduce((t, n) => t + n, 0);
   const products = Array.from({ length: Math.max(1, Math.ceil(total / SITEMAP.listingsPerFile)) }, (_, i) => `products-${i + 1}`);
-  return ['core', 'categories', 'best-for', ...products, 'compare'];
+  // Question pages join once one has an answer: until then they are kept out of search.
+  return ['core', 'categories', 'best-for', ...products, 'compare', ...((await anyAnswered(db)) ? ['questions'] : [])];
 }
 
 /** The addresses in one sitemap file, or null if there is no such file. */
@@ -58,9 +60,22 @@ export async function sitemapUrls(deps: Pick<Deps, 'db' | 'config' | 'now'>, nam
     return ['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/security/report', '/trust/subprocessors', '/trust/is-this-naiview', '/trust/reviewer-badges', '/awards', '/awards/badge-guidelines', '/trust/grievance', '/status', '/join', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }));
   }
   const file = /^products-([1-9][0-9]{0,3})$/.exec(name);
-  if (!file && name !== 'categories' && name !== 'best-for' && name !== 'compare') return null;
+  if (!file && name !== 'categories' && name !== 'best-for' && name !== 'compare' && name !== 'questions') return null;
 
   const all = await places(db);
+  if (name === 'questions') {
+    // Listed products only: a suspended or discontinued product's pages stay out of search.
+    const slugs = new Map(all.map((l) => [l.id, l.slug]));
+    const lists = new Map<string, Date>();
+    const urls: SitemapUrl[] = [];
+    for (const q of await answeredQuestions(db, SITEMAP.questionsPerFile)) {
+      const slug = slugs.get(q.listingId);
+      if (!slug) continue;
+      urls.push({ loc: `${site}/products/${slug}/questions/${q.publicId}`, lastmod: q.lastmod });
+      if (!lists.has(slug) || lists.get(slug)! < q.lastmod) lists.set(slug, q.lastmod);
+    }
+    return [...[...lists].map(([slug, lastmod]) => ({ loc: `${site}/products/${slug}/questions`, lastmod })), ...urls];
+  }
   const byCat = byCategory(all);
   const urls: SitemapUrl[] = [];
   if (name === 'categories') {

@@ -163,7 +163,7 @@ export async function verifyCode(deps: Deps, challenge: string, code: string): P
 export async function startSession(
   deps: Deps,
   userId: string,
-  meta: { ipPrefix: string; userAgent: string; newDevice?: boolean; secondStep?: boolean; method?: SignInMethod | null },
+  meta: { ipPrefix: string; userAgent: string; country?: string | null; newDevice?: boolean; secondStep?: boolean; method?: SignInMethod | null },
 ): Promise<string> {
   const now = deps.now();
   const token = randomToken(32);
@@ -177,6 +177,8 @@ export async function startSession(
       expiresAt: new Date(now.getTime() + SESSION_DAYS * DAY),
       ipPrefixHash: await deps.keys.hash('ip-prefix', meta.ipPrefix),
       userAgent: summariseAgent(meta.userAgent),
+      // Only a two-letter code is kept, so a city can never be stored.
+      country: meta.country && /^[A-Z][A-Z0-9]$/.test(meta.country) ? meta.country : null,
       newDevice: meta.newDevice ?? false,
       secondStepAt: meta.secondStep ? now : null,
       signInMethod: meta.method ?? null,
@@ -355,17 +357,18 @@ export function removedWords(password: boolean, passkeys: number): string {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
 }
 
-const REGION = new Intl.DisplayNames('en', { type: 'region' });
-export const placeOf = (country: unknown) => (typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? (REGION.of(country) ?? country) : 'Not known');
+const REGION = new Intl.DisplayNames('en', { type: 'region', fallback: 'none' });
+/** The country's name, never a city. Cloudflare sends XX when it can't tell and T1 for Tor: both are 'Not known'. */
+export const placeOf = (country: unknown): string => (typeof country === 'string' && /^[A-Z]{2}$/.test(country) && REGION.of(country)) || 'Not known';
 
 /** Who an email goes to: the decrypted address and the first name to greet. Null if the account is gone. */
 export async function recipientOf(
   deps: Pick<Deps, 'db' | 'keys'>,
   userId: string,
-): Promise<{ email: string; firstName: string; replyEmails: boolean; reviewEmails: boolean | null; weeklyEmails: boolean; draftEmails: boolean } | null> {
+): Promise<{ email: string; firstName: string; replyEmails: boolean; reviewEmails: boolean | null; weeklyEmails: boolean; draftEmails: boolean; answerEmails: boolean } | null> {
   const user = await repo.findUserById(deps.db, userId);
   if (!user) return null;
-  return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails, reviewEmails: user.reviewEmails, weeklyEmails: user.weeklyEmails, draftEmails: user.draftEmails };
+  return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails, reviewEmails: user.reviewEmails, weeklyEmails: user.weeklyEmails, draftEmails: user.draftEmails, answerEmails: user.answerEmails };
 }
 
 /** What a moderator may know about a reviewer's account. Never the address itself, only its domain. */
@@ -375,9 +378,9 @@ export async function accountFacts(deps: Pick<Deps, 'db'>, userId: string): Prom
 }
 
 /** `reviews` is null until the person chooses: their business role decides until then. */
-export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean }> {
+export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean }> {
   const user = await repo.findUserById(deps.db, userId);
-  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null, weekly: user?.weeklyEmails ?? false, drafts: user?.draftEmails ?? true };
+  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null, weekly: user?.weeklyEmails ?? false, drafts: user?.draftEmails ?? true, answers: user?.answerEmails ?? true };
 }
 
 /** The hash that stands for an email everywhere, the same one an account carries, so others can match without the address. */
@@ -395,9 +398,9 @@ export async function accountIdOf(deps: Pick<Deps, 'db' | 'keys'>, email: string
 }
 
 /** Optional emails a person can stop with one click. */
-export type EmailTopic = 'replies' | 'reviews' | 'weekly' | 'drafts';
-const TOPICS: EmailTopic[] = ['replies', 'reviews', 'weekly', 'drafts'];
-const CHOICE = { replies: 'replyEmails', reviews: 'reviewEmails', weekly: 'weeklyEmails', drafts: 'draftEmails' } as const;
+export type EmailTopic = 'replies' | 'reviews' | 'weekly' | 'drafts' | 'answers';
+const TOPICS: EmailTopic[] = ['replies', 'reviews', 'weekly', 'drafts', 'answers'];
+const CHOICE = { replies: 'replyEmails', reviews: 'reviewEmails', weekly: 'weeklyEmails', drafts: 'draftEmails', answers: 'answerEmails' } as const;
 
 /** A per-person link that stops one optional email without signing in. The signature is the only key. */
 export async function emailStopPath(deps: Pick<Deps, 'keys'>, userId: string, topic: EmailTopic): Promise<string> {
@@ -498,7 +501,7 @@ export async function sweepIdentity(
 // ---- Confirm it's you (section 58) ----
 
 /** How the code email and the confirm page name each change. */
-const CONFIRM_WHAT: Record<ConfirmAction, string> = {
+export const CONFIRM_WHAT: Record<ConfirmAction, string> = {
   'data.download': 'download your data',
   'account.delete': 'delete your account',
   'password.add': 'add a password',
@@ -592,7 +595,8 @@ export async function useConfirmation(
   }
   const done = await db.transaction(async (tx) => {
     if (!(await repo.spendConfirmation(tx, row.id, now))) return false;
-    await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'confirm.passed', target: `user:${viewer.id}`, detail: { for: row.action } }, now);
+    // The session names the device and country in the sign-in history (X07).
+    await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'confirm.passed', target: `user:${viewer.id}`, detail: { for: row.action, session: viewer.sessionId } }, now);
     await act(tx, { action: row.action, detail: row.detail });
     return true;
   });
@@ -642,6 +646,7 @@ const HISTORY: Record<string, string> = {
   'emails.started': 'Turned an email on',
   'emails.stopped': 'Turned an email off',
   'confirm.passed': 'Confirmed it was them with a code',
+  'confirm.second_step': 'Confirmed it was them with their second step',
   'data.requested': 'Asked for a copy of their data',
   'data.downloaded': 'Downloaded a copy of their data',
   'account.delete_scheduled': 'Asked to delete the account',
@@ -692,7 +697,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       companyWebsite: user.companyWebsite,
       memberSince: user.createdAt.toISOString(),
       termsAccepted: user.termsAcceptedAt?.toISOString() ?? null,
-      emailChoices: { businessReplies: user.replyEmails, newReviewsOfMyBusiness: user.reviewEmails ?? 'by role', weeklySummaryOfMyBusiness: user.weeklyEmails, draftReminder: user.draftEmails, productNews: user.newsletter },
+      emailChoices: { businessReplies: user.replyEmails, newReviewsOfMyBusiness: user.reviewEmails ?? 'by role', weeklySummaryOfMyBusiness: user.weeklyEmails, draftReminder: user.draftEmails, questionsAndAnswers: user.answerEmails, productNews: user.newsletter },
       deleteOn: user.deleteAt?.toISOString() ?? null,
       publicProfile: user.profileHandle ? `/reviewers/${user.profileHandle}` : null,
       passwordSet: user.passwordSetAt?.toISOString() ?? null,
@@ -702,6 +707,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
     },
     signIns: sessions.map((s) => ({
       device: s.userAgent ?? 'A browser',
+      place: placeOf(s.country),
       signedIn: s.createdAt.toISOString(),
       signedInWith: s.signInMethod ? SIGN_IN_METHODS[s.signInMethod] : null,
       lastActive: s.lastSeenAt.toISOString(),

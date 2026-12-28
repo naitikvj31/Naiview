@@ -1,5 +1,5 @@
 {
-  "id": "686a39ea-fabb-4ae0-88b1-2a9f438c443c",
+  "id": "bc41f9e5-b2a9-46b0-ab33-c89e225d4276",
   "prevId": "76943912-d3ec-4ba2-acbb-fcf8324c149e",
   "version": "7",
   "dialect": "postgresql",
@@ -1629,6 +1629,437 @@
       },
       "isRLSEnabled": false
     },
+    "community.answers": {
+      "name": "answers",
+      "schema": "community",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "public_id": {
+          "name": "public_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "question_id": {
+          "name": "question_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_name": {
+          "name": "author_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vendor_id": {
+          "name": "vendor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'live'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_by": {
+          "name": "removed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_reason": {
+          "name": "removed_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_note": {
+          "name": "removed_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "answers_one_each_idx": {
+          "name": "answers_one_each_idx",
+          "columns": [
+            {
+              "expression": "question_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "author_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "answers_author_idx": {
+          "name": "answers_author_idx",
+          "columns": [
+            {
+              "expression": "author_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "answers_public_id_unique": {
+          "name": "answers_public_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "public_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "answers_status_ck": {
+          "name": "answers_status_ck",
+          "value": "\"community\".\"answers\".\"status\" in ('live','removed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "community.reports": {
+      "name": "reports",
+      "schema": "community",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "post_id": {
+          "name": "post_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reporter_id": {
+          "name": "reporter_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_by": {
+          "name": "decided_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "reports_once_idx": {
+          "name": "reports_once_idx",
+          "columns": [
+            {
+              "expression": "post_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reporter_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reports_open_idx": {
+          "name": "reports_open_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"community\".\"reports\".\"status\" = 'open'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reports_reporter_idx": {
+          "name": "reports_reporter_idx",
+          "columns": [
+            {
+              "expression": "reporter_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "reports_kind_ck": {
+          "name": "reports_kind_ck",
+          "value": "\"community\".\"reports\".\"kind\" in ('question','answer')"
+        },
+        "reports_reason_ck": {
+          "name": "reports_reason_ck",
+          "value": "\"community\".\"reports\".\"reason\" in ('spam','personal','abuse','off_topic','other')"
+        },
+        "reports_status_ck": {
+          "name": "reports_status_ck",
+          "value": "\"community\".\"reports\".\"status\" in ('open','upheld','dismissed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "community.questions": {
+      "name": "questions",
+      "schema": "community",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "public_id": {
+          "name": "public_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "listing_id": {
+          "name": "listing_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "author_name": {
+          "name": "author_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "details": {
+          "name": "details",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'live'"
+        },
+        "accepted_answer_id": {
+          "name": "accepted_answer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_by": {
+          "name": "removed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_reason": {
+          "name": "removed_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_note": {
+          "name": "removed_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "questions_listing_idx": {
+          "name": "questions_listing_idx",
+          "columns": [
+            {
+              "expression": "listing_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "questions_author_idx": {
+          "name": "questions_author_idx",
+          "columns": [
+            {
+              "expression": "author_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "questions_public_id_unique": {
+          "name": "questions_public_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "public_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "questions_status_ck": {
+          "name": "questions_status_ck",
+          "value": "\"community\".\"questions\".\"status\" in ('live','removed')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "discovery.award_holds": {
       "name": "award_holds",
       "schema": "discovery",
@@ -2476,219 +2907,6 @@
         "account_appeals_outcome_ck": {
           "name": "account_appeals_outcome_ck",
           "value": "\"identity\".\"account_appeals\".\"outcome\" in ('unlocked','kept')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "identity.account_bans": {
-      "name": "account_bans",
-      "schema": "identity",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "public_id": {
-          "name": "public_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'waiting'"
-        },
-        "asked_by": {
-          "name": "asked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "asked_at": {
-          "name": "asked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "appeal_body": {
-          "name": "appeal_body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "appealed_at": {
-          "name": "appealed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "appeal_due_at": {
-          "name": "appeal_due_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "appeal_outcome": {
-          "name": "appeal_outcome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "appeal_answer": {
-          "name": "appeal_answer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "appeal_decided_by": {
-          "name": "appeal_decided_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "appeal_decided_at": {
-          "name": "appeal_decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "account_bans_one_waiting_uq": {
-          "name": "account_bans_one_waiting_uq",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"identity\".\"account_bans\".\"state\" = 'waiting'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "account_bans_one_standing_uq": {
-          "name": "account_bans_one_standing_uq",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"identity\".\"account_bans\".\"state\" = 'banned'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "account_bans_appeals_idx": {
-          "name": "account_bans_appeals_idx",
-          "columns": [
-            {
-              "expression": "appeal_due_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"identity\".\"account_bans\".\"appealed_at\" is not null and \"identity\".\"account_bans\".\"appeal_outcome\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "account_bans_user_id_users_id_fk": {
-          "name": "account_bans_user_id_users_id_fk",
-          "tableFrom": "account_bans",
-          "tableTo": "users",
-          "schemaTo": "identity",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "account_bans_public_id_unique": {
-          "name": "account_bans_public_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "public_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "account_bans_reason_ck": {
-          "name": "account_bans_reason_ck",
-          "value": "\"identity\".\"account_bans\".\"reason\" in ('fake','ring','abuse','impersonation','repeated')"
-        },
-        "account_bans_state_ck": {
-          "name": "account_bans_state_ck",
-          "value": "\"identity\".\"account_bans\".\"state\" in ('waiting','banned','sent_back','lifted')"
-        },
-        "account_bans_decided_ck": {
-          "name": "account_bans_decided_ck",
-          "value": "(\"identity\".\"account_bans\".\"state\" = 'waiting') = (\"identity\".\"account_bans\".\"decided_by\" is null)"
-        },
-        "account_bans_two_people_ck": {
-          "name": "account_bans_two_people_ck",
-          "value": "\"identity\".\"account_bans\".\"state\" not in ('banned','lifted') or \"identity\".\"account_bans\".\"decided_by\" <> \"identity\".\"account_bans\".\"asked_by\""
-        },
-        "account_bans_appeal_ck": {
-          "name": "account_bans_appeal_ck",
-          "value": "\"identity\".\"account_bans\".\"appeal_outcome\" is null or (\"identity\".\"account_bans\".\"appeal_outcome\" in ('lifted','kept') and \"identity\".\"account_bans\".\"appeal_decided_by\" is not null and \"identity\".\"account_bans\".\"appeal_decided_by\" <> \"identity\".\"account_bans\".\"asked_by\" and \"identity\".\"account_bans\".\"appeal_decided_by\" <> \"identity\".\"account_bans\".\"decided_by\")"
-        },
-        "account_bans_lifted_ck": {
-          "name": "account_bans_lifted_ck",
-          "value": "\"identity\".\"account_bans\".\"state\" <> 'lifted' or \"identity\".\"account_bans\".\"appeal_outcome\" = 'lifted'"
         }
       },
       "isRLSEnabled": false
@@ -4176,6 +4394,13 @@
         },
         "draft_emails": {
           "name": "draft_emails",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "answer_emails": {
+          "name": "answer_emails",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
@@ -12010,6 +12235,7 @@
     "platform": "platform",
     "catalog": "catalog",
     "commerce": "commerce",
+    "community": "community",
     "discovery": "discovery",
     "help": "help",
     "identity": "identity",
