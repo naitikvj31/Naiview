@@ -20,6 +20,14 @@ export async function findUserById(db: Db, id: string): Promise<UserRow | undefi
   return row;
 }
 
+/**
+ * For a check that must still hold when the change is written: the rows stay locked until the transaction ends. Always in
+ * one order, so two changes that share accounts can't each hold a row the other waits for.
+ */
+export async function lockUsers(tx: Db, ids: string[]): Promise<UserRow[]> {
+  return tx.select().from(users).where(inArray(users.id, ids)).orderBy(users.id).for('update');
+}
+
 export async function insertUser(db: Db, row: typeof users.$inferInsert): Promise<UserRow> {
   const rows = await db.insert(users).values(row).onConflictDoNothing({ target: users.emailHash }).returning();
   if (rows[0]) return rows[0];

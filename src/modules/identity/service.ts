@@ -815,33 +815,32 @@ const lockable = (u: repo.UserRow | undefined): u is repo.UserRow => !!u && u.st
 
 export async function lockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
   const now = deps.now();
-  if (!lockable(await repo.findUserById(deps.db, a.userId))) return false;
-  await deps.db.transaction((tx) => lockIn(tx, a, now));
-  return true;
+  return deps.db.transaction(async (tx) => {
+    const [u] = await repo.lockUsers(tx, [a.userId]);
+    if (!lockable(u)) return false;
+    await lockIn(tx, a, now);
+    return true;
+  });
 }
 
 /** Locks each account named that isn't locked already, inside the caller's transaction (O04: a review ring). */
 export async function lockAccounts(tx: Db, by: string, userIds: string[], reason: string, now: Date): Promise<number> {
-  let n = 0;
-  for (const userId of userIds) {
-    if (!lockable(await repo.findUserById(tx, userId))) continue;
-    await lockIn(tx, { userId, by, reason }, now);
-    n++;
-  }
-  return n;
+  const open = (await repo.lockUsers(tx, userIds)).filter(lockable);
+  for (const u of open) await lockIn(tx, { userId: u.id, by, reason }, now);
+  return open.length;
 }
 
 export async function unlockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
   const now = deps.now();
-  const u = await repo.findUserById(deps.db, a.userId);
-  if (!u || u.state !== 'suspended') return false;
-  await deps.db.transaction(async (tx) => {
+  return deps.db.transaction(async (tx) => {
+    const [u] = await repo.lockUsers(tx, [a.userId]);
+    if (u?.state !== 'suspended') return false;
     await repo.updateUser(tx, a.userId, { state: u.displayName ? 'active' : 'pending_details', lockReason: null, lockedAt: null, lockedBy: null, updatedAt: now });
     const appeal = u.lockedAt ? await closeLockAppeal(tx, a.userId, u.lockedAt, a.by, now) : false;
     await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.unlocked', target: `user:${a.userId}`, detail: { reason: a.reason, appealClosed: appeal } }, now);
     await emit(tx, 'account.unlocked', { userId: a.userId }, now);
+    return true;
   });
-  return true;
 }
 
 /** The name a public profile shows: the account's own name style, the one chosen in the account details. */
