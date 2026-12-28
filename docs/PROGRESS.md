@@ -959,6 +959,11 @@ Sources of truth:
   - They run after the emails that wait in the 5-minute job, so a slow webhook holds up nobody's email. G23 and G24 now send, G27 is new, all three in Hindi too.
   - Open: one real webhook call from staging, the business pages in Hindi, plan limits once billing exists.
 
+- **Checks after Hindi, community, badges, requests for a team and automations (28 Dec 2026)**
+  - 2,152 tests in 163 files; 718 browser tests (363 desktop, 355 phone, 8 skipped on phone); Selenium 560 in Firefox and 685 in Chrome. Nothing failed.
+  - Lighthouse: 24 of 24 page runs in budget, product page 209.5 KB, script 16.3 KB. Worker 1,231.8 KiB gzip (1,099.9 before).
+  - Not measured by `npm run lighthouse`: `/hi` pages and a page with a logo.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.
