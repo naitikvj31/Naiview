@@ -1,26 +1,15 @@
-// Hindi for the few words app.js and votes.js write into the page. The pairs come with the page, from words-hi.ts, so
-// the scripts every page loads stay as they are. Rules as in app.js: no innerHTML with data, no inline handlers.
+// Hindi for the words app.js and votes.js write into the page, from the pairs the page carries (words-hi.ts).
 (() => {
   'use strict';
-  const pairs = Object.entries(JSON.parse(document.getElementById('hi-words').textContent)).map(([en, hi]) => {
-    const names = [];
-    const pattern = en
-      .split(/\{(\w+)\}/)
-      .map((s, i) => (i % 2 ? names.push(s) && '(.+)' : s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-      .join('');
-    return { re: new RegExp(`^${pattern}$`), hi, names };
-  });
-  const hindi = (text) => {
-    for (const { re, hi, names } of pairs) {
-      const m = re.exec(text);
-      if (m) return hi.replace(/\{(\w+)\}/g, (_, k) => m[names.indexOf(k) + 1]);
-    }
-    return null;
-  };
-  const SAID = '.js-account, .vote-note, #compare-text, #results-status';
-  const say = () => document.querySelectorAll(SAID).forEach((el) => {
-    const next = hindi(el.textContent.trim());
-    if (next !== null && next !== el.textContent) el.textContent = next;
+  const slot = (s, put) => s.replace(/\{(\w+)\}/g, (_, k) => put(k));
+  const pairs = Object.entries(JSON.parse(document.getElementById('hi-words').textContent)).map(([en, hi]) => [
+    new RegExp(`^${slot(en.replace(/[.*+?^$()|[\]\\]/g, '\\$&'), (k) => `(?<${k}>.+)`)}$`),
+    slot(hi, (k) => `$<${k}>`),
+  ]);
+  const say = () => document.querySelectorAll('.js-account, .vote-note, #compare-text, #results-status').forEach((el) => {
+    const text = el.textContent.trim();
+    const pair = pairs.find(([re]) => re.test(text));
+    if (pair) el.textContent = text.replace(...pair);
   });
   say();
   new MutationObserver(say).observe(document.body, { childList: true, subtree: true, characterData: true });
