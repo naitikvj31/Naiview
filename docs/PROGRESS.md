@@ -875,6 +875,8 @@ Sources of truth:
   - When a business says a review is false, the legal desk can ask the reviewer. They get L02 and 7 days to write their side, with one file if they like; only the desk sees it, and the file goes when the request is decided.
   - A copyright notice names one part of one review. After a second person approves, only that part is replaced by a note and the original is kept encrypted. The reviewer gets L03 and can send a counter-notice; the claimant then gets L04 and 14 days to go to court. After that the desk can put the part back, or record the court case.
   - Files and claimants' emails go a year after a case ends, the record after 3 years. Migration 0081. Tests: test/routes/legal-notices.test.ts (11), e2e/legal-notices.spec.ts on both sizes.
+- [x] Security fix: typed characters could become HTML in emails, 2026-12-28.
+  - The email renderer hides escaped characters as private-use ones (U+E000 on) and turns them back after escaping. The same characters typed into a name or a message came back as real tags. They are now removed from the text first, in the HTML and the plain text. Tests: test/unit/email.test.ts.
 
 ## Module wiring plan (no import cycles)
 

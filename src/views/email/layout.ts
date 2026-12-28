@@ -196,7 +196,8 @@ function safeHref(url: string): string {
  */
 const MD_ESCAPED = /\\([\\*[\]()])/g;
 const PROTECT_BASE = 0xe000;
-const protect = (t: string) => t.replace(MD_ESCAPED, (_, c: string) => String.fromCharCode(PROTECT_BASE + c.charCodeAt(0)));
+// Those characters in the text itself go first: restore would turn one typed into a name into a real "<", after escaping.
+const protect = (t: string) => t.replace(/[\ue000-\ue0ff]/g, '').replace(MD_ESCAPED, (_, c: string) => String.fromCharCode(PROTECT_BASE + c.charCodeAt(0)));
 const restore = (t: string) => t.replace(/[\ue000-\ue0ff]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - PROTECT_BASE));
 const LINK = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
 
