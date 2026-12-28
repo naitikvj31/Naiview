@@ -1,8 +1,8 @@
 /** Community's database access. Only this module touches the community schema. */
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import { publicListingIds } from '../catalog';
-import { answers, type PostKind, postReports, questions } from './tables';
+import { publicListingIds, publicListingsIn } from '../catalog';
+import { answers, followMail, follows, type PostKind, postReports, questions } from './tables';
 
 export type QuestionRow = typeof questions.$inferSelect;
 export type AnswerRow = typeof answers.$inferSelect;
@@ -208,4 +208,67 @@ export async function questionsByIds(db: Db, ids: string[]): Promise<QuestionRow
 
 export async function answersByIds(db: Db, ids: string[]): Promise<AnswerRow[]> {
   return ids.length ? db.select().from(answers).where(inArray(answers.id, ids)) : [];
+}
+
+// ---- Following ----
+
+export type FollowRow = typeof follows.$inferSelect;
+
+export async function followsOf(db: Db, userId: string): Promise<FollowRow[]> {
+  return db.select().from(follows).where(eq(follows.userId, userId)).orderBy(desc(follows.createdAt), asc(follows.targetId));
+}
+
+export interface Waiting {
+  userId: string;
+  /** Null until their first email. */
+  sentAt: Date | null;
+}
+
+/** Who has something new since their last email, with that email a day old: other people's answers and questions only. */
+export async function followersWaiting(db: Db, o: { since: Date; before: Date; after: string | null; limit: number }): Promise<Waiting[]> {
+  // The oldest news an email still tells; older than that, the pages have it.
+  const isNew = (at: typeof answers.createdAt | typeof questions.createdAt) => and(gt(at, o.since), sql`${at} > ${follows.createdAt}`, or(sql`${followMail.sentAt} is null`, sql`${at} > ${followMail.sentAt}`));
+  const answered = db
+    .select({ one: sql`1` })
+    .from(answers)
+    .innerJoin(questions, and(eq(questions.id, answers.questionId), eq(questions.status, 'live')))
+    .where(and(eq(follows.kind, 'question'), eq(answers.questionId, follows.targetId), eq(answers.status, 'live'), sql`${answers.authorId} <> ${follows.userId}`, isNew(answers.createdAt)));
+  const asked = db
+    .select({ one: sql`1` })
+    .from(questions)
+    .where(
+      and(
+        eq(follows.kind, 'category'),
+        eq(questions.status, 'live'),
+        sql`${questions.authorId} <> ${follows.userId}`,
+        isNew(questions.createdAt),
+        or(eq(questions.categoryId, follows.targetId), inArray(questions.listingId, publicListingsIn(db, sql`${follows.targetId}`))),
+      ),
+    );
+  return db
+    .selectDistinct({ userId: follows.userId, sentAt: followMail.sentAt })
+    .from(follows)
+    .leftJoin(followMail, eq(followMail.userId, follows.userId))
+    .where(and(o.after ? gt(follows.userId, o.after) : undefined, or(sql`${followMail.sentAt} is null`, lte(followMail.sentAt, o.before)), or(exists(answered), exists(asked))))
+    .orderBy(asc(follows.userId))
+    .limit(o.limit);
+}
+
+/** New live answers by other people to a question, in that time. */
+export async function answersBetween(db: Db, questionIds: string[], notBy: string, from: Date, to: Date): Promise<{ questionId: string; createdAt: Date }[]> {
+  if (!questionIds.length) return [];
+  return db
+    .select({ questionId: answers.questionId, createdAt: answers.createdAt })
+    .from(answers)
+    .where(and(inArray(answers.questionId, questionIds), eq(answers.status, 'live'), ne(answers.authorId, notBy), gt(answers.createdAt, from), lte(answers.createdAt, to)));
+}
+
+/** New live questions by other people in a category or about its products, in that time. */
+export async function questionsBetween(db: Db, categoryId: string, notBy: string, from: Date, to: Date, limit: number): Promise<QuestionRow[]> {
+  return db
+    .select()
+    .from(questions)
+    .where(and(onHub(db, { categoryId }), ne(questions.authorId, notBy), gt(questions.createdAt, from), lte(questions.createdAt, to)))
+    .orderBy(desc(questions.createdAt), desc(questions.id))
+    .limit(limit);
 }

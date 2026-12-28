@@ -14,7 +14,7 @@ import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
 import { listingById, sweepDeclinedDrafts } from './modules/catalog';
 import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
-import { communityHandlers, communityRoutes } from './modules/community';
+import { communityHandlers, communityRoutes, sendFollowed, sweepFollows } from './modules/community';
 import { deskHandlers, deskRoutes } from './modules/desk';
 import { discoveryRoutes, manualRedirects, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
 import { banRoutes, emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, memberZone, passkeyRoutes, passwordRoutes, requireViewer, sweepBans, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
@@ -135,6 +135,8 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   await step('checkDomains', () => checkDomains(deps));
   await step('sweepTrustMaps', () => sweepTrustMaps(deps));
   await step('sweepNotices', () => sweepNotices(deps));
+  await step('sweepFollows', () => sweepFollows(deps));
+  await step('sendFollowed', () => sendFollowed(deps));
   await step('sweepNews', () => sweepNews(deps));
   await step('leadDetails', async () => ({ leadDetails: await sweepLeads(deps) }));
   await step('declinedListings', async () => ({ declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)) }));

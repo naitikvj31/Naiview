@@ -19,9 +19,9 @@ const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) =>
 const withoutStyle = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, '');
 
 describe('email templates', () => {
-  it('covers the 191 emails of blueprint section 91, A23 and B19 to B22 added since, and a Hindi sign-in code', () => {
+  it('covers the 191 emails of blueprint section 91, A23, B19 to B22 and C29 added since, and a Hindi sign-in code', () => {
     const ids = new Set(keys.map((k) => EMAILS[k].id));
-    const perGroup = { A: 23, B: 22, C: 28, D: 3, E: 6, F: 22, G: 26, H: 17, I: 15, J: 14, K: 14, L: 4, M: 3 };
+    const perGroup = { A: 23, B: 22, C: 29, D: 3, E: 6, F: 22, G: 26, H: 17, I: 15, J: 14, K: 14, L: 4, M: 3 };
     const expected = Object.entries(perGroup).flatMap(([g, n]) => Array.from({ length: n }, (_, i) => `${g}${String(i + 1).padStart(2, '0')}`));
     expect([...ids].sort()).toEqual(expected);
     expect(EMAILS.A01hi.build(EMAILS.A01hi.sample, ctx).lang).toBe('hi');
@@ -89,6 +89,14 @@ describe('email templates', () => {
     expect(mail.text).toContain(`Hi ${evil}, `);
   });
 
+  it('keeps a followed question’s words as the text of its own link', () => {
+    const mail = renderEmail(build('C29', { items: [{ question: 'Is [this](https://evil.example) *good*?', path: '/community/7t2bk9mx', answers: 1, category: '' }], more: 0 }), ctx);
+    expect(hrefs(mail.html).some((h) => h.includes('evil.example'))).toBe(false);
+    expect(hrefs(mail.html)).toContain('https://naiview.com/community/7t2bk9mx');
+    expect(mail.html).toContain('Is [this](https://evil.example) *good*?');
+    expect(mail.text).toContain('Is [this](https://evil.example) *good*? (https://naiview.com/community/7t2bk9mx): 1 new answer');
+  });
+
   it('keeps line breaks out of the subject header', () => {
     const mail = renderEmail(build('C12', { business: 'Acme\r\nBcc: someone@evil.example' }), ctx);
     expect(mail.subject).toBe('Acme Bcc: someone@evil.example replied to your review');
@@ -111,7 +119,7 @@ describe('email templates', () => {
   });
 
   it('only optional emails carry an unsubscribe link', () => {
-    const optional = ['B17', 'C11', 'C12', 'C25', 'C26', 'C27', 'E01', 'E02', 'E03', 'E04', 'G01', 'G02', 'G03', 'M01', 'M02', 'M03'];
+    const optional = ['B17', 'C11', 'C12', 'C25', 'C26', 'C27', 'C29', 'E01', 'E02', 'E03', 'E04', 'G01', 'G02', 'G03', 'M01', 'M02', 'M03'];
     for (const k of keys) {
       const spec = build(k);
       expect(Boolean(spec.unsubscribeHref), spec.id).toBe(optional.includes(spec.id));

@@ -9,7 +9,6 @@ import { listingStats } from '../../src/modules/discovery/tables';
 import { users } from '../../src/modules/identity/tables';
 import { reviews } from '../../src/modules/reviews/tables';
 import { uuidv7 } from '../../src/platform/crypto';
-import { auditLog } from '../../src/platform/db/tables';
 import { verifyAuditChain } from '../../src/platform/store';
 import { deskBrowser } from '../desk';
 import { Browser, makeEnv, metaOf, ORIGIN, type TestEnv } from '../helpers';

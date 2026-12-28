@@ -393,6 +393,11 @@ export function QuestionPage(props: {
           <p class="small">
             Asked by {q.authorName} on {formatDate(q.createdAt)} · {l.name} by {l.companyName}
           </p>
+          {asker ? null : (
+            <a href={`/community/${q.publicId}/follow`} rel="nofollow" class="small">
+              Follow this question
+            </a>
+          )}
           {asker ? null : props.reported.has(q.id) ? (
             <span class="small">You reported this question.</span>
           ) : (

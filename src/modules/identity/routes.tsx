@@ -510,6 +510,7 @@ export function identityRoutes(feeds: IdentityFeeds) {
     await svc.setEmailChoice(c.var.deps, id, 'replies', bool(body, 'replies'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'drafts', bool(body, 'drafts'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'answers', bool(body, 'answers'), 'account');
+    await svc.setEmailChoice(c.var.deps, id, 'follows', bool(body, 'follows'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'news', bool(body, 'news'), 'account');
     // Only someone on a business team sees these boxes, so only their save says anything about them.
     if (await feeds.businessRole(c.var.deps, id)) {

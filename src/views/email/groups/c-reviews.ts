@@ -1,5 +1,5 @@
 import type { Block } from '../layout';
-import { appeal, at, define, excerpt, guidelines, hi, inventory, link, lit, mask, md, notYou, plural, sign } from '../kit';
+import { appeal, at, define, excerpt, guidelines, hi, inventory, link, lit, mask, md, notYou, only, plural, sign } from '../kit';
 
 const row = inventory('C');
 
@@ -617,4 +617,32 @@ const C28 = define({
   }),
 });
 
-export const emailsC = { C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11, C12, C13, C14, C15, C16, C17, C18, C19, C20, C21, C22, C23, C24, C25, C26, C27, C28 };
+const C29 = define({
+  ...row('C29', 'New in what you follow (optional)', 'Now', 'Followers of a question or a category', 'Someone answers a question they follow, or asks in a category they follow; once a day at most for each person'),
+  sample: {
+    firstName: 'Kavya',
+    items: [
+      { question: 'Which billing app works offline?', path: '/community/7t2bk9mx-which-billing-app-works-offline', answers: 2, category: '' },
+      { question: 'Can two people share one login?', path: '/products/ledgerleaf/questions/3hd8wq2n', answers: 0, category: 'Accounting software' },
+    ],
+    /** Lines left out of a long email. */
+    more: 3,
+    stopPath: '/emails/stop/sample-token',
+  },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: 'New in the questions you follow',
+    preheader: `“${excerpt(v.items[0]?.question ?? '')}”`,
+    why: 'We email you what’s new in the questions and categories you follow, once a day at most. Unsubscribe turns this off in one click.',
+    unsubscribeHref: at(ctx.siteUrl, v.stopPath),
+    blocks: [
+      { kind: 'h', text: 'New in what you follow' },
+      hi(v.firstName),
+      { kind: 'list', items: v.items.map((x) => md`${link(lit(x.question), at(ctx.siteUrl, x.path))}: ${x.answers ? plural(x.answers, 'new answer') : `new question in ${x.category}`}`) },
+      ...only(v.more > 0, { kind: 'p', text: md`And ${v.more} more, on the pages you follow.` }),
+      { kind: 'button', label: 'See what you follow', href: at(ctx.siteUrl, '/account/follows') },
+    ],
+  }),
+});
+
+export const emailsC = { C01, C02, C03, C04, C05, C06, C07, C08, C09, C10, C11, C12, C13, C14, C15, C16, C17, C18, C19, C20, C21, C22, C23, C24, C25, C26, C27, C28, C29 };

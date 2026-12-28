@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgSchema, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const community = pgSchema('community');
 
@@ -109,3 +109,23 @@ export const postReports = community.table(
     index('reports_reporter_idx').on(t.reporterId),
   ],
 );
+
+export type FollowKind = 'question' | 'category';
+
+/** A question or a category someone follows. It goes when they stop, when the question does, or with their account. */
+export const follows = community.table(
+  'follows',
+  {
+    userId: uuid('user_id').notNull(),
+    kind: text('kind').notNull().$type<FollowKind>(),
+    targetId: uuid('target_id').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.targetId] }), check('follows_kind_ck', sql`${t.kind} in ('question','category')`), index('follows_target_idx').on(t.kind, t.targetId)],
+);
+
+/** The last C29 a person was sent: when, which is also how far it told them. Keeps it to one a day. */
+export const followMail = community.table('follow_mail', {
+  userId: uuid('user_id').primaryKey(),
+  sentAt: ts('sent_at').notNull(),
+});

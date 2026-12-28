@@ -5,6 +5,7 @@ import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Ico
 import type { CategoryRow, NeedRow } from '../catalog';
 import { type About, answerLine, type TopicStanding } from './about';
 import { COMMUNITY_PATH, cut, QA, topicPath } from './domain';
+import type { FollowLine } from './follow';
 import type { AnswerRow, QuestionRow } from './repo';
 import { MAX_PRODUCTS } from './tables';
 import { AnswerCard, HideName, Pager } from './views';
@@ -64,9 +65,16 @@ export function HubPage(props: {
           <h1 class="h1">{cat ? `Questions about ${cat.listName}` : 'Community'}</h1>
           <p class="sub">{cat ? 'Ask what you want to know before you choose. Other members and the businesses can answer.' : 'Ask people who use business software what you want to know before you buy.'}</p>
         </div>
-        <LinkButton href={askPath} icon="plus">
-          Ask a question
-        </LinkButton>
+        <div class="row row-sm">
+          {cat ? (
+            <LinkButton href={`${base}/follow`} rel="nofollow" kind="secondary">
+              Follow this category
+            </LinkButton>
+          ) : null}
+          <LinkButton href={askPath} icon="plus">
+            Ask a question
+          </LinkButton>
+        </div>
       </div>
       <nav class="tabs" aria-label="Questions to show">
         <a href={href({ need: need?.slug })} aria-current={props.waiting ? undefined : 'page'}>
@@ -228,6 +236,9 @@ export function TopicQuestionPage(props: ThreadProps) {
         <div class="row">
           <LinkButton href={`${base(q)}/answer`} rel="nofollow">
             Answer this question
+          </LinkButton>
+          <LinkButton href={`${base(q)}/follow`} rel="nofollow" kind="secondary">
+            Follow it
           </LinkButton>
         </div>
         {props.answers.length ? (
@@ -447,6 +458,83 @@ export function AskPage(props: { category: CategoryRow; needs: NeedRow[]; can: T
             <ShownAs name={props.name} line={can.kind === 'member' && can.company ? `Works at ${can.company}` : null} mayHide={props.mayHide} hidden={form.anonymous} errors={errors} />
             <Button>Post question</Button>
           </form>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/** One button: follow, or stop. The public pages are the same for everyone, so the choice lives here. */
+export function FollowPage(props: { category: CategoryRow | null; what: 'question' | 'category'; name: string; back: string; action: string; following: boolean; own: boolean; emails: boolean; csrf: string; error?: string }) {
+  const { what, following } = props;
+  const wins = what === 'question' ? 'it gets an answer' : 'someone asks a question in it';
+  return (
+    <div class="wrap wrap-slim">
+      {hubCrumbs(props.category, following ? 'Following' : 'Follow')}
+      <h1 class="h1">{props.own ? 'This is your question' : following ? `You follow this ${what}` : `Follow this ${what}?`}</h1>
+      <Card>
+        <p class="strong scam-body">{props.name}</p>
+        {props.error ? <Alert tone="warn" role="alert">{props.error}</Alert> : null}
+        {props.own ? (
+          <p class="p">We already email you about answers to your own questions, unless you turned that off in your account.</p>
+        ) : (
+          <>
+            <p class="p">
+              {props.emails
+                ? `We email you when ${wins}, once a day at most for everything you follow. Each email has a link that stops them.`
+                : 'Your emails about what you follow are off. You can turn them on in your account.'}
+            </p>
+            <form method="post" action={props.action}>
+              <CsrfField token={props.csrf} />
+              <input type="hidden" name="on" value={following ? 'no' : 'yes'} />
+              <Button kind={following ? 'secondary' : 'primary'}>{following ? 'Stop following' : `Follow this ${what}`}</Button>
+            </form>
+          </>
+        )}
+      </Card>
+      <p class="small">
+        <a href={props.back}>Back to the {what === 'question' ? 'question' : 'questions'}</a> · <a href="/account/follows">Everything you follow</a>
+      </p>
+    </div>
+  );
+}
+
+export function FollowsPage(props: { items: FollowLine[]; csrf: string }) {
+  return (
+    <div class="wrap wrap-slim">
+      <Crumbs items={[HOME, { name: 'Your account', href: '/account' }, { name: 'What you follow' }]} />
+      <div class="stack stack-sm">
+        <h1 class="h1">What you follow</h1>
+        <p class="sub">
+          We email you what’s new, once a day at most. <a href="/account#emails">Change your emails</a>
+        </p>
+      </div>
+      <Card>
+        {props.items.length ? (
+          <ul class="versions">
+            {props.items.map((x) => (
+              <li>
+                <a href={x.path} class="strong scam-body">
+                  {x.name}
+                </a>
+                <form method="post" action={x.action}>
+                  <CsrfField token={props.csrf} />
+                  <input type="hidden" name="on" value="no" />
+                  <input type="hidden" name="from" value="list" />
+                  <Button kind="secondary" size="sm" label={`Stop following ${x.name}`}>
+                    Stop following
+                  </Button>
+                </form>
+                <span class="small">
+                  {x.kind === 'question' ? 'Question' : 'Category'} · since {formatDate(x.since)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="p">
+            Nothing yet. Open a question or a category in the <a href={COMMUNITY_PATH}>community</a> and follow it.
+          </p>
         )}
       </Card>
     </div>

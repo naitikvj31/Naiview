@@ -15,11 +15,12 @@ import { aboutOf, type CommunityFeeds, questionPath, topicStanding } from './abo
 import {
   breadcrumbLd, COMMUNITY_PATH, communityDescription, communityPath, communityTitle, cut, hubDescription, hubTitle, INDEX, isNewAccount, isPostId, namesTyped, QA, qaPageLd, topicDescription, topicPath, topicTitle,
 } from './domain';
-import { type AnswerForm, AskPage, type AskForm, AskWherePage, hubCrumbs, type HubLine, HubPage, type Named, NO_ANSWER, NO_ASK, TakePartPage, TopicQuestionPage } from './hub-views';
+import { type AnswerForm, AskPage, type AskForm, AskWherePage, FollowPage, FollowsPage, hubCrumbs, type HubLine, HubPage, type Named, NO_ANSWER, NO_ASK, TakePartPage, TopicQuestionPage } from './hub-views';
+import { FOLLOW, followList, isFollowing, setFollow } from './follow';
 import { mountReports, pageOf, postName, writerOf } from './posting';
 import * as repo from './repo';
 import { accept, answer, ask } from './service';
-import { MAX_PRODUCTS } from './tables';
+import { type FollowKind, MAX_PRODUCTS } from './tables';
 
 const PRIVATE = 'noindex, nofollow' as const;
 const HOME = { name: 'Home', path: '/' };
@@ -289,6 +290,64 @@ export function hubRoutes(feeds: CommunityFeeds) {
     const res = isPostId(id) ? await accept(c.var.deps, t.q, c.var.viewer!.id, id) : 'gone';
     return c.redirect(`${COMMUNITY_PATH}/${t.q.publicId}/answer${res === 'gone' ? '' : '?done=accepted'}`, 303);
   });
+
+  // ---- Following ----
+
+  interface Target {
+    kind: FollowKind;
+    id: string;
+    name: string;
+    path: string;
+    action: string;
+    category: CategoryRow | null;
+    own: boolean;
+  }
+
+  /** Any live question on a page that opens, a product's too. */
+  async function questionTarget(c: Ctx): Promise<Target | null> {
+    const id = c.req.param('id');
+    const q = isPostId(id) ? await repo.questionByPublicId(c.var.deps.db, id) : undefined;
+    const about = q?.status === 'live' ? await aboutOf(c.var.deps.db, q) : null;
+    if (!q || !about || (about.listing && !isListed(about.listing))) return null;
+    return { kind: 'question', id: q.id, name: q.body, path: about.path, action: `${COMMUNITY_PATH}/${q.publicId}/follow`, category: about.category, own: q.authorId === c.var.viewer!.id };
+  }
+  async function categoryTarget(c: Ctx): Promise<Target | null> {
+    const cat = await categoryBySlug(c.var.deps.db, c.req.param('slug') ?? '');
+    return cat ? { kind: 'category', id: cat.id, name: cat.name, path: topicPath(cat.slug), action: `${topicPath(cat.slug)}/follow`, category: cat, own: false } : null;
+  }
+
+  async function followPage(c: Ctx, t: Target, error?: string) {
+    const deps = c.var.deps;
+    const v = c.var.viewer!;
+    const [following, to] = await Promise.all([isFollowing(deps.db, v.id, t.kind, t.id), recipientOf(deps, v.id)]);
+    return render(
+      c,
+      { title: 'Follow | NaiView', robots: PRIVATE },
+      <FollowPage category={t.category} what={t.kind} name={t.name} back={t.path} action={t.action} following={following} own={t.own} emails={to?.followEmails ?? false} csrf={csrfToken(c)} error={error} />,
+      error ? 429 : 200,
+    );
+  }
+
+  for (const [at, find] of [['/community/topics/:slug/follow', categoryTarget], ['/community/:id/follow', questionTarget]] as const) {
+    r.get(at, ...signedIn, async (c) => {
+      const t = await find(c);
+      return t ? followPage(c, t) : notFound(c);
+    });
+    r.post(at, ...signedIn, async (c) => {
+      const t = await find(c);
+      if (!t) return notFound(c);
+      const body = await c.req.parseBody();
+      const on = bool(body, 'on');
+      if (on && t.own) return followPage(c, t);
+      const res = await setFollow(c.var.deps, c.var.viewer!.id, t.kind, t.id, on);
+      if (res === 'full') return followPage(c, t, `You follow ${FOLLOW.most} questions and categories, the most one account can. Stop following one first.`);
+      if (res === 'too_many') return followPage(c, t, 'That’s a lot of changes for one day. Try again tomorrow.');
+      return c.redirect(str(body, 'from', 10) === 'list' ? '/account/follows' : t.action, 303);
+    });
+  }
+
+  r.get('/account/follows', ...signedIn, async (c) =>
+    render(c, { title: 'What you follow | NaiView', robots: PRIVATE }, <FollowsPage items={await followList(c.var.deps.db, c.var.viewer!.id)} csrf={csrfToken(c)} />));
 
   mountReports(r, '/community/:id', async (c, suffix) => {
     const t = await findTopic(c, c.req.param('id'), suffix);

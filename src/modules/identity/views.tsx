@@ -301,7 +301,7 @@ export function AccountPage(props: {
   viewer: Viewer;
   sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null; signInMethod: SignInMethod | null }[];
   /** `business` decides whether the new review box shows, and how it starts when the person hasn't chosen. */
-  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; news: boolean; business: BusinessRole };
+  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; follows: boolean; news: boolean; business: BusinessRole };
   /** The name the public profile shows. */
   profileName: string;
   passwordSetAt: Date | null;
@@ -472,6 +472,7 @@ export function AccountPage(props: {
               <Checkbox id="replies" checked={props.emails.replies} label="Email me when a business replies to my review" />
               <Checkbox id="drafts" checked={props.emails.drafts} label="Remind me once about a review I saved as a draft" />
               <Checkbox id="answers" checked={props.emails.answers} label="Email me when my question gets an answer, or my answer helps someone" />
+              <Checkbox id="follows" checked={props.emails.follows} label="Email me what’s new in the questions and categories I follow, once a day at most" />
               <Checkbox id="news" checked={props.emails.news} label="Email me NaiView news: a monthly newsletter and our transparency report every six months" />
               {props.emails.business ? (
                 <>
@@ -483,6 +484,9 @@ export function AccountPage(props: {
                 <Button kind="secondary">Save email choices</Button>
               </div>
             </form>
+            <p class="p">
+              <a href="/account/follows">Questions and categories you follow</a>: see them or stop following.
+            </p>
             <p class="p">
               <a href="/account/invites">Review invites from businesses</a>: turn them on or off.
             </p>
@@ -699,8 +703,8 @@ export function ThisWasMePage() {
   );
 }
 
-export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails', weekly: 'Stop weekly summaries', drafts: 'Stop draft reminders', answers: 'Stop answer emails', news: 'Stop NaiView news' };
-export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped', weekly: 'Weekly summaries stopped', drafts: 'Draft reminders stopped', answers: 'Answer emails stopped', news: 'NaiView news stopped' };
+export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails', weekly: 'Stop weekly summaries', drafts: 'Stop draft reminders', answers: 'Stop answer emails', follows: 'Stop emails about what you follow', news: 'Stop NaiView news' };
+export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped', weekly: 'Weekly summaries stopped', drafts: 'Draft reminders stopped', answers: 'Answer emails stopped', follows: 'Emails about what you follow stopped', news: 'NaiView news stopped' };
 const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
   replies: {
     ask: 'We email you when a business replies to one of your reviews. Emails about your sign-in, your reviews and your reports still come.',
@@ -719,8 +723,12 @@ const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
     done: 'We won’t remind you about drafts. They stay saved for 30 days, and you can turn reminders back on in your account.',
   },
   answers: {
-    ask: 'We email you when someone answers your question about a product, and when an asker marks your answer as the one that helped. Emails about your sign-in, your posts and your reports still come.',
+    ask: 'We email you when someone answers your question, and when an asker marks your answer as the one that helped. Emails about your sign-in, your posts and your reports still come.',
     done: 'We won’t email you about answers. The questions still show them on NaiView, and you can turn these emails back on in your account.',
+  },
+  follows: {
+    ask: 'We email you what’s new in the questions and categories you follow, once a day at most. Emails about your sign-in, your posts and your reports still come.',
+    done: 'We won’t email you about what you follow. You still follow the same questions and categories, and you can turn these emails back on in your account.',
   },
   news: {
     ask: 'We email you a monthly newsletter and our transparency report every six months. Emails about your sign-in, your reviews and your reports still come.',
