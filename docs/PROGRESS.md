@@ -925,6 +925,7 @@ Sources of truth:
 - [x] Review sources by month (S13), 2026-12-28.
   - Review insights shows the last six months by source, and how invited reviews were asked for: invite emails, or review links and QR codes. Both are in the CSV. Under 5 shows no number, and the split hides when one small group could be worked out from the total.
   - Tests: test/unit/insights.test.ts, test/routes/insights.test.ts and e2e/insights.spec.ts.
+  - Checks for the 28 December entries from time zones to here: 1,511 tests (150 files), 672 browser tests (340 desktop, 332 phone; the legal notice test ran past its minute on a busy machine and failed the one after it, and both passed with more time), Selenium Firefox 556 and Chrome 681, Lighthouse 22 of 22 at 100 with the product page at 209.5 KB and script 16.3 KB. Worker 1,099.9 KiB gzip.
 
 ## Module wiring plan (no import cycles)
 
