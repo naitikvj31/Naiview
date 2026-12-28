@@ -21,6 +21,7 @@
     "staff:invite": "tsx scripts/staff-invite.ts",
     "images": "tsx scripts/make-images.ts",
     "emails:designs": "tsx scripts/email-designs.ts",
+    "emails:hindi": "tsx scripts/hindi-emails.ts",
     "build:worker": "wrangler deploy --dry-run --outdir dist --var ASSET_VERSION:$(tsx scripts/asset-version.ts)",
     "deploy": "wrangler deploy --var ASSET_VERSION:$(tsx scripts/asset-version.ts)",
     "e2e": "playwright test --project=desktop & E2E_PORT=8789 playwright test --project=phone --output=.data/e2e-results-phone; phone=$?; wait $! && exit $phone",
