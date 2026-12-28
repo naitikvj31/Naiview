@@ -23,6 +23,8 @@ export const users = identity.table(
     kind: text('kind').notNull().default('member'),
     verificationLevel: smallint('verification_level').notNull().default(0),
     locale: text('locale').notNull().default('en-IN'),
+    /** The IANA zone their emails write dates in, learned from their browser, else their country. Null until then. */
+    timeZone: text('time_zone'),
     newsletter: boolean('newsletter').notNull().default(false),
     /** Which wording of the news box the person ticked (NEWS_WORDING). Null: none, or the old buyer's guide box, which never mentioned these emails. */
     newsWording: smallint('news_wording'),

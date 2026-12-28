@@ -5,7 +5,6 @@ import type { Deps } from '../../platform/deps';
 import { ipPrefix, type Viewer } from '../../platform/http/context';
 import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
 import { displayNameFor, emailDomain, maskEmail, normalizeEmail } from '../../platform/text';
-import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { type Audience, CONFIRM, type DetailsOk, MSG, NEWS_WORDING, OTP, RETENTION, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
 import { closeLockAppeal, lockAppealsOf, sweepLockAppeals } from './appeals';
@@ -231,6 +230,7 @@ export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer
     deleteAt: user.deleteAt,
     profileHandle: user.profileHandle,
     secondStepAt: session.secondStepAt,
+    timeZone: user.timeZone,
   };
 }
 
@@ -372,6 +372,14 @@ export async function recipientOf(
   return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails, reviewEmails: user.reviewEmails, weeklyEmails: user.weeklyEmails, draftEmails: user.draftEmails, answerEmails: user.answerEmails };
 }
 
+/** Keeps the zone this person's emails write dates in. Not in the audit log: that would keep a trail of where they were. */
+export const learnZone = (deps: Pick<Deps, 'db'>, userId: string, zone: string, guessed = false): Promise<void> => repo.keepZone(deps.db, userId, zone, guessed);
+
+/** The zone kept for the account at this address, or null. */
+export async function memberZone(deps: Pick<Deps, 'db' | 'keys'>, email: string): Promise<string | null> {
+  return (await repo.findUserByEmailHash(deps.db, await emailKey(deps, email)))?.timeZone ?? null;
+}
+
 /** A tick on the old buyer's guide box doesn't count: it never mentioned these emails. */
 const readsNews = (user: { newsletter: boolean; newsWording: number | null }): boolean => user.newsletter && user.newsWording === NEWS_WORDING;
 
@@ -447,7 +455,7 @@ export const identityEmailHandlers: Record<string, (deps: Deps, p: Record<string
     if (to) {
       await sendEmail(deps, to.email, 'A02', {
         firstName: to.firstName,
-        when: emailDate(at, zoneFor(typeof p.country === 'string' ? p.country : null)),
+        when: emailDate(at),
         device: String(p.device),
         place: placeOf(p.country),
         securePath: await securePath(deps, String(p.userId), at),
@@ -707,6 +715,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       nameOnReviews: user.displayStyle === 'full' ? 'Full name' : user.displayStyle === 'initials' ? 'Initials' : 'First name and initial',
       company: user.companyName,
       companyWebsite: user.companyWebsite,
+      timeZone: user.timeZone,
       memberSince: user.createdAt.toISOString(),
       termsAccepted: user.termsAcceptedAt?.toISOString() ?? null,
       emailChoices: { businessReplies: user.replyEmails, newReviewsOfMyBusiness: user.reviewEmails ?? 'by role', weeklySummaryOfMyBusiness: user.weeklyEmails, draftReminder: user.draftEmails, questionsAndAnswers: user.answerEmails, productNews: readsNews(user) },

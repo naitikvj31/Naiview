@@ -12,6 +12,8 @@ export interface PageMeta {
   jsonLd?: unknown[];
   /** Which bottom tab is current on phones. */
   tab?: 'home' | 'search' | 'categories' | 'account' | null;
+  /** Someone is signed in, or signing in: their browser's time zone is kept. */
+  zone?: boolean;
   /** Business pages use the business header. */
   area?: 'public' | 'business' | 'bare';
   assetVersion: string;
@@ -183,6 +185,7 @@ export function Document(props: { meta: PageMeta; children: Child }) {
           <link rel="stylesheet" href={`/assets/app.css?v=${v}`} />
           <script src={`/assets/app.js?v=${v}`} defer></script>
           {m.passkeys ? <script src={`/assets/passkey.js?v=${v}`} defer></script> : null}
+          {m.zone ? <script src={`/assets/zone.js?v=${v}`} defer></script> : null}
           {m.area === 'business' ? (
             <>
               <link rel="stylesheet" href={`/assets/business.css?v=${v}`} />

@@ -18,6 +18,8 @@ export const staffMembers = staff.table(
     roles: jsonb('roles').notNull().$type<StaffRole[]>(),
     state: text('state').notNull().$type<'invited' | 'active' | 'suspended' | 'left'>(),
     invitedBy: uuid('invited_by'),
+    /** The IANA zone their emails write dates in, learned from their browser. Cleared when they leave. */
+    timeZone: text('time_zone'),
     createdAt: ts('created_at').notNull(),
     activatedAt: ts('activated_at'),
   },

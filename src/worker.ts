@@ -8,7 +8,7 @@
  * and picks the site first.
  */
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { createApp, runScheduled } from './app';
+import { createApp, recipientZone, runScheduled } from './app';
 import { type AppConfig, loadConfig } from './platform/config';
 import { Keyring } from './platform/crypto';
 import { createPostgresDb } from './platform/db/client';
@@ -76,7 +76,7 @@ const bucketFiles = (bucket: Bucket): FileStore => ({
 async function open(env: Env, edge: EdgeCache): Promise<{ deps: Deps; close: () => Promise<void> }> {
   const { config, keys } = await base(env);
   const handle = createPostgresDb(env.HYPERDRIVE.connectionString, { max: 1 });
-  const deps: Deps = { db: handle.db, config, keys, mailer: mailerFor(config), files: bucketFiles(env.PROOFS), edge, human: humanCheckFor(config), leaks: leakCheckFor(config), dns: dnsFor(config), now: () => new Date(), log: jsonLogger('info') };
+  const deps: Deps = { db: handle.db, config, keys, mailer: mailerFor(config), zoneOf: recipientZone, files: bucketFiles(env.PROOFS), edge, human: humanCheckFor(config), leaks: leakCheckFor(config), dns: dnsFor(config), now: () => new Date(), log: jsonLogger('info') };
   return { deps, close: handle.close };
 }
 

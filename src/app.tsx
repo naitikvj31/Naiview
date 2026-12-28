@@ -2,7 +2,7 @@
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import type { Deps } from './platform/deps';
+import type { Deps, ZoneOf } from './platform/deps';
 import { EventBus, sweepSentEvents } from './platform/events';
 import { type AppEnv, type Ctx, type Defer, EDGE_TAG, withReaderZone } from './platform/http/context';
 import { canonicalPaths, csrfProtection, provideDeps, refuseNul, securityHeaders } from './platform/http/middleware';
@@ -13,7 +13,7 @@ import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './
 import { communityHandlers, communityRoutes } from './modules/community';
 import { deskHandlers, deskRoutes } from './modules/desk';
 import { discoveryRoutes, manualRedirects, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
-import { banRoutes, emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, passkeyRoutes, passwordRoutes, requireViewer, sweepBans, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
+import { banRoutes, emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, memberZone, passkeyRoutes, passwordRoutes, requireViewer, sweepBans, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
 import { helpRoutes, sweepHelp } from './modules/help';
@@ -27,7 +27,7 @@ import { pageRoutes } from './modules/pages';
 import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPrivacy } from './modules/privacy';
 import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews, writerOf } from './modules/reviews';
-import { accessGate, askAccessReview, staffHandlers, staffRoutes, sweepStaff } from './modules/staff';
+import { accessGate, askAccessReview, staffHandlers, staffRoutes, staffZone, sweepStaff } from './modules/staff';
 import { businessRoleOf, canEditListing, checkDomains, endSanctions, insiderOf, roleFor, sendWeeklies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
@@ -87,6 +87,9 @@ export function createEventBus(): EventBus {
   }
   return bus;
 }
+
+/** The zone of whoever an email goes to: their account's, or theirs on the team. */
+export const recipientZone: ZoneOf = async (deps, email) => (await memberZone(deps, email)) ?? (await staffZone(deps, email));
 
 /** Cron triggers. wrangler.jsonc must list exactly these; a test checks that. */
 export const CRONS = { deliver: '*/5 * * * *', housekeeping: '7 * * * *' } as const;

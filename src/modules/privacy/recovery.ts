@@ -8,8 +8,7 @@ import { and, eq, inArray, lte } from 'drizzle-orm';
 import { randomId, randomToken, uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import { audit, emit, hitLimit } from '../../platform/store';
-import { zoneFor } from '../../platform/zone';
-import { emailDate, sendEmail } from '../../views/email/send';
+import { emailDate, sendEmail, wordsFor } from '../../views/email/send';
 import { firstListings, listingsByIds } from '../catalog';
 import { clearSecondStep, notify, placeOf, recipientOf, secureAccount } from '../identity';
 import { latestReviewedListing } from '../reviews';
@@ -242,13 +241,13 @@ export const recoveryHandlers: Record<string, (deps: Deps, p: Record<string, unk
   'account.recovery_started': async (deps, p) => {
     const row = await rowOf(deps, p.id);
     if (!row?.dueAt || row.state !== 'waiting') return;
-    const zone = zoneFor(row.country);
     const path = await stopPath(deps, row.id);
-    await notify(deps.db, row.userId, { key: `A13:${row.id}`, kind: 'account', text: `Someone asked to recover your account. Unless it’s stopped, it ends on ${emailDate(row.dueAt, zone)}.`, href: path }, deps.now());
     const to = await recipientOf(deps, row.userId);
     if (!to) return;
+    const text = await wordsFor(deps, to.email, emailDate(row.dueAt).within((on) => `Someone asked to recover your account. Unless it’s stopped, it ends on ${on}.`));
+    await notify(deps.db, row.userId, { key: `A13:${row.id}`, kind: 'account', text, href: path }, deps.now());
     await sendEmail(deps, to.email, 'A13', {
-      firstName: to.firstName, when: emailDate(row.createdAt, zone), device: row.device, place: placeOf(row.country), due: emailDate(row.dueAt, zone), stopPath: path, taken: row.lost === 'taken',
+      firstName: to.firstName, when: emailDate(row.createdAt), device: row.device, place: placeOf(row.country), due: emailDate(row.dueAt), stopPath: path, taken: row.lost === 'taken',
     });
   },
   'account.recovered': async (deps, p) => {

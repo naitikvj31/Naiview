@@ -13,8 +13,6 @@ import { securityReportHandlers, sweepSecurityReports } from './security-reports
 import { grievances, legalRequests, scamReports, securityIncidents } from './tables';
 
 const DAY = 86_400_000;
-/** The team works in India time, so its deadlines show in it. */
-const TEAM_ZONE = 'Asia/Kolkata';
 const firstWord = (name: string) => name.split(/\s+/)[0] || name;
 const ipKey = (deps: Deps, ip: string) => deps.keys.hash('ip', ip);
 
@@ -177,7 +175,7 @@ export const safetyHandlers: Record<string, (deps: Deps, p: Record<string, unkno
     const [g] = await deps.db.select().from(grievances).where(eq(grievances.id, String(p.id))).limit(1);
     if (!g || g.status !== 'open') return;
     for (const to of await officers(deps)) {
-      await sendEmail(deps, to.email, 'K14', { firstName: firstWord(to.name), caseId: g.caseId, about: topicLabel(g.topic), due: emailDate(g.dueAt, TEAM_ZONE) });
+      await sendEmail(deps, to.email, 'K14', { firstName: firstWord(to.name), caseId: g.caseId, about: topicLabel(g.topic), due: emailDate(g.dueAt) });
     }
   },
   // K13: a court order or government notice starts a 36-hour clock; the person who logged it already knows.
@@ -189,8 +187,8 @@ export const safetyHandlers: Record<string, (deps: Deps, p: Record<string, unkno
         firstName: firstWord(to.name),
         from: r.sender,
         about: r.about,
-        received: emailMoment(r.receivedAt, TEAM_ZONE),
-        due: emailMoment(r.dueAt, TEAM_ZONE),
+        received: emailMoment(r.receivedAt),
+        due: emailMoment(r.dueAt),
         path: `/legal-requests/${r.number}`,
       });
     }

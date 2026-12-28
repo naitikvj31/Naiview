@@ -8,7 +8,6 @@ import type { Viewer } from '../../platform/http/context';
 import { hashPassword, verifyPassword } from '../../platform/password';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { emailDomain, maskEmail } from '../../platform/text';
-import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { checkNewPassword, PASSWORD, PW_MSG } from './domain';
 import { notify } from './notes';
@@ -262,7 +261,7 @@ async function sendSeen(deps: Deps, p: Record<string, unknown>, kind: 'A04' | 'A
   const at = new Date(String(p.at));
   await sendEmail(deps, to.email, kind, {
     firstName: to.firstName,
-    when: emailDate(at, zoneFor(typeof p.country === 'string' ? p.country : null)),
+    when: emailDate(at),
     device: String(p.device),
     place: placeOf(p.country),
     securePath: await securePath(deps, userId, at),
@@ -279,7 +278,7 @@ export const passwordEmailHandlers: Record<string, (deps: Deps, p: Record<string
     const at = new Date(String(p.at));
     await notify(deps.db, String(p.userId), { key: `A07:${p.at}`, kind: 'account', text: 'Password sign-in is paused after 5 wrong tries. Email codes still work.', href: '/account/password' }, deps.now());
     if (to) {
-      await sendEmail(deps, to.email, 'A07', { firstName: to.firstName, when: emailDate(at, zoneFor(typeof p.country === 'string' ? p.country : null)), device: String(p.device), place: placeOf(p.country) });
+      await sendEmail(deps, to.email, 'A07', { firstName: to.firstName, when: emailDate(at), device: String(p.device), place: placeOf(p.country) });
     }
   },
   'account.password_leaked': async (deps, p) => {

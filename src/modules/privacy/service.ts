@@ -8,10 +8,10 @@ import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit } from '../../platform/store';
-import { formatMoment } from '../../platform/text';
-import { currentZone, zoneLabel } from '../../platform/zone';
+import { formatDate, formatMoment } from '../../platform/text';
+import { inZone, zoneLabel } from '../../platform/zone';
 import { zip, type ZipEntry } from '../../platform/zip';
-import { emailDate, sendEmail } from '../../views/email/send';
+import { emailDate, emailMoment, sendEmail } from '../../views/email/send';
 import {
   accountExport, bansOf, clearDeletion, deletionsDue, eraseAccount, markDeletion, markReminded, notify, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
@@ -89,7 +89,7 @@ export async function askForCopy(deps: Deps, viewer: Viewer, parts: ExportPart[]
   return startConfirmation(deps, viewer, 'data.download', { parts });
 }
 
-const limitMessage = (on: Date) => `You’ve asked twice in 30 days. You can ask again on ${emailDate(on)}.`;
+const limitMessage = (on: Date) => `You’ve asked twice in 30 days. You can ask again on ${formatDate(on)}.`;
 
 export async function askToDelete(deps: Deps, viewer: Viewer, keepReviews: boolean, liveReviews: number): Promise<Started> {
   if (viewer.deleteAt) return { kind: 'error', message: 'Your account is already set to be deleted.' };
@@ -223,11 +223,12 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
     if (part === 'signins') entries.push({ name: 'sign-ins.json', data: json({ signIns: me.signIns, passkeys: me.passkeys, history: me.history }) });
     if (part === 'proofs') entries.push(...(await proofFilesOf(deps, row.userId)));
   }
-  const zone = currentZone();
+  // A nominee reads this file instead of the account holder, and lives by their own clock.
+  const zone = (!row.toUserId && me.account.timeZone) || 'UTC';
   const readme = [
     'Your NaiView data',
     '',
-    `Asked for on ${formatMoment(row.createdAt)} ${zone === 'UTC' ? 'UTC' : `${zoneLabel(zone)} time`}. Times in the files are in UTC (ISO 8601).`,
+    `Asked for on ${inZone(zone, () => formatMoment(row.createdAt))} ${zone === 'UTC' ? 'UTC' : `${zoneLabel(zone)} time`}. Times in the files are in UTC (ISO 8601).`,
     '',
     'What is here:',
     ...row.parts.map((p) => `- ${README[p]}`),
@@ -275,7 +276,7 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
       return;
     }
     const to = await recipientOf(deps, row.userId);
-    if (to) await sendEmail(deps, to.email, 'B02', { firstName: to.firstName, size: fileSize(row.size ?? 0), expires: `${formatMoment(row.expiresAt)} IST`, downloadPath: `/account/privacy/copies/${row.id}` });
+    if (to) await sendEmail(deps, to.email, 'B02', { firstName: to.firstName, size: fileSize(row.size ?? 0), expires: emailMoment(row.expiresAt), downloadPath: `/account/privacy/copies/${row.id}` });
   },
 
   'privacy.copy_dropped': async (deps, p) => deps.files.delete(String(p.storeKey)),

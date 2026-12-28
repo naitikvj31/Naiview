@@ -4,7 +4,7 @@ import { randomBytes, randomToken, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { audit, emit } from '../../platform/store';
-import { maskEmail } from '../../platform/text';
+import { formatDate, maskEmail } from '../../platform/text';
 import { isZone } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { isListed, listingById, type ListingRow, listingsByIds } from '../catalog';
@@ -157,10 +157,10 @@ export type InviteResult = { kind: 'sent' } | { kind: 'refused'; message: string
 export async function inviteOne(deps: Deps, o: Owner, person: Customer, days: number): Promise<InviteResult> {
   const now = deps.now();
   const stop = await inviteStop(deps.db, o.vendorId, now);
-  if (stop) return { kind: 'refused', message: MSG[stop.kind](emailDate(stop.until)) };
+  if (stop) return { kind: 'refused', message: MSG[stop.kind](formatDate(stop.until)) };
   const hash = await emailKey(deps, person.email);
   const use = await monthUse(deps.db, o.vendorId, now);
-  if (use.left < 1) return { kind: 'refused', message: MSG.none(emailDate(use.next)) };
+  if (use.left < 1) return { kind: 'refused', message: MSG.none(formatDate(use.next)) };
   const { stopped, full } = await blocked(deps.db, [hash], now);
   if (stopped.has(hash)) return { kind: 'refused', message: MSG.stopped };
   if (full.has(hash)) return { kind: 'refused', message: MSG.tooMany };
@@ -306,9 +306,9 @@ export async function sendDraft(deps: Deps, o: Owner, id: string): Promise<{ kin
   const d = await openDraft(deps, o, id);
   if (!d) return (await sentBefore(deps, o, id)) ? { kind: 'sent', count: 0 } : { kind: 'gone' };
   const stop = await inviteStop(deps.db, o.vendorId, deps.now());
-  if (stop) return { kind: 'refused', message: MSG[stop.kind](emailDate(stop.until)) };
+  if (stop) return { kind: 'refused', message: MSG[stop.kind](formatDate(stop.until)) };
   const s = await sortOut(deps, o, d.customers);
-  if (s.use.left < 1) return { kind: 'refused', message: MSG.none(emailDate(s.use.next)) };
+  if (s.use.left < 1) return { kind: 'refused', message: MSG.none(formatDate(s.use.next)) };
   if (!s.ready.length) return { kind: 'refused', message: MSG.fileNothing };
   const pick = s.ready.length > s.use.left ? randomSample(s.ready, s.use.left, randomBelow) : s.ready;
   // Claim the draft first, so a second click can't send the file again.
@@ -430,7 +430,7 @@ export async function resend(deps: Deps, o: Owner, id: string): Promise<InviteRe
   if (!link || shownStatus(link, now) === 'ended' || link.status !== 'open' || !link.emailHash) return null;
   if (link.resends >= INVITE.resendsMax) return { kind: 'refused', message: 'This invite has been sent twice, the most it can be.' };
   const stop = await inviteStop(deps.db, o.vendorId, now);
-  if (stop) return { kind: 'refused', message: MSG[stop.kind](emailDate(stop.until)) };
+  if (stop) return { kind: 'refused', message: MSG[stop.kind](formatDate(stop.until)) };
   const { stopped, full } = await blocked(deps.db, [link.emailHash], now);
   if (stopped.has(link.emailHash)) return { kind: 'refused', message: MSG.stopped };
   if (full.has(link.emailHash)) return { kind: 'refused', message: MSG.tooMany };
@@ -646,7 +646,7 @@ export const invitesHandlers: Record<string, Handler> = {
       firstName: await deps.keys.decrypt(link.firstNameEnc),
       business: listing.companyName,
       product: listing.name,
-      expires: emailDate(link.expiresAt, link.zone),
+      expires: emailDate(link.expiresAt),
       reviewPath: `/r/${code}`,
       stopPath: link.emailHash ? await stopPath(deps, link.emailHash) : '/privacy',
       message: undefined as { subject: string; before: string; after: string; signOff: string } | undefined,
@@ -654,7 +654,7 @@ export const invitesHandlers: Record<string, Handler> = {
     const m = await messageFor(deps, link, p.message);
     if (m) v.message = { ...fillMessage(m, v), signOff: m.signOff };
     if (p.kind === 'E05') await sendEmail(deps, email, 'E05', v);
-    else if (p.kind === 'E03') await sendEmail(deps, email, 'E03', { ...v, sent: emailDate(link.createdAt, link.zone) });
+    else if (p.kind === 'E03') await sendEmail(deps, email, 'E03', { ...v, sent: emailDate(link.createdAt) });
     else await sendEmail(deps, email, 'E01', v);
   },
   // E06, to the address the newest invite went to. None left after the 30-day clean-up: then there is nobody to tell.

@@ -1,5 +1,5 @@
 /** Loads the sample data into the local database (PGlite, or a local PostgreSQL in DATABASE_URL). Refuses to run in production. */
-import { createEventBus } from '../src/app';
+import { createEventBus, recipientZone } from '../src/app';
 import { loadConfig } from '../src/platform/config';
 import { Keyring } from '../src/platform/crypto';
 import { openDatabase } from '../src/platform/db/node';
@@ -25,6 +25,7 @@ const deps: Deps = {
   config,
   keys: await Keyring.create(config.hmacKey, config.encKey),
   mailer: new ConsoleMailer(),
+  zoneOf: recipientZone,
   files: new MemoryFiles(),
   edge: noEdgeCache,
   leaks: leakCheckFor(config),

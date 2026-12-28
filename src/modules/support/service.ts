@@ -414,8 +414,6 @@ async function caseById(deps: Deps, id: string): Promise<Row | undefined> {
   return (await deps.db.select().from(cases).where(eq(cases.id, id)).limit(1))[0];
 }
 
-/** The desk team works in India time, so emails to them show it. */
-const TEAM_ZONE = 'Asia/Kolkata';
 /** J14 lists this many cases; the queue has the rest. */
 const MOVED_LISTED = 20;
 
@@ -459,7 +457,7 @@ export const caseHandlers: Record<string, (deps: Deps, p: Record<string, unknown
     const agent = r?.agentId ? await contactOf(deps, r.agentId) : null;
     const person = r ? await personFor(deps, r.userId) : null;
     if (!r || !agent || !r.dueAt) return;
-    await sendEmail(deps, agent.email, 'J12', { firstName: firstWord(agent.name), caseId: r.ref, from: person?.name ?? 'The customer', about: r.subject, reply: String(p.body), due: emailMoment(r.dueAt, TEAM_ZONE) });
+    await sendEmail(deps, agent.email, 'J12', { firstName: firstWord(agent.name), caseId: r.ref, from: person?.name ?? 'The customer', about: r.subject, reply: String(p.body), due: emailMoment(r.dueAt) });
   },
   'support.assigned': async (deps, p) => {
     const r = await caseById(deps, String(p.id));
@@ -468,7 +466,7 @@ export const caseHandlers: Record<string, (deps: Deps, p: Record<string, unknown
     const person = await personFor(deps, r.userId);
     await sendEmail(deps, agent.email, 'J11', {
       firstName: firstWord(agent.name), caseId: r.ref, from: person?.name ?? 'The customer', about: r.subject, priority: r.urgent ? 'Urgent' : 'Normal',
-      due: r.dueAt ? emailMoment(r.dueAt, TEAM_ZONE) : 'Once they answer',
+      due: r.dueAt ? emailMoment(r.dueAt) : 'Once they answer',
     });
   },
   'support.cases_moved': async (deps, p) => {
@@ -533,7 +531,7 @@ export async function sweepCases(deps: Deps): Promise<{ supportReminders: number
     const person = await personFor(deps, r.userId);
     await sendEmail(deps, agent.email, 'J13', {
       firstName: firstWord(agent.name), caseId: r.ref, from: person?.name ?? 'The customer', about: r.subject, agent: agent.name,
-      waiting: `Since ${emailMoment(r.statusAt, TEAM_ZONE)}`, due: emailMoment(r.dueAt, TEAM_ZONE),
+      waiting: emailMoment(r.statusAt).within((at) => `Since ${at}`), due: emailMoment(r.dueAt),
     });
     warned++;
   }

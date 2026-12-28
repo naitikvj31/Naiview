@@ -121,7 +121,7 @@ describe('awards', () => {
     expect(won).toHaveLength(patangWins.length);
     const top = won.find((m) => m.text.includes('Patang CRM is Top rated in CRM software, Q1 2027, based on'))!;
     expect(top.subject).toBe('Patang CRM won a NaiView award');
-    expect(top.text).toContain('We announce it on 1 Jan 2027. Please don’t share it before then.');
+    expect(top.text).toContain('We announce it on 1 Jan 2027 (UTC). Please don’t share it before then.');
     expect(top.text).toContain('http://localhost/business/listings/patang-crm/awards');
     // The whole list as CSV: staff only, never cached, logged.
     expect((await new Browser(env).get('/awards.csv')).status).not.toBe(200);

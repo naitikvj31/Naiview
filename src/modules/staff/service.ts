@@ -15,6 +15,7 @@ import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import type { StaffViewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
+import { TEAM_ZONE } from '../../platform/zone';
 import { isStaffEmail, quarterOf, STAFF, type StaffRole } from './domain';
 import * as repo from './repo';
 import type { MemberRow } from './repo';
@@ -177,7 +178,7 @@ export async function removeAccess(deps: Deps, by: string, memberId: string): Pr
   if (!m || m.state === 'left') return { ok: false, error: GONE };
   const now = deps.now();
   await deps.db.transaction(async (tx) => {
-    await repo.updateMember(tx, memberId, { state: 'left' });
+    await repo.updateMember(tx, memberId, { state: 'left', timeZone: null });
     await repo.revokeSessions(tx, memberId, now);
     await repo.deletePasskeys(tx, memberId);
     await repo.closeInvites(tx, memberId, now);
@@ -386,7 +387,7 @@ export async function readStaffSession(deps: Deps, token: string | undefined, ac
   // One write a minute is enough to keep the idle clock honest.
   if (now.getTime() - s.lastSeenAt.getTime() > MIN) await repo.updateSession(deps.db, s.id, { lastSeenAt: now });
   const role = s.role && member.roles.includes(s.role) ? s.role : null;
-  return { sessionId: s.id, memberId: member.id, name: member.name, roles: member.roles, role };
+  return { sessionId: s.id, memberId: member.id, name: member.name, roles: member.roles, role, timeZone: member.timeZone };
 }
 
 export async function pickRole(deps: Deps, viewer: StaffViewer, role: StaffRole): Promise<boolean> {
@@ -403,7 +404,15 @@ export async function endStaffSession(deps: Deps, viewer: StaffViewer): Promise<
   await repo.updateSession(deps.db, viewer.sessionId, { revokedAt: deps.now() });
 }
 
-/** Names by member id, for showing who has a piece of work. */
+/** Keeps the zone this person's emails write dates in. */
+export const learnZone = (deps: Pick<Deps, 'db'>, memberId: string, zone: string): Promise<void> => repo.updateMember(deps.db, memberId, { timeZone: zone });
+
+/** The zone for a staff address: their own, else the team's. Null when nobody on the team has it. */
+export async function staffZone(deps: Pick<Deps, 'db' | 'keys'>, email: string): Promise<string | null> {
+  const m = await repo.findMemberByEmailHash(deps.db, await emailHash(deps, email));
+  return m && m.state !== 'left' ? (m.timeZone ?? TEAM_ZONE) : null;
+}
+
 /** For “Is this really NaiView?”: the name and first role behind an address, only while the person works here. */
 export async function activeStaffByEmail(deps: Pick<Deps, 'db' | 'keys'>, email: string): Promise<{ name: string; role: StaffRole } | null> {
   const m = await repo.findMemberByEmailHash(deps.db, await emailHash(deps, email));

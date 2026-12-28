@@ -94,7 +94,7 @@ try {
 
     const [listing] = await copy.db.select({ slug: listings.slug }).from(listings).limit(1);
     if (listing) {
-      const deps = { db: copy.db, config, keys, mailer: new UnconfiguredMailer(), files: new MemoryFiles(), edge: noEdgeCache, leaks: leakCheckFor(config), now: () => new Date(), log: jsonLogger('error') };
+      const deps = { db: copy.db, config, keys, mailer: new UnconfiguredMailer(), zoneOf: async () => null, files: new MemoryFiles(), edge: noEdgeCache, leaks: leakCheckFor(config), now: () => new Date(), log: jsonLogger('error') };
       const res = await createApp(deps).request(`/products/${listing.slug}/reviews`);
       if (res.status !== 200) problems.push(`the site answered ${res.status} for /products/${listing.slug}/reviews from the copy`);
       console.log(`Site serves /products/${listing.slug}/reviews from the copy: ${res.status}`);

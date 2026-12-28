@@ -23,6 +23,8 @@ export interface Viewer {
   profileHandle: string | null;
   /** When this session last gave a second step: a passkey, an app code or a backup code (J08). */
   secondStepAt: Date | null;
+  /** The time zone kept for this person's emails; null until we learn one. */
+  timeZone: string | null;
 }
 
 /** A NaiView team member signed in to the staff desk. Filled by the staff module. */
@@ -33,6 +35,8 @@ export interface StaffViewer {
   roles: StaffRole[];
   /** The role picked for this session; null until picked. */
   role: StaffRole | null;
+  /** The time zone kept for this person's emails; null until we learn one. */
+  timeZone: string | null;
 }
 
 /** How to run work after the response: waitUntil on Workers; 'inline' waits for it, for tests. */
@@ -83,13 +87,23 @@ export function readCookie(c: Ctx, base: string): string | undefined {
 }
 
 /**
- * The zone a signed-in reader sees times in: their browser's, which business.js keeps in nv_tz, else their country's,
+ * The zone a signed-in reader sees times in: their browser's, which zone.js keeps in nv_tz, else their country's,
  * else UTC. nv_tz is set by a script, so it has no __Host- prefix; it holds only a zone name, checked here.
  */
 export function readerZone(c: Ctx): { zone: string; guessed: boolean } {
   const browser = getCookie(c, 'nv_tz');
   if (isZone(browser)) return { zone: browser, guessed: false };
   return { zone: zoneFor(c.req.header('cf-ipcountry')?.toUpperCase()), guessed: true };
+}
+
+/**
+ * The zone to keep for this person's emails, or null when what we have still stands. The browser's zone replaces an
+ * older one. A guess from the country only fills a gap, and "UTC" as a guess means we don't know.
+ */
+export function zoneToKeep(c: Ctx, kept: string | null): string | null {
+  const { zone, guessed } = readerZone(c);
+  if (guessed && (kept || zone === 'UTC')) return null;
+  return zone === kept ? null : zone;
 }
 
 /** For signed-in pages and the desk: dates and times on the page follow the reader's zone. */

@@ -7,7 +7,6 @@ import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { audit, emit } from '../../platform/store';
-import { currentZone } from '../../platform/zone';
 import { emailMoment, sendEmail } from '../../views/email/send';
 import { recipientOf, teammates } from '../identity';
 import { namesOf } from '../staff';
@@ -122,7 +121,7 @@ export async function giveAccess(deps: Deps, userId: string, vendorId: string, v
       if (asked) await tx.update(access).set(grant).where(eq(access.id, id));
       else await tx.insert(access).values({ id, vendorId, caseRef: c.ref, createdAt: now, ...grant });
       await audit(tx, { actorKind: 'user', actorId: userId, action: 'support.access_given', target: c.ref, detail: { area: v.area, hours: v.hours } }, now);
-      await emit(tx, 'support.access_started', { id, zone: currentZone() }, now);
+      await emit(tx, 'support.access_started', { id }, now);
       return 'given' as const;
     });
   } catch (e) {
@@ -143,7 +142,7 @@ export async function endAccess(deps: Deps, userId: string, vendorId: string): P
     if (!r) return 'none';
     await tx.update(access).set({ status: 'ended', endedAt: now, endedHow: 'owner' }).where(eq(access.id, r.id));
     await audit(tx, { actorKind: 'user', actorId: userId, action: 'support.access_ended', target: r.caseRef, detail: { how: 'owner' } }, now);
-    await emit(tx, 'support.access_ended', { id: r.id, by: userId, zone: currentZone() }, now);
+    await emit(tx, 'support.access_ended', { id: r.id, by: userId }, now);
     return 'ended';
   });
 }
@@ -204,17 +203,15 @@ export const accessHandlers: Record<string, (deps: Deps, p: Record<string, unkno
     const [r] = await deps.db.select().from(access).where(eq(access.id, String(p.id))).limit(1);
     if (!r?.endsAt || !r.grantedBy) return;
     const by = (await ownerNames(deps, [r.grantedBy])).get(r.grantedBy)!;
-    const zone = String(p.zone ?? 'UTC');
     await toOwners(deps, r, (to, business) =>
-      sendEmail(deps, to.email, 'F15', { firstName: to.firstName, business, by, until: emailMoment(r.endsAt!, zone), caseId: r.caseRef, endPath: pagePath(r.vendorId) }),
+      sendEmail(deps, to.email, 'F15', { firstName: to.firstName, business, by, until: emailMoment(r.endsAt!), caseId: r.caseRef, endPath: pagePath(r.vendorId) }),
     );
   },
   'support.access_ended': async (deps, p) => {
     const [r] = await deps.db.select().from(access).where(eq(access.id, String(p.id))).limit(1);
     if (!r?.endedAt) return;
     const how = r.endedHow === 'owner' && p.by ? `${(await ownerNames(deps, [String(p.by)])).get(String(p.by))} ended it` : 'The time ran out';
-    const zone = String(p.zone ?? 'UTC');
-    await toOwners(deps, r, (to, business) => sendEmail(deps, to.email, 'F16', { firstName: to.firstName, business, when: emailMoment(r.endedAt!, zone), how, logPath: pagePath(r.vendorId) }));
+    await toOwners(deps, r, (to, business) => sendEmail(deps, to.email, 'F16', { firstName: to.firstName, business, when: emailMoment(r.endedAt!), how, logPath: pagePath(r.vendorId) }));
   },
 };
 

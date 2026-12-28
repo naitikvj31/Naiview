@@ -1,5 +1,5 @@
 /** Text and address rules shared by every module. Dates follow the request's zone (see zone.ts). */
-import { currentZone } from './zone';
+import { currentZone, inZone } from './zone';
 
 const EMAIL_IN_TEXT = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/i;
 const LINK_IN_TEXT =
@@ -200,6 +200,9 @@ export function formatUsd(cents: number): string {
 
 /** "21 Dec 2026", in the reader's zone on signed-in pages, else UTC. */
 export const formatDate = (d: Date): string => dates('day').format(d);
+
+/** The day in UTC, for words that are kept and shown to everyone: never the zone of whoever wrote them. */
+export const publicDate = (d: Date): string => inZone('UTC', () => formatDate(d));
 
 /** "29 Dec 2026, 11:40 am", in the reader's zone on signed-in pages, else UTC. */
 export const formatMoment = (d: Date): string => dates('moment').format(d).replace(' at ', ', ');

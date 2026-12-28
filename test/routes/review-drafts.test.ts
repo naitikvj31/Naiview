@@ -76,7 +76,7 @@ describe('a review draft', () => {
     await deliver();
     const mail = env.mailer.lastTo('neha@chaiwala.example', 'C11')!;
     expect(mail.subject).toBe('Your Saral Sales review is saved as a draft');
-    expect(mail.text).toContain('Hi Neha, your review of Saral Sales is saved, 11 words so far. We keep it until 20 Jan 2027.');
+    expect(mail.text).toContain('Hi Neha, your review of Saral Sales is saved, 11 words so far. We keep it until 20 Jan 2027 (UTC).');
     expect(mail.text).toContain('http://localhost/products/saral-sales/write');
     expect(mail.text).toContain('/emails/stop/');
     expect((await runHousekeeping(env.deps)).draftReminders).toBe(0);

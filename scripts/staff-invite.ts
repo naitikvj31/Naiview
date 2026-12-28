@@ -31,6 +31,7 @@ const deps: Deps = {
   config,
   keys: await Keyring.create(config.hmacKey, config.encKey),
   mailer: new UnconfiguredMailer(),
+  zoneOf: async () => null,
   files: new MemoryFiles(),
   edge: noEdgeCache,
   leaks: leakCheckFor(config),

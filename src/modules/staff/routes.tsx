@@ -4,7 +4,7 @@ import type { Child } from 'hono/jsx';
 import { createMiddleware } from 'hono/factory';
 import { accessEmail } from '../../platform/access';
 import { str } from '../../platform/forms';
-import { type AppEnv, type Ctx, clientIp, dropCookie, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
+import { type AppEnv, type Ctx, clientIp, dropCookie, ipPrefix, putCookie, readCookie, zoneToKeep } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { safeNextPath } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
@@ -42,7 +42,10 @@ export const accessGate = createMiddleware<AppEnv>(async (c, next) => {
 
 async function sessionOf(c: Ctx) {
   const email = await companyEmail(c);
-  return email ? svc.readStaffSession(c.var.deps, readCookie(c, SID), email) : null;
+  const staff = email ? await svc.readStaffSession(c.var.deps, readCookie(c, SID), email) : null;
+  const zone = staff ? zoneToKeep(c, staff.timeZone) : null;
+  if (staff && zone) await svc.learnZone(c.var.deps, staff.memberId, zone);
+  return staff;
 }
 
 /** Signed-in staff only, with a role picked; `roles` narrows it further. Others go to sign-in, or get 403. */

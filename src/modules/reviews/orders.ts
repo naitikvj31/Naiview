@@ -6,6 +6,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
+import { publicDate } from '../../platform/text';
 import { audit, emit } from '../../platform/store';
 import { ORDER_REASON_TEXT } from '../../views/email/templates';
 import { emailDate, sendEmail } from '../../views/email/send';
@@ -26,7 +27,7 @@ export async function removeByOrder(tx: Db, staffId: string, publicIds: string[]
   let removed = 0;
   for (const r of rows) {
     if (r.status !== 'published' && r.status !== 'flagged') continue;
-    await repo.updateReview(tx, r.id, { status: 'removed', publicNote: orderNote(emailDate(now)), updatedAt: now });
+    await repo.updateReview(tx, r.id, { status: 'removed', publicNote: orderNote(publicDate(now)), updatedAt: now });
     await closeOpenEdit(tx, r.id, now);
     await repo.recordStatus(tx, { reviewId: r.id, from: r.status, to: 'removed', actorId: staffId, actorKind: 'staff', reasonCode: ORDER_REASON }, now);
     const decisionId = uuidv7(now.getTime());

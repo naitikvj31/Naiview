@@ -69,7 +69,7 @@ describe('a reminder to review', () => {
     await deliver();
     const mail = env.mailer.lastTo('neha@chaiwala.example', 'C10')!;
     expect(mail.subject).toBe('You’ve used Saral Sales for a month now');
-    expect(mail.text).toContain('Hi Neha, on 21 Dec 2026 you wanted to review Saral Sales');
+    expect(mail.text).toContain('Hi Neha, on 21 Dec 2026 (UTC) you wanted to review Saral Sales');
     expect(mail.text).toContain('http://localhost/products/saral-sales/write');
     expect(await env.deps.db.select().from(writeReminders)).toHaveLength(0);
     expect((await runHousekeeping(env.deps)).writeReminders).toBe(0);
