@@ -272,6 +272,9 @@ export function PersonPage(props: { person: PersonView; live: number; canLock: b
       {banned ? (
         <Alert tone="bad" title={props.ban?.decidedAt ? `Banned on ${formatDate(props.ban.decidedAt)}` : 'Banned'}>
           <p>They can’t sign in. Their published reviews stay up, and they can ask for their data at privacy@naiview.com.</p>
+          <p>
+            <a href={`/privacy-requests/new?person=${p.id}`}>Log a request they emailed</a>
+          </p>
         </Alert>
       ) : null}
       <div class="desk-grid">

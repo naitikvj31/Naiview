@@ -9,7 +9,7 @@ import { twoStepEmailHandlers } from './two-step';
 
 export { decideLockAppeal, type LockAppealLine, lockAppealByRef, lockAppealList, openLockAppealCount } from './appeals';
 export {
-  approveBan, askBan, banAppealForTeam, banAppealList, banByRef, type BanLine, banOfPerson, bansOf, bansWaiting, decideBanAppeal, openBanAppealCount, sendBackBan, sweepBans,
+  approveBan, askBan, banAppealForTeam, banAppealList, banByRef, type BanLine, banOfPerson, bansOf, bansWaiting, decideBanAppeal, isBanned, keepPath, openBanAppealCount, readKeepToken, sendBackBan, sweepBans,
 } from './bans';
 export { banRoutes } from './ban-routes';
 export { BAN, BAN_REASONS, type BusinessRole, CONFIRM, LOCK_APPEAL, OTP, PASSWORD, parseCode, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';

@@ -2,7 +2,7 @@
  * Your data and privacy (screen Y02, section 59): download a copy, delete the account with 30 days to change your mind,
  * and the erasure itself. Every step that takes data out or deletes it needs a fresh code first (section 58).
  */
-import { and, desc, eq, gte, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, lt, or } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -11,9 +11,9 @@ import { audit, emit } from '../../platform/store';
 import { formatMoment } from '../../platform/text';
 import { currentZone, zoneLabel } from '../../platform/zone';
 import { zip, type ZipEntry } from '../../platform/zip';
-import { emailDate, sendEmail } from '../../views/email/send';
+import { emailDate, emailMoment, sendEmail } from '../../views/email/send';
 import {
-  accountExport, bansOf, clearDeletion, deletionsDue, eraseAccount, holdDueAccount, markDeletion, markReminded, notify, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
+  accountExport, bansOf, clearDeletion, deletionsDue, eraseAccount, holdAccounts, holdDueAccount, isBanned, keepPath, markDeletion, markReminded, notify, pendingDeletion, recipientOf, remindersDue, startConfirmation, useConfirmation,
 } from '../identity';
 import { eraseLeadsOf, leadsExport } from '../commerce';
 import { eraseCommunityAuthor, postReportsExport, postsExport } from '../community';
@@ -26,8 +26,9 @@ import { casesForExport, forgetRequester } from '../support';
 import { legalExport } from '../safety';
 import { forgetUser } from '../trust';
 import { disputesExport, forgetDisputer, forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
-import { DAY_MS, DELETION, EXPORT, EXPORT_PARTS, type ExportPart, fileSize, partsOf } from './domain';
+import { DAY_MS, DELETION, EMAILED, EXPORT, EXPORT_PARTS, type ExportPart, fileSize, partsOf } from './domain';
 import { askHandlers, type AskRow, asksExport, asksOf, forgetAsks, sweepAsks } from './asks';
+import { closeUnconfirmed, emailedHandlers } from './emailed';
 import { forgetNominees, type Nominee, nomineeExport, nomineeHandlers, nomineeOf, sweepNominees } from './nominees';
 import { finishRecoveries, forgetRecoveries, recoveryHandlers } from './recovery';
 import { dataExports } from './tables';
@@ -35,7 +36,7 @@ import { dataExports } from './tables';
 type ExportRow = typeof dataExports.$inferSelect;
 
 /** A request the rules turn down after the code was right, such as a third download in 30 days. Nothing is spent. */
-class Refused extends Error {}
+export class Refused extends Error {}
 
 const since = (now: Date) => new Date(now.getTime() - EXPORT.windowDays * DAY_MS);
 
@@ -55,6 +56,8 @@ function nextAskOn(copies: ExportRow[], now: Date): Date | null {
   const oldest = inWindow.reduce((a, b) => (a.createdAt < b.createdAt ? a : b));
   return new Date(oldest.createdAt.getTime() + EXPORT.windowDays * DAY_MS);
 }
+
+export const nextCopyOn = async (db: Db, userId: string, now: Date): Promise<Date | null> => nextAskOn(await recentCopies(db, userId, now), now);
 
 export interface PrivacyFacts {
   copies: ExportRow[];
@@ -84,7 +87,7 @@ export async function privacyFacts(deps: Deps, viewer: Viewer): Promise<PrivacyF
 type Started = { kind: 'sent'; id: string } | { kind: 'error'; message: string };
 
 export async function askForCopy(deps: Deps, viewer: Viewer, parts: ExportPart[]): Promise<Started> {
-  const on = nextAskOn(await recentCopies(deps.db, viewer.id, deps.now()), deps.now());
+  const on = await nextCopyOn(deps.db, viewer.id, deps.now());
   if (on) return { kind: 'error', message: limitMessage(on) };
   return startConfirmation(deps, viewer, 'data.download', { parts });
 }
@@ -111,21 +114,24 @@ export async function confirm(deps: Deps, viewer: Viewer, id: string, code: stri
   }
 }
 
-/** `nominee`: the desk makes it for someone's nominee, who alone may download it. */
-async function startCopy(tx: Db, userId: string, parts: ExportPart[], now: Date, nominee?: { staffId: string; toUserId: string }): Promise<void> {
+/**
+ * `nominee`: the desk makes it for someone's nominee, who alone may download it. `byLink`: its owner can't sign in, so a
+ * signed link to their own address downloads it, once.
+ */
+export async function startCopy(tx: Db, userId: string, parts: ExportPart[], now: Date, { nominee, byLink = false }: { nominee?: { staffId: string; toUserId: string }; byLink?: boolean } = {}): Promise<void> {
   if (!parts.length) throw new Refused('Choose at least one part to download.');
   // Counted again here, inside the transaction, so two confirm pages open at once can't make a third copy.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`export:${userId}`}))`);
-  const on = nextAskOn(await recentCopies(tx, userId, now), now);
+  await holdAccounts(tx, [userId]);
+  const on = await nextCopyOn(tx, userId, now);
   if (on) throw new Refused(nominee ? `This account already had ${EXPORT.perWindow} copies in ${EXPORT.windowDays} days. Another can start on ${formatMoment(on)}.` : limitMessage(on));
   const id = uuidv7(now.getTime());
-  await tx.insert(dataExports).values({ id, userId, toUserId: nominee?.toUserId ?? null, parts, status: 'preparing', createdAt: now });
+  await tx.insert(dataExports).values({ id, userId, toUserId: nominee?.toUserId ?? null, byLink, parts, status: 'preparing', createdAt: now });
   const actor = nominee ? { actorId: nominee.staffId, actorKind: 'staff' as const } : { actorId: userId, actorKind: 'user' as const };
-  await audit(tx, { ...actor, action: 'data.requested', target: `user:${userId}`, detail: nominee ? { parts, forNominee: nominee.toUserId } : { parts } }, now);
+  await audit(tx, { ...actor, action: 'data.requested', target: `user:${userId}`, detail: { parts, ...(nominee ? { forNominee: nominee.toUserId } : {}), ...(byLink ? { byLink } : {}) } }, now);
   await emit(tx, 'privacy.copy_asked', { exportId: id }, now);
 }
 
-async function scheduleDeletion(tx: Db, userId: string, keepReviews: boolean, now: Date, staffId?: string): Promise<void> {
+export async function scheduleDeletion(tx: Db, userId: string, keepReviews: boolean, now: Date, staffId?: string): Promise<void> {
   const at = new Date(now.getTime() + DELETION.graceDays * DAY_MS);
   if (!(await markDeletion(tx, userId, at, keepReviews, now, staffId))) throw new Refused(staffId ? 'This account is already set to be deleted.' : 'Your account is already set to be deleted.');
   await emit(tx, 'privacy.delete_scheduled', { userId }, now);
@@ -137,7 +143,7 @@ async function scheduleDeletion(tx: Db, userId: string, keepReviews: boolean, no
  */
 export async function actForNominee(tx: Db, a: { act: 'delete' | 'copy'; subjectId: string; nomineeId: string; staffId: string }, now: Date): Promise<string | null> {
   try {
-    if (a.act === 'copy') await startCopy(tx, a.subjectId, [...EXPORT_PARTS], now, { staffId: a.staffId, toUserId: a.nomineeId });
+    if (a.act === 'copy') await startCopy(tx, a.subjectId, [...EXPORT_PARTS], now, { nominee: { staffId: a.staffId, toUserId: a.nomineeId } });
     else await scheduleDeletion(tx, a.subjectId, false, now, a.staffId);
     return null;
   } catch (err) {
@@ -146,12 +152,14 @@ export async function actForNominee(tx: Db, a: { act: 'delete' | 'copy'; subject
   }
 }
 
-/** "Keep my account". False when nothing was waiting. */
-export async function keepAccount(deps: Deps, viewer: Viewer): Promise<boolean> {
+/** "Keep my account". False when nothing was waiting. `at`: from an emailed link, which cancels only the deletion it was sent for. */
+export async function keepAccount(deps: Deps, userId: string, at?: Date): Promise<boolean> {
   const now = deps.now();
   return deps.db.transaction(async (tx) => {
-    if (!(await clearDeletion(tx, viewer.id, now))) return false;
-    await emit(tx, 'privacy.delete_cancelled', { userId: viewer.id }, now);
+    await holdAccounts(tx, [userId]);
+    if (at && (await pendingDeletion({ db: tx }, userId))?.at.getTime() !== at.getTime()) return false;
+    if (!(await clearDeletion(tx, userId, now))) return false;
+    await emit(tx, 'privacy.delete_cancelled', { userId }, now);
     return true;
   });
 }
@@ -160,7 +168,7 @@ export async function keepAccount(deps: Deps, viewer: Viewer): Promise<boolean> 
 export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; createdAt: Date } | null> {
   const now = deps.now();
   // A copy made for a nominee is theirs alone: its owner didn't confirm it with a code.
-  const mine = or(and(eq(dataExports.userId, viewer.id), isNull(dataExports.toUserId)), eq(dataExports.toUserId, viewer.id));
+  const mine = or(and(eq(dataExports.userId, viewer.id), isNull(dataExports.toUserId), eq(dataExports.byLink, false)), eq(dataExports.toUserId, viewer.id));
   const [row] = await deps.db.select().from(dataExports).where(and(eq(dataExports.id, id), mine)).limit(1);
   if (!row || row.status !== 'ready' || !row.storeKey || !row.keyBox || !row.expiresAt || row.expiresAt <= now) return null;
   const sealed = await deps.files.get(row.storeKey);
@@ -170,8 +178,46 @@ export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise
   return { bytes, createdAt: row.createdAt };
 }
 
+const copyPath = async (deps: Pick<Deps, 'keys'>, id: string): Promise<string> => `/privacy/copy/${id}.${await deps.keys.sign('privacy-copy', id)}`;
+
+/** The copy an emailed link is for: null when the link was never ours, false once it was used or has ended. */
+export async function linkedCopy(deps: Deps, token: string): Promise<ExportRow | null | false> {
+  const m = /^([0-9a-f-]{36})\.([0-9a-f]{32})$/.exec(token);
+  if (!m || !(await deps.keys.verify('privacy-copy', m[1]!, m[2]!))) return null;
+  const [row] = await deps.db.select().from(dataExports).where(and(eq(dataExports.id, m[1]!), eq(dataExports.byLink, true))).limit(1);
+  return row?.status === 'ready' && row.expiresAt && row.expiresAt > deps.now() ? row : false;
+}
+
+/** Hands the copy over once and deletes the file. The file is opened first, so a failure there doesn't use up the link. */
+export async function takeLinkedCopy(deps: Deps, token: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; createdAt: Date } | null> {
+  const now = deps.now();
+  const row = await linkedCopy(deps, token);
+  if (!row || !row.storeKey || !row.keyBox) return null;
+  const sealed = await deps.files.get(row.storeKey);
+  if (!sealed) return null;
+  const bytes = await deps.keys.openFile(sealed, row.keyBox);
+  const first = await deps.db.transaction(async (tx) => {
+    const done = await tx
+      .update(dataExports)
+      .set({ status: 'expired', storeKey: null, keyBox: null, expiresAt: now })
+      .where(and(eq(dataExports.id, row.id), eq(dataExports.status, 'ready')))
+      .returning({ id: dataExports.id });
+    if (!done.length) return false;
+    await audit(tx, { actorId: row.userId, actorKind: 'user', action: 'data.downloaded', target: `user:${row.userId}`, detail: { exportId: row.id, byLink: true } }, now);
+    await emit(tx, 'privacy.copy_dropped', { storeKey: row.storeKey }, now);
+    return true;
+  });
+  return first ? { bytes, createdAt: row.createdAt } : null;
+}
+
+/** Where Keep my account goes in an email: a banned person can't sign in, so theirs is a signed link. */
+async function keepLink(deps: Deps, userId: string, at: Date): Promise<{ keepPath: string; signedOut: boolean }> {
+  const signedOut = await isBanned(deps.db, userId);
+  return { keepPath: signedOut ? await keepPath(deps, userId, at) : '/account/delete/cancel', signedOut };
+}
+
 const README: Record<ExportPart, string> = {
-  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; news-emails.json: the NaiView news emails we sent you in the last 30 days',
+  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; nominee.json: the nominee you named; privacy-requests.json: what you asked us about your data and what we answered; news-emails.json: the NaiView news emails we sent you in the last 30 days',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; legal-cases.json: claims and copyright notices about your reviews, what you answered and the kind and size of any file you sent; badges.json: the reviewer badges you hold; questions.json: the questions you asked and the answers you wrote about products, with our decisions',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on; question-reports.json: the reports you sent about questions and answers',
   signins: 'sign-ins.json: the devices you signed in on, your passkeys, and what you did with your account',
@@ -244,6 +290,7 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
   ...recoveryHandlers,
   ...askHandlers,
   ...nomineeHandlers,
+  ...emailedHandlers,
   'privacy.copy_asked': async (deps, p) => {
     const [row] = await deps.db.select().from(dataExports).where(eq(dataExports.id, String(p.exportId))).limit(1);
     if (!row || row.status !== 'preparing') return;
@@ -260,7 +307,7 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
     await deps.db.transaction(async (tx) => {
       const done = await tx
         .update(dataExports)
-        .set({ status: 'ready', storeKey, keyBox, size: sealed.length, readyAt: now, expiresAt: new Date(now.getTime() + EXPORT.linkDays * DAY_MS) })
+        .set({ status: 'ready', storeKey, keyBox, size: sealed.length, readyAt: now, expiresAt: new Date(now.getTime() + (row.byLink ? EMAILED.copyHours * 3_600_000 : EXPORT.linkDays * DAY_MS)) })
         .where(and(eq(dataExports.id, row.id), eq(dataExports.status, 'preparing')))
         .returning({ id: dataExports.id });
       if (done.length) await emit(tx, 'privacy.copy_ready', { exportId: row.id }, now);
@@ -275,7 +322,15 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
       return;
     }
     const to = await recipientOf(deps, row.userId);
-    if (to) await sendEmail(deps, to.email, 'B02', { firstName: to.firstName, size: fileSize(row.size ?? 0), expires: `${formatMoment(row.expiresAt)} IST`, downloadPath: `/account/privacy/copies/${row.id}` });
+    if (to) {
+      await sendEmail(deps, to.email, 'B02', {
+        firstName: to.firstName,
+        size: fileSize(row.size ?? 0),
+        expires: emailMoment(row.expiresAt),
+        downloadPath: row.byLink ? await copyPath(deps, row.id) : `/account/privacy/copies/${row.id}`,
+        signedOut: row.byLink,
+      });
+    }
   },
 
   'privacy.copy_dropped': async (deps, p) => deps.files.delete(String(p.storeKey)),
@@ -284,13 +339,13 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
     const userId = String(p.userId);
     const [to, d, live] = await Promise.all([recipientOf(deps, userId), pendingDeletion(deps, userId), liveReviewCount(deps.db, userId)]);
     if (d) ledger(deps, { event: 'delete_scheduled', userId, at: d.at.toISOString(), keepReviews: d.keepReviews });
-    if (to && d) await sendEmail(deps, to.email, 'B03', { firstName: to.firstName, date: emailDate(d.at), keepReviews: d.keepReviews, reviews: live });
+    if (to && d) await sendEmail(deps, to.email, 'B03', { firstName: to.firstName, date: emailDate(d.at), keepReviews: d.keepReviews, reviews: live, ...(await keepLink(deps, userId, d.at)) });
   },
 
   'privacy.delete_soon': async (deps, p) => {
     const userId = String(p.userId);
     const [to, d] = await Promise.all([recipientOf(deps, userId), pendingDeletion(deps, userId)]);
-    if (to && d) await sendEmail(deps, to.email, 'B04', { firstName: to.firstName, date: emailDate(d.at) });
+    if (to && d) await sendEmail(deps, to.email, 'B04', { firstName: to.firstName, date: emailDate(d.at), keepPath: (await keepLink(deps, userId, d.at)).keepPath });
   },
 
   'privacy.delete_cancelled': async (deps, p) => {
@@ -298,7 +353,7 @@ export const privacyHandlers: Record<string, (deps: Deps, p: Record<string, unkn
     const [to, d] = await Promise.all([recipientOf(deps, userId), pendingDeletion(deps, userId)]);
     if (!d) ledger(deps, { event: 'delete_cancelled', userId });
     // Asked to delete again since: that email (B03) says what is true now.
-    if (to && !d) await sendEmail(deps, to.email, 'B05', { firstName: to.firstName });
+    if (to && !d) await sendEmail(deps, to.email, 'B05', { firstName: to.firstName, signedOut: await isBanned(deps.db, userId) });
   },
 
   // The account is gone, so its address travels encrypted in the event, and the event is deleted 7 days after it is sent.
@@ -373,7 +428,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
 }
 
 /** Hourly: reminders 3 days before, erasures that are due, and copies whose link has ended. */
-export async function sweepPrivacy(deps: Deps): Promise<{ deletionReminders: number; erased: number; copiesEnded: number; copyRows: number; recovered: number; privacyAsks: number; nominees: number }> {
+export async function sweepPrivacy(deps: Deps): Promise<{ deletionReminders: number; erased: number; copiesEnded: number; copyRows: number; recovered: number; privacyUnconfirmed: number; privacyAsks: number; nominees: number }> {
   const now = deps.now();
   const recovered = await finishRecoveries(deps);
   let deletionReminders = 0;
@@ -402,5 +457,5 @@ export async function sweepPrivacy(deps: Deps): Promise<{ deletionReminders: num
   }
   const old = await deps.db.delete(dataExports).where(lt(dataExports.createdAt, new Date(now.getTime() - EXPORT.keepRowDays * DAY_MS))).returning({ storeKey: dataExports.storeKey });
   for (const o of old) if (o.storeKey) await deps.files.delete(o.storeKey);
-  return { deletionReminders, erased, copiesEnded: ended.length, copyRows: old.length, recovered, privacyAsks: await sweepAsks(deps.db, now), nominees: await sweepNominees(deps.db, now) };
+  return { deletionReminders, erased, copiesEnded: ended.length, copyRows: old.length, recovered, privacyUnconfirmed: await closeUnconfirmed(deps.db, now), privacyAsks: await sweepAsks(deps.db, now), nominees: await sweepNominees(deps.db, now) };
 }

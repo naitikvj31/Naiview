@@ -1,17 +1,19 @@
 /** Your data and privacy: /account/privacy, its confirm step, copy downloads and "Keep my account". */
 import { Hono } from 'hono';
-import { str } from '../../platform/forms';
+import type { Child } from 'hono/jsx';
+import { type FieldError, str } from '../../platform/forms';
 import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { formatDate } from '../../platform/text';
 import { notFound } from '../../views/errors';
 import { render } from '../../views/render';
-import { ConfirmPage, confirmationView, parseCode, requireViewer, resendConfirmation } from '../identity';
+import { ConfirmPage, confirmationView, parseCode, pendingDeletion, readKeepToken, requireViewer, resendConfirmation } from '../identity';
 import { askPrivacy } from './asks';
 import { askAsNominee, declineNominee, nameNominee, nomineeAskOf, readDecline, removeNominee, saveNomineeProof } from './nominees';
+import { answerCheck, checkView } from './emailed-desk';
 import { ASK, checkAsk, checkDelete, checkNominee, checkNomineeAsk, checkParts, DAY_MS, DELETION, NOMINEE, partList, partsOf, reviewsFate } from './domain';
 import * as svc from './service';
-import { freshForms, KeepPage, NomineeAskPage, NomineeDeclinePage, NomineeProofPage, NomineeSentPage, PrivacyPage, type PrivacyForms } from './views';
+import { CheckAnsweredPage, CheckPage, CopyLinkPage, freshForms, KeepPage, KeptPage, LinkEndedPage, NomineeAskPage, NomineeDeclinePage, NomineeProofPage, NomineeSentPage, PrivacyPage, type PrivacyForms } from './views';
 
 const PAGE = { title: 'Your data and privacy | NaiView', robots: 'noindex, nofollow' as const, tab: 'account' as const };
 const CONFIRM = { title: 'Confirm it’s you | NaiView', robots: 'noindex, nofollow' as const, tab: 'account' as const };
@@ -162,6 +164,74 @@ export function privacyRoutes() {
     return render(c, DECLINE, <NomineeDeclinePage token="" done current={false} csrf="" />);
   });
 
+  // From emails to someone who can't sign in. The signed link is the only key, and opening one never does anything by itself.
+  const linked = (c: Ctx, title: string, page: Child, status: 200 | 409 | 422 = 200) => {
+    c.header('Cache-Control', 'private, no-store');
+    return render(c, { title: `${title} | NaiView`, robots: 'noindex, nofollow' }, page, status);
+  };
+  const ended = (c: Ctx) => linked(c, 'This link has ended', <LinkEndedPage />);
+
+  const checkPage = async (c: Ctx, token: string, o: { keep?: string; errors?: FieldError[]; problem?: string } = {}) => {
+    const v = await checkView(c.var.deps, token);
+    if (!v) return notFound(c);
+    if (v.state === 'ended') return ended(c);
+    const errors = o.errors ?? [];
+    return linked(c, 'Is this request yours?', <CheckPage v={v} token={token} keep={o.keep ?? ''} errors={errors} problem={o.problem} csrf={csrfToken(c)} />, o.problem ? 409 : errors.length ? 422 : 200);
+  };
+
+  r.get('/privacy/request/:token', (c) => checkPage(c, c.req.param('token')));
+
+  r.post('/privacy/request/:token', async (c) => {
+    const token = c.req.param('token');
+    const body = await c.req.parseBody();
+    const answer = str(body, 'answer', 10);
+    const keep = str(body, 'keep', 10);
+    const v = await checkView(c.var.deps, token);
+    if (!v) return notFound(c);
+    if (v.state === 'ended') return ended(c);
+    if (answer !== 'yes' && answer !== 'no') return checkPage(c, token);
+    if (answer === 'yes' && v.kind === 'emailed_delete' && v.liveReviews > 0 && keep !== 'keep' && keep !== 'delete') {
+      return checkPage(c, token, { errors: [{ field: 'keep', message: 'Choose what happens to your published reviews.' }] });
+    }
+    const res = await answerCheck(c.var.deps, token, { mine: answer === 'yes', keepReviews: v.liveReviews > 0 && keep === 'keep' });
+    if (res.kind === 'refused') return checkPage(c, token, { keep, problem: res.message });
+    if (res.kind === 'ended') return ended(c);
+    return linked(c, 'Thanks for checking', <CheckAnsweredPage kind={res.kind} />);
+  });
+
+  const copyDay = (d: Date) => d.toISOString().slice(0, 10);
+
+  r.get('/privacy/copy/:token', async (c) => {
+    const copy = await svc.linkedCopy(c.var.deps, c.req.param('token'));
+    if (copy === null) return notFound(c);
+    if (!copy) return ended(c);
+    return linked(c, 'Download your data', <CopyLinkPage token={c.req.param('token')} until={copy.expiresAt!} size={copy.size ?? 0} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/privacy/copy/:token', async (c) => {
+    const token = c.req.param('token');
+    const copy = await svc.takeLinkedCopy(c.var.deps, token);
+    if (!copy) return (await svc.linkedCopy(c.var.deps, token)) === null ? notFound(c) : ended(c);
+    return c.body(copy.bytes, 200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="naiview-data-${copyDay(copy.createdAt)}.zip"`,
+      'Cache-Control': 'private, no-store',
+    });
+  });
+
+  r.get('/privacy/keep/:token', async (c) => {
+    const t = await readKeepToken(c.var.deps, c.req.param('token'));
+    if (!t) return notFound(c);
+    if ((await pendingDeletion(c.var.deps, t.userId))?.at.getTime() !== t.at.getTime()) return ended(c);
+    return linked(c, 'Keep your account?', <KeepPage at={t.at} action={`/privacy/keep/${c.req.param('token')}`} csrf={csrfToken(c)} />);
+  });
+
+  r.post('/privacy/keep/:token', async (c) => {
+    const t = await readKeepToken(c.var.deps, c.req.param('token'));
+    if (!t) return notFound(c);
+    return (await svc.keepAccount(c.var.deps, t.userId, t.at)) ? linked(c, 'Your account is kept', <KeptPage />) : ended(c);
+  });
+
   const proofPage = async (c: Ctx, error?: string) => {
     const a = await nomineeAskOf(c.var.deps.db, c.var.viewer!, c.req.param('ref') ?? '');
     if (!a) return notFound(c);
@@ -216,10 +286,9 @@ export function privacyRoutes() {
     const id = c.req.param('id');
     const copy = isId(id) ? await svc.readyCopy(c.var.deps, c.var.viewer!, id) : null;
     if (!copy) return c.redirect('/account/privacy#download', 303);
-    const day = copy.createdAt.toISOString().slice(0, 10);
     return c.body(copy.bytes, 200, {
       'Content-Type': 'application/zip',
-      'Content-Disposition': `attachment; filename="naiview-data-${day}.zip"`,
+      'Content-Disposition': `attachment; filename="naiview-data-${copyDay(copy.createdAt)}.zip"`,
       'Cache-Control': 'private, no-store',
     });
   });
@@ -228,11 +297,11 @@ export function privacyRoutes() {
     const at = c.var.viewer!.deleteAt;
     if (!at) return c.redirect('/account/privacy', 303);
     c.header('Cache-Control', 'private, no-store');
-    return render(c, { title: 'Keep your account? | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <KeepPage at={at} csrf={csrfToken(c)} />);
+    return render(c, { title: 'Keep your account? | NaiView', robots: 'noindex, nofollow', tab: 'account' }, <KeepPage at={at} action="/account/delete/cancel" back="/account/privacy" csrf={csrfToken(c)} />);
   });
 
   r.post('/account/delete/cancel', requireViewer('member', { evenLocked: true }), async (c) => {
-    await svc.keepAccount(c.var.deps, c.var.viewer!);
+    await svc.keepAccount(c.var.deps, c.var.viewer!.id);
     return c.redirect('/account/privacy?done=kept', 303);
   });
 

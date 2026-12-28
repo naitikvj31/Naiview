@@ -1,10 +1,12 @@
 /** Screen Y02, your data and privacy, as built: what we keep, a copy to download, and deleting the account. */
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMoment, maskEmail, num } from '../../platform/text';
+import { emailMoment } from '../../views/email/send';
 import { StatusPage } from '../../views/errors';
 import { Alert, Button, Card, Crumbs, CsrfField, ErrorSummary, errFor, FileField, Icon, KeyValue, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
 import { DeleteWaiting } from '../identity';
-import { ASK, ASK_KINDS, askLabel, EXPORT_PARTS, type ExportPart, isNomineeKind, NOMINEE, NOMINEE_KINDS, PART_LABEL, reviewsFate } from './domain';
+import type { CheckView } from './emailed-desk';
+import { ASK, ASK_KINDS, askLabel, DELETION, EMAILED, EXPORT_PARTS, type ExportPart, fileSize, isNomineeKind, NOMINEE, NOMINEE_KINDS, PART_LABEL, reviewsFate } from './domain';
 import type { PrivacyFacts } from './service';
 
 /** What we keep, why, for how long and who sees it. Only what the code really does: the privacy notice says the same. */
@@ -16,6 +18,7 @@ const KEEPS: [string, string, string, string][] = [
   ['Helpful votes', 'To order reviews by “Most helpful”', 'Until you take a vote back. Its network and device: 30 days', 'Everyone sees only the counts'],
   ['Sign-in records and device signals', 'To stop fake reviews and account theft', 'Devices: 30 days after you sign out. The rest: until you delete your account', 'Our checks. Never businesses'],
   ['Your nominee, if you name one', 'So they can use your data rights if you die or can’t act for yourself', 'Until you remove them or they say no', 'Only you and our privacy team'],
+  ['Privacy requests you send us', 'To answer them', 'One year after our answer', 'Our privacy team'],
   ['Review drafts you saved', 'To let you finish a review later', '30 days after you last save it', 'Only you'],
   ['Questions you ask and answers you write', 'To help buyers decide', 'Until a moderator removes them or you delete your account. Kept under “Former member” if you keep your reviews', 'Everyone, under the name you chose'],
   ['Review invites a business sent you', 'To send the invite and tell if a review came from it', '30 days after the invite ends', 'The business that invited you: whether you opened it and reviewed'],
@@ -63,7 +66,7 @@ function AskCard(props: { facts: PrivacyFacts; forms: PrivacyForms; csrf: string
                 </p>
               ) : a.status === 'open' ? (
                 <p class="small">
-                  Sent {formatDate(a.createdAt)}. We’ll answer by {formatDate(a.dueAt)}.
+                  Sent {formatDate(a.arrivedAt ?? a.createdAt)}. We’ll answer by {formatDate(a.dueAt)}.
                 </p>
               ) : (
                 <p class="small pre">
@@ -167,7 +170,7 @@ function Copies(props: { facts: PrivacyFacts; now: Date }) {
       <h3 class="h3">Your copies</h3>
       <ul class="copies">
         {props.facts.copies.map((c) => {
-          const live = !c.toUserId && c.status === 'ready' && c.expiresAt && c.expiresAt > props.now;
+          const live = !c.toUserId && !c.byLink && c.status === 'ready' && c.expiresAt && c.expiresAt > props.now;
           if (c.toUserId) {
             return (
               <li>
@@ -183,7 +186,7 @@ function Copies(props: { facts: PrivacyFacts; now: Date }) {
               <div class="stack-xs stack">
                 <strong>Asked {formatDate(c.createdAt)}</strong>
                 <span class="p">
-                  {c.status === 'preparing' ? 'Getting it ready. We’ll email you.' : live ? `Ready until ${formatMoment(c.expiresAt!)}` : `The link ended on ${formatDate(c.expiresAt ?? c.createdAt)}`}
+                  {c.byLink ? 'Sent as a link to your email address.' : c.status === 'preparing' ? 'Getting it ready. We’ll email you.' : live ? `Ready until ${formatMoment(c.expiresAt!)}` : `The link ended on ${formatDate(c.expiresAt ?? c.createdAt)}`}
                 </span>
               </div>
               {live ? (
@@ -400,17 +403,117 @@ export function PrivacyPage(props: { facts: PrivacyFacts; forms: PrivacyForms; f
 }
 
 /** "Keep my account" from an email link: opening it only asks; the button keeps the account. */
-export function KeepPage(props: { at: Date; csrf: string }) {
+export function KeepPage(props: { at: Date; action: string; back?: string; csrf: string }) {
   return (
     <div class="wrap wrap-confirm">
       <div class="stack-sm stack">
         <h1 class="h1">Keep your account?</h1>
         <p class="sub">We’ll erase it on {formatDate(props.at)} unless you keep it. Keeping it changes nothing else.</p>
       </div>
-      <form method="post" action="/account/delete/cancel" class="row">
+      <form method="post" action={props.action} class="row">
         <CsrfField token={props.csrf} />
         <Button size="lg">Keep my account</Button>
-        <a href="/account/privacy">Not now</a>
+        {props.back ? <a href={props.back}>Not now</a> : null}
+      </form>
+    </div>
+  );
+}
+
+export function KeptPage() {
+  return (
+    <StatusPage icon="check" tone="teal" title="Your account is kept">
+      <p class="sub">We won’t delete it. Nothing else changed, and we’ve emailed you to say so.</p>
+    </StatusPage>
+  );
+}
+
+/** One page for every link that was used, replaced or timed out, so it says nothing about the account. */
+export function LinkEndedPage() {
+  return (
+    <StatusPage icon="clock" tone="warn" title="This link has ended">
+      <p class="sub">It was used already, a newer one replaced it, or its time ran out. If you still need something done with your data, email privacy@naiview.com.</p>
+    </StatusPage>
+  );
+}
+
+/** Someone who can't sign in says whether the request emailed to us is theirs (B22). */
+export function CheckPage(props: { v: Extract<CheckView, { state: 'open' }>; token: string; keep: string; errors: FieldError[]; problem?: string; csrf: string }) {
+  const { v } = props;
+  const del = v.kind === 'emailed_delete';
+  return (
+    <div class="wrap wrap-narrow stack stack-lg">
+      <div class="stack-sm stack">
+        <h1 class="h1">Is this request yours?</h1>
+        <p class="sub">{del ? 'Someone emailed us to delete your NaiView account.' : 'Someone emailed us for a copy of your NaiView data.'} We do nothing until you say yes here.</p>
+      </div>
+      <ErrorSummary errors={props.errors} />
+      {props.problem ? <Alert tone="warn">{props.problem}</Alert> : null}
+      <Card>
+        <KeyValue rows={[['Request', v.ref], ['Asked for', askLabel(v.kind)], ['We got it', formatDate(v.arrivedAt)]]} />
+        <form method="post" action={`/privacy/request/${props.token}`} class="stack" novalidate>
+          <CsrfField token={props.csrf} />
+          {del && v.liveReviews > 0 ? (
+            <RadioList
+              id="keep"
+              legend={v.liveReviews === 1 ? 'Your published review' : `Your ${v.liveReviews} published reviews`}
+              options={[
+                ['keep', v.liveReviews === 1 ? 'Keep it, under the name “Former member”' : 'Keep them, under the name “Former member”'],
+                ['delete', v.liveReviews === 1 ? 'Delete it too' : 'Delete them too'],
+              ]}
+              value={props.keep}
+              error={errFor(props.errors, 'keep')}
+            />
+          ) : null}
+          <p class="p">
+            {del
+              ? `If you say yes, a second person on our team checks it. Then we email you the date, ${DELETION.graceDays} days later, with a link to keep the account until then.`
+              : `If you say yes, we email a link to this same address. It works once, for ${EMAILED.copyHours} hours. Our staff can’t open the copy.`}
+          </p>
+          <div class="row">
+            <Button name="answer" value="yes" kind={del ? 'danger' : undefined}>
+              {del ? 'Yes, delete my account' : 'Yes, send my copy'}
+            </Button>
+            <Button name="answer" value="no" kind="secondary">
+              This wasn’t me
+            </Button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+const ANSWERED: Record<'copy' | 'delete' | 'not_me' | 'signin', [string, string]> = {
+  copy: ['We’re getting your copy ready', 'We’ll email you a link to download it, within 24 hours.'],
+  delete: ['We have your yes', 'A second person on our team checks the request. When they approve it, we email you the date your account goes and a link to keep it.'],
+  not_me: ['Thanks for telling us', 'We closed the request and did nothing with your account. If someone may be reading your email, change its password.'],
+  signin: ['You can sign in again', 'Your account isn’t banned any more, so we didn’t go ahead. Sign in, and ask from Your data and privacy.'],
+};
+
+export function CheckAnsweredPage(props: { kind: keyof typeof ANSWERED }) {
+  const [title, text] = ANSWERED[props.kind];
+  return (
+    <StatusPage icon="check" tone="teal" title={title} actions={props.kind === 'signin' ? <LinkButton href="/signin?next=/account/privacy">Sign in</LinkButton> : null}>
+      <p class="sub">{text}</p>
+    </StatusPage>
+  );
+}
+
+/** Opening the link shows this page; only the button uses it up, so a mail scanner that opens links can't. */
+export function CopyLinkPage(props: { token: string; until: Date; size: number; csrf: string }) {
+  return (
+    <div class="wrap wrap-confirm">
+      <div class="stack-sm stack">
+        <h1 class="h1">Download your data</h1>
+        <p class="sub">
+          One ZIP file, {fileSize(props.size)}. This link works once, until {emailMoment(props.until)}. We delete the file as soon as you download it.
+        </p>
+      </div>
+      <form method="post" action={`/privacy/copy/${props.token}`} class="row">
+        <CsrfField token={props.csrf} />
+        <Button size="lg" icon="download">
+          Download the ZIP file
+        </Button>
       </form>
     </div>
   );

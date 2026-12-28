@@ -25,9 +25,9 @@ const B01 = define({
  * For a change the reader may not have made. A delete or its cancel needs someone signed in as them, so the fix is to
  * sign out the other browsers and lock the inbox the codes go to.
  */
-const stranger = (ctx: EmailContext, what: string): Block => ({
+const stranger = (ctx: EmailContext, what: string, signedOut: boolean): Block => ({
   kind: 'p',
-  text: md`Didn’t ${what}? Someone may be using a browser where you’re signed in. ${link('Sign out everywhere else', at(ctx.siteUrl, '/account#devices'))}, then change your email password, since your codes arrive there.`,
+  text: signedOut ? `Didn’t ${what}? Someone may be reading your email. Change your email password, then write to privacy@naiview.com.` : md`Didn’t ${what}? Someone may be using a browser where you’re signed in. ${link('Sign out everywhere else', at(ctx.siteUrl, '/account#devices'))}, then change your email password, since your codes arrive there.`,
 });
 
 /** What deleting an account does to the reviews, as the person chose. */
@@ -39,8 +39,8 @@ const reviewsFate = (keep: boolean, count: number, done: boolean) =>
     : `Your ${plural(count, 'review')} ${done ? 'were' : 'will be'} deleted with the account.`;
 
 const B02 = define({
-  ...row('B02', 'Your data is ready', 'Now', 'Account holder', '“Download your data” finishes, within 24 hours; the link lasts 7 days'),
-  sample: { firstName: 'Aarav', size: '2.4 MB', expires: '29 Dec 2026, 4:10 pm IST', downloadPath: '/account/privacy/copies/0194a3f2-7c1e-7d4a-9b2e-3f5a6c7d8e9f' },
+  ...row('B02', 'Your data is ready', 'Now', 'Account holder', '“Download your data” finishes, within 24 hours; the link lasts 7 days, or 2 days and one download for someone who can’t sign in'),
+  sample: { firstName: 'Aarav', size: '2.4 MB', expires: '29 Dec 2026, 4:10 pm IST', downloadPath: '/account/privacy/copies/0194a3f2-7c1e-7d4a-9b2e-3f5a6c7d8e9f', signedOut: false },
   build: (v, ctx) => ({
     stream: 'account',
     subject: 'Your NaiView data is ready to download',
@@ -50,14 +50,14 @@ const B02 = define({
       { kind: 'p', text: md`Hi ${v.firstName}, the copy of your NaiView data you asked for is ready, as one ZIP file.` },
       { kind: 'facts', rows: [['Size', v.size], ['Link works until', v.expires]] },
       { kind: 'button', label: 'Download your data', href: at(ctx.siteUrl, v.downloadPath) },
-      { kind: 'small', text: 'You’ll need to sign in to download it. After the link stops, ask again from Your data and privacy.' },
+      { kind: 'small', text: v.signedOut ? 'The link works once. Don’t forward this email: anyone who has the link can download your data.' : 'You’ll need to sign in to download it. After the link stops, ask again from Your data and privacy.' },
     ],
   }),
 });
 
 const B03 = define({
   ...row('B03', 'Account deletion scheduled', 'Now', 'Account holder', '“Delete my account”: 30 days to change your mind, and what happens to the reviews'),
-  sample: { firstName: 'Aarav', date: '20 Jan 2027', keepReviews: true, reviews: 3 },
+  sample: { firstName: 'Aarav', date: '20 Jan 2027', keepReviews: true, reviews: 3, keepPath: '/account/delete/cancel', signedOut: false },
   build: (v, ctx) => ({
     stream: 'account',
     subject: `Your NaiView account will be deleted on ${v.date}`,
@@ -66,15 +66,15 @@ const B03 = define({
       { kind: 'h', text: 'Your account will be deleted' },
       { kind: 'p', text: md`Hi ${v.firstName}, as you asked, we’ll erase your account and personal data on ${v.date}. After that we can’t bring them back.` },
       ...only(v.reviews > 0, { kind: 'p', text: reviewsFate(v.keepReviews, v.reviews, false) }),
-      { kind: 'button', label: 'Keep my account', href: at(ctx.siteUrl, '/account/delete/cancel') },
-      stranger(ctx, 'ask for this'),
+      { kind: 'button', label: 'Keep my account', href: at(ctx.siteUrl, v.keepPath) },
+      stranger(ctx, 'ask for this', v.signedOut),
     ],
   }),
 });
 
 const B04 = define({
   ...row('B04', 'Deletion in 3 days', 'Now', 'Account holder', '3 days before erasure'),
-  sample: { firstName: 'Aarav', date: '20 Jan 2027' },
+  sample: { firstName: 'Aarav', date: '20 Jan 2027', keepPath: '/account/delete/cancel' },
   build: (v, ctx) => ({
     stream: 'account',
     subject: 'Your NaiView account will be deleted in 3 days',
@@ -82,14 +82,14 @@ const B04 = define({
     blocks: [
       { kind: 'h', text: '3 days until your account is deleted' },
       { kind: 'p', text: md`Hi ${v.firstName}, we’ll erase your account on ${v.date}, as you asked. If you still want that, there’s nothing to do.` },
-      { kind: 'button', label: 'Keep my account', href: at(ctx.siteUrl, '/account/delete/cancel') },
+      { kind: 'button', label: 'Keep my account', href: at(ctx.siteUrl, v.keepPath) },
     ],
   }),
 });
 
 const B05 = define({
   ...row('B05', 'Deletion cancelled', 'Now', 'Account holder', 'The person cancels'),
-  sample: { firstName: 'Aarav' },
+  sample: { firstName: 'Aarav', signedOut: false },
   build: (v, ctx) => ({
     stream: 'account',
     subject: 'Your NaiView account won’t be deleted',
@@ -97,7 +97,7 @@ const B05 = define({
     blocks: [
       { kind: 'h', text: 'Deletion cancelled' },
       { kind: 'p', text: md`Hi ${v.firstName}, you cancelled the deletion, so your account and reviews stay as they were.` },
-      stranger(ctx, 'cancel it'),
+      stranger(ctx, 'cancel it', v.signedOut),
     ],
   }),
 });
@@ -171,7 +171,7 @@ const B09 = define({
 
 const B10 = define({
   ...row('B10', 'Privacy request answered', 'Now', 'Requester', 'The desk answers the request'),
-  sample: { firstName: 'Aarav', requestId: 'PR-5H2C', outcome: 'Your job title now reads “Finance lead” on your profile and your reviews.' },
+  sample: { firstName: 'Aarav', requestId: 'PR-5H2C', outcome: 'Your job title now reads “Finance lead” on your profile and your reviews.', signedOut: false },
   build: (v, ctx) => ({
     stream: 'account',
     subject: `We answered your privacy request ${v.requestId}`,
@@ -179,7 +179,7 @@ const B10 = define({
     why: 'You get this because you sent NaiView a privacy request.',
     blocks: [
       { kind: 'h', text: 'We answered your privacy request' },
-      { kind: 'p', text: md`Hi ${v.firstName}, here’s our answer. It’s also on your privacy page.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, here’s our answer.${v.signedOut ? '' : ' It’s also on your privacy page.'}` },
       { kind: 'quote', body: v.outcome, by: 'NaiView privacy team' },
       { kind: 'small', text: md`Not happy with the answer? Write to our ${link('Grievance Officer', at(ctx.siteUrl, '/trust/grievance'))}. After that, you can complain to your data protection authority: in India, the Data Protection Board.` },
     ],
@@ -410,4 +410,25 @@ const B21 = define({
   }),
 });
 
-export const emailsB = { B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19, B20, B21 };
+const B22 = define({
+  ...row('B22', 'Confirm a request sent by email', 'Now', 'Account holder', 'The desk logs a copy or a deletion emailed by someone who can’t sign in; nothing happens until this link confirms it'),
+  sample: { firstName: 'Rohan', what: 'copy' as 'copy' | 'delete', requestId: 'PR-5H2C9K', arrived: '21 Dec 2026', due: '5 Jan 2027', until: 'Thu 24 Dec 2026, 1:00 pm IST', path: '/privacy/request/sample-token' },
+  build: (v, ctx) => {
+    const asked = v.what === 'delete' ? 'to delete your NaiView account' : 'for a copy of your NaiView data';
+    return {
+      stream: 'account',
+      subject: `Did you ask ${asked}?`,
+      preheader: 'We won’t do anything until you confirm.',
+      why: 'You get this because someone emailed our privacy team about your NaiView account.',
+      blocks: [
+        { kind: 'h', text: 'Is this request yours?' },
+        { kind: 'p', text: md`Hi ${v.firstName}, someone emailed us ${asked}. An email doesn’t prove who sent it, so please confirm it first.` },
+        { kind: 'facts', rows: [['Request', v.requestId], ['We got it', v.arrived], ['Answer by', v.due], ['Link works until', v.until]] },
+        { kind: 'button', label: 'Check the request', href: at(ctx.siteUrl, v.path) },
+        { kind: 'small', text: 'Not you? Open the link and choose “This wasn’t me”, or ignore this email. Without your yes, nothing happens.' },
+      ],
+    };
+  },
+});
+
+export const emailsB = { B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19, B20, B21, B22 };

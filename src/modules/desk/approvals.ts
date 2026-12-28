@@ -5,13 +5,14 @@ import { awardDraftWaiting } from '../discovery';
 import { BAN_REASONS, bansWaiting } from '../identity';
 import { issuesWaiting, issueWhat } from '../news';
 import { noticesWaiting, noticeWhat } from '../notices';
+import { emailedDeletionsWaiting } from '../privacy';
 import { decisionName, legalRef, legalWaiting } from '../safety';
 import { listingsByIds } from '../catalog';
 import { namesOf, type StaffRole } from '../staff';
 import { clusterRef, ringsWaiting } from '../trust';
 import { sanctionsWaiting, STEP_NAME, type Step } from '../vendors';
 import type { Approval } from './approvals-views';
-import { LOCK } from './shell';
+import { LOCK, PRIVACY_DESK } from './shell';
 
 /** `only`: the roles that can approve it, when not every approver can. */
 type Waiting = Omit<Approval, 'by' | 'mine'> & { by: string; only?: readonly StaffRole[] };
@@ -28,8 +29,8 @@ const ringWhat = (g: { lockAccounts: boolean; takeDown: boolean; pauseFor: strin
 };
 
 async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting[]> {
-  const [draft, legal, rings, sanctions, notices, bans, news] = await Promise.all([
-    awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db), sanctionsWaiting(deps.db), noticesWaiting(deps.db), bansWaiting(deps.db), issuesWaiting(deps.db),
+  const [draft, legal, rings, sanctions, notices, bans, news, deletions] = await Promise.all([
+    awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db), sanctionsWaiting(deps.db), noticesWaiting(deps.db), bansWaiting(deps.db), issuesWaiting(deps.db), emailedDeletionsWaiting(deps.db),
   ]);
   const items: Waiting[] = legal.map((l) => ({
     ref: legalRef(l.number),
@@ -50,6 +51,7 @@ async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting
   }
   for (const n of notices) items.push({ ref: n.ref, kind: 'Policy notice', what: noticeWhat(n), by: n.by, at: n.at, href: `/policy-notices#${n.ref}` });
   for (const b of bans) items.push({ ref: b.ref, kind: 'Account ban', what: `${BAN_REASONS[b.reason]}: ${b.name ?? 'a member with no name yet'}`, by: b.askedBy, at: b.askedAt, href: `/bans/${b.publicId}`, only: LOCK });
+  for (const d of deletions) items.push({ ...d, kind: 'Account deletion', what: 'Delete the account of a member who asked by email', href: `/privacy-requests/${d.ref}`, only: PRIVACY_DESK });
   for (const i of news) {
     const letter = i.kind === 'newsletter';
     items.push({ ref: i.ref, kind: letter ? 'Newsletter' : 'Transparency report', what: issueWhat(i), by: i.by, at: i.at, href: `${letter ? '/newsletter' : '/transparency-reports'}#${i.ref}` });

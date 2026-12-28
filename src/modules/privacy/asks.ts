@@ -7,7 +7,7 @@ import type { Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { emailDate, sendEmail } from '../../views/email/send';
 import { recipientOf } from '../identity';
-import { ASK, type AskKind, askLabel } from './domain';
+import { ASK, type AskKind, askLabel, type EmailedKind } from './domain';
 import { privacyAsks } from './tables';
 
 const DAY = 86_400_000;
@@ -47,7 +47,8 @@ export async function asksExport(db: Db, userId: string) {
     request: a.ref,
     askedFor: askLabel(a.kind),
     whatYouWrote: a.body,
-    sentAt: a.createdAt.toISOString(),
+    sentAt: (a.arrivedAt ?? a.createdAt).toISOString(),
+    ...(a.loggedBy ? { sentByEmail: true, confirmedAt: a.confirmedAt?.toISOString() ?? null } : {}),
     answerBy: a.dueAt.toISOString(),
     answer: a.answer,
     answeredAt: a.answeredAt?.toISOString() ?? null,
@@ -80,6 +81,19 @@ export interface DeskAsk {
   who: { firstName: string; email: string } | null;
   /** A nominee's request: the account it's about, and their proof until the answer deletes it. */
   nominee: { about: { firstName: string; email: string } | null; proof: { type: string; size: number; at: Date } | null } | null;
+  /** Emailed to us by someone who can't sign in. */
+  emailed: {
+    kind: EmailedKind;
+    userId: string;
+    arrivedAt: Date;
+    loggedBy: string;
+    links: number;
+    linkUntil: Date | null;
+    confirmedAt: Date | null;
+    keepReviews: boolean | null;
+    outcome: AskRow['outcome'];
+    answeredBy: string | null;
+  } | null;
 }
 
 async function deskView(deps: Deps, a: AskRow): Promise<DeskAsk> {
@@ -96,6 +110,21 @@ async function deskView(deps: Deps, a: AskRow): Promise<DeskAsk> {
     answeredAt: a.answeredAt,
     who: to ? { firstName: to.firstName, email: to.email } : null,
     nominee: a.aboutUserId ? { about: about ? { firstName: about.firstName, email: about.email } : null, proof } : null,
+    emailed:
+      a.loggedBy && a.arrivedAt
+        ? {
+            kind: a.kind as EmailedKind,
+            userId: a.userId,
+            arrivedAt: a.arrivedAt,
+            loggedBy: a.loggedBy,
+            links: a.checkSends,
+            linkUntil: a.checkUntil,
+            confirmedAt: a.confirmedAt,
+            keepReviews: a.keepReviews,
+            outcome: a.outcome,
+            answeredBy: a.answeredBy,
+          }
+        : null,
   };
 }
 
@@ -125,7 +154,7 @@ export async function answerAsk(deps: Deps, staffId: string, ref: string, answer
     const rows = await tx
       .update(privacyAsks)
       .set({ status: 'answered', answer, answeredBy: staffId, answeredAt: now })
-      .where(and(eq(privacyAsks.ref, ref), eq(privacyAsks.status, 'open'), isNull(privacyAsks.aboutUserId)))
+      .where(and(eq(privacyAsks.ref, ref), eq(privacyAsks.status, 'open'), isNull(privacyAsks.aboutUserId), isNull(privacyAsks.loggedBy)))
       .returning({ id: privacyAsks.id, dueAt: privacyAsks.dueAt });
     const row = rows[0];
     if (!row) return false;
@@ -148,6 +177,6 @@ export const askHandlers: Record<string, (deps: Deps, p: Record<string, unknown>
   'privacy.answered': async (deps, p) => {
     const a = await byId(deps.db, String(p.id));
     const to = a?.answer ? await recipientOf(deps, a.userId) : null;
-    if (a?.answer && to) await sendEmail(deps, to.email, 'B10', { firstName: to.firstName, requestId: a.ref, outcome: a.answer });
+    if (a?.answer && to) await sendEmail(deps, to.email, 'B10', { firstName: to.firstName, requestId: a.ref, outcome: a.answer, signedOut: !!a.loggedBy });
   },
 };

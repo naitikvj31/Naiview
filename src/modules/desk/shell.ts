@@ -102,6 +102,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Find a member and sign them out everywhere', PEOPLE],
   ['Lock or unlock a member account, and decide appeals against another person’s lock', LOCK],
   ['Ask to ban a member account, approve another person’s ask, and decide an appeal against a ban they had no part in', LOCK],
+  ['Answer privacy requests, log one sent by email, and approve a deletion another person logged', PRIVACY_DESK],
   ['Decide grievances', GRIEVANCES],
   ['Log and decide legal requests, and approve another person’s decision', LEGAL_DESK],
   ['Announce a change to the terms, privacy notice or subprocessors, and approve another person’s', POLICY_DESK],

@@ -1,15 +1,18 @@
 /** Privacy requests from members' privacy pages (B09, B10): answered within 15 days, word for word by email. */
 import type { FieldError } from '../../platform/forms';
-import { formatDate, maskEmail, num } from '../../platform/text';
+import { formatDate, formatMoment, maskEmail, num } from '../../platform/text';
+import { currentZone, zoneLabel } from '../../platform/zone';
 
 const KIND_NAME: Record<string, string> = { 'application/pdf': 'PDF', 'image/png': 'PNG picture', 'image/jpeg': 'JPG picture' };
 const size = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
-import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, RadioList, TextArea } from '../../views/ui';
-import { ASK, askLabel, type DeskAsk } from '../privacy';
+import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
+import type { PersonView } from '../identity';
+import { ASK, askLabel, type DeskAsk, EMAILED, EMAILED_KINDS } from '../privacy';
 
 const DAY = 86_400_000;
 
 function Deadline(props: { a: DeskAsk; now: Date }) {
+  if (props.a.emailed?.outcome === 'unconfirmed' || props.a.emailed?.outcome === 'not_me') return <Chip tone="neutral">Closed {props.a.answeredAt ? formatDate(props.a.answeredAt) : ''}</Chip>;
   if (props.a.status === 'answered') return <Chip tone="ok">Answered {props.a.answeredAt ? formatDate(props.a.answeredAt) : ''}</Chip>;
   const left = Math.ceil((props.a.dueAt.getTime() - props.now.getTime()) / DAY);
   if (left < 0) return <Chip tone="bad" icon="alert">Late by {num(-left)} {-left === 1 ? 'day' : 'days'}</Chip>;
@@ -28,7 +31,7 @@ export function PrivacyAsksPage(props: { items: DeskAsk[]; counts: { open: numbe
       <div class="desk-head">
         <div>
           <h1 class="h1">Privacy requests</h1>
-          <p class="sub">What members asked from their privacy page. Each got a number by email. Answer within {ASK.days} days.</p>
+          <p class="sub">What members asked from their privacy page. Each got a number by email. Requests people emailed us are here too. Answer within {ASK.days} days.</p>
         </div>
       </div>
       {props.done ? (
@@ -60,7 +63,8 @@ export function PrivacyAsksPage(props: { items: DeskAsk[]; counts: { open: numbe
                 </div>
                 <p class="small">
                   {a.nominee ? 'Nominee: ' : ''}
-                  {askLabel(a.kind)} · from {from(a)} · sent {formatDate(a.createdAt)}
+                  {askLabel(a.kind)} · from {from(a)} · {a.emailed ? 'emailed' : 'sent'} {formatDate(a.emailed?.arrivedAt ?? a.createdAt)}
+                  {a.emailed && a.status === 'open' ? (a.emailed.confirmedAt ? ' · confirmed, needs a second person' : ' · waiting for them to confirm') : ''}
                   {a.nominee && a.status === 'open' ? (a.nominee.proof ? ' · proof sent' : ' · waiting for proof') : ''}
                 </p>
               </Card>
@@ -69,6 +73,194 @@ export function PrivacyAsksPage(props: { items: DeskAsk[]; counts: { open: numbe
         </ul>
       )}
       <p class="small">{props.show === 'open' ? 'Soonest deadline first.' : 'Newest answer first.'} The 100 first are shown.</p>
+      <EmailedHelp />
+    </>
+  );
+}
+
+/** The same words whether or not the address has an account, so an answer never tells a stranger that one exists. */
+const REPLY =
+  'Thanks for writing. If this address belongs to a NaiView account that can’t sign in, we’ve emailed it a link to confirm the request. If your account can sign in, please ask from Your data and privacy there. We can’t say more by email.';
+
+function EmailedHelp() {
+  return (
+    <Card class="stack stack-sm" label="Someone emailed privacy@naiview.com">
+      <h2 class="h2">Someone emailed privacy@naiview.com</h2>
+      <p class="p">Find the account. If it’s banned, log the request from its page: we email a link to the account’s own address, and nothing happens until they confirm there. Never act on the email alone.</p>
+      <p class="p">Send everyone this reply, account or not:</p>
+      <p class="p pre scam-body">{REPLY}</p>
+      <div>
+        <LinkButton href="/people" kind="secondary">
+          Find the account
+        </LinkButton>
+      </div>
+    </Card>
+  );
+}
+
+export interface LogEmailedForm {
+  kind: string;
+  received: string;
+}
+
+export function LogEmailedPage(props: { person: PersonView; form: LogEmailedForm; errors: FieldError[]; problem?: string; csrf: string }) {
+  const { person: p, form: f, errors: e } = props;
+  return (
+    <div class="stack stack-lg">
+      <div class="desk-head">
+        <div>
+          <h1 class="h1">Log an emailed request</h1>
+          <p class="sub">
+            For <a href={`/people/${p.id}`}>{p.name ?? 'a member with no name yet'}</a> · {p.emailMasked}
+          </p>
+        </div>
+      </div>
+      <ErrorSummary errors={e} />
+      {props.problem ? (
+        <Alert tone="bad" role="alert">
+          {props.problem}
+        </Alert>
+      ) : null}
+      <Card>
+        <form method="post" action="/privacy-requests/new" class="stack" novalidate>
+          <CsrfField token={props.csrf} />
+          <input type="hidden" name="person" value={p.id} />
+          <RadioList id="kind" legend="What they asked for" options={EMAILED_KINDS.map(([k, l]): [string, string] => [k, l])} value={f.kind} error={errFor(e, 'kind')} />
+          <TextField
+            id="received"
+            type="datetime-local"
+            label="When their email arrived"
+            optional
+            hint={`Leave it blank for now. In ${zoneLabel(currentZone())} time, up to ${EMAILED.backdateDays} days back. The ${ASK.days} days run from then.`}
+            value={f.received}
+            error={errFor(e, 'received')}
+          />
+          <p class="small">
+            We email a link to the account’s own address, whatever address they wrote from. It works for {EMAILED.linkHours} hours. An address gets {EMAILED.sendsMax} links in {EMAILED.windowDays} days at most.
+          </p>
+          <div>
+            <Button>Log and send the link</Button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+type Emailed = NonNullable<DeskAsk['emailed']>;
+
+export function EmailedAskPage(props: {
+  a: DeskAsk; e: Emailed; names: Map<string, string>; me: string; ownedAlone: string[]; now: Date; answer: string; errors: FieldError[]; problem?: string; done?: string; csrf: string;
+}) {
+  const { a, e } = props;
+  const who = (id: string) => (id === props.me ? 'You' : (props.names.get(id) ?? 'A former colleague'));
+  const del = e.kind === 'emailed_delete';
+  return (
+    <div class="stack stack-lg">
+      <div class="desk-head">
+        <div>
+          <h1 class="h1">{a.ref}</h1>
+          <p class="sub">{askLabel(a.kind)}</p>
+        </div>
+        <Deadline a={a} now={props.now} />
+      </div>
+      {props.done ? (
+        <Alert tone="ok" role="status">
+          {props.done}
+        </Alert>
+      ) : null}
+      {props.problem ? (
+        <Alert tone="bad" role="alert">
+          {props.problem}
+        </Alert>
+      ) : null}
+      <ErrorSummary errors={props.errors} />
+      <Card>
+        <KeyValue
+          rows={[
+            ['Account', a.who ? <a href={`/people/${e.userId}`}>{from(a)}</a> : from(a)],
+            ['Their email came', formatMoment(e.arrivedAt)],
+            ['Logged', `${who(e.loggedBy)}, ${formatMoment(a.createdAt)}`],
+            ['Answer by', formatDate(a.dueAt)],
+            ['Links sent', num(e.links)],
+            ['Confirmed', e.confirmedAt ? formatMoment(e.confirmedAt) : 'No'],
+            ...(del && e.confirmedAt ? [['Published reviews', e.keepReviews ? 'Stay, as “Former member”' : 'Deleted with the account'] as [string, string]] : []),
+          ]}
+        />
+      </Card>
+      {a.status === 'answered' ? (
+        <Card>
+          <h2 class="h2">Outcome</h2>
+          <p class="p pre">{a.answer}</p>
+          {e.answeredBy ? (
+            <p class="small">
+              {e.outcome === 'done' ? 'Approved' : e.outcome === 'turned_down' ? 'Turned down' : 'Closed'} by {who(e.answeredBy)}.
+            </p>
+          ) : null}
+        </Card>
+      ) : e.confirmedAt ? (
+        <ApproveCard {...props} />
+      ) : (
+        <Card label="Waiting for them">
+          <h2 class="h2">Waiting for them</h2>
+          <p class="p">
+            {e.linkUntil && e.linkUntil > props.now ? `The link in their email works until ${formatMoment(e.linkUntil)}.` : 'Their link has ended.'} {del ? 'After they confirm, a second person approves it.' : 'When they confirm, the copy is made and a link that works once goes to the same address. You won’t see the copy.'}
+          </p>
+          <p class="small">If nobody confirms by {formatDate(a.dueAt)}, it closes by itself.</p>
+          <div class="row">
+            <form method="post" action={`/privacy-requests/${a.ref}/resend`}>
+              <CsrfField token={props.csrf} />
+              <Button kind="secondary">Send a new link</Button>
+            </form>
+            <form method="post" action={`/privacy-requests/${a.ref}/close`}>
+              <CsrfField token={props.csrf} />
+              <Button kind="ghost">Close it</Button>
+            </form>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function ApproveCard(props: { a: DeskAsk; e: Emailed; me: string; ownedAlone: string[]; answer: string; errors: FieldError[]; csrf: string }) {
+  const { a, e } = props;
+  const mine = e.loggedBy === props.me;
+  return (
+    <>
+      <Card label="Needs a second person">
+        <h2 class="h2">Needs a second person</h2>
+        <p class="p">
+          {mine
+            ? 'You logged this request, so someone else on the privacy desk approves it.'
+            : 'They confirmed from their own email address. Approving sets the account to be deleted in 30 days and emails them the date, with a link to keep it. If they have an open appeal then, it’s decided first.'}
+        </p>
+        {props.ownedAlone.length ? <Alert tone="warn">They’re the only owner of {props.ownedAlone.join(', ')}. After the deletion it has no owner on NaiView.</Alert> : null}
+        {mine ? null : (
+          <form method="post" action={`/privacy-requests/${a.ref}/approve`}>
+            <CsrfField token={props.csrf} />
+            <Button kind="danger">Approve the deletion</Button>
+          </form>
+        )}
+      </Card>
+      <Card>
+        <h2 class="h2">Or turn it down</h2>
+        <form method="post" action={`/privacy-requests/${a.ref}/answer`} class="stack">
+          <CsrfField token={props.csrf} />
+          <TextArea
+            id="answer"
+            label="Your answer, as they will read it"
+            hint={`We email it word for word. Say why. ${ASK.answerMin} to ${num(ASK.answerMax)} characters.`}
+            value={props.answer}
+            error={errFor(props.errors, 'answer')}
+            rows={5}
+            maxlength={ASK.answerMax}
+          />
+          <div>
+            <Button kind="secondary">Turn it down</Button>
+          </div>
+        </form>
+      </Card>
     </>
   );
 }
