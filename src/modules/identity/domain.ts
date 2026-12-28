@@ -30,6 +30,9 @@ export const CONFIRM = { digits: 6, ttlMin: 10, maxTries: 5, resendAfterSec: 30,
  */
 export const RETENTION = { spentCodeGraceMin: 60, endedSessionDays: 30 } as const;
 
+/** The account page's sign-in history (X07): this many days, at most this many rows. */
+export const SIGN_IN_HISTORY = { days: 7, rows: 20 } as const;
+
 export type Audience = 'member' | 'business';
 
 export const MSG = {

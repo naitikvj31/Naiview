@@ -18,6 +18,7 @@ import { TWO_STEP, TWO_STEP_MSG } from './two-step-domain';
 import * as svc from './service';
 import { passkeyList } from './passkeys';
 import * as pw from './passwords';
+import { signInHistory } from './sign-in-history';
 import type { HumanAsk } from '../../views/ui';
 import { type NoteKind, notesFor, readAllNotes, unreadNotes } from './notes';
 import {
@@ -204,9 +205,11 @@ export async function completeSignIn(c: Ctx, result: SignedInResult, o: { second
   const old = readCookie(c, SID);
   if (old) await svc.endSession(deps, old);
   const { tag, known, newDevice } = await deviceOf(c, result.userId);
+  const { country } = clientNetwork(c);
   const token = await svc.startSession(deps, result.userId, {
     ipPrefix: ipPrefix(clientIp(c)),
     userAgent: c.req.header('user-agent') ?? '',
+    country,
     newDevice,
     secondStep: o.secondStep,
     method: o.method,
@@ -214,7 +217,7 @@ export async function completeSignIn(c: Ctx, result: SignedInResult, o: { second
   putCookie(c, SID, token, { maxAgeSec: SESSION_DAYS * 86400 });
   if (newDevice) {
     // A first sign-in makes the account, so there is no one to warn yet.
-    if (!result.needsDetails) await svc.noteNewDevice(deps, result.userId, { userAgent: c.req.header('user-agent') ?? '', country: clientNetwork(c).country });
+    if (!result.needsDetails) await svc.noteNewDevice(deps, result.userId, { userAgent: c.req.header('user-agent') ?? '', country });
     putCookie(c, KNOWN, [tag, ...known].slice(0, 5).join('.'), { maxAgeSec: 365 * 86400 });
   }
   setHint(c);
@@ -415,7 +418,7 @@ export function identityRoutes(feeds: IdentityFeeds) {
 
   r.get('/account', requireViewer(), async (c) => {
     const v = c.var.viewer!;
-    const [sessions, emails, business, password, passkeys, emailChange, unread, twoStep] = await Promise.all([
+    const [sessions, emails, business, password, passkeys, emailChange, unread, twoStep, history] = await Promise.all([
       svc.listMySessions(c.var.deps, v.id),
       svc.emailChoices(c.var.deps, v.id),
       feeds.businessRole(c.var.deps, v.id),
@@ -424,11 +427,12 @@ export function identityRoutes(feeds: IdentityFeeds) {
       pendingEmailChange(c.var.deps, v.id),
       unreadNotes(c.var.deps.db, v.id),
       twoStepView(c.var.deps, v.id),
+      signInHistory(c.var.deps, v.id),
     ]);
     return render(
       c,
       { title: 'Your account | NaiView', robots: 'noindex, nofollow', tab: 'account', passkeys: true },
-      <AccountPage viewer={v} sessions={sessions} emails={{ ...emails, business }} profileName={svc.profileNameOf(v)} passwordSetAt={password.setAt} passwordLeaked={password.leaked} passkeys={passkeys} twoStep={twoStep} emailChange={emailChange} unread={unread} flash={takeFlash(c)} csrf={csrfToken(c)} />,
+      <AccountPage viewer={v} sessions={sessions} emails={{ ...emails, business }} profileName={svc.profileNameOf(v)} passwordSetAt={password.setAt} passwordLeaked={password.leaked} passkeys={passkeys} twoStep={twoStep} emailChange={emailChange} unread={unread} history={history} flash={takeFlash(c)} csrf={csrfToken(c)} />,
     );
   });
 

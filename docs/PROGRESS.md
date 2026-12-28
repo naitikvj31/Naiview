@@ -847,6 +847,10 @@ Sources of truth:
   - The note is written in the send's transaction, so two clicks can't send it twice. Last month's notes go in housekeeping. The plans page now says Free has 50 invites a month, and the button opens it. Migration 0077. Tests: test/routes/invite-usage.test.ts (4).
 - [x] A new sign-in email needs the second step (section 58), 2026-12-27.
   - With two-step sign-in on, the email page and its form both ask for a passkey, an app code or a backup code given in the last 10 minutes, so a stolen session can't move the account with only a code sent to an address it chose. A move already waiting can still be cancelled without it. The page and the help article say so. Tests: test/routes/two-step.test.ts (1 new), e2e/two-step.spec.ts.
+- [x] Sign-in history, last 7 days (X07), 2026-12-28.
+  - The account page lists the last 7 days of sign-ins, ended ones too, and each time the person confirmed it was them, with an email code or their second step. Each row shows when (in their time zone), the device, the country, how and the result, and a browser's first sign-in says "new browser". Newest first, 20 at most, only their own.
+  - Sessions now keep the country they signed in from (two letters, never a city). Cloudflare's XX and T1 show as "Not known", in the new-device emails too. A second step given before a change is audited (`confirm.second_step`) in the transaction that marks the session, and `confirm.passed` now names the session. The data download adds each sign-in's country and the second steps; the privacy notice says the country is kept.
+  - Two more queries, run with the page's others: GET /account takes 3.5 to 3.9 ms in tests; the history alone takes 0.3 ms (0.8 ms with 3,000 old audit rows). The card adds 212 B gzip with one row and 386 B with 20. Migration 0078. Tests: test/routes/sign-in-history.test.ts (9) and e2e/sign-in-history.spec.ts on both sizes.
 
 ## Module wiring plan (no import cycles)
 

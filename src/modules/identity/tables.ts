@@ -125,6 +125,8 @@ export const sessions = identity.table(
     secondStepAt: ts('second_step_at'),
     /** How the sign-in began, for the admin home (Z01). Null for sessions from before it was kept. */
     signInMethod: text('sign_in_method').$type<'code' | 'password' | 'passkey'>(),
+    /** The two-letter country the sign-in came from, for the sign-in history (X07). Never a city. */
+    country: text('country'),
   },
   (t) => [
     index('sessions_user_idx').on(t.userId),

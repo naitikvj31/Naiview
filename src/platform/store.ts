@@ -1,5 +1,5 @@
 /** Cross-cutting persistence: rate limits, outbox events and the hash-chained audit log. */
-import { and, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
 import { sha256Hex, uuidv7 } from './crypto';
 import type { Db } from './db/client';
 import { auditChecks, auditLog, outbox, rateLimits } from './db/tables';
@@ -83,9 +83,14 @@ export async function audit(db: Db, entry: AuditEntry, now: Date): Promise<void>
   await db.insert(auditLog).values({ id, actorId: entry.actorId, actorKind: entry.actorKind, action: entry.action, target: entry.target, detail, prevHash, hash, at: now });
 }
 
-/** The newest entries about one thing, oldest first: a listing's history on the desk. */
-export async function auditTrail(db: Db, target: string, actions: string[], limit = 20): Promise<AuditRow[]> {
-  const rows = await db.select().from(auditLog).where(and(eq(auditLog.target, target), inArray(auditLog.action, actions))).orderBy(desc(auditLog.seq)).limit(limit);
+/** The newest entries about one thing, oldest first: a listing's history on the desk. `since` leaves out older ones. */
+export async function auditTrail(db: Db, target: string, actions: string[], limit = 20, since?: Date): Promise<AuditRow[]> {
+  const rows = await db
+    .select()
+    .from(auditLog)
+    .where(and(eq(auditLog.target, target), inArray(auditLog.action, actions), since ? gte(auditLog.at, since) : undefined))
+    .orderBy(desc(auditLog.seq))
+    .limit(limit);
   return rows.reverse();
 }
 

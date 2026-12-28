@@ -50,6 +50,15 @@ export const TWO_STEP_MSG = {
   lastPasskey: 'Your passkey is your second step. Turn off two-step sign-in, or add another passkey, before you remove this one.',
 } as const;
 
+/** What a second step just before one change is for, as the confirm page says it: “Give your second step to …”. */
+export const ACT_TEXT: Record<string, string> = {
+  off: 'turn off two-step sign-in',
+  codes: 'make new backup codes',
+  passkey: 'remove this passkey',
+  recent: 'make this change',
+  email: 'change your sign-in email',
+};
+
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 /** RFC 4648 base32 without padding: the form authenticator apps read. */

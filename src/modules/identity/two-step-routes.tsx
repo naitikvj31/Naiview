@@ -195,7 +195,7 @@ export function twoStepRoutes() {
     const viewer = c.var.viewer!;
     const res = await checkCode(c.var.deps, viewer.id, str(body, 'code', 40));
     if (res.kind === 'error') return checkPage(c, act, next, res.message);
-    await markSecondStep(c.var.deps.db, viewer.sessionId, c.var.deps.now());
+    await markSecondStep(c.var.deps, viewer, res.via, act);
     // Turning it off deletes the codes, and its own email (A18) says so.
     if (res.via === 'backup' && act !== 'off') await noteBackupUsed(c.var.deps, viewer.id, res.left, where(c));
     return c.redirect(await doAct(c, act, next), 303);
