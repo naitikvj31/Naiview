@@ -387,7 +387,8 @@ export function identityRoutes(feeds: IdentityFeeds) {
       website: str(body, 'website', 300),
       terms: bool(body, 'terms'),
       adult: bool(body, 'adult'),
-      newsletter: bool(body, 'newsletter'),
+      // Not `newsletter`, the old box's name: an old form still open must not count as a yes to the new wording.
+      newsletter: bool(body, 'news'),
     };
     const checked = validateDetails(
       { name: values.name, displayStyle: values.display, companyName: values.company, companyWebsite: values.website, terms: values.terms, adult: values.adult, newsletter: values.newsletter },
@@ -503,6 +504,7 @@ export function identityRoutes(feeds: IdentityFeeds) {
     await svc.setEmailChoice(c.var.deps, id, 'replies', bool(body, 'replies'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'drafts', bool(body, 'drafts'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'answers', bool(body, 'answers'), 'account');
+    await svc.setEmailChoice(c.var.deps, id, 'news', bool(body, 'news'), 'account');
     // Only someone on a business team sees these boxes, so only their save says anything about them.
     if (await feeds.businessRole(c.var.deps, id)) {
       await svc.setEmailChoice(c.var.deps, id, 'reviews', bool(body, 'reviews'), 'account');

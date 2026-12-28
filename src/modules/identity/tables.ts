@@ -24,6 +24,8 @@ export const users = identity.table(
     verificationLevel: smallint('verification_level').notNull().default(0),
     locale: text('locale').notNull().default('en-IN'),
     newsletter: boolean('newsletter').notNull().default(false),
+    /** Which wording of the news box the person ticked (NEWS_WORDING). Null: none, or the old buyer's guide box, which never mentioned these emails. */
+    newsWording: smallint('news_wording'),
     /** Email when a business replies to one of this person's reviews (C12). On unless they turn it off. */
     replyEmails: boolean('reply_emails').notNull().default(true),
     /** Email about each new review of a business's products (G01). Unset: on for owners and admins, off for editors. */

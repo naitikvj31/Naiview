@@ -4,6 +4,7 @@ import type { Deps } from '../../platform/deps';
 import { allCategories, allNeeds, type CategoryRow, listingCounts, type NeedRow } from '../catalog';
 import { answeredQuestions, anyAnswered } from '../community';
 import { ARTICLES } from '../help';
+import { publishedReports, reportPath, TRANSPARENCY_PATH } from '../news';
 import { comparePath, enoughAnswers, INDEX_RULES, SITEMAP } from './domain';
 import type { SitemapUrl } from './seo';
 import { answersByNeed, type Place, places } from './service';
@@ -57,7 +58,12 @@ export async function sitemapUrls(deps: Pick<Deps, 'db' | 'config' | 'now'>, nam
   const site = deps.config.siteUrl;
   if (name === 'core') {
     const help = ['/help', ...ARTICLES.map((a) => `/help/${a.slug}`)];
-    return ['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/security/report', '/trust/subprocessors', '/trust/is-this-naiview', '/trust/reviewer-badges', '/awards', '/awards/badge-guidelines', '/trust/grievance', '/status', '/join', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }));
+    const pages: SitemapUrl[] = ['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/security/report', '/trust/subprocessors', '/trust/is-this-naiview', '/trust/reviewer-badges', '/awards', '/awards/badge-guidelines', '/trust/grievance', '/status', '/join', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }));
+    // The list of transparency reports is indexed once it has one.
+    const reports = await publishedReports(db);
+    if (!reports.length) return pages;
+    const latest = new Date(Math.max(...reports.map((r) => r.publishedAt.getTime())));
+    return [...pages, { loc: site + TRANSPARENCY_PATH, lastmod: latest }, ...reports.map((r) => ({ loc: site + reportPath(r.period.id), lastmod: r.publishedAt }))];
   }
   const file = /^products-([1-9][0-9]{0,3})$/.exec(name);
   if (!file && name !== 'categories' && name !== 'best-for' && name !== 'compare' && name !== 'questions') return null;

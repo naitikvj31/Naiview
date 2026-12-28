@@ -314,6 +314,8 @@ export const reviewDecisions = reviewsSchema.table(
     index('review_decisions_review_idx').on(t.reviewId, t.decidedAt),
     index('review_decisions_staff_idx').on(t.decidedBy, t.decidedAt),
     index('review_decisions_reply_by_idx').on(t.replyBy).where(sql`${t.replyBy} is not null`),
+    // A half-year's decisions, for its transparency report.
+    index('review_decisions_decided_idx').on(t.decidedAt),
     check('review_decisions_action_ck', sql`${t.action} in ('publish','fix','reject','remove')`),
     check('review_decisions_proof_ck', sql`${t.proof} in ('invoice','screenshot','no')`),
   ],

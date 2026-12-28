@@ -6,7 +6,7 @@
  * Bounces and complaints: SES's account-level suppression list stops mail to those addresses (docs/EMAIL.md).
  */
 import type { AppConfig } from './config';
-import { type Mailer, type MailMessage, UnconfiguredMailer } from './deps';
+import { type Mailer, type MailMessage, MailUnsure, UnconfiguredMailer } from './deps';
 
 export interface SesSettings {
   region: string;
@@ -136,7 +136,9 @@ export class SesMailer implements Mailer {
     const url = `https://email.${this.s.region}.amazonaws.com/v2/email/outbound-emails`;
     const headers = await signV4({ method: 'POST', url, headers: { 'content-type': 'application/json' }, body, region: this.s.region, service: 'ses', accessKeyId: this.s.accessKeyId, secretAccessKey: this.s.secretAccessKey, now });
     delete headers.host;
-    const res = await this.fetcher(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(10_000) });
+    const res = await this.fetcher(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(10_000) }).catch((err: unknown) => {
+      throw new MailUnsure(`No answer from SES for ${m.kind}: ${err instanceof Error ? err.name : 'unknown'}`);
+    });
     if (res.ok) return;
     // Only the status and SES's error name: its message can quote the address. Thrown, the outbox tries again later.
     const type = res.headers.get('x-amzn-errortype')?.split(':')[0] ?? 'unknown';

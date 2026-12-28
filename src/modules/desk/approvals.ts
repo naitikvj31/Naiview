@@ -3,6 +3,7 @@ import type { Deps } from '../../platform/deps';
 import { plural } from '../../platform/text';
 import { awardDraftWaiting } from '../discovery';
 import { BAN_REASONS, bansWaiting } from '../identity';
+import { issuesWaiting, issueWhat } from '../news';
 import { noticesWaiting, noticeWhat } from '../notices';
 import { decisionName, legalRef, legalWaiting } from '../safety';
 import { listingsByIds } from '../catalog';
@@ -27,7 +28,9 @@ const ringWhat = (g: { lockAccounts: boolean; takeDown: boolean; pauseFor: strin
 };
 
 async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting[]> {
-  const [draft, legal, rings, sanctions, notices, bans] = await Promise.all([awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db), sanctionsWaiting(deps.db), noticesWaiting(deps.db), bansWaiting(deps.db)]);
+  const [draft, legal, rings, sanctions, notices, bans, news] = await Promise.all([
+    awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db), sanctionsWaiting(deps.db), noticesWaiting(deps.db), bansWaiting(deps.db), issuesWaiting(deps.db),
+  ]);
   const items: Waiting[] = legal.map((l) => ({
     ref: legalRef(l.number),
     kind: l.what === 'lift' ? 'Show again in India' : 'Legal request',
@@ -47,6 +50,10 @@ async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting
   }
   for (const n of notices) items.push({ ref: n.ref, kind: 'Policy notice', what: noticeWhat(n), by: n.by, at: n.at, href: `/policy-notices#${n.ref}` });
   for (const b of bans) items.push({ ref: b.ref, kind: 'Account ban', what: `${BAN_REASONS[b.reason]}: ${b.name ?? 'a member with no name yet'}`, by: b.askedBy, at: b.askedAt, href: `/bans/${b.publicId}`, only: LOCK });
+  for (const i of news) {
+    const letter = i.kind === 'newsletter';
+    items.push({ ref: i.ref, kind: letter ? 'Newsletter' : 'Transparency report', what: issueWhat(i), by: i.by, at: i.at, href: `${letter ? '/newsletter' : '/transparency-reports'}#${i.ref}` });
+  }
   return items.filter((a) => !a.only || a.only.includes(role));
 }
 

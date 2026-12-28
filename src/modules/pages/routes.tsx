@@ -70,6 +70,9 @@ export function pageRoutes() {
         <p class="p">If a review looks fake or breaks our guidelines, report it. A person reads every report. Businesses can reply in public, but they can’t edit or hide a review.</p>
         <h2 class="h2">7. When we say no</h2>
         <p class="p">If we can’t publish a review, we tell its writer why, or ask for one change. They can appeal once within 30 days, and someone who wasn’t part of the first decision reads it.</p>
+        <p class="p">
+          Every six months we count the reviews we checked and removed, and why, in our <a href="/trust/transparency">transparency reports</a>.
+        </p>
       </Article>,
     ),
   );
@@ -177,6 +180,7 @@ export function pageRoutes() {
           <li>If you ask about a Trust Map: the product, what you wrote and your work email. The email is stored encrypted; only NaiView staff read it, to reply to you.</li>
           <li>If you contact support: what you write on the case, any files you attach, the business and product it’s about, and your rating of our reply. Only NaiView staff read it.</li>
           <li>If you ask for an email before we add a subprocessor: your email, stored encrypted.</li>
+          <li>If you turn on NaiView news: that choice, and which issues we sent you, so nobody gets one twice.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
         <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found, unless you send them a request for a demo or a pricing call. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
@@ -210,6 +214,7 @@ export function pageRoutes() {
           <li>Security reports: one year after we close them. Your email: 30 days after we close it.</li>
           <li>Trust Map questions: one year.</li>
           <li>Your email for subprocessor news: until you unsubscribe. If you don’t confirm it within 3 days, we delete it.</li>
+          <li>Which NaiView news emails we sent you: 30 days.</li>
           <li>Grievances: your name, email and complaint, until one year after our decision.</li>
           <li>An appeal against a locked account: until one year after our decision, or until you delete your account.</li>
           <li>A ban, with your appeal against it: while the ban stands, then one year after it is lifted. A ban our team asked for but didn’t approve: one year. Both go when you delete your account; if your appeal against a ban is still open on that day, we decide it first.</li>

@@ -19,6 +19,7 @@ import { eraseLeadsOf, leadsExport } from '../commerce';
 import { eraseCommunityAuthor, postReportsExport, postsExport } from '../community';
 import { badgesExport, draftsExport, eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, remindersExport, reportsExport, reviewsExport, votesExport } from '../reviews';
 import { forgetInvitee, invitesExport } from '../invites';
+import { forgetNewsReader, newsExport } from '../news';
 import { forgetShortlist, hiddenSuggestionsExport, shortlistExport } from '../shortlists';
 import { fixesBy, forgetChangeAsker, forgetFixer } from '../catalog';
 import { casesForExport, forgetRequester } from '../support';
@@ -169,7 +170,7 @@ export async function readyCopy(deps: Deps, viewer: Viewer, id: string): Promise
 }
 
 const README: Record<ExportPart, string> = {
-  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended',
+  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; news-emails.json: the NaiView news emails we sent you in the last 30 days',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; badges.json: the reviewer badges you hold; questions.json: the questions you asked and the answers you wrote about products, with our decisions',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on; question-reports.json: the reports you sent about questions and answers',
   signins: 'sign-ins.json: the devices you signed in on, your passkeys, and what you did with your account',
@@ -202,6 +203,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'nominee.json', data: json(await nomineeExport(deps, row.userId)) });
       entries.push({ name: 'privacy-requests.json', data: json(await asksExport(deps.db, row.userId)) });
       entries.push({ name: 'ownership-claims.json', data: json(await disputesExport(deps, row.userId)) });
+      entries.push({ name: 'news-emails.json', data: json(await newsExport(deps.db, row.userId)) });
     }
     if (part === 'reviews') {
       entries.push({ name: 'reviews.json', data: json(await reviewsExport(deps.db, row.userId)) });
@@ -357,6 +359,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     await forgetRecoveries(tx, user.id);
     await forgetAsks(tx, user.id, now);
     await forgetNominees(tx, user.id);
+    await forgetNewsReader(tx, user.id);
     const copies = await tx.delete(dataExports).where(or(eq(dataExports.userId, user.id), eq(dataExports.toUserId, user.id))).returning({ storeKey: dataExports.storeKey });
     for (const { storeKey } of copies) if (storeKey) await emit(tx, 'privacy.copy_dropped', { storeKey }, now);
     await eraseAccount(tx, user, { keptReviews: reviews.kept, deletedReviews: reviews.deleted, leftTeams: teams }, now);

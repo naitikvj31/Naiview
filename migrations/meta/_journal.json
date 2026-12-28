@@ -589,6 +589,13 @@
       "when": 1798439106325,
       "tag": "0083_account_bans",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798439203487,
+      "tag": "0084_news",
+      "breakpoints": true
     }
   ]
 }

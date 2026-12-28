@@ -1,7 +1,7 @@
 /** Identity's database access. Only this module touches the identity schema. */
 import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import type { SignInMethod } from './domain';
+import { NEWS_WORDING, type SignInMethod } from './domain';
 import { accountBans, backupCodes, confirmations, emailChanges, leakBlocks, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, pendingSignIns, sessions, twoStep, users } from './tables';
 
 export type UserRow = typeof users.$inferSelect;
@@ -584,6 +584,25 @@ export async function activeUserIdsAfter(db: Db, after: string | null, limit: nu
     .orderBy(users.id)
     .limit(limit);
   return rows.map((r) => r.id);
+}
+
+/** Who reads NaiView news: active members who ticked today's wording and haven't asked to delete their account. */
+const newsReader = () => and(eq(users.state, 'active'), eq(users.kind, 'member'), eq(users.newsletter, true), eq(users.newsWording, NEWS_WORDING), isNull(users.deleteAt));
+
+/** The next readers after `after`, by id: one batch of an issue. */
+export async function newsReadersAfter(db: Db, after: string | null, limit: number): Promise<string[]> {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(newsReader(), after ? gt(users.id, after) : undefined))
+    .orderBy(users.id)
+    .limit(limit);
+  return rows.map((r) => r.id);
+}
+
+export async function newsReaderCount(db: Db): Promise<number> {
+  const [r] = await db.select({ n: count() }).from(users).where(newsReader());
+  return Number(r?.n ?? 0);
 }
 
 export async function memberCounts(db: Db): Promise<{ members: number; twoStep: number }> {
