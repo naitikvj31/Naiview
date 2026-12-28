@@ -396,9 +396,9 @@ export function LogPage(props: { listing: ListingRow; rows: RunRow[]; state?: Ru
   return (
     <div class="wrap">
       <Top l={l} title="Run log" sub={`Every run${props.automation ? ` of “${props.automation.name}”` : ''} in the last ${AUTO.keepDays} days, newest first.`} at={[{ name: 'Run log' }]} />
-      <nav class="chips" aria-label="Filter runs">
+      <nav class="tabs" aria-label="Filter runs">
         {([undefined, 'waiting', 'done', 'failed', 'skipped'] as const).map((s) => (
-          <a class="pill" href={q(s)} aria-current={props.state === s ? 'page' : undefined}>
+          <a href={q(s)} aria-current={props.state === s ? 'page' : undefined}>
             {s ? STATE[s][0] : 'All'}
           </a>
         ))}
