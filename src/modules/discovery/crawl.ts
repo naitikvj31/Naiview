@@ -1,6 +1,7 @@
 /** What search engines may index (section 87): the sitemaps, and the same rules counted for the SEO console (G05). */
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
+import { hasHindi, hindiPath } from '../../platform/lang';
 import { allCategories, allNeeds, type CategoryRow, listingCounts, type NeedRow } from '../catalog';
 import { answeredQuestions, anyAnswered } from '../community';
 import { ARTICLES } from '../help';
@@ -44,18 +45,32 @@ export async function needPages(db: Db, byCat: Map<string, Place[]>): Promise<{ 
     .filter((p) => INDEX_RULES.need(p.ranked.length));
 }
 
+/** Files of Hindi addresses, one beside each English file that has pages in both languages. */
+const HINDI_FILE = 'hi-';
+
 /** The sitemap files: one per page type, and products split so each file stays under 50,000 addresses. */
-export async function sitemapNames(db: Db): Promise<string[]> {
+export async function sitemapNames(db: Db, hindi: boolean): Promise<string[]> {
   const total = [...(await listingCounts(db)).values()].reduce((t, n) => t + n, 0);
   const products = Array.from({ length: Math.max(1, Math.ceil(total / SITEMAP.listingsPerFile)) }, (_, i) => `products-${i + 1}`);
   // Question pages join once one has an answer: until then they are kept out of search.
-  return ['core', 'categories', 'best-for', ...products, 'compare', ...((await anyAnswered(db)) ? ['questions'] : [])];
+  const inBoth = ['core', 'categories', 'best-for', ...products, 'compare'];
+  return [...inBoth, ...(hindi ? inBoth.map((n) => HINDI_FILE + n) : []), ...((await anyAnswered(db)) ? ['questions'] : [])];
 }
 
 /** The addresses in one sitemap file, or null if there is no such file. */
 export async function sitemapUrls(deps: Pick<Deps, 'db' | 'config' | 'now'>, name: string): Promise<SitemapUrl[] | null> {
   const db = deps.db;
   const site = deps.config.siteUrl;
+  if (name.startsWith(HINDI_FILE)) {
+    const file = name.slice(HINDI_FILE.length);
+    const english = deps.config.hindi && file !== 'questions' ? await sitemapUrls(deps, file) : null;
+    return (
+      english
+        ?.map((u) => ({ ...u, loc: u.loc.slice(site.length) }))
+        .filter((u) => hasHindi(u.loc))
+        .map((u) => ({ ...u, loc: site + hindiPath(u.loc) })) ?? null
+    );
+  }
   if (name === 'core') {
     const help = ['/help', ...ARTICLES.map((a) => `/help/${a.slug}`)];
     const pages: SitemapUrl[] = ['/', '/categories', '/for-businesses', '/trust/how-we-check', '/trust/guidelines', '/trust/security', '/trust/security/report', '/trust/subprocessors', '/trust/is-this-naiview', '/trust/reviewer-badges', '/awards', '/awards/badge-guidelines', '/trust/grievance', '/status', '/join', ...help, '/privacy', '/terms'].map((p) => ({ loc: site + p }));
@@ -141,16 +156,18 @@ export interface SeoIssue {
 export interface SeoConsole {
   types: PageType[];
   sitemapFiles: number;
+  /** How many of them hold products, in English. */
+  productFiles: number;
   issues: SeoIssue[];
 }
 
 const SHOWN = 5;
 
 /** Every page type with how many pages search engines may list and how many wait with noindex, and what to fix. */
-export async function seoConsole(deps: Pick<Deps, 'db' | 'now'>): Promise<SeoConsole> {
+export async function seoConsole(deps: Pick<Deps, 'db' | 'config' | 'now'>): Promise<SeoConsole> {
   const db = deps.db;
   const now = deps.now();
-  const [all, cats, needs, maps, files] = await Promise.all([places(db), allCategories(db), allNeeds(db), mapSummaries(db), sitemapNames(db)]);
+  const [all, cats, needs, maps, files] = await Promise.all([places(db), allCategories(db), allNeeds(db), mapSummaries(db), sitemapNames(db, deps.config.hindi)]);
   const byCat = byCategory(all);
   const rated = new Map([...byCat].map(([id, items]) => [id, withReviews(items)]));
   const ranked = await needPages(db, byCat);
@@ -177,6 +194,11 @@ export async function seoConsole(deps: Pick<Deps, 'db' | 'now'>): Promise<SeoCon
     { type: 'Best for a need', example: '/categories/{slug}/best-for/{need}', rule: '4+ products with enough answers', indexed: ranked.length, waiting: needs.length - ranked.length },
     { type: 'Trust Map', example: '/categories/{slug}/trust-map', rule: '3+ products on the map', indexed: onMaps, waiting: cats.length - onMaps },
   ];
+  if (deps.config.hindi) {
+    // Every type above but the Trust Map, by the same rules.
+    const both = types.slice(0, -1);
+    types.push({ type: 'Hindi pages', example: '/hi/categories/{slug}', rule: 'Its English page may be listed', indexed: both.reduce((n, x) => n + x.indexed, 0), waiting: both.reduce((n, x) => n + x.waiting, 0) });
+  }
 
   const issues: SeoIssue[] = [];
   const close = all.filter((l) => l.count > 0 && !INDEX_RULES.product(l.count)).sort((a, b) => b.count - a.count);
@@ -215,5 +237,5 @@ export async function seoConsole(deps: Pick<Deps, 'db' | 'now'>): Promise<SeoCon
   }
   const order = { high: 0, medium: 1, low: 2 };
   issues.sort((a, b) => order[a.level] - order[b.level]);
-  return { types, sitemapFiles: files.length, issues };
+  return { types, sitemapFiles: files.length, productFiles: files.filter((n) => n.startsWith('products-')).length, issues };
 }

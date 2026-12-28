@@ -44,7 +44,7 @@ function sitePath(input: string, site: string): { path: string; query: string; h
   // The same tidying canonicalPaths does, so a stored path is the one a request arrives with.
   let path = u.pathname.replace(/\/{2,}/g, '/');
   if (path.length > 1) path = path.replace(/\/+$/, '') || '/';
-  if (/^\/(products|categories|compare)\//.test(path.toLowerCase())) path = path.toLowerCase();
+  if (/^\/(hi\/)?(products|categories|compare)\//.test(path.toLowerCase())) path = path.toLowerCase();
   return { path, query: u.search, hash: u.hash };
 }
 

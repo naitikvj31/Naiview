@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, s
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import { type CategoryInput, type ListingDetails, MAX_NEEDS, type NeedInput, type NewListing, needSlug } from './domain';
+import { namesInHindi, searchMeans } from './hindi';
 import { categories, type ListingAlert, listingRequests, listings, MAX_PROMISES, needs, slugHistory } from './tables';
 
 export type CategoryRow = typeof categories.$inferSelect;
@@ -148,6 +149,16 @@ function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 }
 
+/** Categories by name, in English, Hindi or Hinglish: "accounting", "बिलिंग" and "hisab kitab" find the same one. */
+function categoryMatches(q: string) {
+  const names = namesInHindi(q);
+  return or(
+    ...[q, ...searchMeans(q)].map(likePattern).flatMap((p) => [ilike(categories.name, p), ilike(categories.listName, p)]),
+    ilike(categories.nameHi, likePattern(q)),
+    ...(names.length ? [inArray(categories.name, names)] : []),
+  );
+}
+
 export async function searchListings(db: Db, q: string, limit = 20): Promise<ListingRow[]> {
   const p = likePattern(q);
   return db
@@ -164,7 +175,7 @@ export async function searchListings(db: Db, q: string, limit = 20): Promise<Lis
           // "accounting" should also find every product in the accounting category.
           inArray(
             listings.primaryCategoryId,
-            db.select({ id: categories.id }).from(categories).where(or(ilike(categories.name, p), ilike(categories.listName, p), ilike(categories.nameHi, p))),
+            db.select({ id: categories.id }).from(categories).where(categoryMatches(q)),
           ),
         ),
       ),
@@ -174,12 +185,7 @@ export async function searchListings(db: Db, q: string, limit = 20): Promise<Lis
 }
 
 export async function searchCategories(db: Db, q: string, limit = 5): Promise<CategoryRow[]> {
-  const p = likePattern(q);
-  return db
-    .select()
-    .from(categories)
-    .where(or(ilike(categories.name, p), ilike(categories.listName, p), ilike(categories.nameHi, p)))
-    .limit(limit);
+  return db.select().from(categories).where(categoryMatches(q)).limit(limit);
 }
 
 export async function markClaimed(db: Db, listingId: string, vendorId: string, now: Date): Promise<boolean> {
@@ -226,11 +232,12 @@ export async function firstNeeds(db: Db, categoryLimit: number): Promise<NeedRow
 
 export async function searchNeeds(db: Db, q: string, limit = 6): Promise<{ need: NeedRow; category: CategoryRow }[]> {
   const p = likePattern(q);
+  const names = namesInHindi(q);
   return db
     .select({ need: needs, category: categories })
     .from(needs)
     .innerJoin(categories, eq(categories.id, needs.categoryId))
-    .where(or(ilike(needs.name, p), ilike(needs.phrase, p)))
+    .where(or(ilike(needs.name, p), ilike(needs.phrase, p), ...(names.length ? [inArray(needs.name, names)] : [])))
     .orderBy(asc(categories.sort), asc(needs.sort))
     .limit(limit);
 }

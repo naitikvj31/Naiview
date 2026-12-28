@@ -1,9 +1,11 @@
 /** Screens B06 (write a review), the sent page, My reviews, reports (K04), and the review card used on product pages. */
 import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
+import { langAttr } from '../../platform/lang';
 import { formatDate, formatMonth, num, plural } from '../../platform/text';
+import { known, t, tn, tx } from '../../platform/words';
 import {
-  Alert, Bar, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, KeyValue, LinkButton, LogoTile, RadioList, Segmented,
+  Alert, Bar, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, KeyValue, LinkButton, LogoTile, Own, RadioList, Segmented,
   SelectField, Stars, Stat, TextArea, TextField,
 } from '../../views/ui';
 import {
@@ -13,7 +15,7 @@ import {
 } from './domain';
 import { EXTRA_CHOICES, type ExtraAnswer, extraAnswerText, type ExtraQuestion } from './question-rules';
 import type { EditRow, EditState } from './edits';
-import type { NeedRow } from '../catalog';
+import { needName, type NeedRow } from '../catalog';
 import type { DecisionView } from './moderation';
 import type { ProofRow } from './proofs';
 import type { BadgeView, ReviewerHome } from './badges';
@@ -1166,7 +1168,7 @@ const PART_LABEL = Object.fromEntries(PARTS);
 /** "the same day", "1 day later", "12 days later": how long the business took to answer. */
 function replyDelay(review: ReviewRow, reply: ReplyRow): string {
   const days = Math.floor((reply.createdAt.getTime() - (review.publishedAt ?? review.createdAt).getTime()) / 86_400_000);
-  return days <= 0 ? 'the same day' : `${days === 1 ? '1 day' : `${days} days`} later`;
+  return days <= 0 ? t('the same day') : tn(days, '{n} day later', '{n} days later');
 }
 
 /**
@@ -1194,23 +1196,26 @@ function Votes(props: { review: ReviewRow; counts?: boolean }) {
   }
   const href = `/reviews/${r.publicId}/helpful`;
   return (
-    <div class="vote" role="group" aria-label={`Was this review by ${r.displayName} helpful?`}>
+    <div class="vote" role="group" aria-label={t('Was this review by {name} helpful?', { name: r.displayName })}>
       <span class="vote-q" aria-hidden="true">
-        Was this review helpful?
+        {t('Was this review helpful?')}
       </span>
       <a class="vote-btn vote-yes" href={href} rel="nofollow" data-vote="yes">
         <span>
-          Yes (<span data-count>{r.helpfulCount}</span>)
+          {t('Yes')} (<span data-count>{r.helpfulCount}</span>)
         </span>
       </a>
       <a class="vote-btn vote-no" href={href} rel="nofollow" data-vote="no">
         <span>
-          No (<span data-count>{r.notHelpfulCount}</span>)
+          {t('No')} (<span data-count>{r.notHelpfulCount}</span>)
         </span>
       </a>
     </div>
   );
 }
+
+/** The writer's own words, never translated; only NaiView's note where a part was taken down has a Hindi version. */
+const wrote = (text: string): string => (text === COPY_NOTE ? t(COPY_NOTE) : text);
 
 export function ReviewCard(props: {
   review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string; voteCounts?: boolean; bare?: boolean; children?: Child;
@@ -1220,9 +1225,9 @@ export function ReviewCard(props: {
   const r = props.review;
   const answered = (props.needs ?? []).filter((n) => r.needAnswers[n.id] !== undefined);
   const reply = props.reply;
-  const meta = [labelOf(ROLES, r.reviewerRole), labelOf(COMPANY_SIZE, r.companySizeBand), labelOf(INDUSTRY, r.industry)].filter(Boolean).join(' · ');
+  const meta = [labelOf(ROLES, r.reviewerRole), labelOf(COMPANY_SIZE, r.companySizeBand), labelOf(INDUSTRY, r.industry)].flatMap((x) => (x ? [known(x)] : [])).join(' · ');
   const used = labelOf(DURATION, r.usageDuration);
-  const proof = proofOf(r);
+  const proof = known(proofOf(r));
   const parts = Object.entries(r.parts).filter(([, v]) => v > 0);
   const thumbs = Object.entries(r.featureThumbs);
   const liked = thumbs.filter(([, up]) => up).map(([name]) => name);
@@ -1240,61 +1245,63 @@ export function ReviewCard(props: {
             ) : (
               <span class="who-name">{r.displayName}</span>
             )}
-            <span class="small">{meta || 'Reviewer'}</span>
+            <span class="small">{meta || t('Reviewer')}</span>
           </div>
         </div>
         <div class="chips">
           {r.verificationLevel >= 3 ? (
             <Chip tone="ok" icon="shield">
-              Proof of use · {proof}
+              {t('Proof of use')} · {proof}
             </Chip>
           ) : r.verificationLevel === 2 ? (
             <Chip tone="ok" icon="shield">
-              Verified · {proof}
+              {t('Verified')} · {proof}
             </Chip>
           ) : r.verificationLevel === 1 ? (
-            <Chip icon="check">Email confirmed</Chip>
+            <Chip icon="check">{t('Email confirmed')}</Chip>
           ) : (
-            <Chip>Not verified</Chip>
+            <Chip>{t('Not verified')}</Chip>
           )}
-          {r.source === 'invited' ? <Chip tone="blue">Invited by the business</Chip> : null}
-          {r.source === 'incentivized' ? <Chip tone="warn">Incentivized</Chip> : null}
-          {r.editAskedBy ? <Chip tone="neutral">Updated after {r.editAskedBy} asked</Chip> : null}
-          {r.withheldIn === 'IN' ? <Chip tone="neutral">Hidden in India by a government order</Chip> : null}
+          {r.source === 'invited' ? <Chip tone="blue">{t('Invited by the business')}</Chip> : null}
+          {r.source === 'incentivized' ? <Chip tone="warn">{t('Incentivized')}</Chip> : null}
+          {r.editAskedBy ? <Chip tone="neutral">{t('Updated after {name} asked', { name: r.editAskedBy })}</Chip> : null}
+          {r.withheldIn === 'IN' ? <Chip tone="neutral">{t('Hidden in India by a government order')}</Chip> : null}
         </div>
       </div>
       <div class="row row-sm">
         <Stars rating={r.rating} />
         <span class="small">
           {r.publishedAt ? formatDate(r.publishedAt) : ''}
-          {used ? ` · Used for ${used.toLowerCase()}` : ''}
-          {r.editedAt ? ` · Edited ${formatDate(r.editedAt)}` : ''}
+          {used ? ` · ${t('Used for {time}', { time: known(used).toLowerCase() })}` : ''}
+          {r.editedAt ? ` · ${t('Edited {date}', { date: formatDate(r.editedAt) })}` : ''}
         </span>
       </div>
-      <h3 class="review-title">{r.title}</h3>
+      <h3 class="review-title" lang={langAttr(r.title)}>
+        {r.title}
+      </h3>
       <dl>
         <div>
-          <dt>Does well</dt>
-          <dd>{r.likesText}</dd>
+          <dt>{t('Does well')}</dt>
+          <dd lang={langAttr(wrote(r.likesText))}>{wrote(r.likesText)}</dd>
         </div>
         <div>
-          <dt>Lets them down</dt>
-          <dd>{r.dislikesText}</dd>
+          <dt>{t('Lets them down')}</dt>
+          <dd lang={langAttr(wrote(r.dislikesText))}>{wrote(r.dislikesText)}</dd>
         </div>
         {r.problemText ? (
           <div>
-            <dt>What changed</dt>
-            <dd>{r.problemText}</dd>
+            <dt>{t('What changed')}</dt>
+            <dd lang={langAttr(wrote(r.problemText))}>{wrote(r.problemText)}</dd>
           </div>
         ) : null}
       </dl>
       {answered.length ? (
-        <ul class="chips need-answers" aria-label="Does it do the job?">
+        <ul class="chips need-answers" aria-label={t('Does it do the job?')}>
           {answered.map((n) => (
             <li>
               <Chip tone={r.needAnswers[n.id] ? 'ok' : 'neutral'} icon={r.needAnswers[n.id] ? 'check' : 'x'}>
-                <span class="visually-hidden">{r.needAnswers[n.id] ? 'Works: ' : 'Doesn’t work: '}</span>
-                {n.name}
+                <span class="visually-hidden">{r.needAnswers[n.id] ? t('Works:') : t('Doesn’t work:')} </span>
+                <Own text={needName(n)} />
               </Chip>
             </li>
           ))}
@@ -1302,29 +1309,37 @@ export function ReviewCard(props: {
       ) : null}
       {parts.length ? (
         <p class="small">
-          {parts.map(([k, v]) => `${PART_LABEL[k] ?? k} ${v}/5`).join(' · ')} · Would recommend: {r.recommendScore}/10
+          {parts.map(([k, v]) => `${known(PART_LABEL[k] ?? k)} ${v}/5`).join(' · ')} · {t('Would recommend: {n}/10', { n: r.recommendScore })}
         </p>
       ) : null}
-      {thumbs.length ? <p class="small">{[liked.length ? `Liked: ${liked.join(', ')}` : '', disliked.length ? `Didn’t like: ${disliked.join(', ')}` : ''].filter(Boolean).join(' · ')}</p> : null}
+      {thumbs.length ? (
+        <p class="small">
+          {liked.length ? tx('Liked: {features}', { features: <Own text={liked.join(', ')} /> }) : null}
+          {liked.length && disliked.length ? ' · ' : null}
+          {disliked.length ? tx('Didn’t like: {features}', { features: <Own text={disliked.join(', ')} /> }) : null}
+        </p>
+      ) : null}
       {reply ? (
-        <section class="reply" aria-label={`Reply from ${reply.vendorName}`}>
+        <section class="reply" aria-label={t('Reply from {name}', { name: reply.vendorName })}>
           <p class="reply-head">
-            <Icon name="chat" size={16} /> Reply from {reply.vendorName}
+            <Icon name="chat" size={16} /> {t('Reply from {name}', { name: reply.vendorName })}
             <span class="small">
               {' '}
               · {replyDelay(r, reply)}
-              {reply.editedAt ? ` · Edited ${formatDate(reply.editedAt)}` : ''}
+              {reply.editedAt ? ` · ${t('Edited {date}', { date: formatDate(reply.editedAt) })}` : ''}
             </span>
           </p>
-          <p class="reply-body">{reply.body}</p>
+          <p class="reply-body" lang={langAttr(reply.body)}>
+            {reply.body}
+          </p>
         </section>
       ) : null}
       {props.children}
       {props.bare ? null : (
         <div class="review-foot">
           <Votes review={r} counts={props.voteCounts} />
-          <a href={props.report ?? `/reviews/${r.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report this review by ${r.displayName}`}>
-            <Icon name="flag" size={14} /> Report this review
+          <a href={props.report ?? `/reviews/${r.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={t('Report this review by {name}', { name: r.displayName })}>
+            <Icon name="flag" size={14} /> {t('Report this review')}
           </a>
           <p class="vote-note small" role="status"></p>
         </div>

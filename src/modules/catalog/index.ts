@@ -3,6 +3,7 @@ export type { CategoryRow, ListingBrief, ListingRow, ListingStanding, NeedChange
 export {
   CATEGORY, type CategoryForm, CHANGE, changeAnswer, type ChangeForm, changedParts, checkCategory, checkChange, checkListingDetails, checkNeed, checkNewListing, detailsOf, LOGO_COLORS, type ListingDetails, MAX_NEEDS, MAX_PLANS, NEW_LISTING_TYPES, type NewListing, type NewListingInput, TEAM_SIZES,
 } from './domain';
+export { catList, catName, needName, needPhrase } from './hindi';
 export {
   addCategory, addNeed, addPromise, allCategories, clearAlert, putAlert, changeCategory, allNeeds, categoryById, categoryBySlug, categoryListingIds, changeNeed, deleteNeed, deskListings, firstListings, firstNeeds,
   isListed, isPublicListing, listingBriefs, listingById, listingBySlug, listingCounts, listingsByIds, listingsOfVendor, markClaimed, moveNeedUp, needById, needsOf,
