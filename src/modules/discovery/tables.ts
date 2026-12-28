@@ -126,6 +126,7 @@ export const awardSeasons = discovery.table(
   (t) => [
     check('award_seasons_state_ck', sql`${t.state} in ('draft','approved')`),
     check('award_seasons_two_people_ck', sql`${t.approvedBy} is null or ${t.approvedBy} <> ${t.builtBy}`),
+    check('award_seasons_approved_ck', sql`${t.state} <> 'approved' or ${t.approvedBy} is not null`),
   ],
 );
 

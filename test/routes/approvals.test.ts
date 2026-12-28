@@ -1,7 +1,13 @@
 /** Approvals (Z05) and the platform admin home (Z01): what waits for a second person, and the admin's numbers. */
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { awardSeasons } from '../../src/modules/discovery/tables';
+import { announcements } from '../../src/modules/notices/tables';
 import { reviews } from '../../src/modules/reviews/tables';
+import { legalRequests } from '../../src/modules/safety/tables';
+import { ringCases } from '../../src/modules/trust/tables';
+import { sanctions } from '../../src/modules/vendors/tables';
+import { uuidv7 } from '../../src/platform/crypto';
 import { deskBrowser } from '../desk';
 import { type Browser, makeEnv, type TestEnv } from '../helpers';
 
@@ -60,6 +66,70 @@ describe('approvals', () => {
     const html = await (await vikram.get('/approvals')).text();
     expect(html).not.toContain('Awards Q1 2027');
     expect(html).toContain('LR-001');
+  });
+});
+
+describe('the database', () => {
+  const A = uuidv7();
+  const B = uuidv7();
+  const at = new Date('2026-12-21T06:00:00.000Z');
+  const db = () => env.deps.db;
+  const sanction = (v: Partial<typeof sanctions.$inferInsert>) =>
+    db().insert(sanctions).values({ id: uuidv7(), caseId: uuidv7(), vendorId: uuidv7(), listingId: uuidv7(), step: 'alert', finding: 'f', until: at, openedBy: A, openedAt: at, ...v });
+  const season = (v: Partial<typeof awardSeasons.$inferInsert>) => db().insert(awardSeasons).values({ id: uuidv7(), state: 'approved', lines: [], checked: 0, builtBy: A, builtAt: at, ...v });
+  const legal = (v: Partial<typeof legalRequests.$inferInsert>) =>
+    db().insert(legalRequests).values({ id: uuidv7(), kind: 'court', sender: 's', about: 'a', ask: 'a', receivedAt: at, dueAt: at, status: 'answered', decision: 'hide_in', decidedBy: A, createdBy: A, createdAt: at, ...v });
+  const ring = (v: Partial<typeof ringCases.$inferInsert>) =>
+    db().insert(ringCases).values({ id: uuidv7(), kind: 'network', hash: uuidv7(), lockAccounts: true, takeDown: false, note: 'n', userIds: [], reviewIds: [], state: 'approved', askedBy: A, askedAt: at, ...v });
+  const notice = (v: Partial<typeof announcements.$inferInsert>) =>
+    db().insert(announcements).values({ id: uuidv7(), ref: uuidv7(), kind: 'terms', changes: [], effectiveOn: '2027-02-01', status: 'approved', createdBy: A, createdAt: at, ...v });
+  const refusedBy = async (write: Promise<unknown>) => {
+    const err = await write.then(() => null, (e: Error) => e);
+    return (err?.cause as { constraint?: string } | undefined)?.constraint ?? null;
+  };
+
+  it('refuses an approval by the person who asked, for everything on the page', async () => {
+    expect(await refusedBy(sanction({ status: 'active', approvedBy: A }))).toBe('sanctions_two_people_ck');
+    expect(await refusedBy(season({ approvedBy: A }))).toBe('award_seasons_two_people_ck');
+    expect(await refusedBy(legal({ approvedBy: A }))).toBe('legal_requests_second_ck');
+    expect(await refusedBy(legal({ approvedBy: B, liftAskedBy: A, liftedBy: A, liftedAt: at }))).toBe('legal_requests_lift_ck');
+    expect(await refusedBy(ring({ decidedBy: A }))).toBe('ring_cases_two_people_ck');
+    expect(await refusedBy(notice({ decidedBy: A }))).toBe('announcements_two_people_ck');
+  });
+
+  it('refuses an approval that names nobody, or doesn’t say who asked', async () => {
+    for (const step of ['closed', 'alert']) {
+      for (const status of ['active', 'ended']) expect(await refusedBy(sanction({ step, status })), `${step} ${status}`).toBe('sanctions_approved_ck');
+    }
+    expect(await refusedBy(season({}))).toBe('award_seasons_approved_ck');
+    for (const decision of ['remove', 'hide_in', 'share', null] as const) expect(await refusedBy(legal({ decision })), String(decision)).toBe('legal_requests_approved_ck');
+    expect(await refusedBy(legal({ decidedBy: null, approvedBy: B }))).toBe('legal_requests_second_ck');
+    expect(await refusedBy(legal({ approvedBy: B, liftedBy: B, liftedAt: at }))).toBe('legal_requests_lift_ck');
+    expect(await refusedBy(legal({ approvedBy: B, liftAskedBy: A, liftedAt: at }))).toBe('legal_requests_lifted_ck');
+    expect(await refusedBy(ring({}))).toBe('ring_cases_decided_ck');
+    expect(await refusedBy(notice({}))).toBe('announcements_two_people_ck');
+  });
+
+  it('takes a second person’s approval, and the steps one person can take alone', async () => {
+    const undo = new Error('undo');
+    const kept = db().transaction(async (tx) => {
+      const row = { vendorId: uuidv7(), listingId: uuidv7(), finding: 'f', openedBy: A, openedAt: at };
+      const states = [
+        { step: 'warning', status: 'active', until: at },
+        { step: 'strike', status: 'ended', until: at },
+        { step: 'closed', status: 'waiting' },
+        { step: 'alert', status: 'sent_back' },
+        { step: 'alert', status: 'active', until: at, approvedBy: B },
+      ];
+      await tx.insert(sanctions).values(states.map((s) => ({ ...row, ...s, id: uuidv7(), caseId: uuidv7() })));
+      const request = { kind: 'court' as const, sender: 's', about: 'a', ask: 'a', receivedAt: at, dueAt: at, createdBy: A, createdAt: at };
+      await tx.insert(legalRequests).values([
+        { ...request, id: uuidv7(), status: 'answered', decision: 'keep', decidedBy: A },
+        { ...request, id: uuidv7(), status: 'answered', decision: 'hide_in', decidedBy: A, approvedBy: B, liftAskedBy: B, liftedBy: A, liftedAt: at },
+      ]);
+      throw undo;
+    });
+    await expect(kept).rejects.toBe(undo);
   });
 });
 
