@@ -877,6 +877,10 @@ Sources of truth:
   - Files and claimants' emails go a year after a case ends, the record after 3 years. Migration 0081. Tests: test/routes/legal-notices.test.ts (11), e2e/legal-notices.spec.ts on both sizes.
 - [x] Security fix: typed characters could become HTML in emails, 2026-12-28.
   - The email renderer hides escaped characters as private-use ones (U+E000 on) and turns them back after escaping. The same characters typed into a name or a message came back as real tags. They are now removed from the text first, in the HTML and the plain text. Tests: test/unit/email.test.ts.
+- [x] Approvals, account locks and a self-hosted server's jobs, 2026-12-28.
+  - The database now refuses a business sanction approved by the person who opened it, and refuses sanctions, award lists and legal requests marked approved without naming who approved. Migration 0082.
+  - Locking, unlocking and deciding a lock appeal now read the account inside the transaction with the row locked. On Postgres, 60 rounds of three simultaneous locks went from three successes each to exactly one, and an appeal decided during an unlock no longer deadlocks.
+  - A Node server now runs both cron jobs (every 5 minutes and hourly), one at a time, so waiting and batched emails go out there too; it finishes the running job before it stops. Tests: test/routes/people.test.ts and others.
 
 ## Module wiring plan (no import cycles)
 

@@ -575,6 +575,13 @@
       "when": 1798438656918,
       "tag": "0081_legal_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798438866064,
+      "tag": "0082_approval_checks",
+      "breakpoints": true
     }
   ]
 }

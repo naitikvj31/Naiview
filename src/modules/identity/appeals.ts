@@ -165,13 +165,16 @@ export async function decideLockAppeal(deps: Deps, a: { publicId: string; by: st
   if (errors.length) return { kind: 'invalid', errors };
   const outcome = a.outcome as 'unlocked' | 'kept';
   return deps.db.transaction(async (tx): Promise<DecideResult> => {
+    const [found] = await tx.select({ userId: accountAppeals.userId }).from(accountAppeals).where(eq(accountAppeals.publicId, a.publicId)).limit(1);
+    if (!found) return { kind: 'gone' };
+    // The account before the appeal, as an unlock from the person's page does, so the two can't wait on each other.
+    const [u] = await repo.lockUsers(tx, [found.userId]);
     const [row] = await tx.select().from(accountAppeals).where(eq(accountAppeals.publicId, a.publicId)).limit(1).for('update');
     if (!row || row.outcome) return { kind: 'gone' };
     if (row.lockedBy === a.by && outcome === 'kept') return { kind: 'own' };
     await tx.update(accountAppeals).set({ outcome, answer, decidedBy: a.by, decidedAt: now }).where(eq(accountAppeals.id, row.id));
     const ref = lockAppealRef(row.publicId);
     if (outcome === 'unlocked') {
-      const u = await repo.findUserById(tx, row.userId);
       // Only the lock this appeal is about: a newer lock needs its own decision.
       if (u?.state === 'suspended' && u.lockedAt?.getTime() === row.lockedAt.getTime()) {
         await repo.updateUser(tx, row.userId, { state: u.displayName ? 'active' : 'pending_details', lockReason: null, lockedAt: null, lockedBy: null, updatedAt: now });
