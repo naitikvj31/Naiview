@@ -8,11 +8,12 @@ import {
 } from '../../views/ui';
 import { StatusPage } from '../../views/errors';
 import type { LockState } from './appeals';
+import type { BanState } from './bans';
 import { type Audience, type BusinessRole, LOCK_APPEAL, RETENTION, SIGN_IN_HISTORY, SIGNED_IN_WITH, type SignInMethod } from './domain';
 import type { EmailTopic } from './service';
 import type { NoteKind, NoteRow } from './notes';
 import type { PasskeyView } from './passkeys';
-import type { HistoryLine } from './sign-in-history';
+import type { SignInList } from './sign-in-history';
 import type { TwoStepView } from './two-step';
 
 export function AuthShell(props: { children: Child }) {
@@ -250,7 +251,7 @@ export function DetailsPage(props: { audience: Audience; values: DetailsValues; 
           }
         />
         <Checkbox id="adult" checked={v.adult} error={errFor(e, 'adult')} label="I am 18 or older." />
-        <Checkbox id="newsletter" checked={v.newsletter} label="Send me the monthly NaiView buyer’s guide. (Optional; you can stop it any time.)" />
+        <Checkbox id="news" checked={v.newsletter} label="Email me NaiView news: a monthly newsletter and our transparency report every six months. (Optional; you can stop it any time.)" />
         <Button size="lg" block>
           Create my account
         </Button>
@@ -300,7 +301,7 @@ export function AccountPage(props: {
   viewer: Viewer;
   sessions: { id: string; createdAt: Date; lastSeenAt: Date; userAgent: string | null; signInMethod: SignInMethod | null }[];
   /** `business` decides whether the new review box shows, and how it starts when the person hasn't chosen. */
-  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; business: BusinessRole };
+  emails: { replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; news: boolean; business: BusinessRole };
   /** The name the public profile shows. */
   profileName: string;
   passwordSetAt: Date | null;
@@ -311,7 +312,7 @@ export function AccountPage(props: {
   emailChange: { newMasked: string; dueAt: Date } | null;
   /** Notifications not read yet (R05). */
   unread: number;
-  history: HistoryLine[];
+  history: SignInList;
   flash?: string;
   csrf: string;
 }) {
@@ -422,7 +423,7 @@ export function AccountPage(props: {
               </form>
             ) : null}
           </Card>
-          <SignInHistory lines={props.history} />
+          <SignInHistory history={props.history} />
           <Card>
             <h2 class="h2" id="email">
               Email
@@ -471,6 +472,7 @@ export function AccountPage(props: {
               <Checkbox id="replies" checked={props.emails.replies} label="Email me when a business replies to my review" />
               <Checkbox id="drafts" checked={props.emails.drafts} label="Remind me once about a review I saved as a draft" />
               <Checkbox id="answers" checked={props.emails.answers} label="Email me when my question gets an answer, or my answer helps someone" />
+              <Checkbox id="news" checked={props.emails.news} label="Email me NaiView news: a monthly newsletter and our transparency report every six months" />
               {props.emails.business ? (
                 <>
                   <Checkbox id="reviews" checked={props.emails.reviews ?? props.emails.business === 'lead'} label="Email me about each new review of my business’s products" />
@@ -528,12 +530,13 @@ export function AccountPage(props: {
 }
 
 /** Sign-in history (X07): each sign-in and each confirmation of the last 7 days, newest first. */
-function SignInHistory(props: { lines: HistoryLine[] }) {
+function SignInHistory(props: { history: SignInList }) {
+  const { lines, cut } = props.history;
   const title = `Sign-in history, last ${SIGN_IN_HISTORY.days} days`;
   return (
     <Card label={title}>
       <h2 class="h2">{title}</h2>
-      {props.lines.length ? (
+      {lines.length ? (
         <div class="tbl-wrap">
           <table class="tbl tbl-cards">
             <thead>
@@ -546,7 +549,7 @@ function SignInHistory(props: { lines: HistoryLine[] }) {
               </tr>
             </thead>
             <tbody>
-              {props.lines.map((l) => {
+              {lines.map((l) => {
                 const [day, time] = formatMoment(l.at).split(', ');
                 return (
                   <tr>
@@ -580,7 +583,9 @@ function SignInHistory(props: { lines: HistoryLine[] }) {
       ) : (
         <p class="p">Nothing in the last {SIGN_IN_HISTORY.days} days.</p>
       )}
-      <p class="small">Places show only the country. We delete sign-ins {RETENTION.endedSessionDays} days after they end.</p>
+      <p class="small">
+        {cut ? `Showing the newest ${SIGN_IN_HISTORY.rows}. ` : null}Places show only the country. We delete sign-ins {RETENTION.endedSessionDays} days after they end.
+      </p>
     </Card>
   );
 }
@@ -694,8 +699,8 @@ export function ThisWasMePage() {
   );
 }
 
-export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails', weekly: 'Stop weekly summaries', drafts: 'Stop draft reminders', answers: 'Stop answer emails' };
-export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped', weekly: 'Weekly summaries stopped', drafts: 'Draft reminders stopped', answers: 'Answer emails stopped' };
+export const STOP_TITLE: Record<EmailTopic, string> = { replies: 'Stop reply emails', reviews: 'Stop new review emails', weekly: 'Stop weekly summaries', drafts: 'Stop draft reminders', answers: 'Stop answer emails', news: 'Stop NaiView news' };
+export const STOPPED_TITLE: Record<EmailTopic, string> = { replies: 'Reply emails stopped', reviews: 'New review emails stopped', weekly: 'Weekly summaries stopped', drafts: 'Draft reminders stopped', answers: 'Answer emails stopped', news: 'NaiView news stopped' };
 const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
   replies: {
     ask: 'We email you when a business replies to one of your reviews. Emails about your sign-in, your reviews and your reports still come.',
@@ -716,6 +721,10 @@ const STOP_TEXT: Record<EmailTopic, { ask: string; done: string }> = {
   answers: {
     ask: 'We email you when someone answers your question about a product, and when an asker marks your answer as the one that helped. Emails about your sign-in, your posts and your reports still come.',
     done: 'We won’t email you about answers. The questions still show them on NaiView, and you can turn these emails back on in your account.',
+  },
+  news: {
+    ask: 'We email you a monthly newsletter and our transparency report every six months. Emails about your sign-in, your reviews and your reports still come.',
+    done: 'We won’t send you NaiView news. Our transparency reports stay on the site, and you can turn news back on in your account.',
   },
 };
 
@@ -859,6 +868,58 @@ export function LockedPage(props: { state: LockState | null; csrf: string; sent?
           <p class="p">The 30 days to appeal ended on {formatDate(st.appealBy)}.</p>
         )}
       </StatusPage>
+    </div>
+  );
+}
+
+/** A banned account (B14): why and since when, and its one appeal on the same page. */
+export function BannedPage(props: { state: BanState; token: string; body: string; errors: FieldError[]; sent: boolean; csrf: string }) {
+  const st = props.state;
+  const a = st.appeal;
+  return (
+    <div class="wrap wrap-narrow stack stack-lg">
+      <StatusPage icon="lock" tone="bad" title="Your account is banned">
+        {props.sent ? (
+          <Alert tone="ok" role="status">
+            Appeal sent. We’ve emailed you a copy.
+          </Alert>
+        ) : null}
+        <p class="p">{st.at && st.reasonText ? `Two people on our Trust team banned it on ${formatDate(st.at)}, because ${st.reasonText}` : 'Our Trust team banned it.'}</p>
+        <p class="p">You can’t sign in or post on NaiView. To get a copy of your data or have it deleted, email privacy@naiview.com.</p>
+        {st.canAppeal && st.appealBy ? (
+          <p class="p">Think we got this wrong? You can appeal once, until {formatDate(st.appealBy)}. A trust lead who had no part in the ban decides within 5 working days.</p>
+        ) : a && !a.outcome ? (
+          <p class="p">Your appeal is with a trust lead who had no part in the ban. You’ll have an answer by {formatDate(a.dueAt)}.</p>
+        ) : a?.outcome === 'kept' ? (
+          <>
+            <p class="p">Your appeal was decided on {a.decidedAt ? formatDate(a.decidedAt) : ''}. The decision stands:</p>
+            <p class="p pre">{a.answer}</p>
+            <p class="small">This was your one appeal, so the decision is final.</p>
+          </>
+        ) : st.appealBy ? (
+          <p class="p">The 30 days to appeal ended on {formatDate(st.appealBy)}.</p>
+        ) : null}
+        {st.ref ? <p class="small">Decision {st.ref}</p> : null}
+      </StatusPage>
+      {st.canAppeal ? (
+        <form method="post" action={`/account/ban/${props.token}`} class="stack" novalidate>
+          <CsrfField token={props.csrf} />
+          <ErrorSummary errors={props.errors} />
+          <TextArea
+            id="body"
+            label="What did we get wrong?"
+            hint={`Say what happened and add what would help us check. ${LOCK_APPEAL.min} to ${num(LOCK_APPEAL.max)} characters.`}
+            value={props.body}
+            error={errFor(props.errors, 'body')}
+            rows={6}
+            maxlength={LOCK_APPEAL.max}
+            minChars={LOCK_APPEAL.min}
+          />
+          <div class="row">
+            <Button>Send appeal</Button>
+          </div>
+        </form>
+      ) : null}
     </div>
   );
 }

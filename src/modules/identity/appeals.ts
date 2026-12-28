@@ -165,13 +165,16 @@ export async function decideLockAppeal(deps: Deps, a: { publicId: string; by: st
   if (errors.length) return { kind: 'invalid', errors };
   const outcome = a.outcome as 'unlocked' | 'kept';
   return deps.db.transaction(async (tx): Promise<DecideResult> => {
+    const [found] = await tx.select({ userId: accountAppeals.userId }).from(accountAppeals).where(eq(accountAppeals.publicId, a.publicId)).limit(1);
+    if (!found) return { kind: 'gone' };
+    // The account before the appeal, as an unlock from the person's page does, so the two can't wait on each other.
+    const [u] = await repo.lockUsers(tx, [found.userId]);
     const [row] = await tx.select().from(accountAppeals).where(eq(accountAppeals.publicId, a.publicId)).limit(1).for('update');
     if (!row || row.outcome) return { kind: 'gone' };
     if (row.lockedBy === a.by && outcome === 'kept') return { kind: 'own' };
     await tx.update(accountAppeals).set({ outcome, answer, decidedBy: a.by, decidedAt: now }).where(eq(accountAppeals.id, row.id));
     const ref = lockAppealRef(row.publicId);
     if (outcome === 'unlocked') {
-      const u = await repo.findUserById(tx, row.userId);
       // Only the lock this appeal is about: a newer lock needs its own decision.
       if (u?.state === 'suspended' && u.lockedAt?.getTime() === row.lockedAt.getTime()) {
         await repo.updateUser(tx, row.userId, { state: u.displayName ? 'active' : 'pending_details', lockReason: null, lockedAt: null, lockedBy: null, updatedAt: now });
@@ -240,18 +243,18 @@ export const lockEmailHandlers: Record<string, (deps: Deps, p: Record<string, un
   },
   'account.unlocked': async (deps, p) => {
     const to = await recipientOf(deps, String(p.userId));
-    if (to) await sendEmail(deps, to.email, 'B15', { firstName: to.firstName, why: 'unlocked', answer: '' });
+    if (to) await sendEmail(deps, to.email, 'B15', { firstName: to.firstName, why: 'unlocked', answer: '', about: 'lock' });
   },
   'account.appealed': async (deps, p) => {
     const a = await ofAppeal(deps.db, String(p.appealId));
     const to = a ? await recipientOf(deps, a.userId) : null;
-    if (a && to) await sendEmail(deps, to.email, 'B19', { firstName: to.firstName, appealId: lockAppealRef(a.publicId), due: emailDate(a.dueAt) });
+    if (a && to) await sendEmail(deps, to.email, 'B19', { firstName: to.firstName, appealId: lockAppealRef(a.publicId), due: emailDate(a.dueAt), about: 'lock' });
   },
   'account.appeal_decided': async (deps, p) => {
     const a = await ofAppeal(deps.db, String(p.appealId));
     const to = a ? await recipientOf(deps, a.userId) : null;
     if (!a || !to || !a.outcome) return;
-    if (a.outcome === 'unlocked') await sendEmail(deps, to.email, 'B15', { firstName: to.firstName, why: 'appeal', answer: a.answer ?? '' });
-    else await sendEmail(deps, to.email, 'B20', { firstName: to.firstName, appealId: lockAppealRef(a.publicId), answer: a.answer ?? '' });
+    if (a.outcome === 'unlocked') await sendEmail(deps, to.email, 'B15', { firstName: to.firstName, why: 'appeal', answer: a.answer ?? '', about: 'lock' });
+    else await sendEmail(deps, to.email, 'B20', { firstName: to.firstName, appealId: lockAppealRef(a.publicId), answer: a.answer ?? '', about: 'lock' });
   },
 };

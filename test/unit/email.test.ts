@@ -50,6 +50,17 @@ describe('email templates', () => {
     expect(mail.html).toContain(`lang="${spec.lang ?? 'en'}"`);
   });
 
+  it('never turns private-use characters someone typed into real markup', () => {
+    // U+E000 plus an ASCII code is how the renderer hides an escaped character, so typed ones must not come back as "<".
+    const smuggled = [...'<img src=x> [a](https://evil.example)'].map((ch) => String.fromCharCode(0xe000 + ch.charCodeAt(0))).join('');
+    const mail = renderEmail(build('E01', { message: { subject: 'Hello', before: `Hi ${smuggled}there `, after: '', signOff: smuggled } }), ctx);
+    for (const s of [mail.html, mail.text]) {
+      expect(s).not.toContain('src=x');
+      expect(s).not.toContain('evil.example');
+    }
+    expect(mail.text).toContain('Hi there');
+  });
+
   it('puts a business’s own invite words in E01, E03 and E05, with the link where they put it and nothing they typed as markup', () => {
     const message = { subject: 'Kavya, how is LedgerLeaf?', before: 'Hi Kavya, **please** <b>review</b> [it](https://evil.example)\nTwo minutes: ', after: ' thanks!', signOff: 'Arjun, Brightdesk' };
     const mail = renderEmail(build('E01', { message }), ctx);

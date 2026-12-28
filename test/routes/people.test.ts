@@ -1,6 +1,7 @@
 /** People and accounts (Z02, Z03): finding a member without showing their address, signing them out, and locking. */
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { lockAccount, unlockAccount } from '../../src/modules/identity';
 import { auditLog } from '../../src/platform/db/tables';
 import { deskBrowser } from '../desk';
 import { Browser, makeEnv, type TestEnv } from '../helpers';
@@ -69,7 +70,7 @@ describe('finding a member', () => {
     expect(page.text).toContain('lotus.example');
     expect(page.text).not.toContain('riya.sharma@lotus.example');
     expect(page.text).toContain('1 device');
-    expect(page.text).toContain('Only a trust lead can lock or unlock an account.');
+    expect(page.text).toContain('Only a trust lead can lock, unlock or ban an account.');
     expect((await lastAudit('people.viewed'))?.target).toBe(`user:${riyaId}`);
     expect((await support.get('/people/not-an-id')).status).toBe(404);
   });
@@ -110,6 +111,15 @@ describe('acting on an account', () => {
     expect((await riya.get('/account')).status).toBe(200);
     expect((await lastAudit('account.unlocked'))?.detail).toEqual({ reason: 'Checked the invoices; the reviews are genuine', appealClosed: false });
     expect((await lead.post(`/people/${riyaId}/unlock`, { reason: 'Checked the invoices again' })).status).toBe(422);
+  });
+
+  it('locks or unlocks once when two trust leads press it at the same moment', async () => {
+    const logged = async (action: string) => (await env.deps.db.select().from(auditLog).where(eq(auditLog.action, action))).length;
+    const act = { userId: riyaId, by: riyaId, reason: 'several reviews from one network' };
+    const before = [await logged('account.locked'), await logged('account.unlocked')];
+    expect((await Promise.all([lockAccount(env.deps, act), lockAccount(env.deps, act)])).sort()).toEqual([false, true]);
+    expect((await Promise.all([unlockAccount(env.deps, act), unlockAccount(env.deps, act)])).sort()).toEqual([false, true]);
+    expect([await logged('account.locked'), await logged('account.unlocked')]).toEqual(before.map((n) => n + 1));
   });
 
   it('is described in the privacy notice', async () => {

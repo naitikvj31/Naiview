@@ -52,9 +52,12 @@ export const define = <V>(t: Omit<EmailTemplate<V>, 'build'> & { build(values: V
   build: (v, ctx) => ({ id: t.id, ...t.build(v, ctx) }),
 });
 
+/** A plain path on the NaiView site, the only kind of link an email may carry. Forms that take a link check it first. */
+export const isSitePath = (path: string): boolean => /^\/(?!\/)[A-Za-z0-9\-._~/?#=&%]*$/.test(path);
+
 /** A NaiView link from a site path. Anything that isn't a plain path is refused, so values can't point elsewhere. */
 export function at(base: string, path: string): string {
-  if (!/^\/(?!\/)[A-Za-z0-9\-._~/?#=&%]*$/.test(path)) throw new Error(`Email link must be a site path, got "${path}"`);
+  if (!isSitePath(path)) throw new Error(`Email link must be a site path, got "${path}"`);
   return `${base}${path}`;
 }
 

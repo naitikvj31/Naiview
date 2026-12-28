@@ -1,8 +1,8 @@
 /** Identity's database access. Only this module touches the identity schema. */
-import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
-import type { SignInMethod } from './domain';
-import { backupCodes, confirmations, emailChanges, leakBlocks, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, pendingSignIns, sessions, twoStep, users } from './tables';
+import { NEWS_WORDING, type SignInMethod } from './domain';
+import { accountBans, backupCodes, confirmations, emailChanges, leakBlocks, loginCodes, loginPauses, passkeyChallenges, passkeys, passwordFails, passwordResets, pendingSignIns, sessions, twoStep, users } from './tables';
 
 export type UserRow = typeof users.$inferSelect;
 export type LoginCodeRow = typeof loginCodes.$inferSelect;
@@ -20,6 +20,14 @@ export async function findUserById(db: Db, id: string): Promise<UserRow | undefi
   return row;
 }
 
+/**
+ * For a check that must still hold when the change is written: the rows stay locked until the transaction ends. Always in
+ * one order, so two changes that share accounts can't each hold a row the other waits for.
+ */
+export async function lockUsers(tx: Db, ids: string[]): Promise<UserRow[]> {
+  return tx.select().from(users).where(inArray(users.id, ids)).orderBy(users.id).for('update');
+}
+
 export async function insertUser(db: Db, row: typeof users.$inferInsert): Promise<UserRow> {
   const rows = await db.insert(users).values(row).onConflictDoNothing({ target: users.emailHash }).returning();
   if (rows[0]) return rows[0];
@@ -30,6 +38,12 @@ export async function insertUser(db: Db, row: typeof users.$inferInsert): Promis
 
 export async function updateUser(db: Db, id: string, set: Partial<typeof users.$inferInsert>): Promise<void> {
   await db.update(users).set(set).where(eq(users.id, id));
+}
+
+/** Finishes a new account. False when it isn't waiting for its details: a lock or ban made meanwhile must stand. */
+export async function finishDetails(db: Db, id: string, set: Partial<typeof users.$inferInsert>): Promise<boolean> {
+  const rows = await db.update(users).set({ ...set, state: 'active' }).where(and(eq(users.id, id), eq(users.state, 'pending_details'))).returning({ id: users.id });
+  return rows.length > 0;
 }
 
 export const EVERY_NETWORK = '*';
@@ -242,9 +256,16 @@ export async function setDeletion(db: Db, id: string, d: { at: Date; keepReviews
   return rows.length > 0;
 }
 
-/** Accounts whose delete date has come, oldest first. */
+/**
+ * Accounts whose delete date has come, oldest first. One with an undecided ban appeal waits for the answer: a banned
+ * person can't sign in to keep the account, and lifting the ban lets them.
+ */
 export async function deletionsDue(db: Db, now: Date, limit: number): Promise<UserRow[]> {
-  return db.select().from(users).where(and(isNotNull(users.deleteAt), lte(users.deleteAt, now))).orderBy(users.deleteAt).limit(limit);
+  const appealOpen = db
+    .select({ one: sql`1` })
+    .from(accountBans)
+    .where(and(eq(accountBans.userId, users.id), isNotNull(accountBans.appealedAt), isNull(accountBans.appealOutcome)));
+  return db.select().from(users).where(and(isNotNull(users.deleteAt), lte(users.deleteAt, now), notExists(appealOpen))).orderBy(users.deleteAt).limit(limit);
 }
 
 /** Accounts deleted within `until` that haven't had the reminder. */
@@ -563,6 +584,25 @@ export async function activeUserIdsAfter(db: Db, after: string | null, limit: nu
     .orderBy(users.id)
     .limit(limit);
   return rows.map((r) => r.id);
+}
+
+/** Who reads NaiView news: active members who ticked today's wording and haven't asked to delete their account. */
+const newsReader = () => and(eq(users.state, 'active'), eq(users.kind, 'member'), eq(users.newsletter, true), eq(users.newsWording, NEWS_WORDING), isNull(users.deleteAt));
+
+/** The next readers after `after`, by id: one batch of an issue. */
+export async function newsReadersAfter(db: Db, after: string | null, limit: number): Promise<string[]> {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(newsReader(), after ? gt(users.id, after) : undefined))
+    .orderBy(users.id)
+    .limit(limit);
+  return rows.map((r) => r.id);
+}
+
+export async function newsReaderCount(db: Db): Promise<number> {
+  const [r] = await db.select({ n: count() }).from(users).where(newsReader());
+  return Number(r?.n ?? 0);
 }
 
 export async function memberCounts(db: Db): Promise<{ members: number; twoStep: number }> {

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createMiddleware } from 'hono/factory';
-import { createApp, runHousekeeping } from './app';
+import { createApp } from './app';
 import { loadConfig } from './platform/config';
 import { Keyring } from './platform/crypto';
 import { openDatabase } from './platform/db/node';
@@ -16,6 +16,7 @@ import type { AppEnv } from './platform/http/context';
 import { humanCheckFor } from './platform/human';
 import { dnsFor } from './platform/dns';
 import { leakCheckFor } from './platform/password';
+import { startCrons } from './crons';
 
 // The asset version follows the file contents, so a changed stylesheet is never served from a stale cache.
 const assetHash = createHash('sha256')
@@ -82,14 +83,17 @@ const assets = createMiddleware<AppEnv>(async (c, next) => {
 });
 
 const app = createApp(deps, { assets, defer: (p) => void p });
-// Same hourly housekeeping as the Workers cron, so a long-running local or self-hosted server stays tidy too.
-const tidy = () => void runHousekeeping(deps).catch((err) => log('error', 'housekeeping failed', { error: String(err) }));
-setInterval(tidy, 3_600_000).unref();
+const crons = startCrons(deps);
 const port = Number(process.env.PORT ?? 8787);
 const server = serve({ fetch: app.fetch, port }, () => log('info', 'NaiView is running', { url: config.siteUrl }));
 
+let stopping = false;
 const stop = async () => {
+  // Ctrl-C can reach this process twice: from the terminal and from the runner above it.
+  if (stopping) return;
+  stopping = true;
   server.close();
+  await crons.stop();
   await handle.close();
   process.exit(0);
 };

@@ -579,8 +579,29 @@
     {
       "idx": 82,
       "version": "7",
-      "when": 1798439026694,
-      "tag": "0082_legal_fixes",
+      "when": 1798438866064,
+      "tag": "0082_approval_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798439106325,
+      "tag": "0083_account_bans",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798439203487,
+      "tag": "0084_news",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1798439578976,
+      "tag": "0085_legal_fixes",
       "breakpoints": true
     }
   ]

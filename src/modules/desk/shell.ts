@@ -8,7 +8,7 @@ import { burstCount } from '../invites';
 import { deskCounts } from '../support';
 import { mapQuestionCounts } from '../discovery';
 import { changesToDecideCount, fixesToCheckCount } from '../catalog';
-import { openLockAppealCount } from '../identity';
+import { openBanAppealCount, openLockAppealCount } from '../identity';
 import { askCounts } from '../privacy';
 import { disputeCounts } from '../vendors';
 import { reportedCount } from '../community';
@@ -56,10 +56,10 @@ export const SAFETY: readonly StaffRole[] = ['support', 'trust_lead', 'admin'];
 /** Who finds a member and signs them out everywhere (Z02). */
 export const PEOPLE: readonly StaffRole[] = ['support', 'trust_lead'];
 
-/** Who locks and unlocks a member account (Z03). */
+/** Who locks and unlocks a member account (Z03), and who asks for, approves and decides appeals against a ban (B14). */
 export const LOCK: readonly StaffRole[] = ['trust_lead'];
 
-/** Who sees the Appeals page (O03): seniors decide review appeals, trust leads also the appeals against a lock. */
+/** Who sees the Appeals page (O03): seniors decide review appeals, trust leads also the appeals against a lock or a ban. */
 export const APPEALS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
 
 /** Who opens a sanction on a business (G14, G15, G17, G18). Closing collection or an alert also needs a second trust lead (LOCK). */
@@ -77,6 +77,8 @@ export const LEGAL_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
 export const PRIVACY_DESK: readonly StaffRole[] = ['support', 'trust_lead'];
 /** Who announces a change to the terms, the privacy notice or the subprocessors (B16, B17). A second one of them approves. */
 export const POLICY_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
+/** Who writes the newsletter and starts a transparency report (M01, M03). A second one of them approves. */
+export const NEWS_DESK: readonly StaffRole[] = ['trust_lead', 'admin'];
 
 /** Who posts problems and planned maintenance on the public status page (Q03). */
 export const STATUS_POSTERS: readonly StaffRole[] = ['admin', 'trust_lead'];
@@ -99,9 +101,11 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Answer support cases', SUPPORT_DESK],
   ['Find a member and sign them out everywhere', PEOPLE],
   ['Lock or unlock a member account, and decide appeals against another person’s lock', LOCK],
+  ['Ask to ban a member account, approve another person’s ask, and decide an appeal against a ban they had no part in', LOCK],
   ['Decide grievances', GRIEVANCES],
   ['Log and decide legal requests, and approve another person’s decision', LEGAL_DESK],
   ['Announce a change to the terms, privacy notice or subprocessors, and approve another person’s', POLICY_DESK],
+  ['Write the newsletter or start a transparency report, and approve another person’s', NEWS_DESK],
   ['Post problems and maintenance on the status page', STATUS_POSTERS],
   ['See review sources and the watch list', SOURCE_VIEW],
   ['Read the SEO console', SEO],
@@ -140,13 +144,14 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     const who = decider(c);
     const now = c.var.deps.now();
     const appeals = APPEALS.includes(role);
-    const [q, rep, bursts, clusters, nReviewAppeals, nLockAppeals, disputes, posts] = await Promise.all([
+    const [q, rep, bursts, clusters, nReviewAppeals, nLockAppeals, nBanAppeals, disputes, posts] = await Promise.all([
       queueCounts(c.var.deps.db, who, now),
       reportCounts(c.var.deps.db, who, now),
       burstCount(c.var.deps),
       loadClusters(c.var.deps),
       appeals ? openReviewAppealCount(c.var.deps.db) : 0,
       LOCK.includes(role) ? openLockAppealCount(c.var.deps.db) : 0,
+      LOCK.includes(role) ? openBanAppealCount(c.var.deps.db) : 0,
       DISPUTE_DESK.includes(role) ? disputeCounts(c.var.deps.db) : null,
       reportedCount(c.var.deps),
     ]);
@@ -154,7 +159,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
       title: 'Reviews and trust',
       items: [
         { label: 'Review queue', href: '/reviews', icon: 'list', count: q.waiting },
-        ...(appeals ? [{ label: 'Appeals', href: '/appeals', icon: 'compare' as const, count: nReviewAppeals + nLockAppeals }] : []),
+        ...(appeals ? [{ label: 'Appeals', href: '/appeals', icon: 'compare' as const, count: nReviewAppeals + nLockAppeals + nBanAppeals }] : []),
         { label: 'Reports', href: '/reports', icon: 'flag', count: rep.open },
         { label: 'Questions and answers', href: '/questions', icon: 'chat', count: posts },
         { label: 'Review link bursts', href: '/review-links', icon: 'link', count: bursts },
@@ -189,6 +194,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     ...(SOURCE_FIXERS.includes(role) ? [{ label: 'Move a review', href: '/review-moves', icon: 'arrow' as const }] : []),
     ...(SEO.includes(role) ? [{ label: 'SEO console', href: '/seo', icon: 'search' as const }] : []),
     ...(AWARDS_RUN.includes(role) ? [{ label: 'Award season', href: '/awards', icon: 'award' as const }] : []),
+    ...(NEWS_DESK.includes(role) ? [{ label: 'Newsletter', href: '/newsletter', icon: 'mail' as const }] : []),
   ];
   if (growth.length) nav.push({ title: 'Growth', items: growth });
   if (SAFETY.includes(role)) {
@@ -208,6 +214,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (LEGAL_DESK.includes(role)) legal.push({ label: 'Legal requests', href: '/legal-requests', icon: 'file', count: (await legalCounts(c.var.deps)).active });
   if (PRIVACY_DESK.includes(role)) legal.push({ label: 'Privacy requests', href: '/privacy-requests', icon: 'file', count: (await askCounts(c.var.deps)).open });
   if (POLICY_DESK.includes(role)) legal.push({ label: 'Policy notices', href: '/policy-notices', icon: 'file' });
+  if (NEWS_DESK.includes(role)) legal.push({ label: 'Transparency reports', href: '/transparency-reports', icon: 'chart' });
   if (legal.length) nav.push({ title: 'Legal and policy', items: legal });
   const control: DeskShell['nav'][number]['items'] = [];
   if (APPROVERS.includes(role)) control.push({ label: 'Approvals', href: '/approvals', icon: 'check', count: await approvalCount(c.var.deps, c.var.staff!.memberId, role) });

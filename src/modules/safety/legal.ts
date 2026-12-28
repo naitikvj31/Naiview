@@ -1,5 +1,5 @@
 /** Legal requests (Y07): logged, decided, approved by a second person, and counted for the transparency report. */
-import { and, asc, desc, eq, gte, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Deps } from '../../platform/deps';
 import type { Db } from '../../platform/db/client';
@@ -226,6 +226,16 @@ export async function legalQuarter(deps: Deps): Promise<LegalQuarter> {
     parts: rows.reduce((a, r) => a + (r.decision === 'remove' && r.kind === 'copyright' ? r.removed : 0), 0),
     late,
   };
+}
+
+/** Requests received in a half-year, by kind, for its transparency report (M03). Answered or not, every one counts. */
+export async function legalTally(db: Db, from: Date, to: Date): Promise<[LegalKind, number][]> {
+  const rows = await db
+    .select({ kind: legalRequests.kind, n: count() })
+    .from(legalRequests)
+    .where(and(gte(legalRequests.receivedAt, from), lt(legalRequests.receivedAt, to)))
+    .groupBy(legalRequests.kind);
+  return LEGAL_KINDS.map(([k]): [LegalKind, number] => [k, rows.find((r) => r.kind === k)?.n ?? 0]).filter(([, n]) => n > 0);
 }
 
 /** What waits for a second person (Z05): decisions to approve, and asks to show hidden reviews in India again. */

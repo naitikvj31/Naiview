@@ -87,6 +87,9 @@ export function jsonLogger(minLevel: LogLevel = 'info'): Logger {
   };
 }
 
+/** The connection failed or timed out, so the email may have gone. Any other error means it didn't. */
+export class MailUnsure extends Error {}
+
 /** Development mailer: prints the message so you can copy the code. Never used in production. */
 export class ConsoleMailer implements Mailer {
   async send(m: MailMessage): Promise<void> {

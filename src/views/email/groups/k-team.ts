@@ -178,7 +178,7 @@ const K10 = define({
 });
 
 const K11 = define({
-  ...row('K11', 'Appeal waiting', 'Now', 'Senior moderators and trust leads, not the first decider', 'A reviewer appeals a decision'),
+  ...row('K11', 'Appeal waiting', 'Now', 'Senior moderators and trust leads, not the first decider', 'A reviewer appeals a decision, or a member appeals a ban'),
   sample: { firstName: 'Farah', appealId: 'P-6W4DK2QX', about: 'Review not published · LedgerLeaf', due: '30 Dec 2026', path: '/appeals' },
   build: (v, ctx) => ({
     stream: 'team',

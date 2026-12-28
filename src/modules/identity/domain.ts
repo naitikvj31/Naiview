@@ -33,6 +33,12 @@ export const RETENTION = { spentCodeGraceMin: 60, endedSessionDays: 30 } as cons
 /** The account page's sign-in history (X07): this many days, at most this many rows. */
 export const SIGN_IN_HISTORY = { days: 7, rows: 20 } as const;
 
+/**
+ * The wording of the NaiView news box. News goes only to people who ticked this one: raise it when the box promises
+ * something else, so nobody gets emails they didn't agree to. 1 was the monthly buyer's guide.
+ */
+export const NEWS_WORDING = 2;
+
 export type Audience = 'member' | 'business';
 
 export const MSG = {
@@ -215,6 +221,37 @@ export function checkLockAppeal(body: string): FieldError[] {
 export function checkLockAnswer(outcome: string, answer: string): FieldError[] {
   const errors: FieldError[] = [];
   if (outcome !== 'unlocked' && outcome !== 'kept') errors.push({ field: 'outcome', message: 'Choose Unlock or Keep locked.' });
+  const n = charCount(answer);
+  if (n < LOCK_APPEAL.answerMin || n > LOCK_APPEAL.answerMax) errors.push({ field: 'answer', message: `Write ${LOCK_APPEAL.answerMin} to ${num(LOCK_APPEAL.answerMax)} characters.` });
+  return errors;
+}
+
+/** Why an account is banned (B14), in the words the desk shows. The email's words for each are in views/email. */
+export const BAN_REASONS = {
+  fake: 'Fake reviews',
+  ring: 'Part of a review ring',
+  abuse: 'Threats or abuse',
+  impersonation: 'Pretending to be someone else',
+  repeated: 'Kept breaking the rules',
+} as const;
+export type BanReason = keyof typeof BAN_REASONS;
+
+/** Banning a member account (B14): the asker's note, and the one appeal, which uses the lock appeal's limits. */
+export const BAN = { noteMin: 20, noteMax: 1000, appealDays: LOCK_APPEAL.days, decideWorkingDays: LOCK_APPEAL.decideWorkingDays, keepDays: 365 } as const;
+
+export const banRef = (publicId: string): string => `BN-${publicId.toUpperCase()}`;
+
+export function checkBanAsk(reason: string, note: string): { ok: true; reason: BanReason; note: string } | { ok: false; errors: FieldError[] } {
+  const errors: FieldError[] = [];
+  if (!Object.hasOwn(BAN_REASONS, reason)) errors.push({ field: 'banReason', message: 'Choose why.' });
+  const n = charCount(note);
+  if (n < BAN.noteMin || n > BAN.noteMax) errors.push({ field: 'banNote', message: `Write ${BAN.noteMin} to ${num(BAN.noteMax)} characters on what you found. You have ${num(n)}.` });
+  return errors.length ? { ok: false, errors } : { ok: true, reason: reason as BanReason, note };
+}
+
+export function checkBanAnswer(outcome: string, answer: string): FieldError[] {
+  const errors: FieldError[] = [];
+  if (outcome !== 'lifted' && outcome !== 'kept') errors.push({ field: 'outcome', message: 'Choose Lift the ban or Keep the ban.' });
   const n = charCount(answer);
   if (n < LOCK_APPEAL.answerMin || n > LOCK_APPEAL.answerMax) errors.push({ field: 'answer', message: `Write ${LOCK_APPEAL.answerMin} to ${num(LOCK_APPEAL.answerMax)} characters.` });
   return errors;

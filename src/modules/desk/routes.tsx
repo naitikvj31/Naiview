@@ -17,6 +17,7 @@ import { homeRoutes } from './home-routes';
 import { auditRoutes } from './audit-routes';
 import { peopleRoutes } from './people-routes';
 import { appealRoutes } from './appeal-routes';
+import { banDeskRoutes } from './ban-routes';
 import { teamRoutes } from './team-routes';
 import { helpDeskRoutes } from './help-routes';
 import { grievanceRoutes } from './grievance-routes';
@@ -26,6 +27,7 @@ import { sanctionRoutes } from './sanction-routes';
 import { privacyDeskRoutes } from './privacy-routes';
 import { legalRoutes } from './legal-routes';
 import { noticeDeskRoutes } from './notice-routes';
+import { newsDeskRoutes } from './news-routes';
 import { supportDeskRoutes } from './support-routes';
 import { linkBurstRoutes } from './link-routes';
 import { scamRoutes } from './scam-routes';
@@ -329,6 +331,7 @@ export function deskRoutes() {
   r.route('/', changeDeskRoutes());
   r.route('/', statusDeskRoutes());
   r.route('/', noticeDeskRoutes());
+  r.route('/', newsDeskRoutes());
   r.route('/', linkBurstRoutes());
   r.route('/', grievanceRoutes());
   r.route('/', disputeDeskRoutes());
@@ -342,6 +345,7 @@ export function deskRoutes() {
   r.route('/', teamRoutes());
   r.route('/', peopleRoutes());
   r.route('/', appealRoutes());
+  r.route('/', banDeskRoutes());
   r.route('/', questionDeskRoutes());
   return r;
 }

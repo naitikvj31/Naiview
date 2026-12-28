@@ -7,7 +7,7 @@ import { audit, auditTrail, emit, hitLimit } from '../../platform/store';
 import { displayNameFor, emailDomain, maskEmail, normalizeEmail } from '../../platform/text';
 import { zoneFor } from '../../platform/zone';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { type Audience, CONFIRM, type DetailsOk, MSG, OTP, RETENTION, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
+import { type Audience, CONFIRM, type DetailsOk, MSG, NEWS_WORDING, OTP, RETENTION, SESSION_DAYS, SIGN_IN_METHODS, type SignInMethod } from './domain';
 import { closeLockAppeal, lockAppealsOf, sweepLockAppeals } from './appeals';
 import { allNotes, notify, sweepNotes } from './notes';
 import * as repo from './repo';
@@ -202,6 +202,11 @@ export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer
   if (!found) return null;
   const { session, user } = found;
   const idle = now.getTime() - session.lastSeenAt.getTime();
+  // A ban ends every session in the same transaction; this only stops one that slipped through.
+  if (user.state === 'banned') {
+    await repo.revokeSessionById(deps.db, user.id, session.id, now);
+    return null;
+  }
   if ((user.idleMinutes && idle > user.idleMinutes * MIN) || (user.sessionDays && now.getTime() - session.createdAt.getTime() > user.sessionDays * DAY)) {
     await repo.revokeSessionById(deps.db, user.id, session.id, now);
     return null;
@@ -229,22 +234,23 @@ export async function viewerFromToken(deps: Deps, token: string): Promise<Viewer
   };
 }
 
-export async function completeDetails(deps: Deps, userId: string, d: DetailsOk): Promise<void> {
+export async function completeDetails(deps: Deps, userId: string, d: DetailsOk): Promise<boolean> {
   const now = deps.now();
-  await deps.db.transaction(async (tx) => {
-    const before = await repo.findUserById(tx, userId);
-    await repo.updateUser(tx, userId, {
+  return deps.db.transaction(async (tx) => {
+    const done = await repo.finishDetails(tx, userId, {
       displayName: d.name,
       displayStyle: d.displayStyle,
       companyName: d.companyName,
       companyWebsite: d.companyWebsite,
       newsletter: d.newsletter,
-      state: 'active',
+      newsWording: d.newsletter ? NEWS_WORDING : null,
       termsAcceptedAt: now,
       updatedAt: now,
     });
-    await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.created', target: `user:${userId}`, detail: { newsletter: d.newsletter } }, now);
-    if (before?.state === 'pending_details') await emit(tx, 'account.created', { userId }, now);
+    if (!done) return false;
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'account.created', target: `user:${userId}`, detail: { newsletter: d.newsletter, ...(d.newsletter ? { wording: NEWS_WORDING } : {}) } }, now);
+    await emit(tx, 'account.created', { userId }, now);
+    return true;
   });
 }
 
@@ -334,10 +340,10 @@ export async function clearSecondStep(tx: Deps['db'], userId: string, now: Date,
 }
 
 /**
- * Cancels a waiting change of email inside a bigger change: securing the account or locking it. Someone who got in for a
- * moment could have asked for one, and it must not finish after the owner took the account back.
+ * Cancels a waiting change of email inside a bigger change: securing the account, or locking or banning it. Someone who got
+ * in for a moment could have asked for one, and it must not finish after the owner took the account back.
  */
-export async function dropOpenEmailChange(tx: Deps['db'], userId: string, now: Date, why: 'secured' | 'locked' | 'link' | 'account', actor: { id: string | null; kind: 'user' | 'staff' | 'system' }): Promise<boolean> {
+export async function dropOpenEmailChange(tx: Deps['db'], userId: string, now: Date, why: 'secured' | 'locked' | 'banned' | 'link' | 'account', actor: { id: string | null; kind: 'user' | 'staff' | 'system' }): Promise<boolean> {
   const open = await repo.findOpenEmailChange(tx, userId);
   if (!open || !(await repo.endEmailChange(tx, open.id, 'cancelled', now))) return false;
   await audit(tx, { actorId: actor.id, actorKind: actor.kind, action: 'email.change_cancelled', target: `user:${userId}`, detail: { why } }, now);
@@ -366,6 +372,16 @@ export async function recipientOf(
   return { email: await deps.keys.decrypt(user.emailEnc), firstName: user.displayName?.split(/\s+/)[0] || 'there', replyEmails: user.replyEmails, reviewEmails: user.reviewEmails, weeklyEmails: user.weeklyEmails, draftEmails: user.draftEmails, answerEmails: user.answerEmails };
 }
 
+/** A tick on the old buyer's guide box doesn't count: it never mentioned these emails. */
+const readsNews = (user: { newsletter: boolean; newsWording: number | null }): boolean => user.newsletter && user.newsWording === NEWS_WORDING;
+
+/** Where an issue of NaiView news goes, checked again as it is sent: null once they stopped it, or the account closed or is going. */
+export async function newsAddressOf(deps: Pick<Deps, 'db' | 'keys'>, userId: string): Promise<string | null> {
+  const user = await repo.findUserById(deps.db, userId);
+  if (!user || user.state !== 'active' || user.kind !== 'member' || !readsNews(user) || user.deleteAt) return null;
+  return deps.keys.decrypt(user.emailEnc);
+}
+
 /** What a moderator may know about a reviewer's account. Never the address itself, only its domain. */
 export async function accountFacts(deps: Pick<Deps, 'db'>, userId: string): Promise<{ createdAt: Date; emailDomain: string } | null> {
   const user = await repo.findUserById(deps.db, userId);
@@ -373,9 +389,9 @@ export async function accountFacts(deps: Pick<Deps, 'db'>, userId: string): Prom
 }
 
 /** `reviews` is null until the person chooses: their business role decides until then. */
-export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean }> {
+export async function emailChoices(deps: Pick<Deps, 'db'>, userId: string): Promise<{ replies: boolean; reviews: boolean | null; weekly: boolean; drafts: boolean; answers: boolean; news: boolean }> {
   const user = await repo.findUserById(deps.db, userId);
-  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null, weekly: user?.weeklyEmails ?? false, drafts: user?.draftEmails ?? true, answers: user?.answerEmails ?? true };
+  return { replies: user?.replyEmails ?? true, reviews: user?.reviewEmails ?? null, weekly: user?.weeklyEmails ?? false, drafts: user?.draftEmails ?? true, answers: user?.answerEmails ?? true, news: !!user && readsNews(user) };
 }
 
 /** The hash that stands for an email everywhere, the same one an account carries, so others can match without the address. */
@@ -393,9 +409,9 @@ export async function accountIdOf(deps: Pick<Deps, 'db' | 'keys'>, email: string
 }
 
 /** Optional emails a person can stop with one click. */
-export type EmailTopic = 'replies' | 'reviews' | 'weekly' | 'drafts' | 'answers';
-const TOPICS: EmailTopic[] = ['replies', 'reviews', 'weekly', 'drafts', 'answers'];
-const CHOICE = { replies: 'replyEmails', reviews: 'reviewEmails', weekly: 'weeklyEmails', drafts: 'draftEmails', answers: 'answerEmails' } as const;
+export type EmailTopic = 'replies' | 'reviews' | 'weekly' | 'drafts' | 'answers' | 'news';
+const TOPICS: EmailTopic[] = ['replies', 'reviews', 'weekly', 'drafts', 'answers', 'news'];
+const CHOICE = { replies: 'replyEmails', reviews: 'reviewEmails', weekly: 'weeklyEmails', drafts: 'draftEmails', answers: 'answerEmails', news: 'newsletter' } as const;
 
 /** A per-person link that stops one optional email without signing in. The signature is the only key. */
 export async function emailStopPath(deps: Pick<Deps, 'keys'>, userId: string, topic: EmailTopic): Promise<string> {
@@ -412,8 +428,9 @@ export async function readStopToken(deps: Pick<Deps, 'keys'>, token: string): Pr
 export async function setEmailChoice(deps: Deps, userId: string, topic: EmailTopic, on: boolean, via: 'account' | 'link'): Promise<void> {
   const now = deps.now();
   await deps.db.transaction(async (tx) => {
-    await repo.updateUser(tx, userId, { [CHOICE[topic]]: on, updatedAt: now });
-    await audit(tx, { actorId: userId, actorKind: 'user', action: on ? 'emails.started' : 'emails.stopped', target: `user:${userId}`, detail: { topic, via } }, now);
+    const news = topic === 'news';
+    await repo.updateUser(tx, userId, { [CHOICE[topic]]: on, ...(news ? { newsWording: on ? NEWS_WORDING : null } : {}), updatedAt: now });
+    await audit(tx, { actorId: userId, actorKind: 'user', action: on ? 'emails.started' : 'emails.stopped', target: `user:${userId}`, detail: { topic, via, ...(news && on ? { wording: NEWS_WORDING } : {}) } }, now);
   });
 }
 
@@ -653,6 +670,10 @@ const HISTORY: Record<string, string> = {
   'account.unlocked': 'The NaiView Trust team unlocked the account',
   'account.appealed': 'Appealed the lock',
   'account.appeal_decided': 'The NaiView Trust team decided the appeal',
+  'account.banned': 'The NaiView Trust team banned the account',
+  'account.ban_appealed': 'Appealed the ban',
+  'account.ban_lifted': 'The NaiView Trust team lifted the ban',
+  'account.ban_appeal_decided': 'The NaiView Trust team decided the appeal against the ban',
   'password.added': 'Added a password',
   'password.changed': 'Changed the password',
   'password.reset': 'Chose a new password from an email link',
@@ -688,7 +709,7 @@ export async function accountExport(deps: Pick<Deps, 'db' | 'keys' | 'now'>, use
       companyWebsite: user.companyWebsite,
       memberSince: user.createdAt.toISOString(),
       termsAccepted: user.termsAcceptedAt?.toISOString() ?? null,
-      emailChoices: { businessReplies: user.replyEmails, newReviewsOfMyBusiness: user.reviewEmails ?? 'by role', weeklySummaryOfMyBusiness: user.weeklyEmails, draftReminder: user.draftEmails, questionsAndAnswers: user.answerEmails, productNews: user.newsletter },
+      emailChoices: { businessReplies: user.replyEmails, newReviewsOfMyBusiness: user.reviewEmails ?? 'by role', weeklySummaryOfMyBusiness: user.weeklyEmails, draftReminder: user.draftEmails, questionsAndAnswers: user.answerEmails, productNews: readsNews(user) },
       deleteOn: user.deleteAt?.toISOString() ?? null,
       publicProfile: user.profileHandle ? `/reviewers/${user.profileHandle}` : null,
       passwordSet: user.passwordSetAt?.toISOString() ?? null,
@@ -821,33 +842,32 @@ const lockable = (u: repo.UserRow | undefined): u is repo.UserRow => !!u && u.st
 
 export async function lockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
   const now = deps.now();
-  if (!lockable(await repo.findUserById(deps.db, a.userId))) return false;
-  await deps.db.transaction((tx) => lockIn(tx, a, now));
-  return true;
+  return deps.db.transaction(async (tx) => {
+    const [u] = await repo.lockUsers(tx, [a.userId]);
+    if (!lockable(u)) return false;
+    await lockIn(tx, a, now);
+    return true;
+  });
 }
 
 /** Locks each account named that isn't locked already, inside the caller's transaction (O04: a review ring). */
 export async function lockAccounts(tx: Db, by: string, userIds: string[], reason: string, now: Date): Promise<number> {
-  let n = 0;
-  for (const userId of userIds) {
-    if (!lockable(await repo.findUserById(tx, userId))) continue;
-    await lockIn(tx, { userId, by, reason }, now);
-    n++;
-  }
-  return n;
+  const open = (await repo.lockUsers(tx, userIds)).filter(lockable);
+  for (const u of open) await lockIn(tx, { userId: u.id, by, reason }, now);
+  return open.length;
 }
 
 export async function unlockAccount(deps: Deps, a: StaffAct): Promise<boolean> {
   const now = deps.now();
-  const u = await repo.findUserById(deps.db, a.userId);
-  if (!u || u.state !== 'suspended') return false;
-  await deps.db.transaction(async (tx) => {
+  return deps.db.transaction(async (tx) => {
+    const [u] = await repo.lockUsers(tx, [a.userId]);
+    if (u?.state !== 'suspended') return false;
     await repo.updateUser(tx, a.userId, { state: u.displayName ? 'active' : 'pending_details', lockReason: null, lockedAt: null, lockedBy: null, updatedAt: now });
     const appeal = u.lockedAt ? await closeLockAppeal(tx, a.userId, u.lockedAt, a.by, now) : false;
     await audit(tx, { actorId: a.by, actorKind: 'staff', action: 'account.unlocked', target: `user:${a.userId}`, detail: { reason: a.reason, appealClosed: appeal } }, now);
     await emit(tx, 'account.unlocked', { userId: a.userId }, now);
+    return true;
   });
-  return true;
 }
 
 /** The name a public profile shows: the account's own name style, the one chosen in the account details. */

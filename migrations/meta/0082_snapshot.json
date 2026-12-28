@@ -1,5 +1,5 @@
 {
-  "id": "0a1c1425-44c1-4d66-b507-d74022fe498e",
+  "id": "12687934-5abe-4a8b-a8b7-da71ac7b985e",
   "prevId": "ec83e2d7-b5f0-42c0-9979-2b474c1d589b",
   "version": "7",
   "dialect": "postgresql",
@@ -2177,6 +2177,10 @@
         "award_seasons_two_people_ck": {
           "name": "award_seasons_two_people_ck",
           "value": "\"discovery\".\"award_seasons\".\"approved_by\" is null or \"discovery\".\"award_seasons\".\"approved_by\" <> \"discovery\".\"award_seasons\".\"built_by\""
+        },
+        "award_seasons_approved_ck": {
+          "name": "award_seasons_approved_ck",
+          "value": "\"discovery\".\"award_seasons\".\"state\" <> 'approved' or \"discovery\".\"award_seasons\".\"approved_by\" is not null"
         }
       },
       "isRLSEnabled": false
@@ -6441,84 +6445,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "reviews.copyright_parts": {
-      "name": "copyright_parts",
-      "schema": "reviews",
-      "columns": {
-        "review_id": {
-          "name": "review_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "part": {
-          "name": "part",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "author_id": {
-          "name": "author_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "listing_id": {
-          "name": "listing_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "down_at": {
-          "name": "down_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "copyright_parts_author_idx": {
-          "name": "copyright_parts_author_idx",
-          "columns": [
-            {
-              "expression": "author_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "listing_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "copyright_parts_review_id_part_pk": {
-          "name": "copyright_parts_review_id_part_pk",
-          "columns": [
-            "review_id",
-            "part"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "copyright_parts_part_ck": {
-          "name": "copyright_parts_part_ck",
-          "value": "\"reviews\".\"copyright_parts\".\"part\" in ('title','likes','dislikes','problem')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "reviews.helpful_votes": {
       "name": "helpful_votes",
       "schema": "reviews",
@@ -8454,13 +8380,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "held": {
-          "name": "held",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {
@@ -9153,11 +9072,19 @@
         },
         "legal_requests_second_ck": {
           "name": "legal_requests_second_ck",
-          "value": "\"safety\".\"legal_requests\".\"approved_by\" is null or \"safety\".\"legal_requests\".\"approved_by\" <> \"safety\".\"legal_requests\".\"decided_by\""
+          "value": "\"safety\".\"legal_requests\".\"approved_by\" is null or (\"safety\".\"legal_requests\".\"decided_by\" is not null and \"safety\".\"legal_requests\".\"approved_by\" <> \"safety\".\"legal_requests\".\"decided_by\")"
+        },
+        "legal_requests_approved_ck": {
+          "name": "legal_requests_approved_ck",
+          "value": "\"safety\".\"legal_requests\".\"status\" <> 'answered' or coalesce(\"safety\".\"legal_requests\".\"decision\" in ('keep','more'), false) or \"safety\".\"legal_requests\".\"approved_by\" is not null"
         },
         "legal_requests_lift_ck": {
           "name": "legal_requests_lift_ck",
-          "value": "\"safety\".\"legal_requests\".\"lifted_by\" is null or \"safety\".\"legal_requests\".\"lifted_by\" <> \"safety\".\"legal_requests\".\"lift_asked_by\""
+          "value": "\"safety\".\"legal_requests\".\"lifted_by\" is null or (\"safety\".\"legal_requests\".\"lift_asked_by\" is not null and \"safety\".\"legal_requests\".\"lifted_by\" <> \"safety\".\"legal_requests\".\"lift_asked_by\")"
+        },
+        "legal_requests_lifted_ck": {
+          "name": "legal_requests_lifted_ck",
+          "value": "\"safety\".\"legal_requests\".\"lifted_at\" is null or \"safety\".\"legal_requests\".\"lifted_by\" is not null"
         }
       },
       "isRLSEnabled": false
@@ -12076,6 +12003,14 @@
         "sanctions_active_ck": {
           "name": "sanctions_active_ck",
           "value": "\"vendors\".\"sanctions\".\"status\" <> 'active' or \"vendors\".\"sanctions\".\"until\" is not null"
+        },
+        "sanctions_two_people_ck": {
+          "name": "sanctions_two_people_ck",
+          "value": "\"vendors\".\"sanctions\".\"approved_by\" is null or \"vendors\".\"sanctions\".\"approved_by\" <> \"vendors\".\"sanctions\".\"opened_by\""
+        },
+        "sanctions_approved_ck": {
+          "name": "sanctions_approved_ck",
+          "value": "\"vendors\".\"sanctions\".\"step\" in ('warning','strike') or \"vendors\".\"sanctions\".\"status\" in ('waiting','sent_back') or \"vendors\".\"sanctions\".\"approved_by\" is not null"
         }
       },
       "isRLSEnabled": false

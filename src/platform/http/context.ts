@@ -160,6 +160,8 @@ export const EDGE_TAG = {
   awards: 'awards',
   /** The terms and privacy pages: they change when a coming change is approved. */
   policies: 'policies',
+  /** The transparency reports: they change when a report is approved. */
+  transparency: 'transparency',
 } as const;
 
 export function tagEdge(c: Ctx, tags: string[]): void {

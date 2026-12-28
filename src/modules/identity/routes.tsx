@@ -10,6 +10,7 @@ import { safeNextPath } from '../../platform/text';
 import { forbidden, notFound, tooMany } from '../../views/errors';
 import { render } from '../../views/render';
 import { fileLockAppeal, type LockState, lockStateOf } from './appeals';
+import { banPath, isBanned } from './bans';
 import type { Deps } from '../../platform/deps';
 import { type Audience, type BusinessRole, checkName, LOCK_APPEAL, MSG, OTP, parseCode, parseSignInInput, SESSION_DAYS, type SignInMethod, validateDetails } from './domain';
 import { pendingEmailChange } from './email-change';
@@ -204,6 +205,12 @@ export async function completeSignIn(c: Ctx, result: SignedInResult, o: { second
   const deps = c.var.deps;
   const old = readCookie(c, SID);
   if (old) await svc.endSession(deps, old);
+  // Every way of signing in ends here, so a banned account gets no session from any of them.
+  if (await isBanned(deps.db, result.userId)) {
+    forgetSession(c);
+    dropCookie(c, CHAL);
+    return c.redirect(await banPath(deps, result.userId), 303);
+  }
   const { tag, known, newDevice } = await deviceOf(c, result.userId);
   const { country } = clientNetwork(c);
   const token = await svc.startSession(deps, result.userId, {
@@ -380,7 +387,8 @@ export function identityRoutes(feeds: IdentityFeeds) {
       website: str(body, 'website', 300),
       terms: bool(body, 'terms'),
       adult: bool(body, 'adult'),
-      newsletter: bool(body, 'newsletter'),
+      // Not `newsletter`, the old box's name: an old form still open must not count as a yes to the new wording.
+      newsletter: bool(body, 'news'),
     };
     const checked = validateDetails(
       { name: values.name, displayStyle: values.display, companyName: values.company, companyWebsite: values.website, terms: values.terms, adult: values.adult, newsletter: values.newsletter },
@@ -390,7 +398,7 @@ export function identityRoutes(feeds: IdentityFeeds) {
       const title = checked.errors.length > 1 ? MSG.several(checked.errors.length) : undefined;
       return render(c, detailsMeta, <DetailsPage audience={audience} values={values} errors={checked.errors} next={next} csrf={csrfToken(c)} summaryTitle={title} />, 422);
     }
-    await svc.completeDetails(c.var.deps, v.id, checked.value);
+    if (!(await svc.completeDetails(c.var.deps, v.id, checked.value))) return c.redirect(next, 303);
     setFlash(c, `welcome_new:${encodeURIComponent(checked.value.name.split(' ')[0] ?? '')}`);
     return c.redirect(next, 303);
   });
@@ -496,6 +504,7 @@ export function identityRoutes(feeds: IdentityFeeds) {
     await svc.setEmailChoice(c.var.deps, id, 'replies', bool(body, 'replies'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'drafts', bool(body, 'drafts'), 'account');
     await svc.setEmailChoice(c.var.deps, id, 'answers', bool(body, 'answers'), 'account');
+    await svc.setEmailChoice(c.var.deps, id, 'news', bool(body, 'news'), 'account');
     // Only someone on a business team sees these boxes, so only their save says anything about them.
     if (await feeds.businessRole(c.var.deps, id)) {
       await svc.setEmailChoice(c.var.deps, id, 'reviews', bool(body, 'reviews'), 'account');

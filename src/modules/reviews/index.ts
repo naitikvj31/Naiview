@@ -18,7 +18,7 @@ export { ReportPage, ReportSentPage, ReviewCard, STATUS_LABEL } from './views';
 export { profileLinksFor } from './profile';
 export { badgeHandlers, badgesExport } from './badges';
 export {
-  CHANGE_REASONS, COMPANY_SIZE, COPY_NOTE, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, STARS_AFTER_REPLY_DAYS, FIX_REASONS, FREQUENCY, isPublicId, labelOf, PART_DOWN, PARTS, PROOF, proofLine, proofTypeOf, REJECT_REASONS, REMOVE_REASONS,
+  CHANGE_REASONS, COMPANY_SIZE, COPY_NOTE, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, STARS_AFTER_REPLY_DAYS, FIX_REASONS, FREQUENCY, isPublicId, labelOf, ORDER_REASON, PART_DOWN, PARTS, PROOF, proofLine, proofTypeOf, REJECT_REASONS, REMOVE_REASONS,
   REPLY_MAX, REPLY_MIN, REPLY_RATE, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportDecisionForm, type ReportOutcome, reviewRef, VENDOR_REASONS,
 } from './domain';
 export { draftProofListingIds } from './proofs';
@@ -28,3 +28,4 @@ export { takeDown, takeDownRing } from './rings';
 export { type DeskPulse, deskPulse, placeOf, PULSE } from './pulse';
 export { checkSourceFix, correctSource, SOURCE_FIX, type SourceFixForm } from './sources';
 export { checkMove, MOVE, type MoveForm, moveReview } from './moves';
+export { decisionTally } from './tally';

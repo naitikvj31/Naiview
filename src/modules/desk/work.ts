@@ -5,7 +5,7 @@ import type { Deps } from '../../platform/deps';
 import { plural } from '../../platform/text';
 import { draftsWaiting, FIX_FIELD_LABEL, fixesToCheck, listingsByIds } from '../catalog';
 import { unreadNoCount } from '../help';
-import { lockAppealList } from '../identity';
+import { BAN_REASONS, banAppealList, bansWaiting, lockAppealList } from '../identity';
 import { burstList } from '../invites';
 import { type Decider, queuePage, REPORT_REASON_SHORT, reportCases, reviewRef } from '../reviews';
 import { ASKS, grievanceList, scamReportList, topicLabel } from '../safety';
@@ -35,11 +35,13 @@ const urgency = (w: WorkItem) => (w.dueAt ?? new Date(w.since.getTime() + DAY)).
 export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Date): Promise<WorkItem[]> {
   const has = (list: readonly StaffRole[]) => list.includes(role);
   const db = deps.db;
-  const [queue, reports, bursts, locks, grievances, scams, noAnswers, drafts, cases, fixes, team] = await Promise.all([
+  const [queue, reports, bursts, locks, bansToApprove, banAppeals, grievances, scams, noAnswers, drafts, cases, fixes, team] = await Promise.all([
     has(DECIDERS) ? queuePage(db, who, EACH) : [],
     has(DECIDERS) ? reportCases(db, who, 'all', now, EACH) : [],
     has(DECIDERS) ? burstList(deps) : [],
     has(LOCK) ? lockAppealList(db, 'open', EACH) : [],
+    has(LOCK) ? bansWaiting(db) : [],
+    has(LOCK) ? banAppealList(db, 'open', EACH) : [],
     has(GRIEVANCES) ? grievanceList(deps, 'open', EACH) : [],
     has(SAFETY) ? scamReportList(deps, 'open', EACH) : [],
     has(SAFETY) ? unreadNoCount(db) : 0,
@@ -89,6 +91,13 @@ export async function workFor(deps: Deps, role: StaffRole, who: Decider, now: Da
   }
   for (const a of locks) {
     items.push({ title: `Appeal ${a.ref} against an account lock`, why: `From ${a.name ?? 'a member'}.`, dueAt: a.dueAt, since: a.createdAt, href: `/appeals/${a.publicId}`, action: 'Open the appeal' });
+  }
+  // Nobody approves their own ask, or decides an appeal against a ban they asked for or approved.
+  for (const b of bansToApprove.filter((x) => x.askedBy !== who.id)) {
+    items.push({ title: `Ban ${b.ref} to approve`, why: `${BAN_REASONS[b.reason]}: ${b.name ?? 'a member with no name yet'}.`, dueAt: null, since: b.askedAt, href: `/bans/${b.publicId}`, action: 'Open the ban' });
+  }
+  for (const b of banAppeals.filter((x) => x.askedBy !== who.id && x.decidedBy !== who.id)) {
+    items.push({ title: `Appeal ${b.ref} against a ban`, why: `From ${b.name ?? 'a member'}.`, dueAt: b.appealDueAt, since: b.appealedAt ?? b.askedAt, href: `/bans/${b.publicId}`, action: 'Open the appeal' });
   }
   for (const g of grievances) {
     items.push({ title: `Grievance ${g.caseId}`, why: `${topicLabel(g.topic)}.`, dueAt: g.dueAt, since: g.createdAt, href: `/grievances/${g.caseId}`, action: 'Open the grievance' });
@@ -151,6 +160,8 @@ const NEWS: [readonly StaffRole[], string, (n: number) => string][] = [
   [LOCK, 'account.locked', (n) => `${plural(n, 'account')} locked by others`],
   [LOCK, 'account.appealed', (n) => `${plural(n, 'appeal')} against a lock`],
   [LOCK, 'trust.ring_asked', (n) => `${plural(n, 'review ring')} sent for approval`],
+  [LOCK, 'account.ban_asked', (n) => `${plural(n, 'ban')} sent for approval`],
+  [LOCK, 'account.ban_appealed', (n) => `${plural(n, 'appeal')} against a ban`],
   [GRIEVANCES, 'safety.grievance_filed', (n) => `${plural(n, 'grievance')} filed`],
   [CATALOG, 'listing.requested', (n) => `${plural(n, 'new listing')} asked for`],
   [CATALOG, 'listing.fix_suggested', (n) => `${plural(n, 'fix', 'fixes')} suggested to listings`],

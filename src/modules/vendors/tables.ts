@@ -174,6 +174,9 @@ export const sanctions = vendorSchema.table(
     check('sanctions_step_ck', sql`${t.step} in ('warning','strike','closed','alert')`),
     check('sanctions_status_ck', sql`${t.status} in ('waiting','active','ended','sent_back')`),
     check('sanctions_active_ck', sql`${t.status} <> 'active' or ${t.until} is not null`),
+    check('sanctions_two_people_ck', sql`${t.approvedBy} is null or ${t.approvedBy} <> ${t.openedBy}`),
+    // A warning or strike starts at once with one person, so only the other two steps need an approver.
+    check('sanctions_approved_ck', sql`${t.step} in ('warning','strike') or ${t.status} in ('waiting','sent_back') or ${t.approvedBy} is not null`),
   ],
 );
 
