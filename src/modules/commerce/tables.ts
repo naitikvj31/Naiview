@@ -50,14 +50,18 @@ export const clicks = commerce.table(
   (t) => [index('clicks_link_time_idx').on(t.linkId, t.createdAt), index('clicks_listing_time_idx').on(t.listingId, t.createdAt)],
 );
 
-/** Domains stopped for phishing or malware (section 85). Blocking needs a second person. */
-export const blockedDomains = commerce.table('blocked_domains', {
-  domain: text('domain').primaryKey(),
-  reason: text('reason').notNull(),
-  requestedBy: uuid('requested_by'),
-  approvedBy: uuid('approved_by'),
-  createdAt: ts('created_at').notNull().defaultNow(),
-});
+/** Domains stopped for phishing or malware (section 85). Every row stops links at once, so it needs both people from the start. */
+export const blockedDomains = commerce.table(
+  'blocked_domains',
+  {
+    domain: text('domain').primaryKey(),
+    reason: text('reason').notNull(),
+    requestedBy: uuid('requested_by'),
+    approvedBy: uuid('approved_by'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [check('blocked_domains_two_people_ck', sql`${t.requestedBy} is not null and ${t.approvedBy} is not null and ${t.approvedBy} <> ${t.requestedBy}`)],
+);
 
 export const LEAD_KINDS = ['demo', 'pricing'] as const;
 export type LeadKind = (typeof LEAD_KINDS)[number];

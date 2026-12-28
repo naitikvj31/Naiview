@@ -9,6 +9,7 @@ import { unlockAccount } from '../../src/modules/identity';
 import { accountAppeals, users } from '../../src/modules/identity/tables';
 import { sweepPrivacy } from '../../src/modules/privacy';
 import { listings } from '../../src/modules/catalog/tables';
+import { blockedDomains } from '../../src/modules/commerce/tables';
 import { reviews } from '../../src/modules/reviews/tables';
 import { uuidv7 } from '../../src/platform/crypto';
 import type { Db } from '../../src/platform/db/client';
@@ -109,5 +110,16 @@ describe('checks made with the account locked', () => {
     const db = racing(() => env.deps.db.update(users).set({ deleteAt: null }).where(eq(users.id, u!.id)));
     expect((await sweepPrivacy({ ...env.deps, db })).erased).toBe(0);
     expect(await env.deps.db.select().from(users).where(eq(users.id, u!.id))).toHaveLength(1);
+  });
+});
+
+describe('a blocked domain', () => {
+  it('needs two different people, in the database', async () => {
+    const [a, b] = [uuidv7(), uuidv7()];
+    const add = (requestedBy: string | null, approvedBy: string | null) => env.deps.db.insert(blockedDomains).values({ domain: 'phish.example', reason: 'Copies a sign-in page', requestedBy, approvedBy });
+    await expect(add(a, null)).rejects.toThrow();
+    await expect(add(null, b)).rejects.toThrow();
+    await expect(add(a, a)).rejects.toThrow();
+    await add(a, b);
   });
 });

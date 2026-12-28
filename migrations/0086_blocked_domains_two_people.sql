@@ -1,0 +1,1 @@
+ALTER TABLE "commerce"."blocked_domains" ADD CONSTRAINT "blocked_domains_two_people_ck" CHECK ("commerce"."blocked_domains"."requested_by" is not null and "commerce"."blocked_domains"."approved_by" is not null and "commerce"."blocked_domains"."approved_by" <> "commerce"."blocked_domains"."requested_by");
