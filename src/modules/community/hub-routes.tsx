@@ -13,13 +13,13 @@ import { recipientOf, requireViewer, withViewer } from '../identity';
 import { liveReviewPairs } from '../reviews';
 import { aboutOf, type CommunityFeeds, questionPath, topicStanding } from './about';
 import {
-  breadcrumbLd, COMMUNITY_PATH, communityDescription, communityPath, communityTitle, cut, hubDescription, hubTitle, INDEX, isNewAccount, isPostId, namesTyped, QA, qaPageLd, topicDescription, topicPath, topicTitle,
+  breadcrumbLd, COMMUNITY_PATH, communityDescription, communityPath, communityTitle, cut, hubDescription, hubTitle, INDEX, isNewAccount, isPostId, namesTyped, QA, qaPageLd, tallyVotes, topicDescription, topicPath, topicTitle,
 } from './domain';
-import { type AnswerForm, AskPage, type AskForm, AskWherePage, FollowPage, FollowsPage, hubCrumbs, type HubLine, HubPage, type Named, NO_ANSWER, NO_ASK, TakePartPage, TopicQuestionPage } from './hub-views';
+import { type AnswerForm, AskPage, type AskForm, AskWherePage, FollowPage, FollowsPage, hubCrumbs, type HubLine, HubPage, type Named, NO_ANSWER, NO_ASK, TakePartPage, TopicQuestionPage, VotePage } from './hub-views';
 import { FOLLOW, followList, isFollowing, setFollow } from './follow';
 import { mountReports, pageOf, postName, writerOf } from './posting';
 import * as repo from './repo';
-import { accept, answer, ask } from './service';
+import { accept, answer, ask, vote } from './service';
 import { type FollowKind, MAX_PRODUCTS } from './tables';
 
 const PRIVATE = 'noindex, nofollow' as const;
@@ -123,10 +123,10 @@ export function hubRoutes(feeds: CommunityFeeds) {
     const can = await topicStanding(deps, feeds, v, category.id);
     if (can.kind !== 'member') return askPage(c, category, { status: 403 });
     const body = await c.req.parseBody();
-    const form: AskForm = { question: str(body, 'question', 1000), details: str(body, 'details', 5000), need: str(body, 'need', 80), anonymous: bool(body, 'anonymous') };
+    const form: AskForm = { question: str(body, 'question', 1000), details: str(body, 'details', 5000), need: str(body, 'need', 80), choices: str(body, 'choices', 1000), anonymous: bool(body, 'anonymous') };
     const need = form.need ? (await needsOf(deps.db, category.id)).find((n) => n.slug === form.need) : undefined;
     if (form.need && !need) return askPage(c, category, { form, errors: [{ field: 'need', message: 'Choose a need from the list.' }], status: 422 });
-    const res = await ask(deps, { about: { category, needId: need?.id ?? null }, by: writerOf(v, { company: can.company, anonymous: form.anonymous, mayHide: mayHide(c, can) }), form });
+    const res = await ask(deps, { about: { category, needId: need?.id ?? null }, by: writerOf(v, { company: can.company, anonymous: form.anonymous, mayHide: mayHide(c, can) }), form, choices: form.choices });
     if (res.kind === 'invalid') return askPage(c, category, { form, errors: res.errors, status: 422 });
     if (res.kind === 'too_many') return askPage(c, category, { form, errors: [{ field: 'question', message: res.message }], status: 429 });
     return c.redirect(`${COMMUNITY_PATH}/${res.publicId}/answer?done=asked`, 303);
@@ -154,7 +154,7 @@ export function hubRoutes(feeds: CommunityFeeds) {
 
   async function threadOf(c: Ctx, { q, category }: Topic) {
     const db = c.var.deps.db;
-    const [answers, need] = await Promise.all([repo.liveAnswersOf(db, q), q.needId ? needById(db, q.needId) : undefined]);
+    const [answers, need, votes] = await Promise.all([repo.liveAnswersOf(db, q), q.needId ? needById(db, q.needId) : undefined, q.choices ? repo.voteCounts(db, q.id) : []]);
     const ids = [...new Set(answers.flatMap((a) => a.products))];
     const named = answers.filter((a) => a.products.length && !a.anonymous);
     const [products, reviewed] = await Promise.all([listingsByIds(db, ids), liveReviewPairs(db, ids, [...new Set(named.map((a) => a.authorId))])]);
@@ -167,6 +167,7 @@ export function hubRoutes(feeds: CommunityFeeds) {
       // A product taken off NaiView since isn't linked any more.
       products: products.filter(isListed).map((l): Named => ({ id: l.id, name: l.name, slug: l.slug })),
       reviewed,
+      tally: tallyVotes(q.choices?.length ?? 0, votes),
     };
   }
 
@@ -289,6 +290,47 @@ export function hubRoutes(feeds: CommunityFeeds) {
     const id = str(await c.req.parseBody(), 'answer', 20);
     const res = isPostId(id) ? await accept(c.var.deps, t.q, c.var.viewer!.id, id) : 'gone';
     return c.redirect(`${COMMUNITY_PATH}/${t.q.publicId}/answer${res === 'gone' ? '' : '?done=accepted'}`, 303);
+  });
+
+  // ---- Voting ----
+
+  async function votePage(c: Ctx, { q, category }: Topic, o: { errors?: FieldError[]; status?: 200 | 403 | 422 | 429 } = {}) {
+    const v = c.var.viewer!;
+    const [voted, why] = await Promise.all([repo.voteOf(c.var.deps.db, q.id, v.id), cannotVote(c, category)]);
+    return render(
+      c,
+      { title: 'Vote in a poll | NaiView', robots: PRIVATE },
+      <VotePage category={category} q={q} choices={q.choices!} path={communityPath(q)} voted={voted} why={why} csrf={csrfToken(c)} errors={o.errors ?? []} />,
+      o.status ?? 200,
+    );
+  }
+
+  async function cannotVote(c: Ctx, category: CategoryRow): Promise<string | null> {
+    const v = c.var.viewer!;
+    const can = await topicStanding(c.var.deps, feeds, v, category.id);
+    if (can.kind === 'staff') return 'Staff accounts can’t vote.';
+    if (can.kind !== 'member') return `${can.company} has a product in this category, so its people can’t vote here.`;
+    // A poll is easy to fill with accounts made for it.
+    return isNewAccount(v.createdAt, c.var.deps.now()) ? `You can vote once your account is ${QA.newDays} days old. You can answer the question now.` : null;
+  }
+
+  r.get('/community/:id/vote', ...signedIn, async (c) => {
+    const t = await findTopic(c, c.req.param('id'));
+    if (t instanceof Response) return t;
+    return t.q.choices ? votePage(c, t) : notFound(c);
+  });
+
+  r.post('/community/:id/vote', ...signedIn, async (c) => {
+    const t = await findTopic(c, c.req.param('id'));
+    if (t instanceof Response) return t;
+    if (!t.q.choices) return notFound(c);
+    if (await cannotVote(c, t.category)) return votePage(c, t, { status: 403 });
+    const picked = str(await c.req.parseBody(), 'choice', 5);
+    if (!/^[0-4]$/.test(picked) || !t.q.choices[Number(picked)]) return votePage(c, t, { errors: [{ field: 'choice', message: 'Choose one.' }], status: 422 });
+    const res = await vote(c.var.deps, t.q, c.var.viewer!.id, Number(picked));
+    if (res === 'closed') return notFound(c);
+    if (res === 'too_many') return votePage(c, t, { errors: [{ field: 'choice', message: 'That’s a lot of votes for one day. Try again tomorrow.' }], status: 429 });
+    return c.redirect(`${COMMUNITY_PATH}/${t.q.publicId}/vote`, 303);
   });
 
   // ---- Following ----

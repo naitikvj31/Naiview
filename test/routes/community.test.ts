@@ -1,10 +1,10 @@
 /** The community: the hub, category questions, who may post there and under what name, reports, and what search engines see. */
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createEventBus } from '../../src/app';
+import { createEventBus, runHousekeeping } from '../../src/app';
 import { categories, listings } from '../../src/modules/catalog/tables';
-import { eraseCommunityAuthor, postsExport } from '../../src/modules/community';
-import { answers, questions } from '../../src/modules/community/tables';
+import { eraseCommunityAuthor, pollVotesExport, postsExport } from '../../src/modules/community';
+import { answers, pollVotes, questions } from '../../src/modules/community/tables';
 import { listingStats } from '../../src/modules/discovery/tables';
 import { users } from '../../src/modules/identity/tables';
 import { reviews } from '../../src/modules/reviews/tables';
@@ -300,6 +300,67 @@ describe('the hub once it has something to read', () => {
     expect(second).toMatchObject({ canonical: `${ORIGIN}/community/topics/helpdesk?page=2`, robots: 'index, follow' });
     // A filtered view points to the plain page.
     expect(metaOf(await text(visitor, '/community/topics/helpdesk?show=unanswered'))).toMatchObject({ canonical: `${ORIGIN}/community/topics/helpdesk`, robots: 'noindex, follow' });
+  });
+});
+
+describe('polls', () => {
+  const CHOICES = 'Saral Books\nHisaab Pro\nA notebook';
+  let poll: string;
+
+  it('takes 2 to 5 different choices with the usual text rules', async () => {
+    env.clock.advance(DAY);
+    const again = new Browser(env);
+    await again.signIn('kavya@chaiwala.example');
+    kavya = again;
+    const question = 'What do you bill with at the counter?';
+    for (const [choices, message] of [
+      ['Only one', 'Write 2 to 5 choices, one on each line.'],
+      ['1\n2\n3\n4\n5\n6', 'Write 2 to 5 choices, one on each line.'],
+      ['Same\nsame', 'Make each choice different.'],
+      ['Fine\nbuy at www.rival.com', 'Remove phone numbers, email addresses and links.'],
+    ] as const) {
+      const res = await kavya.post('/community/ask?category=accounting', { question, choices });
+      expect(res.status).toBe(422);
+      expect(await res.text()).toContain(message);
+    }
+    poll = (await kavya.post('/community/ask?category=accounting', { question, choices: CHOICES })).headers.get('location')!.split('/answer')[0]!;
+    expect((await kavya.get(`${base}/vote`)).status).toBe(404);
+  });
+
+  it('counts one vote a person, not from new accounts or businesses there, and shows counts from 5', async () => {
+    const fresh = await member('new@quiet.example', 'New Person');
+    const early = await fresh.post(`${poll}/vote`, { choice: '0' });
+    expect(early.status).toBe(403);
+    expect(await early.text()).toContain('You can vote once your account is 7 days old.');
+    const seller = await member('asha@saralbooks.example', 'Asha Verma');
+    await settled('asha@saralbooks.example');
+    expect((await seller.post(`${poll}/vote`, { choice: '0' })).status).toBe(403);
+    const shown = async () => text(visitor, (await visitor.get(poll)).headers.get('location')!);
+    for (let i = 0; i < 5; i++) {
+      const email = `voter${i}@quiet.example`;
+      const b = await member(email, 'Vote Person');
+      await settled(email);
+      if (i === 0) for (const choice of ['', '3', 'x']) expect((await b.post(`${poll}/vote`, { choice })).status).toBe(422);
+      expect((await b.post(`${poll}/vote`, { choice: i < 3 ? '0' : '1' })).status).toBe(303);
+      // A second try changes nothing.
+      expect((await b.post(`${poll}/vote`, { choice: '2' })).status).toBe(303);
+      expect(await text(b, `${poll}/vote`)).toContain(i < 3 ? 'You voted for “Saral Books”.' : 'You voted for “Hisaab Pro”.');
+      if (i === 3) expect(await shown()).toContain('Counts show from 5 votes.');
+    }
+    const html = await shown();
+    expect(html).toContain('5 votes in all');
+    expect(html).toContain('60%');
+    expect(html).toContain('40%');
+  });
+
+  it('puts votes in the download, and erases them with the account or the question', async () => {
+    const id = await idOf('voter0@quiet.example');
+    expect(await pollVotesExport(env.deps.db, id)).toEqual([expect.objectContaining({ votedFor: 'Saral Books' })]);
+    await env.deps.db.transaction((tx) => eraseCommunityAuthor(tx, id, true, env.deps.now()));
+    expect(await env.deps.db.select().from(pollVotes)).toHaveLength(4);
+    await env.deps.db.update(questions).set({ status: 'removed' }).where(eq(questions.publicId, poll.split('/').pop()!));
+    await runHousekeeping(env.deps);
+    expect(await env.deps.db.select().from(pollVotes)).toEqual([]);
   });
 });
 

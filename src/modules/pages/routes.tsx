@@ -230,6 +230,7 @@ export function pageRoutes() {
           <li>Earlier versions of your reviews: as long as the review, and erased with your account even if you keep the review up.</li>
           <li>Questions and answers: until a moderator removes them or you delete your account. If you keep your reviews up, your questions and answers stay too, under the name “Former member”. A removed post stays with our moderators until you delete your account.</li>
           <li>Questions and categories you follow: until you stop following, the question comes down, or you delete your account.</li>
+          <li>Your votes on community polls: until the question comes down or you delete your account. Readers see only totals, from 5 votes.</li>
           <li>A copy of your data you download: 7 days. If you can’t sign in and we email you a link: 2 days, or until you download it.</li>
           <li>Privacy requests you send us, and our answers: one year after we answer, or until you delete your account.</li>
           <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>

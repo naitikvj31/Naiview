@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const community = pgSchema('community');
 
@@ -32,6 +32,8 @@ export const questions = community.table(
     authorName: text('author_name').notNull(),
     body: text('body').notNull(),
     details: text('details').notNull().default(''),
+    /** A poll's choices, in order. They never change, so a vote always means what it said. Null: no poll. */
+    choices: text('choices').array(),
     status: text('status').notNull().default('live').$type<PostStatus>(),
     acceptedAnswerId: uuid('accepted_answer_id'),
     createdAt: ts('created_at').notNull(),
@@ -43,6 +45,7 @@ export const questions = community.table(
   (t) => [
     check('questions_status_ck', sql`${t.status} in ('live','removed')`),
     check('questions_about_ck', sql`(${t.listingId} is null) <> (${t.categoryId} is null) and (${t.needId} is null or ${t.categoryId} is not null)`),
+    check('questions_choices_ck', sql`${t.choices} is null or (${t.categoryId} is not null and cardinality(${t.choices}) between 2 and 5)`),
     check('questions_anonymous_ck', sql`not (${t.anonymous} and ${t.company} is not null)`),
     index('questions_category_idx').on(t.categoryId, t.createdAt),
     index('questions_live_idx').on(t.createdAt).where(sql`${t.status} = 'live'`),
@@ -129,3 +132,16 @@ export const followMail = community.table('follow_mail', {
   userId: uuid('user_id').primaryKey(),
   sentAt: ts('sent_at').notNull(),
 });
+
+/** One vote a person on a question's poll. It can't be changed, and goes with the question or the account. */
+export const pollVotes = community.table(
+  'poll_votes',
+  {
+    questionId: uuid('question_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    /** The choice's place in the question's list, from 0. */
+    choice: smallint('choice').notNull(),
+    createdAt: ts('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.questionId, t.userId] }), check('poll_votes_choice_ck', sql`${t.choice} between 0 and 4`), index('poll_votes_user_idx').on(t.userId)],
+);

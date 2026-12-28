@@ -1,10 +1,10 @@
 /** The community: the hub, a category's questions, one of them with its answers, and the signed-in forms. The public pages are cached, so they hold no forms. */
 import type { FieldError } from '../../platform/forms';
 import { formatDate, num, plural } from '../../platform/text';
-import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, SelectField, TextArea, TextField } from '../../views/ui';
+import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, RadioList, SelectField, TextArea, TextField } from '../../views/ui';
 import type { CategoryRow, NeedRow } from '../catalog';
 import { type About, answerLine, type TopicStanding } from './about';
-import { COMMUNITY_PATH, cut, QA, topicPath } from './domain';
+import { COMMUNITY_PATH, cut, QA, shownAs, topicPath } from './domain';
 import type { FollowLine } from './follow';
 import type { AnswerRow, QuestionRow } from './repo';
 import { MAX_PRODUCTS } from './tables';
@@ -102,6 +102,7 @@ export function HubPage(props: {
                     <Chip tone={x.answers ? 'ok' : 'neutral'}>{x.answers ? plural(x.answers, 'answer') : 'No answers yet'}</Chip>
                     <span class="small">
                       {x.about} · {askedBy(x.q)} · {formatDate(x.q.createdAt)}
+                      {x.q.choices ? ' · Poll' : ''}
                       {x.q.acceptedAnswerId ? ' · Has an accepted answer' : ''}
                     </span>
                   </li>
@@ -185,6 +186,33 @@ const linesOf = (a: AnswerRow, about: About, named: Named[], reviewed: Set<strin
   ...(a.anonymous ? [] : named.filter((p) => reviewed.has(`${a.authorId} ${p.id}`)).map((p) => `Reviewed ${p.name}`)),
 ];
 
+/** Votes for each choice; null while there are too few to show. */
+type Tally = { total: number; each: number[] } | null;
+
+function Poll(props: { q: QuestionRow; choices: string[]; tally: Tally }) {
+  const { tally } = props;
+  return (
+    <Card id="poll">
+      <h2 class="h2">Poll</h2>
+      <ul class="versions">
+        {props.choices.map((choice, i) => (
+          <li>
+            <span class="scam-body">{choice}</span>
+            {tally ? <span class="strong">{Math.round((tally.each[i]! / tally.total) * 100)}%</span> : null}
+            {tally ? <span class="small">{plural(tally.each[i]!, 'vote')}</span> : null}
+          </li>
+        ))}
+      </ul>
+      <p class="small">{tally ? `${plural(tally.total, 'vote')} in all. New ones can take 5 minutes to show.` : `Counts show from ${QA.votesShown} votes.`} A poll never changes a rating or a rank.</p>
+      <div>
+        <LinkButton href={`${base(props.q)}/vote`} rel="nofollow" kind="secondary">
+          Vote
+        </LinkButton>
+      </div>
+    </Card>
+  );
+}
+
 interface ThreadProps {
   about: About;
   category: CategoryRow;
@@ -195,6 +223,7 @@ interface ThreadProps {
   products: Named[];
   /** "author listing" pairs with a live review. */
   reviewed: Set<string>;
+  tally: Tally;
 }
 
 const base = (q: QuestionRow) => `${COMMUNITY_PATH}/${q.publicId}`;
@@ -207,6 +236,7 @@ export function TopicQuestionPage(props: ThreadProps) {
     <div class="wrap wrap-slim">
       {hubCrumbs(category, cut(q.body, 40))}
       <QuestionCard q={q} category={category} need={props.need} h1 report base={base(q)} />
+      {q.choices ? <Poll q={q} choices={q.choices} tally={props.tally} /> : null}
       <section class="stack" aria-labelledby="answers-h">
         <h2 class="h2" id="answers-h">
           {props.answers.length ? plural(props.answers.length, 'answer') : 'No answers yet'}
@@ -259,10 +289,7 @@ function ShownAs(props: { name: string; line: string | null; mayHide: boolean; h
   return (
     <>
       {props.mayHide ? <HideName checked={props.hidden} error={errFor(props.errors, 'anonymous')} /> : null}
-      <p class="small">
-        Shown under the name {props.name}
-        {props.line ? `, marked “${props.line}”` : ''}. No phone numbers, emails or links.
-      </p>
+      <p class="small">{shownAs(props.name, props.line)}</p>
     </>
   );
 }
@@ -407,9 +434,10 @@ export interface AskForm {
   question: string;
   details: string;
   need: string;
+  choices: string;
   anonymous: boolean;
 }
-export const NO_ASK: AskForm = { question: '', details: '', need: '', anonymous: false };
+export const NO_ASK: AskForm = { question: '', details: '', need: '', choices: '', anonymous: false };
 
 export function AskPage(props: { category: CategoryRow; needs: NeedRow[]; can: TopicStanding; mayHide: boolean; name: string; csrf: string; form: AskForm; errors: FieldError[] }) {
   const { category, can, errors, form } = props;
@@ -451,6 +479,16 @@ export function AskPage(props: { category: CategoryRow; needs: NeedRow[]; can: T
               value={form.details}
               hint="What you use now, your team size, or what you need it for."
               error={errFor(errors, 'details')}
+            />
+            <TextArea
+              id="choices"
+              label="Poll choices"
+              optional
+              rows={3}
+              maxlength={400}
+              value={form.choices}
+              hint={`To make it a poll too: ${QA.choicesMin} to ${QA.choicesMax} choices, one on each line. You can’t change them later.`}
+              error={errFor(errors, 'choices')}
             />
             {props.needs.length ? (
               <SelectField id="need" label="Is it about one of these needs?" optional placeholder="No, or not sure" options={props.needs.map((n): [string, string] => [n.slug, n.name])} value={form.need} error={errFor(errors, 'need')} />
@@ -537,6 +575,35 @@ export function FollowsPage(props: { items: FollowLine[]; csrf: string }) {
           </p>
         )}
       </Card>
+    </div>
+  );
+}
+
+export function VotePage(props: { category: CategoryRow; q: QuestionRow; choices: string[]; path: string; voted: number | null; why: string | null; csrf: string; errors: FieldError[] }) {
+  const { q, choices, voted } = props;
+  return (
+    <div class="wrap wrap-slim">
+      {hubCrumbs(props.category, 'Vote')}
+      <h1 class="h1 scam-body">{q.body}</h1>
+      <Card>
+        {voted !== null ? (
+          <p class="p" role="status">
+            You voted for “{choices[voted]}”.
+          </p>
+        ) : props.why ? (
+          <p class="p">{props.why}</p>
+        ) : (
+          <form method="post" action={`${base(q)}/vote`} class="stack" novalidate>
+            <CsrfField token={props.csrf} />
+            <ErrorSummary errors={props.errors} />
+            <RadioList id="choice" legend="Your vote" hint="One vote each, and it can’t be changed. Readers see only totals." options={choices.map((x, i): [string, string] => [String(i), x])} error={errFor(props.errors, 'choice')} />
+            <Button>Send vote</Button>
+          </form>
+        )}
+      </Card>
+      <p class="small">
+        <a href={props.path}>Back to the question page</a>
+      </p>
     </div>
   );
 }

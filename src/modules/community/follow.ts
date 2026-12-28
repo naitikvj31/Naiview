@@ -10,7 +10,7 @@ import { emailStopPath, recipientOf } from '../identity';
 import { questionPath } from './about';
 import { communityPath, topicPath } from './domain';
 import * as repo from './repo';
-import { type FollowKind, followMail, follows, questions } from './tables';
+import { type FollowKind, followMail, follows, pollVotes, questions } from './tables';
 
 export const FOLLOW = {
   /** Questions and categories one person can follow. */
@@ -156,11 +156,12 @@ export const followHandlers: Record<string, (deps: Deps, p: Record<string, unkno
   },
 };
 
-/** Hourly: follows of questions that are down or deleted, and the email dates of people who follow nothing now. */
+/** Hourly: follows of questions, and votes on polls, that are down or deleted, and the email dates of people who follow nothing now. */
 export async function sweepFollows(deps: Deps): Promise<{ follows: number }> {
   const { db } = deps;
   const live = db.select({ one: sql`1` }).from(questions).where(and(eq(questions.id, follows.targetId), eq(questions.status, 'live')));
   const gone = await db.delete(follows).where(and(eq(follows.kind, 'question'), notExists(live))).returning({ id: follows.targetId });
+  await db.delete(pollVotes).where(notExists(db.select({ one: sql`1` }).from(questions).where(and(eq(questions.id, pollVotes.questionId), eq(questions.status, 'live')))));
   // Kept a day past the last follow, so following again can't bring a second email the same day.
   await db.delete(followMail).where(and(lte(followMail.sentAt, new Date(deps.now().getTime() - DAY)), notExists(db.select({ one: sql`1` }).from(follows).where(eq(follows.userId, followMail.userId)))));
   return { follows: gone.length };

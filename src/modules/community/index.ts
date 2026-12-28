@@ -6,7 +6,7 @@ export { communityRoutes } from './routes';
 export { followsExport, forgetFollower, sendFollowed, sweepFollows } from './follow';
 export { answeredQuestions, anyAnswered, holdPostsOf, liveQuestionCount } from './repo';
 export {
-  eraseCommunityAuthor, keepPost, type NewPost, newPosts, type PostCase, postCase, postReportsExport, postsExport, removePost, reportedCount, type ReportedLine, reportedPosts,
+  eraseCommunityAuthor, keepPost, pollVotesExport, type NewPost, newPosts, type PostCase, postCase, postReportsExport, postsExport, removePost, reportedCount, type ReportedLine, reportedPosts,
 } from './service';
 export { COMMUNITY_PATH, communityPath, INDEX, isPostId, NO_REMOVE, postRef, QA, REMOVE_REASONS, REPORT_REASONS, type RemoveForm, topicPath } from './domain';
 export type { PostKind } from './tables';

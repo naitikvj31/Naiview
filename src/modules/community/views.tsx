@@ -5,7 +5,7 @@ import { formatDate, plural } from '../../platform/text';
 import { Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, Icon, LinkButton, RadioList, TextArea } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { answerLine } from './about';
-import { cut, QA, type QuestionForm, REPORT_REASONS } from './domain';
+import { cut, QA, type QuestionForm, REPORT_REASONS, shownAs } from './domain';
 import type { AnswerRow, QuestionLine, QuestionRow } from './repo';
 import type { PostKind } from './tables';
 
@@ -122,7 +122,7 @@ function AskBox(props: { listing: ListingRow; can: Standing; signIn: string; ema
           error={errFor(props.errors, 'details')}
         />
         {props.can.kind === 'member' && props.can.mayHide ? <HideName checked={props.form.anonymous} error={errFor(props.errors, 'anonymous')} /> : null}
-        <p class="small">Shown under the name {props.name}. No phone numbers, emails or links.</p>
+        <p class="small">{shownAs(props.name, null)}</p>
         <Button>Post question</Button>
       </form>
     </Card>
@@ -344,10 +344,7 @@ function AnswerBox(props: {
           error={errFor(props.errors, 'answer')}
         />
         {props.can.kind === 'member' && props.can.mayHide ? <HideName checked={props.anonymous} error={errFor(props.errors, 'anonymous')} /> : null}
-        <p class="small">
-          Shown under the name {props.name}
-          {line ? `, marked “${line}”` : ''}. No phone numbers, emails or links.
-        </p>
+        <p class="small">{shownAs(props.name, line)}</p>
         <Button>Post answer</Button>
       </form>
     </Card>

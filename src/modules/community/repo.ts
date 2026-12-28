@@ -2,7 +2,7 @@
 import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { publicListingIds, publicListingsIn } from '../catalog';
-import { answers, followMail, follows, type PostKind, postReports, questions } from './tables';
+import { answers, followMail, follows, pollVotes, type PostKind, postReports, questions } from './tables';
 
 export type QuestionRow = typeof questions.$inferSelect;
 export type AnswerRow = typeof answers.$inferSelect;
@@ -208,6 +208,15 @@ export async function questionsByIds(db: Db, ids: string[]): Promise<QuestionRow
 
 export async function answersByIds(db: Db, ids: string[]): Promise<AnswerRow[]> {
   return ids.length ? db.select().from(answers).where(inArray(answers.id, ids)) : [];
+}
+
+// ---- Polls ----
+
+export async function voteCounts(db: Db, questionId: string): Promise<{ choice: number; n: number }[]> {
+  return db.select({ choice: pollVotes.choice, n: count() }).from(pollVotes).where(eq(pollVotes.questionId, questionId)).groupBy(pollVotes.choice);
+}
+export async function voteOf(db: Db, questionId: string, userId: string): Promise<number | null> {
+  return (await db.select({ choice: pollVotes.choice }).from(pollVotes).where(and(eq(pollVotes.questionId, questionId), eq(pollVotes.userId, userId))))[0]?.choice ?? null;
 }
 
 // ---- Following ----

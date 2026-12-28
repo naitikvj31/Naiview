@@ -24,6 +24,7 @@ test('ask in a category, answer it naming a listed product, follow it, mark the 
   const question = `Which billing app works offline for shop ${tag}?`;
   await page.locator('#f-question').fill(question);
   await page.locator('#f-details').fill('Our line drops twice a day.');
+  await page.locator('#f-choices').fill('Saral Books\nA notebook');
   await page.getByRole('button', { name: 'Post question' }).click();
   await expect(page.getByRole('status')).toHaveText('Your question is up. We’ll email you when someone answers.');
   await checkPage(page);
@@ -32,6 +33,10 @@ test('ask in a category, answer it naming a listed product, follow it, mark the 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(question);
   await checkPage(page);
   const path = new URL(page.url()).pathname;
+  await expect(page.getByText('Counts show from 5 votes.')).toBeVisible();
+  await page.getByRole('link', { name: 'Vote', exact: true }).click();
+  await expect(page.getByText('You can vote once your account is 7 days old.')).toBeVisible();
+  await checkPage(page);
 
   // The hub shows it to anyone.
   const other = await browser.newContext();

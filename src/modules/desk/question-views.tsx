@@ -153,6 +153,12 @@ export function QuestionCasePage(props: { found: PostCase; writer: PersonView | 
                 <dt>Written by</dt>
                 <dd>{post.anonymous ? `${writer?.name ?? 'A deleted account'}. Readers see “${post.authorName}”.` : post.authorName}</dd>
               </div>
+              {found.question.choices ? (
+                <div>
+                  <dt>Poll choices</dt>
+                  <dd class="pre">{found.question.choices.join('\n')}</dd>
+                </div>
+              ) : null}
               {found.names.length ? (
                 <div>
                   <dt>Products named</dt>

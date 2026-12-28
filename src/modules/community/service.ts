@@ -11,9 +11,9 @@ import { allCategories, type CategoryRow, type ListingRow, listingsByIds } from 
 import { emailStopPath, recipientOf } from '../identity';
 import { liveReviewersOf } from '../reviews';
 import { type About, aboutOf, answerLine } from './about';
-import { checkAnswer, checkQuestion, checkRemove, checkReport, dailyLimit, isCopy, isNewAccount, postRef, QA, type QuestionForm, type RemoveForm, removeReasonLabel, removeReasonText, REMOVE_REASONS, REPORT_REASONS } from './domain';
+import { checkAnswer, checkQuestion, checkRemove, checkReport, checkChoices, dailyLimit, isCopy, isNewAccount, postRef, QA, type QuestionForm, type RemoveForm, removeReasonLabel, removeReasonText, REMOVE_REASONS, REPORT_REASONS } from './domain';
 import * as repo from './repo';
-import { answers, type PostKind, postReports, questions, type ReportReason } from './tables';
+import { answers, type PostKind, pollVotes, postReports, questions, type ReportReason } from './tables';
 
 const DAY = 86_400_000;
 const dayBefore = (now: Date) => new Date(now.getTime() - DAY);
@@ -61,14 +61,16 @@ async function mayPost(tx: Db, kind: PostKind, by: Writer, body: string, now: Da
 
 export async function ask(
   deps: Deps,
-  a: { about: { listing: ListingRow } | { category: CategoryRow; needId: string | null }; by: Writer; form: QuestionForm },
+  a: { about: { listing: ListingRow } | { category: CategoryRow; needId: string | null }; by: Writer; form: QuestionForm; choices?: string },
 ): Promise<AskResult> {
   const now = deps.now();
   const checked = checkQuestion(a.form);
   if (!checked.ok) return { kind: 'invalid', errors: checked.errors };
+  const choices = checkChoices(a.choices ?? '');
+  if (!choices.ok) return { kind: 'invalid', errors: choices.errors };
   const by = signed(a.by, null, now);
   if (!by) return { kind: 'invalid', errors: [HIDE_REFUSED] };
-  const about = 'listing' in a.about ? { listingId: a.about.listing.id } : { categoryId: a.about.category.id, needId: a.about.needId };
+  const about = 'listing' in a.about ? { listingId: a.about.listing.id } : { categoryId: a.about.category.id, needId: a.about.needId, choices: choices.value };
   const row = { id: uuidv7(now.getTime()), publicId: randomId(8), ...about, ...by, body: checked.value.body, details: checked.value.details, createdAt: now };
   return deps.db.transaction(async (tx): Promise<AskResult> => {
     await repo.holdWriter(tx, a.by.id);
@@ -108,6 +110,28 @@ export async function answer(deps: Deps, a: { question: repo.QuestionRow; by: Wr
     await changed(tx, [a.question.id], now);
     return { kind: 'ok', publicId: row.publicId };
   });
+}
+
+/** One vote a person, for good. The route has checked that they may: not a new account, and no product in the category. */
+export async function vote(deps: Deps, q: repo.QuestionRow, userId: string, choice: number): Promise<'ok' | 'already' | 'closed' | 'too_many'> {
+  const now = deps.now();
+  if (!(await hitLimit(deps.db, `poll-vote:${userId}`, QA.votesPerDay, 86_400, now)).ok) return 'too_many';
+  return deps.db.transaction(async (tx) => {
+    const held = await repo.holdQuestion(tx, q.id);
+    if (held?.status !== 'live' || !held.choices?.[choice]) return 'closed';
+    const added = await tx.insert(pollVotes).values({ questionId: q.id, userId, choice, createdAt: now }).onConflictDoNothing().returning({ choice: pollVotes.choice });
+    if (!added.length) return 'already';
+    // Which choice stays out of the log: it is kept for good, and a vote goes with the account.
+    await audit(tx, { actorId: userId, actorKind: 'user', action: 'community.voted', target: `question:${q.id}` }, now);
+    return 'ok';
+  });
+}
+
+/** The person's poll votes, for the data download. */
+export async function pollVotesExport(db: Db, userId: string) {
+  const mine = await db.select().from(pollVotes).where(eq(pollVotes.userId, userId)).orderBy(pollVotes.createdAt);
+  const qById = new Map((await repo.questionsByIds(db, mine.map((v) => v.questionId))).map((q) => [q.id, q]));
+  return mine.map((v) => ({ question: qById.get(v.questionId)?.body ?? null, votedFor: qById.get(v.questionId)?.choices?.[v.choice] ?? null, when: iso(v.createdAt) }));
 }
 
 /** The asker marks the answer that helped. Moving the mark is allowed; C27 goes only the first time an answer gets it. */
@@ -416,7 +440,7 @@ export async function postsExport(db: Db, userId: string) {
   const removed = (p: { status: string; removedAt: Date | null; removedReason: string | null; removedNote: string | null }) =>
     p.status === 'removed' ? { when: iso(p.removedAt), why: REMOVED_WHY.get(p.removedReason as never) ?? p.removedReason, ourNote: p.removedNote } : null;
   return {
-    questions: asked.map((q) => ({ id: postRef('question', q.publicId), about: subject(q) ?? null, nameShown: q.authorName, companyShown: q.company, withoutMyName: q.anonymous, question: q.body, details: q.details, asked: iso(q.createdAt), removed: removed(q) })),
+    questions: asked.map((q) => ({ id: postRef('question', q.publicId), about: subject(q) ?? null, nameShown: q.authorName, companyShown: q.company, withoutMyName: q.anonymous, question: q.body, details: q.details, pollChoices: q.choices, asked: iso(q.createdAt), removed: removed(q) })),
     answers: wrote.map((a) => ({
       id: postRef('answer', a.publicId),
       about: subject(qById.get(a.questionId)!) ?? null,
@@ -451,6 +475,7 @@ async function dropQuestions(tx: Db, ids: string[]): Promise<void> {
   const theirs = (await tx.select({ id: answers.id }).from(answers).where(inArray(answers.questionId, ids))).map((a) => a.id);
   await tx.delete(postReports).where(inArray(postReports.postId, [...ids, ...theirs]));
   await tx.delete(answers).where(inArray(answers.questionId, ids));
+  await tx.delete(pollVotes).where(inArray(pollVotes.questionId, ids));
   await tx.delete(questions).where(inArray(questions.id, ids));
 }
 
@@ -479,6 +504,7 @@ export async function eraseCommunityAuthor(tx: Db, userId: string, keepLive: boo
   if (keepQ.length) await tx.update(questions).set({ authorName: FORMER_MEMBER }).where(inArray(questions.id, keepQ));
   if (keepA.length) await tx.update(answers).set({ authorName: FORMER_MEMBER }).where(inArray(answers.id, keepA));
   await dropQuestions(tx, dropQ);
+  await tx.delete(pollVotes).where(eq(pollVotes.userId, userId));
   await dropAnswers(tx, dropA);
   if (keepQ.length || keepA.length || dropQ.length || dropA.length) {
     await changed(tx, [...new Set([...asked.map((q) => q.id), ...wrote.map((a) => a.questionId)])], now);

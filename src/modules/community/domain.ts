@@ -21,6 +21,12 @@ export const QA = {
   newAnswersPerDay: 5,
   /** The same words again within this many days are a copy. */
   copyDays: 30,
+  choicesMin: 2,
+  choicesMax: 5,
+  choiceChars: 60,
+  votesPerDay: 20,
+  /** Under this many votes a poll shows no counts: they could tell who voted for what. */
+  votesShown: 5,
 } as const;
 
 const DAY = 86_400_000;
@@ -69,6 +75,30 @@ export function checkQuestion(f: QuestionForm): Checked<{ body: string; details:
   ].filter((e): e is FieldError => e !== null);
   return errors.length ? { ok: false, errors } : { ok: true, value: { body, details } };
 }
+
+/** One choice a line. Empty means no poll. */
+export function checkChoices(typed: string): Checked<string[] | null> {
+  const lines = tidyText(typed).split('\n').map((x) => x.trim()).filter(Boolean);
+  if (!lines.length) return { ok: true, value: null };
+  const no = (message: string): Checked<string[] | null> => ({ ok: false, errors: [{ field: 'choices', message }] });
+  if (lines.length < QA.choicesMin || lines.length > QA.choicesMax) return no(`Write ${QA.choicesMin} to ${QA.choicesMax} choices, one on each line.`);
+  if (new Set(lines.map((x) => x.toLowerCase())).size < lines.length) return no('Make each choice different.');
+  for (const line of lines) {
+    const e = textRule('choices', line, 1, QA.choiceChars, '', 'Questions');
+    if (e) return { ok: false, errors: [e] };
+  }
+  return { ok: true, value: lines };
+}
+
+/** Votes for each choice, or null while there are too few to show. */
+export function tallyVotes(choices: number, counts: { choice: number; n: number }[]): { total: number; each: number[] } | null {
+  const each = Array.from({ length: choices }, (_, i) => counts.find((c) => c.choice === i)?.n ?? 0);
+  const total = each.reduce((a, b) => a + b, 0);
+  return total >= QA.votesShown ? { total, each } : null;
+}
+
+/** The note under a form: a name may end in its own full stop. */
+export const shownAs = (name: string, line: string | null): string => `Shown under the name ${line ? `${name}, marked “${line}”` : name.replace(/\.$/, '')}. No phone numbers, emails or links.`;
 
 export function checkAnswer(answer: string): Checked<string> {
   const body = tidyText(answer);
