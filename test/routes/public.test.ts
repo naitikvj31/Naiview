@@ -337,6 +337,14 @@ describe('/go/ links (section 84)', () => {
     expect((await b.get('/go/lnk_MEGHD1')).status).toBe(503);
     expect((await b.get('/go/lnk_TAARA1')).status).toBe(410);
   });
+  it('offers no Visit website button for a paused link, which would only say the site isn’t answering', async () => {
+    for (const path of ['/products/meghdoot-crm/reviews', '/categories/crm', '/compare/meghdoot-crm-vs-patang-crm']) {
+      const { body } = await html(path);
+      expect(body, path).not.toContain('/go/lnk_MEGHD1');
+      expect(body, path).not.toContain('/go/lnk_TAARA1');
+    }
+    expect((await html('/categories/crm')).body).toContain('/go/lnk_PATNG1?from=category');
+  });
   it('never follows an address typed into the link', async () => {
     expect((await b.get('/go?url=https://evil.example')).status).toBe(400);
     expect((await b.get('/go/https:%2F%2Fevil.example')).status).toBe(404);
