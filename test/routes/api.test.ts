@@ -11,6 +11,7 @@ import { runHousekeeping } from '../../src/app';
 import { ENDPOINTS, type Endpoint, problemsOf } from '../../src/modules/api/contract';
 import { API, IDEMPOTENCY_KEY, PROBLEMS } from '../../src/modules/api/domain';
 import { apiKeysExport } from '../../src/modules/api/keys';
+import { apiRoutes } from '../../src/modules/api/routes';
 import { openApi } from '../../src/modules/api/openapi';
 import { apiKeys, apiRequests, SCOPES } from '../../src/modules/api/tables';
 import { asked } from '../../src/modules/automations/tables';
@@ -351,7 +352,7 @@ describe('listings and reviews', () => {
     await db().update(reviews).set({ withheldIn: 'IN' }).where(eq(reviews.id, r!.id));
     const path = `/v1/reviews/${r!.publicId}`;
     expect((await good('get_review', path)).review.hidden_in).toBe('IN');
-    await refused('not_found', path, undefined, { headers: { 'cf-ipcountry': 'IN' } });
+    await refused('not_found', path, undefined, { headers: { 'x-test-country': 'IN' } });
     await db().update(reviews).set({ withheldIn: null }).where(eq(reviews.id, r!.id));
   });
 });
@@ -605,12 +606,19 @@ describe('what ends a key', () => {
     await works();
   });
 
-  it('the last owner’s account being locked, banned or deleted stops it at once', async () => {
-    for (const state of ['suspended', 'banned', 'erased'] as const) {
+  it('the last owner’s account being locked, banned or erased stops it at once', async () => {
+    for (const state of ['suspended', 'banned'] as const) {
       await db().update(users).set({ state }).where(eq(users.id, ownerId));
       await refused('invalid_key', path());
     }
     await db().update(users).set({ state: 'active' }).where(eq(users.id, ownerId));
+    await works();
+    // Erasing an account takes it off every team before the account goes.
+    const mine = and(eq(vendorMembers.vendorId, own.vendorId!), eq(vendorMembers.userId, ownerId));
+    const [member] = await db().select().from(vendorMembers).where(mine);
+    await db().delete(vendorMembers).where(mine);
+    await refused('invalid_key', path());
+    await db().insert(vendorMembers).values(member!);
     await works();
   });
 
@@ -676,7 +684,7 @@ describe('the OpenAPI file', () => {
   it('lists the addresses that answer, with every error each can give', async () => {
     const doc = JSON.parse(readFileSync('docs/openapi.json', 'utf8')) as { openapi: string; paths: Record<string, Record<string, { operationId: string; responses: Record<string, unknown> }>> };
     expect(doc.openapi).toBe('3.1.0');
-    const routed = env.app.routes.filter((r) => r.path.startsWith('/v1/') && r.method !== 'ALL').map((r) => `${r.method} ${r.path.replace(/:(\w+)/g, '{$1}')}`);
+    const routed = apiRoutes({ failed: async () => {} }).routes.filter((r) => r.path.startsWith('/v1/') && r.method !== 'ALL').map((r) => `${r.method} ${r.path.replace(/:(\w+)/g, '{$1}')}`);
     const written = Object.entries(doc.paths).flatMap(([p, ops]) => Object.keys(ops).map((m) => `${m.toUpperCase()} ${p}`));
     expect(new Set(routed)).toEqual(new Set(written));
     for (const [name, e] of Object.entries(ENDPOINTS) as [string, Endpoint][]) {
