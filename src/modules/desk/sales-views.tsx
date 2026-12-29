@@ -6,7 +6,7 @@ import { inZone } from '../../platform/zone';
 import { Alert, Bar, Button, Card, Chip, CsrfField, ErrorSummary, errFor, Icon, KeyValue, LinkButton, RatingLine, SelectField, Stat, TextArea, TextField, type Tone } from '../../views/ui';
 import {
   approversFor, CONSENTS, type ContactForm, type ContactView, CYCLES, type DealNote, DECLINE_REASONS, type DeskProposal, HOLD_REASONS, type ImportForm, type ImportSkip, KEEP, labelIn, LOST_REASONS, type LeadRow, lostLabel, type MonthPulse,
-  NEVER_BUYS, type NoteView, type OfferForm, type PipelineFilter, type PlanForm, planLine, type PublicFacts, SALES, SALES_PLANS, SOURCES, STAGE_NAME, STAGES, type Stage,
+  NEVER_BUYS, type NoteView, SAME_FOR_ALL, type OfferForm, type PipelineFilter, type PlanForm, planLine, type PublicFacts, SALES, SALES_PLANS, SOURCES, STAGE_NAME, STAGES, type Stage,
 } from '../sales';
 
 type Person = { id: string; name: string };
@@ -65,7 +65,23 @@ function filterLink(f: PipelineFilter, change: Partial<PipelineFilter>): string 
   return q.size ? `/sales?${q}` : '/sales';
 }
 
-function Target(props: { pulse: MonthPulse; manager: boolean; value?: string; errors: FieldError[]; csrf: string }) {
+/** The board's four numbers (N01): this month against its target, demos booked, and the last 90 days. */
+function Pulse(props: { pulse: MonthPulse }) {
+  const p = props.pulse;
+  const left = `${plural(p.daysLeft, 'day')} left`;
+  const closed = p.won90 + p.lost90;
+  return (
+    <div class="desk-stats">
+      <Stat label="New MRR this month" value={formatUsd(p.wonCents)} note={p.targetCents ? `Target ${formatUsd(p.targetCents)} · ${left}` : `No target yet · ${left}`} />
+      <Stat label="Demos booked" value={p.demos} note="Leads at that stage now" />
+      <Stat label="Win rate, 90 days" value={closed ? `${Math.round((p.won90 / closed) * 100)}%` : 'None closed'} note={`${num(p.won90)} won, ${num(p.lost90)} lost`} />
+      <Stat label="Average deal" value={p.won90 ? formatUsd(Math.round(p.won90Cents / p.won90)) : 'None won'} note="A month, won in 90 days" />
+    </div>
+  );
+}
+
+/** Only managers set the target, so only they get the form and the bar. */
+function Target(props: { pulse: MonthPulse; value?: string; errors: FieldError[]; csrf: string }) {
   const p = props.pulse;
   const pct = p.targetCents ? Math.round((p.wonCents / p.targetCents) * 100) : 0;
   const month = inZone('UTC', () => formatMonth(new Date(`${p.month}-01T00:00:00Z`)));
@@ -82,13 +98,11 @@ function Target(props: { pulse: MonthPulse; manager: boolean; value?: string; er
       ) : (
         <p class="p">No target set yet. {formatUsd(p.wonCents)} a month won so far.</p>
       )}
-      {props.manager ? (
-        <form method="post" action="/sales/target" class="filterbar" novalidate>
-          <CsrfField token={props.csrf} />
-          <TextField id="target" label="New revenue a month, in US dollars" value={props.value ?? (p.targetCents ? String(p.targetCents / 100) : '')} inputmode="numeric" maxlength={12} error={errFor(props.errors, 'target')} />
-          <Button kind="secondary">Save target</Button>
-        </form>
-      ) : null}
+      <form method="post" action="/sales/target" class="filterbar" novalidate>
+        <CsrfField token={props.csrf} />
+        <TextField id="target" label="New revenue a month, in US dollars" value={props.value ?? (p.targetCents ? String(p.targetCents / 100) : '')} inputmode="numeric" maxlength={12} error={errFor(props.errors, 'target')} />
+        <Button kind="secondary">Save target</Button>
+      </form>
     </Card>
   );
 }
@@ -109,7 +123,7 @@ export function PipelinePage(props: {
       <div class="desk-head">
         <div>
           <h1 class="h1">Pipeline</h1>
-          <p class="sub">Businesses we may sell a plan to. A plan never changes a rating, a rank or a review.</p>
+          <p class="sub">NaiView’s own sales team. Businesses buying NaiView plans.</p>
         </div>
         <LinkButton href="/sales/new" icon="plus">
           New lead
@@ -117,12 +131,8 @@ export function PipelinePage(props: {
       </div>
       <Done text={props.done} />
       <ErrorSummary errors={props.errors} />
-      <div class="desk-stats">
-        <Stat label="Open leads" value={pulse.open} note={`${formatUsd(pulse.openCents)} a month`} />
-        <Stat label="Won this month" value={pulse.won} note={`${formatUsd(pulse.wonCents)} a month`} />
-        <Stat label="Next steps late" value={pulse.late} note={pulse.late ? 'Do these first' : 'None late'} />
-      </div>
-      <Target pulse={pulse} manager={props.manager} value={props.target} errors={props.errors} csrf={props.csrf} />
+      <Pulse pulse={pulse} />
+      {props.manager ? <Target pulse={pulse} value={props.target} errors={props.errors} csrf={props.csrf} /> : null}
       <nav aria-label="Stage" class="desk-filters">
         {tabs.map(([k, l, n]) => (
           <a href={filterLink(f, { stage: k })} class="desk-filter" aria-current={k === f.stage ? 'true' : undefined}>
@@ -166,7 +176,10 @@ export function PipelinePage(props: {
                     </span>
                   </td>
                   <td data-label="Stage">
-                    <Chip tone={STAGE_TONE[l.stage]}>{STAGE_NAME[l.stage]}</Chip>
+                    <span>
+                      <Chip tone={STAGE_TONE[l.stage]}>{STAGE_NAME[l.stage]}</Chip>
+                      {l.stage === 'lost' ? <span class="small"> {lostLabel(l.lostReason)}</span> : null}
+                    </span>
                   </td>
                   <td data-label="Value a month">{l.valueCents ? formatUsd(l.valueCents) : 'Not set'}</td>
                   <td data-label="Next step">
@@ -194,9 +207,12 @@ export function PipelinePage(props: {
           ) : null}
         </nav>
       ) : null}
+      <p class="small">{NEVER_SELLS}</p>
     </>
   );
 }
+
+const NEVER_SELLS = 'Sales never sells ratings, review removals, badges or faster moderation. Every proposal says so, and the trust lead can read every sales note.';
 
 const Back = (props: { here: string }) => (
   <p class="small">
@@ -441,11 +457,40 @@ function Contacts(props: { contacts: ContactView[]; path: string; forms: LeadFor
         </form>
       </details>
       <p class="small">
-        Stored encrypted. Deleted after {KEEP.noConsentDays} days if they haven’t agreed to hear from us, {KEEP.quietDays} days with nothing new on the lead, or {KEEP.closedDays} days after it’s won or lost.
+        We email only people who agreed. Stored encrypted. Deleted after {KEEP.noConsentDays} days if they haven’t agreed to hear from us, {KEEP.quietDays} days with nothing new on the lead, or {KEEP.closedDays} days after it’s won or lost.
       </p>
     </Card>
   );
 }
+
+/** Who approves a discount (N03). The service and the database hold the same rule. */
+const Approvers = () => (
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption class="small">Discount approvals</caption>
+      <thead>
+        <tr>
+          <th scope="col">Discount</th>
+          <th scope="col">Who approves</th>
+        </tr>
+      </thead>
+      <tbody>
+        {APPROVERS.map(([d, w]) => (
+          <tr>
+            <td>{d}</td>
+            <td>{w}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+const APPROVERS: [string, string][] = [
+  ['0–10%', 'You'],
+  ['11–20%', 'A sales manager'],
+  ['21–30%', 'A sales manager and an admin'],
+  ['Over 30%', 'Not allowed'],
+];
 
 function OfferCard(props: { offers: DeskProposal[]; contacts: ContactView[]; mine: boolean; closed: boolean; path: string; forms: LeadForms; errors: FieldError[]; csrf: string }) {
   const { errors: e } = props;
@@ -488,8 +533,9 @@ function OfferCard(props: { offers: DeskProposal[]; contacts: ContactView[]; min
           <TextField id="products" label="Products covered" value={f.products} inputmode="numeric" maxlength={4} error={errFor(e, 'products')} />
           <TextField
             id="discount" label="Discount, %" optional value={f.discount} inputmode="numeric" maxlength={3} error={errFor(e, 'discount')}
-            hint="Up to 10% is yours to give. To 20% needs a sales manager. To 30% needs a sales manager and an admin."
+            hint="Up to 10% on your own; more needs approval."
           />
+          <Approvers />
           <div>
             <Button>Make the proposal</Button>
           </div>
@@ -611,6 +657,9 @@ export function LeadPage(props: {
             </Card>
           ) : null}
           <OfferCard offers={props.offers} contacts={props.contacts} mine={props.mine} closed={closed} path={path} forms={forms} errors={e} csrf={props.csrf} />
+          <Alert tone="warn">
+            Don’t discuss any review’s content, approval or removal. Send those questions to <a href={`${props.site}/support/new`}>NaiView support</a>, under Reviews and replies. The trust lead reads every sales note.
+          </Alert>
           {props.manager ? (
             <Card class="stack" label="Owner">
               <h2 class="h2">Owner</h2>
@@ -720,18 +769,21 @@ export function ProposalDeskPage(props: {
         <h2 class="h2">The offer</h2>
         <KeyValue
           rows={[
-            ['Plan', planLine(p)],
+            ['Plan', SALES_PLANS[p.plan].name],
+            ['Billing', labelIn(CYCLES, p.cycle)],
             ['Covers', plural(p.products, 'product')],
-            ['Usual price', `${formatUsd(p.listCents)} ${per}`],
+            ['List price', `${formatUsd(p.listCents)} ${per}`],
             ['Discount', p.discount ? `${p.discount}%` : 'None'],
-            ['Price', <strong>{`${formatUsd(p.priceCents)} ${per}`}</strong>],
+            ['You pay', <strong>{`${formatUsd(p.priceCents)} ${per}`}</strong>],
             ...(props.to ? ([['Goes to', `${props.to.name}, ${props.to.email ?? 'no email'}`]] as [string, string][]) : []),
             ...(p.sentAt && p.expiresAt ? ([['Sent', formatMoment(p.sentAt)], ['Valid until', formatMoment(p.expiresAt)]] as [string, string][]) : []),
             ...(p.answeredAt ? ([['Answered', formatMoment(p.answeredAt)]] as [string, string][]) : []),
             ...(p.declineReason ? ([['Why they declined', labelIn(DECLINE_REASONS, p.declineReason)]] as [string, string][]) : []),
           ]}
         />
-        <p class="small">{NEVER_BUYS}</p>
+        <p class="small">
+          {NEVER_BUYS} {SAME_FOR_ALL}
+        </p>
         {props.selling ? (
           <p class="small">
             <a href={`/sales/leads/${lead.ref}`}>Open the lead</a>

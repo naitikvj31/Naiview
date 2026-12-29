@@ -3,7 +3,7 @@ import type { FieldError } from '../../platform/forms';
 import { formatDate, formatUsd, num, plural } from '../../platform/text';
 import { StatusPage } from '../../views/errors';
 import { Alert, Button, Card, Checkbox, CsrfField, ErrorSummary, errFor, KeyValue, RadioList } from '../../views/ui';
-import { DECLINE_REASONS, NEVER_BUYS, planLine } from './domain';
+import { CYCLES, DECLINE_REASONS, labelIn, NEVER_BUYS, SALES_PLANS, SAME_FOR_ALL } from './domain';
 import type { PublicProposal } from './proposals';
 
 export function ProposalPage(props: { v: PublicProposal; token: string; errors: FieldError[]; reason: string; csrf: string }) {
@@ -13,7 +13,9 @@ export function ProposalPage(props: { v: PublicProposal; token: string; errors: 
   return (
     <div class="wrap wrap-narrow stack stack-lg">
       <div class="stack stack-sm">
-        <h1 class="h1">A NaiView plan for {company}</h1>
+        <h1 class="h1">
+          {SALES_PLANS[p.plan].name} plan for {company}
+        </h1>
         <p class="sub">
           From {seller}, NaiView sales. Proposal {p.ref}, valid until {formatDate(p.expiresAt!)}.
         </p>
@@ -23,14 +25,17 @@ export function ProposalPage(props: { v: PublicProposal; token: string; errors: 
         <h2 class="h2">The plan</h2>
         <KeyValue
           rows={[
-            ['Plan', planLine(p)],
+            ['Plan', SALES_PLANS[p.plan].name],
+            ['Billing', labelIn(CYCLES, p.cycle)],
             ['Covers', plural(p.products, 'product')],
-            ...(p.discount ? ([['Usual price', `${formatUsd(p.listCents)} ${per}`], ['Discount', `${num(p.discount)}%`]] as [string, string][]) : []),
-            ['Price', <strong>{`${formatUsd(p.priceCents)} ${per}`}</strong>],
+            ...(p.discount ? ([['List price', `${formatUsd(p.listCents)} ${per}`], ['Discount', `${num(p.discount)}%`]] as [string, string][]) : []),
+            ['You pay', <strong>{`${formatUsd(p.priceCents)} ${per}`}</strong>],
           ]}
         />
         <p class="small">In US dollars, before tax. {p.cycle === 'yearly' ? 'A year costs the price of 10 months. ' : ''}With an Indian GSTIN, 18% GST is added.</p>
-        <Alert tone="teal">{NEVER_BUYS}</Alert>
+        <Alert tone="teal">
+          {NEVER_BUYS} {SAME_FOR_ALL}
+        </Alert>
       </Card>
       <Card class="stack" label="Accept">
         <h2 class="h2">Accept it</h2>

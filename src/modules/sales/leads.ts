@@ -199,24 +199,45 @@ function salesMonth(now: Date): { id: string; from: Date } {
 
 export interface MonthPulse {
   month: string;
+  /** Today included. */
+  daysLeft: number;
   targetCents: number | null;
+  /** New revenue a month from leads won this month. */
   wonCents: number;
-  won: number;
-  open: number;
-  openCents: number;
-  late: number;
+  demos: number;
+  /** Leads closed in the last 90 days, for the win rate and the average deal. */
+  won90: number;
+  lost90: number;
+  won90Cents: number;
 }
+
+const RATE_DAYS = 90;
 
 export async function monthPulse(db: Db, now: Date): Promise<MonthPulse> {
   const { id, from } = salesMonth(now);
   const today = localDay(now, TEAM_ZONE);
-  const [[target], [won], [open], [late]] = await Promise.all([
+  const [y, m, d] = today.split('-').map(Number) as [number, number, number];
+  const [[target], [won], [demos], closed] = await Promise.all([
     db.select().from(targets).where(eq(targets.month, id)).limit(1),
-    db.select({ n: count(), cents: sum(leads.valueCents) }).from(leads).where(and(eq(leads.stage, 'won'), gte(leads.closedAt, from))),
-    db.select({ n: count(), cents: sum(leads.valueCents) }).from(leads).where(notInArray(leads.stage, CLOSED)),
-    db.select({ n: count() }).from(leads).where(and(notInArray(leads.stage, CLOSED), lt(leads.nextOn, today))),
+    db.select({ cents: sum(leads.valueCents) }).from(leads).where(and(eq(leads.stage, 'won'), gte(leads.closedAt, from))),
+    db.select({ n: count() }).from(leads).where(eq(leads.stage, 'demo_booked')),
+    db
+      .select({ stage: leads.stage, n: count(), cents: sum(leads.valueCents) })
+      .from(leads)
+      .where(gte(leads.closedAt, new Date(now.getTime() - RATE_DAYS * DAY_MS)))
+      .groupBy(leads.stage),
   ]);
-  return { month: id, targetCents: target?.cents ?? null, wonCents: Number(won?.cents ?? 0), won: Number(won?.n ?? 0), open: Number(open?.n ?? 0), openCents: Number(open?.cents ?? 0), late: Number(late?.n ?? 0) };
+  const of = (s: Stage) => closed.find((r) => r.stage === s);
+  return {
+    month: id,
+    daysLeft: new Date(Date.UTC(y, m, 0)).getUTCDate() - d + 1,
+    targetCents: target?.cents ?? null,
+    wonCents: Number(won?.cents ?? 0),
+    demos: Number(demos?.n ?? 0),
+    won90: Number(of('won')?.n ?? 0),
+    lost90: Number(of('lost')?.n ?? 0),
+    won90Cents: Number(of('won')?.cents ?? 0),
+  };
 }
 
 /** A manager sets this month's target. */

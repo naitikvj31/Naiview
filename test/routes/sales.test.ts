@@ -125,9 +125,12 @@ describe('the pipeline', () => {
     const ref = await newLead(seller);
     await seller.post(`/sales/leads/${ref}/stage`, { stage: 'won' });
     const text = await page(seller, '/sales');
-    expect(text).toContain('Target for Dec 2026');
-    expect(text).toMatch(/<strong>\$600<\/strong> a month won of \$6,000, 10%/);
+    expect(text).toContain('New MRR this month</span><span class="n">$600</span><span class="l">Target $6,000 · 11 days left');
     expect(text).not.toContain('Save target');
+    const theirs = await page(manager, '/sales');
+    expect(theirs).toContain('Target for Dec 2026');
+    expect(theirs).toMatch(/<strong>\$600<\/strong> a month won of \$6,000, 10%/);
+    expect(theirs).toMatch(/Win rate, 90 days<\/span><span class="n">\d+%/);
   });
 
   it('lets only the owner and managers change a lead or read its people and notes', async () => {

@@ -19,6 +19,7 @@ export const CYCLES = [['monthly', 'Monthly'], ['yearly', `Yearly, the price of 
 export type Cycle = (typeof CYCLES)[number][0];
 
 export const NEVER_BUYS = 'What this plan never buys: ratings, review removals, badges or faster moderation.';
+export const SAME_FOR_ALL = 'These are the same for every business, paying or not.';
 
 /**
  * Deletion rules. Buying software for a business can take half a year, so a contact stays 180 days after the lead last
