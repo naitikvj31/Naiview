@@ -1,7 +1,8 @@
 /**
  * Requests to a business (B04): a signed-in buyer asks for a demo or a pricing call, and the business's owners and
  * admins get it. The buyer's details are encrypted, go to nobody else, and are wiped when the buyer withdraws, deletes
- * the account, or a year passes. Requests are free for now; they never touch ratings or rank.
+ * the account, or a year passes. Requests are free for now; they never touch ratings or rank. A booked demo is a request
+ * with a time (demos.ts).
  */
 import { and, desc, eq, gte, isNotNull, lt, ne } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
@@ -11,13 +12,15 @@ import type { FieldError } from '../../platform/forms';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { tidyText } from '../../platform/text';
-import { sendEmail } from '../../views/email/send';
+import { emailMoment, sendEmail } from '../../views/email/send';
 import { type ListingRow, listingById, listingsByIds } from '../catalog';
 import { recipientOf } from '../identity';
 import { canEditListing, leadHandlers, roleFor } from '../vendors';
 import { checkLead, LEAD, LEAD_KIND_LABEL, type LeadDetails, type LeadForm, leadRef, tidyPhone } from './domain';
-import { routeLead } from './lead-rules';
-import { leadPauses, type LeadStatus, leads } from './tables';
+import { opensAt } from './demo-rules';
+import { dropDemoOf, lockHosts } from './demo-store';
+import { fullToday, leadHoursOf, passTime, routeLead } from './lead-rules';
+import { demos, leadPauses, type LeadStatus, leads } from './tables';
 
 const DAY = 86_400_000;
 const LEAD_ROLES = new Set(['owner', 'admin']);
@@ -29,7 +32,7 @@ export const OPEN: readonly LeadStatus[] = ['new', 'contacted', 'qualified'];
 export const isOpen = (s: LeadStatus): boolean => OPEN.includes(s);
 
 /** Everything a request holds about the buyer, the team's note included: it all goes together. */
-const WIPED = { detailsEnc: null, noteEnc: null, followUpOn: null } as const;
+const WIPED = { detailsEnc: null, noteEnc: null, followUpOn: null, passAt: null } as const;
 
 /** Whether this person may send this listing a request, and if not, why. */
 export type CanAsk = 'ok' | 'unclaimed' | 'paused' | 'own';
@@ -61,17 +64,10 @@ export type SendResult =
   | { kind: 'too_many'; retryAfterSec: number }
   | { kind: 'closed' };
 
-export async function sendLead(deps: Deps, viewer: Viewer, l: ListingRow, form: LeadForm): Promise<SendResult> {
-  if ((await canAsk(deps, viewer, l)) !== 'ok' || viewer.kind !== 'member') return { kind: 'closed' };
-  const errors = checkLead(form, l.attributes.languages ?? []);
-  if (errors.length) return { kind: 'invalid', errors };
-  const now = deps.now();
-  const already = await openRequest(deps, viewer.id, l.id);
-  if (already) return { kind: 'already', publicId: already.publicId };
-  const limit = await hitLimit(deps.db, `lead:${viewer.id}`, LEAD.perDay, 86_400, now);
-  if (!limit.ok) return { kind: 'too_many', retryAfterSec: limit.retryAfterSec };
+/** What the buyer shares, encrypted: name and email from the account, the rest from the form. */
+export async function sealDetails(deps: Deps, viewer: Viewer, form: LeadForm): Promise<string | null> {
   const me = await recipientOf(deps, viewer.id);
-  if (!me) return { kind: 'closed' };
+  if (!me) return null;
   const details: LeadDetails = {
     name: viewer.displayName ?? me.firstName,
     email: me.email,
@@ -81,12 +77,29 @@ export async function sendLead(deps: Deps, viewer: Viewer, l: ListingRow, form: 
     size: form.size,
     language: form.language,
   };
-  const detailsEnc = await deps.keys.encrypt(JSON.stringify(details));
+  return deps.keys.encrypt(JSON.stringify(details));
+}
+
+export async function sendLead(deps: Deps, viewer: Viewer, l: ListingRow, form: LeadForm): Promise<SendResult> {
+  if ((await canAsk(deps, viewer, l)) !== 'ok' || viewer.kind !== 'member') return { kind: 'closed' };
+  const errors = checkLead(form, l.attributes.languages ?? []);
+  if (errors.length) return { kind: 'invalid', errors };
+  const now = deps.now();
+  const already = await openRequest(deps, viewer.id, l.id);
+  if (already) return { kind: 'already', publicId: already.publicId };
+  const limit = await hitLimit(deps.db, `lead:${viewer.id}`, LEAD.perDay, 86_400, now);
+  if (!limit.ok) return { kind: 'too_many', retryAfterSec: limit.retryAfterSec };
+  const detailsEnc = await sealDetails(deps, viewer, form);
+  if (!detailsEnc) return { kind: 'closed' };
   return deps.db.transaction(async (tx) => {
     const id = uuidv7(now.getTime());
     const publicId = randomId(6);
-    const goes = await routeLead(tx, l.vendorId!, { size: form.size, language: form.language, listingId: l.id });
-    await tx.insert(leads).values({ id, publicId, listingId: l.id, vendorId: l.vendorId!, buyerId: viewer.id, assignedTo: goes?.to, kind: form.kind as LeadRow['kind'], detailsEnc, createdAt: now, updatedAt: now });
+    await lockHosts(tx, l.vendorId!);
+    const hours = await leadHoursOf(tx, l.vendorId!);
+    const full = await fullToday(tx, l.vendorId!, hours?.zone ?? 'UTC', now);
+    const goes = await routeLead(tx, l.vendorId!, { size: form.size, language: form.language, listingId: l.id }, (p) => !full.has(p));
+    const passAt = goes ? passTime(hours, goes.others, now) : null;
+    await tx.insert(leads).values({ id, publicId, listingId: l.id, vendorId: l.vendorId!, buyerId: viewer.id, assignedTo: goes?.to, passAt, passRule: passAt ? goes!.ruleId : null, kind: form.kind as LeadRow['kind'], detailsEnc, createdAt: now, updatedAt: now });
     await audit(tx, { actorId: viewer.id, actorKind: 'user', action: 'lead.sent', target: `listing:${l.id}`, detail: { lead: publicId, kind: form.kind } }, now);
     if (goes) await audit(tx, { actorId: null, actorKind: 'system', action: 'lead.assigned', target: `listing:${l.id}`, detail: { lead: publicId, to: goes.to, rule: goes.ruleId } }, now);
     await emit(tx, 'lead.created', { leadId: id, to: goes?.to }, now);
@@ -103,8 +116,10 @@ const noteIn = async (deps: Pick<Deps, 'keys'>, row: LeadRow): Promise<string> =
 /** The requests a buyer sent, newest first, with what the business did. */
 export async function myRequests(deps: Pick<Deps, 'db'>, buyerId: string) {
   const rows = await deps.db.select().from(leads).where(eq(leads.buyerId, buyerId)).orderBy(desc(leads.createdAt)).limit(100);
-  const ls = new Map((await listingsByIds(deps.db, [...new Set(rows.map((r) => r.listingId))])).map((l) => [l.id, l]));
-  return rows.map((r) => ({ ref: leadRef(r.publicId), publicId: r.publicId, kind: r.kind, status: r.status, createdAt: r.createdAt, product: ls.get(r.listingId)?.name ?? 'A product', slug: ls.get(r.listingId)?.slug ?? '', business: ls.get(r.listingId)?.companyName ?? 'the business' }));
+  const [list, booked] = await Promise.all([listingsByIds(deps.db, [...new Set(rows.map((r) => r.listingId))]), deps.db.select().from(demos).where(eq(demos.buyerId, buyerId))]);
+  const ls = new Map(list.map((l) => [l.id, l]));
+  const at = new Map(booked.map((d) => [d.leadId, { publicId: d.publicId, startsAt: d.startsAt, cancelled: d.status === 'cancelled' }]));
+  return rows.map((r) => ({ demo: at.get(r.id) ?? null, ref: leadRef(r.publicId), publicId: r.publicId, kind: r.kind, status: r.status, createdAt: r.createdAt, product: ls.get(r.listingId)?.name ?? 'A product', slug: ls.get(r.listingId)?.slug ?? '', business: ls.get(r.listingId)?.companyName ?? 'the business' }));
 }
 
 /** The buyer takes a request back: the business loses their details at once. */
@@ -117,7 +132,8 @@ export async function withdrawLead(deps: Deps, buyerId: string, publicId: string
       .where(and(eq(leads.publicId, publicId), eq(leads.buyerId, buyerId), ne(leads.status, 'withdrawn')))
       .returning({ id: leads.id, listingId: leads.listingId });
     if (!row) return false;
-    await audit(tx, { actorId: buyerId, actorKind: 'user', action: 'lead.withdrawn', target: `listing:${row.listingId}`, detail: { lead: publicId } }, now);
+    const demo = await dropDemoOf(tx, row.id, now);
+    await audit(tx, { actorId: buyerId, actorKind: 'user', action: 'lead.withdrawn', target: `listing:${row.listingId}`, detail: { lead: publicId, demo } }, now);
     return true;
   });
 }
@@ -134,7 +150,8 @@ export async function leadAccess(deps: Deps, userId: string, l: ListingRow): Pro
 /** `only` keeps it to the requests this person has. */
 export async function leadsOf(deps: Deps, listingId: string, only?: string) {
   const rows = await deps.db.select().from(leads).where(and(eq(leads.listingId, listingId), only ? eq(leads.assignedTo, only) : undefined)).orderBy(desc(leads.createdAt)).limit(200);
-  return Promise.all(rows.map(async (r) => ({ ref: leadRef(r.publicId), publicId: r.publicId, kind: r.kind, status: r.status, createdAt: r.createdAt, assignedTo: r.assignedTo, followUpOn: r.followUpOn, details: await detailsIn(deps, r) })));
+  const at = new Map((await deps.db.select().from(demos).where(eq(demos.listingId, listingId))).map((d) => [d.leadId, { publicId: d.publicId, startsAt: d.startsAt, cancelled: d.status === 'cancelled' }]));
+  return Promise.all(rows.map(async (r) => ({ ref: leadRef(r.publicId), publicId: r.publicId, demo: at.get(r.id) ?? null, kind: r.kind, status: r.status, createdAt: r.createdAt, assignedTo: r.assignedTo, followUpOn: r.followUpOn, details: await detailsIn(deps, r) })));
 }
 
 export async function leadCount(db: Db, listingId: string): Promise<{ all: number; fresh: number }> {
@@ -144,7 +161,9 @@ export async function leadCount(db: Db, listingId: string): Promise<{ all: numbe
 
 export async function leadOf(deps: Deps, listingId: string, publicId: string, only?: string) {
   const [r] = await deps.db.select().from(leads).where(and(eq(leads.listingId, listingId), eq(leads.publicId, publicId), only ? eq(leads.assignedTo, only) : undefined));
-  return r ? { ref: leadRef(r.publicId), publicId: r.publicId, kind: r.kind, status: r.status, createdAt: r.createdAt, updatedAt: r.updatedAt, assignedTo: r.assignedTo, followUpOn: r.followUpOn, note: await noteIn(deps, r), details: await detailsIn(deps, r) } : null;
+  if (!r) return null;
+  const [d] = await deps.db.select({ publicId: demos.publicId, startsAt: demos.startsAt, status: demos.status }).from(demos).where(eq(demos.leadId, r.id));
+  return { ref: leadRef(r.publicId), publicId: r.publicId, demo: d ? { publicId: d.publicId, startsAt: d.startsAt, cancelled: d.status === 'cancelled' } : null, passAt: r.passAt, kind: r.kind, status: r.status, createdAt: r.createdAt, updatedAt: r.updatedAt, assignedTo: r.assignedTo, followUpOn: r.followUpOn, note: await noteIn(deps, r), details: await detailsIn(deps, r) };
 }
 
 export async function setLeadStatus(deps: Deps, userId: string, listingId: string, publicId: string, status: LeadStatus, only?: string): Promise<boolean> {
@@ -152,7 +171,7 @@ export async function setLeadStatus(deps: Deps, userId: string, listingId: strin
   return deps.db.transaction(async (tx) => {
     const [row] = await tx
       .update(leads)
-      .set({ status, statusBy: userId, updatedAt: now, ...(isOpen(status) ? {} : { followUpOn: null }) })
+      .set({ status, statusBy: userId, passAt: null, updatedAt: now, ...(isOpen(status) ? {} : { followUpOn: null }) })
       .where(and(only ? eq(leads.assignedTo, only) : undefined, eq(leads.listingId, listingId), eq(leads.publicId, publicId), ne(leads.status, 'withdrawn'), isNotNull(leads.detailsEnc)))
       .returning({ id: leads.id });
     if (!row) return false;
@@ -201,13 +220,16 @@ export async function sweepLeads(deps: Pick<Deps, 'db' | 'now'>): Promise<number
 export async function leadsExport(deps: Deps, buyerId: string) {
   const rows = await deps.db.select().from(leads).where(eq(leads.buyerId, buyerId)).orderBy(desc(leads.createdAt));
   const ls = new Map((await listingsByIds(deps.db, [...new Set(rows.map((r) => r.listingId))])).map((l) => [l.id, l.name]));
+  const demoOf = new Map((await deps.db.select().from(demos).where(eq(demos.buyerId, buyerId))).map((d) => [d.leadId, { starts: d.startsAt.toISOString(), ends: d.endsAt.toISOString(), status: d.status, businessSaid: d.outcome, youSaid: d.buyerSays }]));
   return Promise.all(
-    rows.map(async (r) => ({ request: leadRef(r.publicId), product: ls.get(r.listingId) ?? '', kind: LEAD_KIND_LABEL[r.kind], status: r.status, sent: r.createdAt.toISOString(), details: await detailsIn(deps, r), businessNote: await noteIn(deps, r), followUpOn: r.followUpOn })),
+    rows.map(async (r) => ({ request: leadRef(r.publicId), product: ls.get(r.listingId) ?? '', kind: LEAD_KIND_LABEL[r.kind], status: r.status, sent: r.createdAt.toISOString(), details: await detailsIn(deps, r), businessNote: await noteIn(deps, r), followUpOn: r.followUpOn, demo: demoOf.get(r.id) ?? null })),
   );
 }
 
 /** Erasing an account: every request it sent loses its details and its link to the person. */
 export async function eraseLeadsOf(tx: Db, buyerId: string, now: Date): Promise<number> {
+  for (const { id } of await tx.select({ id: leads.id }).from(leads).where(eq(leads.buyerId, buyerId))) await dropDemoOf(tx, id, now);
+  await tx.update(demos).set({ buyerId: null }).where(eq(demos.buyerId, buyerId));
   const rows = await tx.update(leads).set({ buyerId: null, ...WIPED, wipedAt: now, updatedAt: now }).where(eq(leads.buyerId, buyerId)).returning({ id: leads.id });
   return rows.length;
 }
@@ -222,12 +244,14 @@ async function tellAssignee(deps: Deps, row: LeadRow, l: ListingRow, details: Le
     company: details.company || 'not given',
     wants: LEAD_KIND_LABEL[row.kind],
     path: `/business/listings/${l.slug}/leads/${row.publicId}`,
+    answerBy: row.passAt ? emailMoment(row.passAt) : '',
   });
 }
 
 export const leadMailHandlers: Record<string, (deps: Deps, p: Record<string, unknown>) => Promise<void>> = {
-  // H18 to whoever a rule gave it to, H01 to the business's other owners and admins, H03 to the buyer.
+  // A booked demo sends its own emails. H18 to whoever a rule gave it to, H01 to the business's other owners and admins, H03 to the buyer.
   'lead.created': async (deps, p) => {
+    if (p.booked) return;
     const [row] = await deps.db.select().from(leads).where(eq(leads.id, String(p.leadId)));
     if (!row?.detailsEnc || !row.buyerId) return;
     const [l, details] = await Promise.all([listingById(deps.db, row.listingId), detailsIn(deps, row)]);
@@ -249,7 +273,9 @@ export const leadMailHandlers: Record<string, (deps: Deps, p: Record<string, unk
       }
     }
     const buyer = await recipientOf(deps, row.buyerId);
-    if (buyer) await sendEmail(deps, buyer.email, 'H03', { firstName: buyer.firstName, business: l.companyName, product: l.name, wants: LEAD_KIND_LABEL[row.kind].toLowerCase() });
+    const hours = await leadHoursOf(deps.db, row.vendorId);
+    const opens = hours && opensAt(hours.week, hours.zone, deps.now());
+    if (buyer) await sendEmail(deps, buyer.email, 'H03', { firstName: buyer.firstName, business: l.companyName, product: l.name, wants: LEAD_KIND_LABEL[row.kind].toLowerCase(), opens: opens ? emailMoment(opens) : '' });
   },
   // H18 to the person someone gave it to, if they still have it.
   'lead.assigned': async (deps, p) => {

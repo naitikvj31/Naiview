@@ -10,7 +10,7 @@ const DEMO = {
   when: 'Tue 23 Dec 2026, 3:00 pm IST',
   length: '30 minutes',
   forHost: false,
-  path: '/demos/DM-4K2P',
+  path: '/account/demos/4k2p7m9xqa',
 };
 const demoStream = (forHost: boolean) => (forHost ? 'business' : 'account') as 'business' | 'account';
 
@@ -49,7 +49,7 @@ const H02 = define({
 
 const H03 = define({
   ...row('H03', 'Your request was sent', 'Now', 'Buyer', 'A buyer asks a business for a demo or a pricing call'),
-  sample: { firstName: 'Kavya', business: 'Brightdesk Labs', product: 'LedgerLeaf', wants: 'product demo' },
+  sample: { firstName: 'Kavya', business: 'Brightdesk Labs', product: 'LedgerLeaf', wants: 'product demo', opens: 'Mon 22 Dec 2026, 9:00 am IST' },
   build: (v, ctx) => ({
     stream: 'account',
     subject: `${v.business} has your request about ${v.product}`,
@@ -57,6 +57,7 @@ const H03 = define({
     blocks: [
       { kind: 'h', text: 'Your request is sent' },
       { kind: 'p', text: md`Hi ${v.firstName}, we sent ${v.business} your request for a ${v.wants} of ${v.product}. They reply to you by email.` },
+      ...only(!!v.opens, { kind: 'p', text: md`They’re closed now, and answer again from ${v.opens}.` }),
       { kind: 'small', text: 'We shared your name, your email and the details you gave, and nothing else. Withdraw the request any time, and they lose your details.' },
       { kind: 'button', label: 'See your requests', href: at(ctx.siteUrl, '/account/requests') },
     ],
@@ -64,7 +65,7 @@ const H03 = define({
 });
 
 const H04 = define({
-  ...row('H04', 'Your demo is booked', 'Later', 'Buyer', 'The buyer books'),
+  ...row('H04', 'Your demo is booked', 'Live', 'Buyer', 'The buyer books'),
   sample: DEMO,
   build: (v, ctx) => ({
     stream: 'account',
@@ -72,7 +73,8 @@ const H04 = define({
     preheader: `${v.length} with ${v.other}.`,
     blocks: [
       { kind: 'h', text: 'Your demo is booked' },
-      { kind: 'facts', rows: [['When', v.when], ['Length', v.length], ['With', v.other], ['How', 'Video call. The link is in the calendar invite.']] },
+      { kind: 'facts', rows: [['When', v.when], ['Length', v.length], ['With', v.other], ['How', 'Video call']] },
+      { kind: 'p', text: 'The booking has the Join button. It opens 1 hour before.' },
       { kind: 'button', label: 'Add to your calendar', href: at(ctx.siteUrl, `${v.path}/calendar.ics`) },
       { kind: 'button2', label: 'Move or cancel', href: at(ctx.siteUrl, v.path) },
     ],
@@ -80,8 +82,8 @@ const H04 = define({
 });
 
 const H05 = define({
-  ...row('H05', 'New demo booked', 'Later', 'Host', 'The buyer books'),
-  sample: { ...DEMO, firstName: 'Rahul', other: 'Kavya Nair of Northwind Traders', forHost: true, wants: 'GST filing for two GSTINs' },
+  ...row('H05', 'New demo booked', 'Live', 'Host', 'The buyer books'),
+  sample: { ...DEMO, firstName: 'Rahul', other: 'Kavya Nair of Northwind Traders', forHost: true, wants: 'GST filing for two GSTINs', path: '/business/demos/4k2p7m9xqa' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `New ${v.product} demo: ${v.when}`,
@@ -90,12 +92,14 @@ const H05 = define({
       { kind: 'h', text: 'A buyer booked a demo' },
       { kind: 'facts', rows: [['When', v.when], ['Length', v.length], ['With', v.other], ['Wants to see', v.wants]] },
       { kind: 'button', label: 'Open the booking', href: at(ctx.siteUrl, v.path) },
+      { kind: 'button2', label: 'Add to your calendar', href: at(ctx.siteUrl, `${v.path}/calendar.ics`) },
+      { kind: 'small', text: 'Their email is in the booking. Use it only for this demo.' },
     ],
   }),
 });
 
 const H06 = define({
-  ...row('H06', 'Demo tomorrow', 'Later', 'Buyer and host', '24 hours before'),
+  ...row('H06', 'Demo tomorrow', 'Live', 'Buyer and host', '24 hours before'),
   sample: DEMO,
   build: (v, ctx) => ({
     stream: demoStream(v.forHost),
@@ -111,7 +115,7 @@ const H06 = define({
 });
 
 const H07 = define({
-  ...row('H07', 'Demo in 1 hour', 'Later', 'Buyer and host', '1 hour before'),
+  ...row('H07', 'Demo in 1 hour', 'Live', 'Buyer and host', '1 hour before'),
   sample: DEMO,
   build: (v, ctx) => ({
     stream: demoStream(v.forHost),
@@ -121,17 +125,18 @@ const H07 = define({
       { kind: 'h', text: 'Your demo starts in 1 hour' },
       { kind: 'p', text: md`Hi ${v.firstName}, your ${v.product} demo with ${v.other} starts at ${v.when}.` },
       { kind: 'button', label: 'Join the call', href: at(ctx.siteUrl, `${v.path}/join`) },
+      { kind: 'button2', label: 'Open the booking', href: at(ctx.siteUrl, v.path) },
     ],
   }),
 });
 
 const H08 = define({
-  ...row('H08', 'Demo moved', 'Later', 'Buyer and host', 'Either side reschedules'),
+  ...row('H08', 'Demo moved', 'Live', 'Buyer and host', 'Either side reschedules'),
   sample: { ...DEMO, by: 'Rahul Verma', was: 'Tue 23 Dec 2026, 3:00 pm IST', when: 'Wed 24 Dec 2026, 11:00 am IST' },
   build: (v, ctx) => ({
     stream: demoStream(v.forHost),
     subject: `Your ${v.product} demo moved to ${v.when}`,
-    preheader: `Moved by ${v.by}.`,
+    preheader: `${v.by} moved it.`,
     blocks: [
       { kind: 'h', text: 'Your demo has moved' },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} moved your ${v.product} demo.` },
@@ -143,17 +148,18 @@ const H08 = define({
 });
 
 const H09 = define({
-  ...row('H09', 'Demo cancelled', 'Later', 'Buyer and host', 'Either side cancels'),
+  ...row('H09', 'Demo cancelled', 'Live', 'Buyer and host', 'Either side cancels'),
   sample: { ...DEMO, by: 'Rahul Verma', note: 'Sorry, I’m unwell. Could we find another day this week?' },
   build: (v, ctx) => ({
     stream: demoStream(v.forHost),
     subject: `Your ${v.product} demo on ${v.when} is cancelled`,
-    preheader: `Cancelled by ${v.by}.`,
+    preheader: `${v.by} cancelled it.`,
     blocks: [
       { kind: 'h', text: 'Your demo is cancelled' },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} cancelled your ${v.product} demo.` },
       ...only(!!v.note, { kind: 'quote', body: v.note, by: v.by }),
-      { kind: 'button', label: 'Book another time', href: at(ctx.siteUrl, v.path) },
+      { kind: 'button', label: v.forHost ? 'Open the booking' : 'Book another time', href: at(ctx.siteUrl, v.path) },
+      { kind: 'button2', label: 'Take it off your calendar', href: at(ctx.siteUrl, `${v.path}/calendar.ics`) },
     ],
   }),
 });
@@ -299,7 +305,7 @@ const H17 = define({
 
 const H18 = define({
   ...row('H18', 'A request is yours', 'Now', 'The teammate it goes to', 'An owner, an admin or a rule gives them a buyer’s request'),
-  sample: { firstName: 'Nikhil', product: 'LedgerLeaf', name: 'Kavya Nair', company: 'Northwind Traders', wants: 'Product demo', path: '/business/listings/ledgerleaf/leads/6C3H2K' },
+  sample: { firstName: 'Nikhil', product: 'LedgerLeaf', name: 'Kavya Nair', company: 'Northwind Traders', wants: 'Product demo', path: '/business/listings/ledgerleaf/leads/6C3H2K', answerBy: 'Tue 23 Dec 2026, 3:15 pm IST' },
   build: (v, ctx) => ({
     stream: 'business',
     subject: `Yours to answer: ${v.wants.toLowerCase()} of ${v.product}`,
@@ -308,10 +314,27 @@ const H18 = define({
       { kind: 'h', text: 'A request is yours' },
       { kind: 'p', text: md`Hi ${v.firstName}, ${v.name} asked for a ${v.wants.toLowerCase()} of ${v.product}. It’s on your list in My day.` },
       { kind: 'facts', rows: [['Wants', v.wants], ['Company', v.company]] },
+      ...only(!!v.answerBy, { kind: 'p', text: md`Open it and press I’ve got this by ${v.answerBy}, or it goes to the next person.` }),
       { kind: 'button', label: 'Open your request', href: at(ctx.siteUrl, v.path) },
       { kind: 'small', text: 'Their email and message are in the request. Use them only for this request.' },
     ],
   }),
 });
 
-export const emailsH = { H01, H02, H03, H04, H05, H06, H07, H08, H09, H10, H11, H12, H13, H14, H15, H16, H17, H18 };
+const H19 = define({
+  ...row('H19', 'Did your demo happen?', 'Live', 'Buyer', '2 hours after a booked demo ends'),
+  sample: { ...DEMO, business: 'Brightdesk Labs' },
+  build: (v, ctx) => ({
+    stream: 'account',
+    subject: `Did your ${v.product} demo happen?`,
+    preheader: `With ${v.business}. One tap.`,
+    blocks: [
+      { kind: 'h', text: 'Did your demo happen?' },
+      { kind: 'p', text: md`Hi ${v.firstName}, did your demo with ${v.business} happen on ${v.when}?` },
+      { kind: 'button', label: 'Answer yes or no', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: md`${v.business} sees your answer. If you don’t answer in 7 days, we go by what they say.` },
+    ],
+  }),
+});
+
+export const emailsH = { H01, H02, H03, H04, H05, H06, H07, H08, H09, H10, H11, H12, H13, H14, H15, H16, H17, H18, H19 };

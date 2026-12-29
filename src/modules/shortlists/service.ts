@@ -2,7 +2,7 @@
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
-import { hitLimit } from '../../platform/store';
+import { emit, hitLimit } from '../../platform/store';
 import { categoryById, listingsByIds, type ListingRow } from '../catalog';
 import { draftProofListingIds, reviewedListingIds } from '../reviews';
 import { hostBelongsTo } from '../../platform/text';
@@ -38,6 +38,8 @@ export async function save(deps: Deps, userId: string, listingId: string): Promi
     const [row] = await tx.select({ n: count() }).from(shortlistItems).where(mine);
     if ((row?.n ?? 0) >= SHORTLIST.max) return 'full';
     await tx.insert(shortlistItems).values({ userId, listingId, createdAt: deps.now() });
+    // Counts as company interest, for someone who shares it.
+    await emit(tx, 'shortlist.added', { userId, listingId }, deps.now());
     return 'added';
   });
 }

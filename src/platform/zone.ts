@@ -105,13 +105,28 @@ export function dayStart(zone: string, ymd: string): number {
   return guess - offsetMinutes(zone, first) * 60_000;
 }
 
-const shiftDay = (ymd: string, days: number): string => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+export const shiftDay = (ymd: string, days: number): string => new Date(Date.parse(`${ymd}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
 /** The last n days in the zone, oldest first, as YYYY-MM-DD, and when each begins, plus when the next day begins. */
 export function lastDays(now: Date, n: number, zone = 'UTC'): { days: string[]; starts: number[] } {
   const today = localDay(now, zone);
   const days = Array.from({ length: n }, (_, i) => shiftDay(today, i - n + 1));
   return { days, starts: [...days, shiftDay(today, 1)].map((d) => dayStart(zone, d)) };
+}
+
+/** 0 for Monday to 6 for Sunday. */
+export const weekdayOf = (ymd: string): number => (new Date(`${ymd}T00:00:00Z`).getUTCDay() + 6) % 7;
+
+/**
+ * The moment a clock in the zone shows this time on this day, or null when the clocks jump past it that day. A time the
+ * clocks show twice is the first of the two.
+ */
+export function clockAt(zone: string, ymd: string, minutes: number): Date | null {
+  const wall = Date.parse(`${ymd}T00:00:00Z`) + minutes * 60_000;
+  const real = [wall - DAY_MS, wall + DAY_MS]
+    .map((near) => wall - offsetMinutes(zone, near) * 60_000)
+    .filter((t) => t + offsetMinutes(zone, t) * 60_000 === wall);
+  return real.length ? new Date(Math.min(...real)) : null;
 }
 
 const LOCAL = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;

@@ -11,15 +11,17 @@ import { render } from '../../views/render';
 import { type ListingRow, listingBySlug, listingsOfVendor } from '../catalog';
 import { requireViewer } from '../identity';
 import { requestPeople } from '../vendors';
-import { addRule, changeRule, checkRule, type RuleChoices, type RuleForm, RULES, rulesOf, whoGets } from './lead-rules';
-import { assignLead, checkPlan, myDay, type PlanForm, planLead } from './lead-team';
+import { demosOf } from './demos';
+import { DemoSections } from './demo-views';
+import { addRule, changeRule, checkRule, editRule, fullToday, leadHoursOf, type RuleChoices, type RuleForm, RULES, rulesOf, whoGets } from './lead-rules';
+import { acceptLead, assignLead, checkPlan, myDay, type PlanForm, planLead } from './lead-team';
 import { MyDayPage, RulesPage, type TryForm } from './lead-team-views';
 import { LeadPage } from './lead-views';
 import * as leads from './leads';
 
 const NOINDEX = { robots: 'noindex, nofollow' as const, area: 'business' as const };
 const SAVES_PER_DAY = 300;
-const DONE: Record<string, string> = { added: 'Rule added at the bottom.', up: 'Rule moved up.', removed: 'Rule removed.' };
+const DONE: Record<string, string> = { added: 'Rule added at the bottom.', up: 'Rule moved up.', changed: 'Rule changed.', removed: 'Rule removed.' };
 
 export async function leadPage(c: Ctx, l: ListingRow, access: leads.LeadAccess, publicId: string, extra: { flash?: string; plan?: PlanForm; errors?: FieldError[] } = {}) {
   const deps = c.var.deps;
@@ -31,15 +33,16 @@ export async function leadPage(c: Ctx, l: ListingRow, access: leads.LeadAccess, 
   return render(
     c,
     { ...NOINDEX, title: `Request ${lead.ref} for ${l.name} | NaiView` },
-    <LeadPage listing={l} lead={lead} access={access} people={people} holder={holder} csrf={csrfToken(c)} {...extra} />,
+    <LeadPage listing={l} lead={lead} access={access} people={people} holder={holder} mine={lead.assignedTo === c.var.viewer!.id} csrf={csrfToken(c)} {...extra} />,
     extra.errors?.length ? 422 : 200,
   );
 }
 
 export function leadTeamRoutes(r: Hono<AppEnv>) {
   r.get('/business/my-day', requireViewer('business'), async (c) => {
-    const day = await myDay(c.var.deps, c.var.viewer!.id, readerZone(c).zone);
-    return day ? render(c, { ...NOINDEX, title: 'My day: buyer requests to answer | NaiView' }, <MyDayPage day={day} />) : notFound(c);
+    const { zone } = readerZone(c);
+    const [day, demos] = await Promise.all([myDay(c.var.deps, c.var.viewer!.id, zone), demosOf(c.var.deps, c.var.viewer!.id, zone)]);
+    return day ? render(c, { ...NOINDEX, title: 'My day: demos and buyer requests | NaiView' }, <MyDayPage day={day} demos={<DemoSections demos={demos} />} />) : notFound(c);
   });
 
   async function load(c: Ctx) {
@@ -58,42 +61,51 @@ export function leadTeamRoutes(r: Hono<AppEnv>) {
 
   const NO_RULE: RuleForm = { size: '', language: '', product: '', who: [] };
 
-  async function rulesPage(c: Ctx, l: ListingRow, form: RuleForm, errors: FieldError[]) {
+  async function rulesPage(c: Ctx, l: ListingRow, form: RuleForm | null, errors: FieldError[], editing: string | null = c.req.query('edit') ?? null) {
     const [rules, choices] = await Promise.all([rulesOf(c.var.deps.db, l.vendorId!), choicesFor(c, l.vendorId!)]);
+    const rule = rules.find((r) => r.id === editing);
+    const shown = form ?? (rule ? { size: rule.size ?? '', language: rule.language ?? '', product: rule.listingId ?? '', who: rule.people.map((p) => p.userId) } : NO_RULE);
     let tried: { form: TryForm; answer: ReturnType<typeof whoGets> } | null = null;
     if (c.req.query('try') === '1') {
       const q = (k: string) => (c.req.query(k) ?? '').slice(0, 60);
       const f = { size: q('size'), language: q('language'), product: q('product') };
-      tried = { form: f, answer: whoGets(rules, { size: f.size, language: f.language, listingId: f.product }, new Set(choices.people.map((p) => p.id))) };
+      const full = await fullToday(c.var.deps.db, l.vendorId!, (await leadHoursOf(c.var.deps.db, l.vendorId!))?.zone ?? 'UTC', c.var.deps.now());
+      tried = { form: f, answer: whoGets(rules, { size: f.size, language: f.language, listingId: f.product }, new Set(choices.people.filter((p) => !full.has(p.id)).map((p) => p.id))) };
     }
     return render(
       c,
       { ...NOINDEX, title: `Who gets requests for ${l.name} | NaiView` },
-      <RulesPage listing={l} rules={rules} choices={choices} form={form} errors={errors} tried={tried} csrf={csrfToken(c)} flash={DONE[c.req.query('done') ?? '']} />,
+      <RulesPage listing={l} rules={rules} choices={choices} form={shown} errors={errors} tried={tried} editing={rule?.id ?? null} csrf={csrfToken(c)} flash={DONE[c.req.query('done') ?? '']} />,
       errors.length ? 422 : 200,
     );
   }
 
   r.get('/business/listings/:slug/leads/rules', requireViewer('business'), async (c) => {
     const found = await load(c);
-    return found?.access === 'all' ? rulesPage(c, found.l, NO_RULE, []) : notFound(c);
+    return found?.access === 'all' ? rulesPage(c, found.l, null, []) : notFound(c);
   });
 
-  r.post('/business/listings/:slug/leads/rules', requireViewer('business'), async (c) => {
-    const found = await load(c);
-    if (found?.access !== 'all') return notFound(c);
-    const body = await c.req.parseBody({ all: true });
-    const one = (k: string) => (typeof body[k] === 'string' ? body[k].slice(0, 60) : '');
-    const form: RuleForm = { size: one('size'), language: one('language'), product: one('product'), who: [body.who ?? []].flat().filter((v) => typeof v === 'string').slice(0, 50) };
-    const errors = checkRule(form, await choicesFor(c, found.l.vendorId!));
-    if (errors.length) return rulesPage(c, found.l, form, errors);
-    const limit = await spend(c, 'lead-rules', RULES.changesPerDay);
-    if (!limit.ok) return tooMany(c, limit.retryAfterSec, 'rule changes');
-    if (!(await addRule(c.var.deps, c.var.viewer!.id, found.l.vendorId!, form))) {
-      return rulesPage(c, found.l, form, [{ field: 'who', message: `Someone just left the team, or you already have ${RULES.max} rules. Check and try again.` }]);
-    }
-    return c.redirect(`/business/listings/${found.l.slug}/leads/rules?done=added`, 303);
-  });
+  // A new rule, or with :rule, one changed where it stands.
+  for (const path of ['/business/listings/:slug/leads/rules', '/business/listings/:slug/leads/rules/:rule']) {
+    r.post(path, requireViewer('business'), async (c) => {
+      const found = await load(c);
+      if (found?.access !== 'all') return notFound(c);
+      const id = c.req.param('rule') ?? null;
+      const vendorId = found.l.vendorId!;
+      const body = await c.req.parseBody({ all: true });
+      const one = (k: string) => (typeof body[k] === 'string' ? body[k].slice(0, 60) : '');
+      const form: RuleForm = { size: one('size'), language: one('language'), product: one('product'), who: [body.who ?? []].flat().filter((v) => typeof v === 'string').slice(0, 50) };
+      if (id && !(await rulesOf(c.var.deps.db, vendorId)).some((x) => x.id === id)) return notFound(c);
+      const errors = checkRule(form, await choicesFor(c, vendorId));
+      if (errors.length) return rulesPage(c, found.l, form, errors, id);
+      const limit = await spend(c, 'lead-rules', RULES.changesPerDay);
+      if (!limit.ok) return tooMany(c, limit.retryAfterSec, 'rule changes');
+      const done = id ? await editRule(c.var.deps, c.var.viewer!.id, vendorId, id, form) : (await addRule(c.var.deps, c.var.viewer!.id, vendorId, form)) ? 'ok' : 'left';
+      if (done === 'gone') return notFound(c);
+      if (done === 'left') return rulesPage(c, found.l, form, [{ field: 'who', message: `Someone just left the team, or you already have ${RULES.max} rules. Check and try again.` }], id);
+      return c.redirect(`/business/listings/${found.l.slug}/leads/rules?done=${id ? 'changed' : 'added'}`, 303);
+    });
+  }
 
   for (const what of ['up', 'remove'] as const) {
     r.post(`/business/listings/:slug/leads/rules/:rule/${what}`, requireViewer('business'), async (c) => {
@@ -113,8 +125,16 @@ export function leadTeamRoutes(r: Hono<AppEnv>) {
     const limit = await spend(c, 'lead-saves', SAVES_PER_DAY);
     if (!limit.ok) return tooMany(c, limit.retryAfterSec, 'saves');
     if (to && !(await requestPeople(c.var.deps, found.l.vendorId!)).some((p) => p.id === to)) return notFound(c);
-    if (!(await assignLead(c.var.deps, c.var.viewer!.id, found.l.id, c.req.param('id'), to || null))) return notFound(c);
+    const done = await assignLead(c.var.deps, c.var.viewer!.id, found.l.id, c.req.param('id'), to || null);
+    if (done === 'gone') return notFound(c);
+    if (done === 'busy') return leadPage(c, found.l, 'all', c.req.param('id'), { errors: [{ field: 'to', message: 'This request has a demo booked. Choose someone who takes demos and is free then, or move the demo first.' }] });
     return c.redirect(`/business/listings/${found.l.slug}/leads/${c.req.param('id')}?saved=who`, 303);
+  });
+
+  r.post('/business/listings/:slug/leads/:id/accept', requireViewer('business'), async (c) => {
+    const found = await load(c);
+    if (!found || !(await acceptLead(c.var.deps, c.var.viewer!.id, found.l.id, c.req.param('id')))) return notFound(c);
+    return c.redirect(`/business/listings/${found.l.slug}/leads/${c.req.param('id')}?saved=yours`, 303);
   });
 
   r.post('/business/listings/:slug/leads/:id/plan', requireViewer('business'), async (c) => {

@@ -11,9 +11,9 @@
   // 1. Signed-in hint: a non-secret cookie lets cached public pages say "Account" instead of "Sign in".
   if (/(?:^|;\s*)(?:__Host-)?nv_signed_in=1(?:;|$)/.test(document.cookie)) {
     $$('.js-account').forEach((a) => { a.textContent = 'Account'; });
-    // Helpful votes save in place only for someone signed in, so only they load that script.
+    // Votes in place and company interest: only for someone signed in.
     const self = $('script[src*="/assets/app.js"]');
-    if (self && $('a[data-vote]')) document.head.append(Object.assign(document.createElement('script'), { src: self.src.replace('/app.js', '/votes.js') }));
+    if (self && $('[data-vote],[data-in]')) document.head.append(Object.assign(document.createElement('script'), { src: self.src.replace('/app.js', '/votes.js') }));
   }
 
   // 2. Move focus to the error summary so screen readers announce it.

@@ -13,7 +13,7 @@ import { recordServerError, sweepServerErrors } from './platform/server-errors';
 import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
 import { listingById, logoHandlers, sweepDeclinedDrafts, sweepLogos } from './modules/catalog';
-import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
+import { buyerActivity, commerceRoutes, leadEmailHandlers, runDemoClock, sweepDemoSlots, sweepInterest, sweepLeads } from './modules/commerce';
 import { communityHandlers, communityRoutes, sendFollowed, sweepFollows } from './modules/community';
 import { deskHandlers, deskRoutes } from './modules/desk';
 import { discoveryRoutes, manualRedirects, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
@@ -141,6 +141,8 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   await step('sweepAutomations', () => sweepAutomations(deps));
   await step('sweepNews', () => sweepNews(deps));
   await step('leadDetails', async () => ({ leadDetails: await sweepLeads(deps) }));
+  await step('demoSlots', async () => ({ demoSlots: await sweepDemoSlots(deps) }));
+  await step('interestVisits', async () => ({ interestVisits: await sweepInterest(deps) }));
   await step('declinedListings', async () => ({ declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)) }));
   await step('logoAnswers', async () => ({ logoAnswers: await sweepLogos(deps) }));
   await step('rateLimits', async () => ({ rateLimits: await sweepRateLimits(deps.db, now) }));
@@ -178,6 +180,8 @@ async function deliver(deps: Deps): Promise<RunResult> {
   if (queued && queued.policyEmails + queued.subprocessorEmails) deps.log('info', 'notices queued', queued);
   const news = await sendNews(deps).catch(failed('Queueing news failed'));
   if (news?.newsEmails) deps.log('info', 'news queued', news);
+  const demos = await runDemoClock(deps).catch(failed('Demo reminders failed'));
+  if (demos) deps.log('info', 'demo reminders queued', { demos });
   const bus = createEventBus();
   let n = await bus.drainAll(deps);
   // After the emails that wait: a business's slow webhook must not hold them up.

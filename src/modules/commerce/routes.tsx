@@ -16,6 +16,10 @@ import { COUNTRIES, fromPage, LINK_ID, PURPOSE_LABEL, validateLink, visitsCsv } 
 import * as svc from './service';
 import { LINK_PURPOSES, type LinkPurpose } from './tables';
 import { type By, VisitsPage } from './visits-views';
+import { bookDemo, freeTimes } from './demos';
+import { bookPage, demoRoutes, pickPage } from './demo-routes';
+import { readSlot } from './demo-rules';
+import { askCard, interestRoutes } from './interest-routes';
 import * as leads from './leads';
 import { leadPage, leadTeamRoutes } from './lead-team-routes';
 import { AlreadyAskedPage, LeadsPage, MyRequestsPage, NoRequestPage, RequestPage } from './lead-views';
@@ -319,7 +323,7 @@ export function commerceRoutes() {
     return render(
       c,
       { ...NOINDEX, title: `Ask ${l.companyName} for a demo | NaiView` },
-      <RequestPage listing={l} you={{ name: v.displayName ?? me?.firstName ?? '', email: me?.email ?? v.emailMasked }} form={form} errors={errors} csrf={csrfToken(c)} />,
+      <RequestPage listing={l} times={!!(await freeTimes(c.var.deps, l))?.times.length} you={{ name: v.displayName ?? me?.firstName ?? '', email: me?.email ?? v.emailMasked }} form={form} errors={errors} csrf={csrfToken(c)} />,
       status,
     );
   }
@@ -328,14 +332,44 @@ export function commerceRoutes() {
     const why = await leads.canAsk(c.var.deps, c.var.viewer, l);
     if (why !== 'ok') return render(c, { ...NOINDEX, title: `Ask ${l.companyName} for a demo | NaiView` }, <NoRequestPage listing={l} why={why} />);
     const open = await leads.openRequest(c.var.deps, c.var.viewer!.id, l.id);
-    if (open) return render(c, { ...NOINDEX, title: `You already asked ${l.companyName} | NaiView` }, <AlreadyAskedPage listing={l} sentOn={open.createdAt} />);
+    if (open) {
+      const demo = (await leads.myRequests(c.var.deps, c.var.viewer!.id)).find((x) => x.publicId === open.publicId)?.demo ?? null;
+      return render(c, { ...NOINDEX, title: `You already asked ${l.companyName} | NaiView` }, <AlreadyAskedPage listing={l} sentOn={open.createdAt} demo={demo} />);
+    }
     return null;
+  }
+
+  async function book(c: Ctx, l: ListingRow, form: LeadForm, sentAt: string, tz: string | undefined): Promise<Response> {
+    const at = readSlot(sentAt);
+    const res = at ? await bookDemo(c.var.deps, c.var.viewer!, l, form, at) : ({ kind: 'taken' } as const);
+    if (res.kind === 'ok') return c.redirect(`/account/demos/${res.publicId}?done=booked`, 303);
+    if (res.kind === 'too_many') return tooMany(c, res.retryAfterSec, 'requests');
+    if (res.kind === 'invalid' || res.kind === 'taken') {
+      const free = await freeTimes(c.var.deps, l);
+      if (free?.times.length) {
+        const errors = res.kind === 'invalid' ? res.errors : [{ field: 'at', message: at ? 'Someone just took that time. Choose another; the rest of the form is as you left it.' : 'Choose a time.' }];
+        // A form with other mistakes keeps its time only while it is still free.
+        const keep = res.kind === 'invalid' && free.times.some((t) => t.getTime() === at!.getTime()) ? at : null;
+        return bookPage(c, l, { at: keep, minutes: free.hours.minutes, times: free.times, form, errors, tz });
+      }
+      return requestPage(c, l, { ...form, kind: 'demo' }, [{ field: 'kind', message: 'There are no free times left. Send this as a request instead, and they reply by email.' }], 422);
+    }
+    return (await blocked(c, l)) ?? c.redirect('/account/requests', 303);
   }
 
   r.get('/products/:slug/demo', requireViewer(), async (c) => {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
     if (!l) return notFound(c);
-    return (await blocked(c, l)) ?? requestPage(c, l, EMPTY_LEAD, []);
+    const stop = await blocked(c, l);
+    if (stop) return stop;
+    const ask = c.req.query('ask') === '1';
+    const free = ask ? null : await freeTimes(c.var.deps, l);
+    // No demo hours, or nobody to host: the request form, as before. It also stays for anyone who only wants prices.
+    if (!free) return requestPage(c, l, { ...EMPTY_LEAD, kind: ask ? 'pricing' : 'demo' }, []);
+    const wanted = c.req.query('at');
+    const at = readSlot(wanted);
+    const slot = free.times.find((t) => t.getTime() === at?.getTime());
+    return slot ? bookPage(c, l, { at: slot, minutes: free.hours.minutes, times: [], form: { ...EMPTY_LEAD, kind: 'demo' }, errors: [] }) : pickPage(c, l, free, !!wanted);
   });
 
   r.post('/products/:slug/demo', requireViewer(), async (c) => {
@@ -343,6 +377,7 @@ export function commerceRoutes() {
     if (!l) return notFound(c);
     const body = await c.req.parseBody();
     const form: LeadForm = { kind: str(body, 'kind', 20), company: str(body, 'company', 300), phone: str(body, 'phone', 60), message: str(body, 'message', 4000), size: str(body, 'size', 20), language: str(body, 'language', 60), consent: bool(body, 'consent') };
+    if ('at' in body) return book(c, l, form, str(body, 'at', 20), str(body, 'tz', 64) || undefined);
     const res = await leads.sendLead(c.var.deps, c.var.viewer!, l, form);
     if (res.kind === 'ok') return c.redirect(`/account/requests?sent=${res.publicId}`, 303);
     if (res.kind === 'invalid') return requestPage(c, l, form, res.errors, 422);
@@ -354,7 +389,7 @@ export function commerceRoutes() {
     const items = await leads.myRequests(c.var.deps, c.var.viewer!.id);
     const sent = items.find((i) => i.publicId === c.req.query('sent'));
     const flash = sent ? `Request sent. ${sent.business} has it, and we emailed you a copy.` : c.req.query('withdrawn') === '1' ? 'Request withdrawn. The business no longer has your details.' : undefined;
-    return render(c, { ...NOINDEX, title: 'My requests | NaiView', tab: 'account' }, <MyRequestsPage items={items} flash={flash} csrf={csrfToken(c)} />);
+    return render(c, { ...NOINDEX, title: 'My requests | NaiView', tab: 'account' }, <MyRequestsPage items={items} flash={flash} ask={await askCard(c)} csrf={csrfToken(c)} />);
   });
 
   r.post('/account/requests/:id/withdraw', requireViewer(), async (c) => {
@@ -363,6 +398,8 @@ export function commerceRoutes() {
   });
 
   leadTeamRoutes(r);
+  demoRoutes(r);
+  interestRoutes(r);
 
   async function loadLeads(c: Ctx) {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
@@ -403,7 +440,7 @@ export function commerceRoutes() {
   r.get('/business/listings/:slug/leads/:id', requireViewer('business'), async (c) => {
     const found = await loadLeads(c);
     if (!found || found.access === 'count') return notFound(c);
-    const flash = { '1': 'Status saved.', who: 'Saved who has it.', plan: 'Saved.' }[c.req.query('saved') ?? ''];
+    const flash = { '1': 'Status saved.', who: 'Saved who has it.', plan: 'Saved.', yours: 'It stays with you.' }[c.req.query('saved') ?? ''];
     return leadPage(c, found.l, found.access, c.req.param('id'), { flash });
   });
 

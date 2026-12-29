@@ -19,9 +19,9 @@ const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) =>
 const withoutStyle = (html: string) => html.replace(/<style>[\s\S]*?<\/style>/g, '');
 
 describe('email templates', () => {
-  it('covers the 191 emails of blueprint section 91, A23, B19 to B22, C29, G27 and H18 added since', () => {
+  it('covers the 191 emails of blueprint section 91, A23, B19 to B22, C29, G27, H18 and H19 added since', () => {
     const ids = new Set(keys.map((k) => EMAILS[k].id));
-    const perGroup = { A: 23, B: 22, C: 29, D: 3, E: 6, F: 22, G: 27, H: 18, I: 15, J: 14, K: 14, L: 4, M: 3 };
+    const perGroup = { A: 23, B: 22, C: 29, D: 3, E: 6, F: 22, G: 27, H: 19, I: 15, J: 14, K: 14, L: 4, M: 3 };
     const expected = Object.entries(perGroup).flatMap(([g, n]) => Array.from({ length: n }, (_, i) => `${g}${String(i + 1).padStart(2, '0')}`));
     expect([...ids].sort()).toEqual(expected);
   });
