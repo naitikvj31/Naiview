@@ -120,3 +120,15 @@ test('images that search engines and social sites fetch are there', async ({ pag
     expect(r.headers()['content-type'], url).toBe('image/png');
   }
 });
+
+test('the phone menu on business pages offers what the wide header does', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the menu shows on a phone only');
+  const w = watch(page);
+  await page.goto('/for-businesses');
+  await page.locator('summary[aria-label="Menu"]').click();
+  const menu = page.locator('.menu-panel');
+  await expect(menu.getByRole('link', { name: 'Find your business' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Write a review' })).toHaveCount(0);
+  await checkPage(page);
+  w.expectClean();
+});
