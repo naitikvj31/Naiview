@@ -18,6 +18,14 @@ Sign in with any email: the one-time code prints in the terminal. Every company,
 
 `.env.example` lists the settings. Development needs none of them.
 
+The team's desk is at http://desk.localhost:8787. `npm run staff:invite -- --email you@naiview.com --name "Your Name" --roles admin` prints the first person's one-time link; they add two passkeys and are in.
+
+To try plans and checkout, start with the test payment company, which takes no money and is refused in production:
+
+```sh
+PAYMENTS=test SELLER_LEGAL_NAME="NaiView Test" SELLER_ADDRESS="India" SELLER_GSTIN=27ABCDE1234F1Z0 SELLER_SAC=998314 npm run dev
+```
+
 ## Commands
 
 | Command | What it does |
