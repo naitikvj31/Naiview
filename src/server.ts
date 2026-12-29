@@ -16,6 +16,7 @@ import type { AppEnv } from './platform/http/context';
 import { humanCheckFor } from './platform/human';
 import { dnsFor } from './platform/dns';
 import { leakCheckFor } from './platform/password';
+import { paymentsFor } from './platform/payments';
 import { MemoryHooks, ownHosts } from './platform/webhooks';
 import { nodeHooks } from './platform/webhooks-node';
 import { startCrons } from './crons';
@@ -71,6 +72,7 @@ const deps: Deps = {
   leaks: leakCheckFor(config),
   dns: dnsFor(config),
   hooks: config.env === 'production' ? nodeHooks(ownHosts(config)) : new MemoryHooks(),
+  payments: paymentsFor(config),
   now: () => new Date(),
   log,
 };

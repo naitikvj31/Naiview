@@ -5,6 +5,7 @@ import type { FieldError } from '../../platform/forms';
 import { formatDate, num, plural } from '../../platform/text';
 import { StatusPage } from '../../views/errors';
 import { Alert, Button, Card, Checkbox, Chip, CsrfField, errFor, ErrorSummary, Icon, type IconName, LinkButton, LogoTile, SelectField, Stat, TextField, type Tone } from '../../views/ui';
+import { PLANS, type PlanId } from '../billing';
 import type { ListingRow } from '../catalog';
 import { INVITE, MSG } from './domain';
 import type { Check, LinkView } from './service';
@@ -54,7 +55,7 @@ export function InvitesPage(props: {
   canEdit: boolean;
   links: LinkView[];
   stats: { sent: number; opened: number; used: number; ended: number };
-  use: { left: number; next: Date };
+  use: { left: number; next: Date; limit: number; plan: PlanId };
   /** What stops new invites now, and until when: a review ring's pause (O04) or a closed collection (G17). */
   stop: { kind: 'closed' | 'paused'; until: Date } | null;
   form: OneForm;
@@ -101,7 +102,7 @@ export function InvitesPage(props: {
         </Alert>
       ) : null}
       <Alert tone="info">
-        Free plan: {INVITE.perMonth} invites a month. <strong>{num(props.use.left)} left</strong> until {formatDate(props.use.next)}.
+        {PLANS[props.use.plan].name} plan: {num(props.use.limit)} invites a month. <strong>{num(props.use.left)} left</strong> until {formatDate(props.use.next)}.
       </Alert>
       <div class="cards cards-stats">
         <Stat label="Invites sent" value={s.sent} note="last 30 days" />

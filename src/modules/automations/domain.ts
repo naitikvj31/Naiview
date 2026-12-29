@@ -3,11 +3,8 @@ import type { FieldError } from '../../platform/forms';
 import { dayStart, localDay } from '../../platform/zone';
 import type { Action, ActionKind, Checks, OrderFacts, Setting, Spec, Trigger } from './tables';
 
+/** How many automations a business has, and runs a month, come from its plan (billing's limitsOf). Runs over it wait. */
 export const AUTO = {
-  /** Until billing exists: the Growth plan's number, as team places are. */
-  perBusiness: 10,
-  /** Free plan (section 32). Runs over it wait until next month. */
-  runsPerMonth: 100,
   keepDays: 90,
   waitDaysMax: 30,
   replyDaysMax: 30,

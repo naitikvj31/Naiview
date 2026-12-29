@@ -74,7 +74,7 @@ export function invitesRoutes() {
     const [links, stats, use, stop] = await Promise.all([
       svc.linksOf(deps, t.listing.id),
       svc.statsOf(deps.db, t.listing.id, now),
-      svc.monthUse(deps.db, t.owner.vendorId, now),
+      svc.monthUse(deps, t.owner.vendorId, now),
       inviteStop(deps.db, t.owner.vendorId, now),
     ]);
     return render(

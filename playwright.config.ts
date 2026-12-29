@@ -74,7 +74,10 @@ const STAFF = [
   ['logos', 'Farida Contractor', 'trust_lead'],
   ['pipeline', 'Karan Bajwa', 'sales'],
   ['proposals', 'Anita Chopra', 'sales_manager'],
+  ['billing', 'Ketan Shroff', 'admin'],
 ] as const;
+// The test payment company and an example seller, so plans can be bought in the browser. It moves no money, and production refuses it.
+const PAY = `PAYMENTS=test SELLER_LEGAL_NAME="NaiView Example Private Limited" SELLER_ADDRESS="1 Example Road, India" SELLER_GSTIN=27ABCDE1234F1Z0 SELLER_SAC=998314`;
 // One process for every invite: starting tsx once per person took most of the server's start-up time.
 const invites = `PGLITE_DIR=${DATA}/pg PORT=${PORT} npx tsx scripts/staff-invite.ts ${STAFF.map(([user, name, roles]) => `--email ${user}@naiview.com --name "${name}" --roles ${roles}`).join(' ')} >> ${DATA}/staff.log`;
 
@@ -97,7 +100,7 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Pixel 7'], channel: 'chrome', viewport: { width: 390, height: 844 } } },
   ],
   webServer: {
-    command: `rm -rf ${DATA} && mkdir -p ${DATA} && PGLITE_DIR=${DATA}/pg npx tsx scripts/seed.ts && ${invites} && PGLITE_DIR=${DATA}/pg npx tsx e2e/stopped-events.ts && PGLITE_DIR=${DATA}/pg PORT=${PORT} MAIL_LOG=${DATA}/mail.log LOG_LEVEL=warn npx tsx src/server.ts`,
+    command: `rm -rf ${DATA} && mkdir -p ${DATA} && PGLITE_DIR=${DATA}/pg npx tsx scripts/seed.ts && ${invites} && PGLITE_DIR=${DATA}/pg npx tsx e2e/stopped-events.ts && PGLITE_DIR=${DATA}/pg PORT=${PORT} MAIL_LOG=${DATA}/mail.log LOG_LEVEL=warn ${PAY} npx tsx src/server.ts`,
     url: `http://localhost:${PORT}/`,
     reuseExistingServer: false,
     timeout: 120_000,

@@ -217,6 +217,7 @@ const FOR_ANYONE = [
   'GET /business/support-access',
   'GET /business/agencies',
   'GET /business/api',
+  'GET /business/billing',
   // The link's own token decides, and it is for one email address.
   'GET /business/handover/:token',
   'POST /business/handover/:token',
@@ -232,7 +233,7 @@ describe('every business page', () => {
   const fill = (path: string) =>
     path
       .replace(':slug', 'patang-crm')
-      .replace(':vendorId', vendorId)
+      .replace(/:vendorId(?:\{[^/]*\})?/, vendorId)
       .replace(':publicId', reviewId)
       .replace('/leads/:id', `/leads/${leadId}`)
       .replace(/:\w+\{\[0-9a-f\][^/]*/g, uuidv7())
@@ -280,9 +281,10 @@ describe('every business page', () => {
   it('opens to the owner at the same addresses, so a refusal above is about the agency', async () => {
     const wrong: string[] = [];
     for (const route of routes()) {
-      if (!route.startsWith('GET ') || FOR_ANYONE.includes(route) || /:(id|ref|userId|token)/.test(route.replace('/leads/:id', ''))) continue;
+      if (!route.startsWith('GET ') || FOR_ANYONE.includes(route) || /:(id|ref|userId|token|number)/.test(route.replace('/leads/:id', ''))) continue;
       const res = await send(owner, route);
-      if (res.status === 404 && !/logo\/waiting/.test(route)) wrong.push(`${route} ${res.status}`);
+      // A logo waiting needs one sent first, and a plan change needs the plan in its address.
+      if (res.status === 404 && !/logo\/waiting|\/(checkout|upgrade|change)$/.test(route)) wrong.push(`${route} ${res.status}`);
     }
     expect(wrong).toEqual([]);
   });

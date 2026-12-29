@@ -8,6 +8,7 @@ import { currentZone } from '../../platform/zone';
 import { notFound } from '../../views/errors';
 import { render } from '../../views/render';
 import { type ListingRow, listingBySlug } from '../catalog';
+import { limitsOf } from '../billing';
 import { requireViewer } from '../identity';
 import { canEditListing, canManageTeam, ROLE_NAMES, roleFor, stepAlways, teamMembers, type VendorRole } from '../vendors';
 import * as connect from './connect';
@@ -16,7 +17,7 @@ import { takeOrder } from './intake';
 import { type AutomationRow, retryRun, runsThisMonth, specOf } from './runs';
 import * as svc from './service';
 import { type RunState, type Trigger, TRIGGERS } from './tables';
-import { baseOf, ConnectPage, FormPage, ListPage, LogPage, RecipesPage, RunPage } from './views';
+import { baseOf, ConnectPage, FormPage, fullText, ListPage, LogPage, RecipesPage, RunPage } from './views';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ID = ':id{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}}';
@@ -70,10 +71,10 @@ export function automationRoutes() {
   async function listPage(c: Ctx, t: Team, refused?: string, status: Status = 200) {
     const { db, now } = c.var.deps;
     const vendorId = t.listing.vendorId!;
-    const [rows, last, total, month, hook, orderKey] = await Promise.all([
-      svc.automationsOf(db, t.listing), svc.lastRuns(db, t.listing), svc.automationCount(db, vendorId), runsThisMonth(db, vendorId, now()), connect.hookFor(db, t.listing), connect.keyFor(db, t.listing),
+    const [rows, last, total, month, hook, orderKey, limits] = await Promise.all([
+      svc.automationsOf(db, t.listing), svc.lastRuns(db, t.listing), svc.automationCount(db, vendorId), runsThisMonth(db, vendorId, now()), connect.hookFor(db, t.listing), connect.keyFor(db, t.listing), limitsOf(c.var.deps, vendorId),
     ]);
-    return render(c, meta(t, 'Automations'), <ListPage listing={t.listing} canEdit={t.canEdit} rows={rows} last={last} total={total} month={month} hook={hook} orderKey={orderKey} flash={refused ? undefined : done(c)} refused={refused} csrf={csrfToken(c)} />, status);
+    return render(c, meta(t, 'Automations'), <ListPage listing={t.listing} canEdit={t.canEdit} rows={rows} last={last} total={total} most={limits.automations} month={{ ...month, most: limits.runsPerMonth }} hook={hook} orderKey={orderKey} flash={refused ? undefined : done(c)} refused={refused} csrf={csrfToken(c)} />, status);
   }
 
   r.get(ROOT, biz, async (c) => {
@@ -102,8 +103,8 @@ export function automationRoutes() {
   r.get(`${ROOT}/recipes`, biz, async (c) => {
     const t = await editor(c);
     if (!t) return notFound(c);
-    const full = (await svc.automationCount(c.var.deps.db, t.listing.vendorId!)) >= AUTO.perBusiness;
-    return render(c, meta(t, 'Automation recipes'), <RecipesPage listing={t.listing} full={full} />);
+    const [n, { automations: most }] = await Promise.all([svc.automationCount(c.var.deps.db, t.listing.vendorId!), limitsOf(c.var.deps, t.listing.vendorId!)]);
+    return render(c, meta(t, 'Automation recipes'), <RecipesPage listing={t.listing} most={n >= most ? most : null} />);
   });
 
   // ---- T02 --------------------------------------------------------------------------------------------------
@@ -164,7 +165,7 @@ export function automationRoutes() {
     const checked = checkForm(form, (await teamMembers(c.var.deps, t.listing.vendorId!)).map((m) => m.id));
     if (!checked.ok) return formPage(c, t, { automation: null, form, errors: checked.errors }, 422);
     const res = await svc.createAutomation(c.var.deps, t.by, currentZone(), checked.name, checked.spec);
-    if (res.kind === 'full') return formPage(c, t, { automation: null, form, refused: `You have ${AUTO.perBusiness} automations, the most a business can have. Delete one to add another.` }, 422);
+    if (res.kind === 'full') return formPage(c, t, { automation: null, form, refused: fullText(res.most) }, 422);
     if (res.kind === 'broken') return formPage(c, t, { automation: null, form, refused: res.message }, 422);
     return c.redirect(`${baseOf(t.listing)}?done=created`, 303);
   });

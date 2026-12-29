@@ -22,9 +22,8 @@ export function canEditListing(role: VendorRole | null): boolean {
 
 // ---- The business's team (S11, section 6) ----------------------------------------------------------------
 
+/** Team places come from the plan (billing's limitsOf): never fewer than 10 until plans can be bought. */
 export const TEAM = {
-  /** Until billing exists: the Growth plan's seats. Active people and open invites both count. */
-  seats: 10,
   inviteDays: 7,
   invitesPerDay: 20,
   /** Ended invites, and the address in them, go this long after they end. */

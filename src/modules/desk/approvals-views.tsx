@@ -25,6 +25,7 @@ const NEEDS_TWO = [
   'Sending the newsletter, and publishing a transparency report',
   'Adding, changing or turning off an extra question on the review form',
   'A discount above 20% on a plan: a sales manager and an admin, neither of them the seller',
+  'A refund over $500 for one payment: admins only',
 ];
 
 export function ApprovalsPage(props: { items: Approval[]; now: Date }) {

@@ -7,8 +7,12 @@ import { listings } from '../../src/modules/catalog/tables';
 import { users } from '../../src/modules/identity/tables';
 import { forgetTeamInvites } from '../../src/modules/vendors';
 import { TEAM } from '../../src/modules/vendors/domain';
+import { limitsFor } from '../../src/modules/billing/domain';
 import { teamInvites, vendorMembers } from '../../src/modules/vendors/tables';
 import { Browser, makeEnv, type TestEnv } from '../helpers';
+
+/** Every business's places while plans can't be bought. */
+const FREE = limitsFor('free', null, new Date());
 
 const DAY = 86_400_000;
 let env: TestEnv;
@@ -45,7 +49,7 @@ describe('the team page', () => {
     const html = await res.text();
     expect(html).toContain('Riya Kapoor');
     expect(html).toContain('riya@');
-    expect(html).toContain(`1 of ${TEAM.seats} places used`);
+    expect(html).toContain(`1 of ${FREE.seats} places used`);
     expect(html).toContain('Invite a teammate');
     expect(html).toContain('What each role can do');
   });
@@ -208,10 +212,10 @@ describe('roles and removals', () => {
     const rows = await env.deps.db.select().from(vendorMembers).where(eq(vendorMembers.vendorId, vendorId));
     const open = await env.deps.db.select().from(teamInvites).where(eq(teamInvites.vendorId, vendorId));
     const taken = rows.filter((m) => m.status === 'active').length + open.filter((i) => !i.usedAt && !i.cancelledAt && i.expiresAt > env.clock.now).length;
-    for (let i = taken; i < TEAM.seats; i++) await env.deps.db.insert(vendorMembers).values({ vendorId, userId: randomUUID(), role: 'analyst', status: 'active' });
+    for (let i = taken; i < FREE.seats; i++) await env.deps.db.insert(vendorMembers).values({ vendorId, userId: randomUUID(), role: 'analyst', status: 'active' });
     const full = await invite(owner, 'late@patangcrm.example', 'editor', 'Late');
     expect(full.status).toBe(422);
-    expect(await full.text()).toContain(`Your team has ${TEAM.seats} places, and all are taken or invited.`);
+    expect(await full.text()).toContain(`Your team has ${FREE.seats} places, and all are taken or invited.`);
   });
 });
 

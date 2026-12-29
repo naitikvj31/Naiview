@@ -33,6 +33,7 @@ import { firstJoinedAt, vendorById } from './repo';
 import { activeSanctions } from './sanctions';
 import { SanctionNotices } from './sanction-views';
 import * as svc from './service';
+import { selling } from '../billing';
 import { type DetailsValues, ForBusinessesPage, type InboxTab, ListingDetailsPage, type PlanValues, ReviewsInboxPage } from './views';
 
 const META = { robots: 'noindex, nofollow' as const, area: 'business' as const };
@@ -93,7 +94,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
         robots: 'index, follow',
         area: 'business',
       },
-      <ForBusinessesPage />,
+      <ForBusinessesPage open={!!selling(c.var.deps)} />,
     );
   });
 
@@ -166,6 +167,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
             {seat?.status === 'active' ? (
               <LinkButton href="/business/agency" kind="secondary" icon="shop">
                 {seat.agency.name} workspace
+              </LinkButton>
+            ) : null}
+            {mine.some((m) => m.status === 'active' && (m.role === 'owner' || m.role === 'billing')) ? (
+              <LinkButton href="/business/billing" kind="secondary" icon="file">
+                Billing
               </LinkButton>
             ) : null}
           </div>

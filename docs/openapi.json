@@ -1255,7 +1255,7 @@
       "post": {
         "operationId": "send_invite",
         "summary": "Send a review invite",
-        "description": "Emails one customer a link to review your product, with the message saved on your invites page. Invite every customer who agreed to your emails, not only happy ones, and never offer anything for a review. Each invite counts toward your 50 a month.",
+        "description": "Emails one customer a link to review your product, with the message saved on your invites page. Invite every customer who agreed to your emails, not only happy ones, and never offer anything for a review. Each invite counts toward your plan’s invites for the month.",
         "externalDocs": {
           "url": "https://naiview.com/developers#send-invite"
         },

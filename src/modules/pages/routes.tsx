@@ -190,6 +190,7 @@ export function pageRoutes() {
           <li>If you ask for an email before we add a subprocessor: your email, stored encrypted.</li>
           <li>If you speak for a business and NaiView’s sales team is in touch: your name, job title, work email or phone, where we got them, why we hold them and whether you agreed to emails or calls. Stored encrypted. Sales never sees who wrote a review or reviews that aren’t public, and has no say in any review.</li>
           <li>If you turn on NaiView news: that choice, and which issues we sent you, so nobody gets one twice.</li>
+          <li>If you handle a business’s billing: the name, address, GSTIN and invoice email it bills under, and what you write when you change plans or ask for a refund. You type card and UPI details on the payment company’s own page; we never see them.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
         <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found, unless you send them a request for a demo or a pricing call. If you share your company’s interest, a business sees your work email’s domain and High, Medium or Low, only once 3 or more people from it said yes and looked, and never who, how many or when; a company of one is never shown. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
@@ -244,6 +245,8 @@ export function pageRoutes() {
           <li>Privacy requests you send us, and our answers: one year after we answer, or until you delete your account.</li>
           <li>Review invites: the name and email a business gave us, until 30 days after the invite ends. If you stop invites, we keep only a hash of your email, so no business can invite you again.</li>
           <li>An order a business told us about: your name and email until you’re asked for a review or won’t be, 60 days at most. The order’s number and facts, and a hash of your email that stops a second ask about the same product: 90 days.</li>
+          <li>Tax invoices and credit notes, with the business name, address and GSTIN on them: 8 years after the financial year they were issued in, because the law requires it, even after you delete your account. They hold no email.</li>
+          <li>A business’s other billing details: until the last person who handles its billing deletes their account. What you write when you change plans or ask for a refund: one year. Who asked for a refund: one year, or until you delete your account.</li>
           <li>Your account: until you delete it. We erase it 30 days after you ask, and you choose whether your published reviews stay up under the name “Former member”.</li>
           <li>Backups: encrypted copies of our database are kept for 30 days, so an erased account leaves them within 30 days of its erasure.</li>
         </ul>

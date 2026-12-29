@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus, runHousekeeping, runScheduled, CRONS } from '../../src/app';
 import { runAutomations } from '../../src/modules/automations';
 import { AUTO } from '../../src/modules/automations/domain';
+import { limitsFor } from '../../src/modules/billing/domain';
+
 import { automationsExport, forgetFromAutomations } from '../../src/modules/automations/service';
 import { asked, automations, hooks, orderKeys, orders, runs, steps } from '../../src/modules/automations/tables';
 import { listings } from '../../src/modules/catalog/tables';
@@ -21,6 +23,9 @@ import { auditLog } from '../../src/platform/db/tables';
 import { emit } from '../../src/platform/store';
 import { MemoryHooks } from '../../src/platform/webhooks';
 import { Browser, failFirst, makeEnv, type TestEnv } from '../helpers';
+
+/** Every business's limits while plans can't be bought. */
+const FREE = limitsFor('free', null, new Date());
 
 const PAGE = '/business/listings/patang-crm/automations';
 const OWNER = 'riya@patangcrm.example';
@@ -515,7 +520,7 @@ describe('limits and failures', () => {
     await make('review', 'One more', [['actions', 'email'], ['to', ownerId]]);
     const a = await byName('One more');
     const base = { automationId: a.id, listingId: listing.id, vendorId: listing.vendorId!, name: 'Old', spec: { trigger: 'review' as const, setting: {}, checks: {}, waitHours: 0, actions: a.actions }, zone: 'UTC', subject: {}, state: 'done' as const, createdAt: env.clock.now, startedAt: env.clock.now, finishedAt: env.clock.now };
-    await env.deps.db.insert(runs).values(Array.from({ length: AUTO.runsPerMonth }, (_, i) => ({ ...base, id: crypto.randomUUID(), runKey: `fill:${i}` })));
+    await env.deps.db.insert(runs).values(Array.from({ length: FREE.runsPerMonth }, (_, i) => ({ ...base, id: crypto.randomUUID(), runKey: `fill:${i}` })));
     await publish();
     await tick();
     const run = await lastRun('One more');
@@ -528,10 +533,10 @@ describe('limits and failures', () => {
   });
 
   it('allows 10 a business', async () => {
-    for (let i = 0; i < AUTO.perBusiness; i++) expect((await make('review', `Number ${i}`, [['actions', 'email'], ['to', ownerId]])).status).toBe(303);
+    for (let i = 0; i < FREE.automations; i++) expect((await make('review', `Number ${i}`, [['actions', 'email'], ['to', ownerId]])).status).toBe(303);
     const res = await make('review', 'Too many', [['actions', 'email'], ['to', ownerId]]);
     expect(res.status).toBe(422);
-    expect(await res.text()).toContain('the most a business can have');
+    expect(await res.text()).toContain('the most your plan allows');
     expect(await (await owner.get(PAGE)).text()).not.toContain('New automation');
   });
 

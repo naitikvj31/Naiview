@@ -195,7 +195,7 @@ export const ENDPOINTS = {
     path: '/v1/invites',
     scope: 'invites:write',
     title: 'Send a review invite',
-    about: `Emails one customer a link to review your product, with the message saved on your invites page. Invite every customer who agreed to your emails, not only happy ones, and never offer anything for a review. Each invite counts toward your ${INVITE.perMonth} a month.`,
+    about: `Emails one customer a link to review your product, with the message saved on your invites page. Invite every customer who agreed to your emails, not only happy ones, and never offer anything for a review. Each invite counts toward your plan’s invites for the month.`,
     params: z.object({}),
     query: z.strictObject({}),
     body: z.strictObject({

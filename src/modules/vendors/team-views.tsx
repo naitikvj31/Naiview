@@ -2,6 +2,7 @@
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMoment } from '../../platform/text';
 import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, LinkButton, RadioList, SelectField, TextField } from '../../views/ui';
+import { PLANS } from '../billing';
 import { GIVEN_ROLES, type GivenRole, ROLE_HELP, ROLE_NAMES, ROLE_TABLE, TEAM, type TeamInviteForm, type VendorRole } from './domain';
 import type { HandoverLanding, InviteLanding, TeamView } from './team';
 
@@ -59,7 +60,7 @@ export function TeamPage(props: {
           People at {v.name} who use this business account. Everyone signs in with a work email at {v.domain}.
         </p>
         <p class="small">
-          {view.seatsUsed} of {TEAM.seats} places used, people and open invites together.
+          {view.seatsUsed} of {view.seats} places used, people and open invites together.
         </p>
       </div>
       {props.flash ? (
@@ -195,6 +196,19 @@ export function TeamPage(props: {
           </ul>
         </Card>
       ) : null}
+      <Card label="Plan and billing">
+        <h2 class="h2">Plan and billing</h2>
+        <p class="p">
+          {v.name} is on the {PLANS[view.plan].name} plan: {view.seats} team places. {props.me.role === 'owner' || props.me.role === 'billing' ? 'Change it, and find invoices, on the billing page.' : 'The owner and the Billing role manage it.'}
+        </p>
+        {props.me.role === 'owner' || props.me.role === 'billing' ? (
+          <div>
+            <LinkButton href={`/business/billing/${v.id}`} kind="secondary" icon="file">
+              Billing and invoices
+            </LinkButton>
+          </div>
+        ) : null}
+      </Card>
       <Card label="Company security">
         <h2 class="h2">Company security</h2>
         <p class="p">Company domains, a second step for everyone and how long people stay signed in.</p>

@@ -77,7 +77,7 @@ describe('one person never sells and decides', () => {
 describe('what sales people can open', () => {
   /** A value the parameter's own pattern accepts, so the request reaches the route and not a 404 beside it. */
   const sample = (pattern?: string) =>
-    pattern ? pattern.split('|')[0]!.replace(/\[([^\]]+)\](?:\{(\d+)(?:,\d*)?\})?/g, (_m, chars: string, n?: string) => chars[0]!.repeat(Number(n ?? 1))) : '0190b0a0-0000-7000-8000-000000000000';
+    pattern ? pattern.replace(/\(([^|()]*)(?:\|[^()]*)?\)/g, '$1').split('|')[0]!.replace(/\[([^\]]+)\](?:\{(\d+)(?:,\d*)?\})?/g, (_m, chars: string, n?: string) => chars[0]!.repeat(Number(n ?? 1))) : '0190b0a0-0000-7000-8000-000000000000';
   /** Every address of the desk, from its own route table, so a page added later is walked too. */
   const walk = [...new Map(deskRoutes().routes.filter((r) => r.method === 'GET' || r.method === 'POST').map((r) => [`${r.method} ${r.path}`, r])).values()].map((r) => ({
     method: r.method,

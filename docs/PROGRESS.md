@@ -999,6 +999,13 @@ Sources of truth:
   - Speed: one selector in app.js, 13 bytes smaller, loads votes.js for signed-in visitors on pages with interest; the product page grew 11 bytes.
   - Open: calendar connection, WhatsApp, meeting types, the 3-person threshold, and billing per held demo.
 
+- **Plans and billing (M01, S01, S02, S11, Z06, sections 21, 41 and 74), 2026-12-30**
+  - Free, Starter, Growth and Scale in US cents, a year for 10 months: checkout, upgrades for the days left, moves down and cancels at the period's end with undo, and refunds within 60 days, through a `PaymentProvider` with a test company. Production sells nothing until a real one and the `SELLER_` settings exist. Decision 0024, migration 0099 (its triggers are written by hand).
+  - GST invoices with gap-free numbers per financial year, CGST and SGST or IGST from the GSTIN's state, and credit notes for refunds and fixes. The database refuses changes to invoices and the ledger and keeps them 8 years. A failed renewal is retried on days 1, 3 and 6 and moves to Free after 7, reviews kept. Refunds over $500 need a second admin, in code and in the database.
+  - Owners and the Billing role use `/business/billing`; risky steps need two-step sign-in from the last 12 hours. Payment events are signed, at most 64 KB, and counted once. The desk's Billing in USD page is for admins.
+  - Team places, invites, automations and runs follow `limitsOf`, never below today's numbers until `PLAN_LIMITS_FROM`. Plans can't reach reviews, trust, discovery or badges, and a test holds it. I01 to I12 and I15 send; I16 is new.
+  - Open: a real payment company, NaiView's GSTIN and legal name, UPI in rupees, the cancel discount, add-ons, the Custom plan, and the accountant's tax questions.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

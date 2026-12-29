@@ -4,13 +4,14 @@ import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { audit } from '../../platform/store';
+import { limitsOf } from '../billing';
 import { type ListingRow, listingById } from '../catalog';
 import { emailKeyOf } from '../identity';
 import { appealAfterRequest, newReviewFacts, requestDecided } from '../reviews';
 import { leadSummary } from '../commerce';
 import { seasonWins } from '../discovery';
 import { afterDispute, type By, sweepConnections } from './connect';
-import { AUTO, brokenRule, nextWeekly } from './domain';
+import { brokenRule, nextWeekly } from './domain';
 import { type AutomationRow, cancelWaiting, causeHandlers, failureHandlers, specOf, sweepRuns } from './runs';
 import { asked, automations, orders, runs, type RunState, type Spec, steps } from './tables';
 
@@ -38,7 +39,7 @@ const about = (s: Spec) => ({ trigger: s.trigger, actions: s.actions.map((a) => 
 /** When a weekly one runs next, or null for the rest. */
 const nextOf = (s: Spec, zone: string, now: Date) => (s.trigger === 'weekly' ? nextWeekly(now, zone, s.setting.weekday ?? 1, s.setting.hour ?? 9) : null);
 
-export type SaveResult = { kind: 'saved'; id: string } | { kind: 'full' } | { kind: 'broken'; message: string };
+export type SaveResult = { kind: 'saved'; id: string } | { kind: 'full'; most: number } | { kind: 'broken'; message: string };
 
 /** A new automation starts turned on: the form says so on its button. */
 export async function createAutomation(deps: Deps, by: By, zone: string, name: string, spec: Spec): Promise<SaveResult> {
@@ -50,7 +51,8 @@ export async function createAutomation(deps: Deps, by: By, zone: string, name: s
   return deps.db.transaction(async (tx) => {
     // Two saves at once would both see room for one more.
     await tx.execute(sql`select pg_advisory_xact_lock(724032, hashtext(${vendorId}))`);
-    if ((await automationCount(tx, vendorId)) >= AUTO.perBusiness) return { kind: 'full' };
+    const { automations: most } = await limitsOf({ ...deps, db: tx }, vendorId);
+    if ((await automationCount(tx, vendorId)) >= most) return { kind: 'full', most };
     await tx.insert(automations).values({ id, listingId: by.listing.id, vendorId, name, ...spec, enabled: true, enabledAt: now, zone, nextAt: nextOf(spec, zone, now), createdBy: by.userId, createdAt: now, updatedBy: by.userId, updatedAt: now });
     await note(tx, by, 'created', now, { automationId: id, ...about(spec) });
     return { kind: 'saved', id };

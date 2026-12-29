@@ -15,8 +15,8 @@ const PLANS: { name: string; usd: number; line: string }[] = [
   { name: 'Scale', usd: 1000, line: 'Many products, single sign-on and priority help.' },
 ];
 
-/** The signed-out page for businesses (screen S01 and J03): why to list, how claiming works, plans. */
-export function ForBusinessesPage() {
+/** The signed-out page for businesses (screen S01 and J03): why to list, how claiming works, plans. `open`: plans can be bought. */
+export function ForBusinessesPage(props: { open: boolean }) {
   return (
     <div class="wrap">
       <div class="stack biz-hero">
@@ -126,11 +126,17 @@ export function ForBusinessesPage() {
                     <span class="small"> a month</span>
                   </p>
                   <p class="small">{p.line}</p>
-                  {p.usd === 0 ? <Chip tone="ok">Open now</Chip> : <Chip tone="neutral">Opening soon</Chip>}
+                  {p.usd === 0 || props.open ? <Chip tone="ok">Open now</Chip> : <Chip tone="neutral">Opening soon</Chip>}
                 </div>
               ))}
             </div>
-            <Alert tone="info">Paid plans are not open yet. Start on Free; we will email you when they open.</Alert>
+            {props.open ? (
+              <div>
+                <LinkButton href="/business/billing">Choose a plan</LinkButton>
+              </div>
+            ) : (
+              <Alert tone="info">Paid plans are not open yet: no payment company is set up, so nothing can be bought. Start on Free.</Alert>
+            )}
             <p class="small">Prices in US dollars. Indian businesses with a GSTIN pay 18% GST on top. Paying yearly will give 12 months for the price of 10.</p>
           </Card>
         </div>

@@ -109,6 +109,8 @@ export const csrfProtection = (site: 'public' | 'desk') => createMiddleware<AppE
   // A business's own server sends orders here. It reads no cookie: a secret key in the header is the only way in, and a
   // browser on another site can't have it.
   if (site === 'public' && m === 'POST' && c.req.path === '/hooks/orders') return next();
+  // The payment company's events: the same, with its signature on the body as the key.
+  if (site === 'public' && m === 'POST' && /^\/payments\/events\/[a-z]{2,20}$/.test(c.req.path)) return next();
   const expected = new URL(site === 'desk' ? c.var.deps.config.adminUrl : c.var.deps.config.siteUrl).origin;
   const origin = c.req.header('origin');
   const referer = c.req.header('referer');

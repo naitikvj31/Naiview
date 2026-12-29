@@ -17,6 +17,7 @@ import { mailerFor } from './platform/mail';
 import { humanCheckFor } from './platform/human';
 import { dnsFor } from './platform/dns';
 import { leakCheckFor } from './platform/password';
+import { paymentsFor } from './platform/payments';
 import { fetchHooks, ownHosts } from './platform/webhooks';
 
 interface Bucket {
@@ -77,7 +78,7 @@ const bucketFiles = (bucket: Bucket): FileStore => ({
 async function open(env: Env, edge: EdgeCache): Promise<{ deps: Deps; close: () => Promise<void> }> {
   const { config, keys } = await base(env);
   const handle = createPostgresDb(env.HYPERDRIVE.connectionString, { max: 1 });
-  const deps: Deps = { db: handle.db, config, keys, mailer: mailerFor(config), zoneOf: recipientZone, files: bucketFiles(env.PROOFS), edge, human: humanCheckFor(config), leaks: leakCheckFor(config), dns: dnsFor(config), hooks: fetchHooks(ownHosts(config)), now: () => new Date(), log: jsonLogger('info') };
+  const deps: Deps = { db: handle.db, config, keys, mailer: mailerFor(config), zoneOf: recipientZone, files: bucketFiles(env.PROOFS), edge, human: humanCheckFor(config), leaks: leakCheckFor(config), dns: dnsFor(config), hooks: fetchHooks(ownHosts(config)), payments: paymentsFor(config), now: () => new Date(), log: jsonLogger('info') };
   return { deps, close: handle.close };
 }
 

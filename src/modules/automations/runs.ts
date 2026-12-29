@@ -9,13 +9,14 @@ import type { Db } from '../../platform/db/client';
 import { type Deps, MailUnsure } from '../../platform/deps';
 import { safeError } from '../../platform/safe-error';
 import { audit, emitMany } from '../../platform/store';
-import { publicDate } from '../../platform/text';
+import { num, publicDate } from '../../platform/text';
 import { type HookResult, signHook } from '../../platform/webhooks';
 import { sendEmail } from '../../views/email/send';
 import { type ListingRow, listingById } from '../catalog';
 import { emailKey, recipientOf } from '../identity';
 import { checkEmail, cleanFirstName, daytimeIn, INVITE, inviteOne } from '../invites';
 import { waitingForReply } from '../reviews';
+import { limitsOf } from '../billing';
 import { ownerIds, provedDomain, teamMembers } from '../vendors';
 import { hookFor, hookSecrets } from './connect';
 import { AUTO, brokenRule, nextWeekly, unmetCheck } from './domain';
@@ -235,11 +236,11 @@ async function execute(deps: Deps, run: Run, pass: Pass): Promise<void> {
   const facts = await factsFor(deps, run, listing, order);
   if ('skip' in facts) return skipRun(deps, run, facts.skip);
   if (!run.startedAt) {
-    const month = await runsThisMonth(db, run.vendorId, now);
-    if (month.used >= AUTO.runsPerMonth) {
+    const [month, { runsPerMonth }] = await Promise.all([runsThisMonth(db, run.vendorId, now), limitsOf(deps, run.vendorId)]);
+    if (month.used >= runsPerMonth) {
       // Last week's numbers are no use next month.
-      if (run.spec.trigger === 'weekly') return skipRun(deps, run, `This month’s ${AUTO.runsPerMonth} runs are used.`);
-      await db.update(runs).set({ note: `This month’s ${AUTO.runsPerMonth} runs are used. It runs on ${publicDate(month.next)}.`, nextAt: month.next, claimedUntil: null }).where(and(eq(runs.id, run.id), eq(runs.state, 'waiting')));
+      if (run.spec.trigger === 'weekly') return skipRun(deps, run, `This month’s ${num(runsPerMonth)} runs are used.`);
+      await db.update(runs).set({ note: `This month’s ${num(runsPerMonth)} runs are used. It runs on ${publicDate(month.next)}.`, nextAt: month.next, claimedUntil: null }).where(and(eq(runs.id, run.id), eq(runs.state, 'waiting')));
       return;
     }
     await db.update(runs).set({ startedAt: now, note: null }).where(eq(runs.id, run.id));
