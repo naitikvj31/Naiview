@@ -215,7 +215,7 @@ export function reviewRoutes(feeds: ReviewFeeds) {
                   <span class="small">{l.companyName}</span>
                 </div>
               </div>
-              <LinkButton href={`/products/${l.slug}/write`} kind="secondary" icon="star" size="sm">
+              <LinkButton href={`/products/${l.slug}/write`} kind="secondary" icon="star" size="sm" label={`Write a review of ${l.name}`}>
                 Write a review
               </LinkButton>
             </Card>

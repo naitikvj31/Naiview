@@ -1210,19 +1210,19 @@ function Votes(props: { review: ReviewRow; counts?: boolean }) {
   }
   const href = `/reviews/${r.publicId}/helpful`;
   return (
-    <div class="vote" role="group" aria-label={`Was this review by ${r.displayName} helpful?`}>
-      <span class="vote-q" aria-hidden="true">
-        Was this review helpful?
-      </span>
+    <div class="vote">
+      <span class="vote-q">Was this review helpful?</span>
       <a class="vote-btn vote-yes" href={href} rel="nofollow" data-vote="yes">
         <span>
           Yes (<span data-count>{r.helpfulCount}</span>)
         </span>
+        <span class="visually-hidden">, review by {r.displayName}</span>
       </a>
       <a class="vote-btn vote-no" href={href} rel="nofollow" data-vote="no">
         <span>
           No (<span data-count>{r.notHelpfulCount}</span>)
         </span>
+        <span class="visually-hidden">, review by {r.displayName}</span>
       </a>
     </div>
   );

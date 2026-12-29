@@ -407,7 +407,7 @@ export function discoveryRoutes() {
               </a>
             ) : null}
             {isListed(l) ? (
-              <a class="btn btn-secondary grow" href={`/products/${l.slug}/write`}>
+              <a class="btn btn-secondary grow" href={`/products/${l.slug}/write`} aria-label={`Write a review of ${l.name}`}>
                 <Icon name="star" size={17} />
                 Write a review
               </a>
@@ -733,7 +733,7 @@ export function discoveryRoutes() {
         `Contact: ${site}/trust/security/report`,
         'Contact: mailto:security@naiview.com',
         `Expires: ${expires.toISOString()}`,
-        'Preferred-Languages: en, hi',
+        'Preferred-Languages: en',
         `Canonical: ${site}/.well-known/security.txt`,
         `Policy: ${site}/trust/security`,
         '',

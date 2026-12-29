@@ -35,7 +35,7 @@ export function ForBusinessesPage(props: { open: boolean }) {
           </button>
         </form>
         <p class="small">
-          Already claimed your page? <a href="/signin?as=business&next=%2Fbusiness">Sign in</a>
+          Already claimed your page? <a href="/signin?as=business&next=%2Fbusiness" aria-label="Sign in as a business">Sign in</a>
         </p>
       </div>
 

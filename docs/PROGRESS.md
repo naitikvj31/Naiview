@@ -1022,7 +1022,8 @@ Sources of truth:
   - Links and buttons that repeat on a page now say what they act on: product cards, replies, claim search, notifications and website links, with the visible words unchanged. A test checks five buyer pages for two links with one name that lead apart.
   - Ratings say "1 star". Buyers are offered Visit website only for an active link. Website links fit a phone. Time zone pickers on visits, demos and the status page list India once, through one shared rule.
   - A desk role that can't open a page gets the desk's own error page, with Switch role when the person has another. The 400 page joins the other error pages. A review link's landing shows the product's rating line, and /trust/security uses the board's words.
-  - No new CSS or JS; the product page is 5 bytes lighter gzipped. Left: the product page's vote buttons and its second Write a review (+94 bytes gzipped to fix), and the 413 pages.
+  - No new CSS or JS; the product page is 5 bytes lighter gzipped.
+  - Then: a product's Write a review links say which product, on its page and on /write-a-review. Each Yes and No says whose review it rates, with the count still in its name. The business Sign in on /for-businesses says so. The vote's second label went, so the product page grew 58 bytes gzipped. A test now checks 11 buyer pages for two links with one name that lead apart. security.txt asks for English only. Left: the 413 pages.
 
 ## Module wiring plan (no import cycles)
 

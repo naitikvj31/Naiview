@@ -942,7 +942,7 @@ export function ProductPage(props: {
           <div class="phero-side">
             <VisitButton linkId={props.visit} from="listing" size="lg" block />
             {isListed(l) ? (
-              <LinkButton href={`/products/${l.slug}/write`} kind="secondary" size="lg" block icon="star">
+              <LinkButton href={`/products/${l.slug}/write`} kind="secondary" size="lg" block icon="star" label={`Write a review of ${l.name}`}>
                 Write a review
               </LinkButton>
             ) : null}
@@ -1100,7 +1100,7 @@ export function ProductPage(props: {
               <Card>
                 <p class="p">{count === 0 ? (isListed(l) ? `Be the first to review ${l.name}.` : `${l.name} has no reviews.`) : 'No reviews match these filters.'}</p>
                 {isListed(l) ? (
-                  <LinkButton href={`/products/${l.slug}/write`} icon="star">
+                  <LinkButton href={`/products/${l.slug}/write`} icon="star" label={`Write a review of ${l.name}`}>
                     Write a review
                   </LinkButton>
                 ) : null}

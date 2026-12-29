@@ -101,13 +101,21 @@ function sameNameElsewhere(page: string): string[] {
   return [...byName].filter(([, to]) => to.size > 1).map(([name, to]) => `${name}: ${[...to].join(' | ')}`);
 }
 
-describe('names on product cards', () => {
-  it('name each card’s links after its product', async () => {
-    for (const path of ['/', '/categories/crm', '/search?q=crm', '/products/patang-crm/alternatives', '/compare/patang-crm-vs-saral-sales']) {
+describe('names of links', () => {
+  it('never give two links one spoken name when they lead apart', async () => {
+    for (const path of [
+      '/', '/categories', '/categories/crm', '/search?q=crm', '/products/patang-crm/reviews', '/products/patang-crm/pricing',
+      '/products/patang-crm/questions', '/products/patang-crm/alternatives', '/compare/patang-crm-vs-saral-sales', '/write-a-review',
+      '/for-businesses',
+    ]) {
       expect(sameNameElsewhere((await html(path)).body), path).toEqual([]);
     }
     expect((await html('/')).body).toContain('aria-label="View Patang CRM"');
     expect((await html('/products/patang-crm/alternatives')).body).toContain('aria-label="Compare with Patang CRM: Saral Sales"');
+    const product = (await html('/products/patang-crm/reviews')).body;
+    expect(product).toContain('aria-label="Write a review of Patang CRM"');
+    // Each review's Yes and No say whose review they rate; the count stays in the name, as it changes.
+    expect(product).toMatch(/<span>Yes \(<span data-count="true">\d+<\/span>\)<\/span><span class="visually-hidden">, review by [^<]+<\/span><\/a>/);
   });
 });
 
@@ -277,6 +285,8 @@ describe('crawler files', () => {
     const sec = await (await b.get('/.well-known/security.txt')).text();
     const expires = new Date(/Expires: (.*)/.exec(sec)![1]!);
     expect(expires.getTime() - env.clock.now.getTime()).toBeLessThan(365 * 86_400_000);
+    // NaiView answers in English only.
+    expect(sec).toContain('Preferred-Languages: en\n');
   });
 });
 
