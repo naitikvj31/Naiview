@@ -454,7 +454,8 @@ export async function agencyAsks(deps: Pick<Deps, 'db' | 'now'>, userId: string)
 
 /**
  * Businesses this person's agency works for, asks to work for, or stopped working for within a year. Their products are
- * off limits for reviews and votes. An email at the agency's domain is enough: nobody gets round it by not signing up here.
+ * off limits for reviews and votes. An email at the agency's domain is enough once a business says yes: nobody gets round
+ * it by not signing up here.
  */
 export async function clientsInConflict(deps: Pick<Deps, 'db' | 'now'>, userId: string): Promise<string[]> {
   const cutoff = after(deps.now(), -AGENCY.conflictDays);
@@ -463,12 +464,13 @@ export async function clientsInConflict(deps: Pick<Deps, 'db' | 'now'>, userId: 
     deps.db.select({ id: agencyMembers.agencyId }).from(agencyMembers).where(and(eq(agencyMembers.userId, userId), or(isNull(agencyMembers.leftAt), gt(agencyMembers.leftAt, cutoff)))),
     facts ? agencyAtDomain(deps.db, facts.emailDomain) : null,
   ]);
-  const ids = [...new Set([...seats.map((s) => s.id), ...(atDomain ? [atDomain.id] : [])])];
-  if (!ids.length) return [];
-  const rows = await deps.db
-    .selectDistinct({ v: agencyAccess.vendorId })
-    .from(agencyAccess)
-    .where(and(inArray(agencyAccess.agencyId, ids), or(inArray(agencyAccess.status, LIVE), and(eq(agencyAccess.status, 'ended'), gt(agencyAccess.endedAt, cutoff)))));
+  const joined = seats.map((s) => s.id);
+  const ended = and(eq(agencyAccess.status, 'ended'), gt(agencyAccess.endedAt, cutoff));
+  const which = joined.length ? [and(inArray(agencyAccess.agencyId, joined), or(inArray(agencyAccess.status, LIVE), ended))] : [];
+  // Someone who only shares the domain counts once a business says yes, so nobody blocks their colleagues just by asking.
+  if (atDomain && !joined.includes(atDomain.id)) which.push(and(eq(agencyAccess.agencyId, atDomain.id), or(eq(agencyAccess.status, 'active'), ended)));
+  if (!which.length) return [];
+  const rows = await deps.db.selectDistinct({ v: agencyAccess.vendorId }).from(agencyAccess).where(or(...which));
   return rows.map((r) => r.v);
 }
 

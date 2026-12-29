@@ -98,6 +98,8 @@ export function checkAgencyForm(f: { name: string; website: string }, emailDomai
     const check = checkClaimEmail(emailDomain, domain);
     if (check === 'free_email') errors.push({ field: 'website', message: 'Sign in with your work email first. A personal address can’t set up an agency.' });
     else if (check === 'wrong_domain') errors.push({ field: 'website', message: `Your email is at ${emailDomain}, not ${domain}. Sign in with an email at ${domain}.` });
+    // A parent such as co.in would put everyone under it at this agency, and stop them all reviewing its clients.
+    else if (domain !== emailDomain.toLowerCase()) errors.push({ field: 'website', message: `Enter ${emailDomain.toLowerCase()}, the domain of your email.` });
   }
   return errors.length || !domain ? { ok: false, errors } : { ok: true, name, domain };
 }

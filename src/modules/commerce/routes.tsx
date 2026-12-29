@@ -1,5 +1,6 @@
 /** Commerce HTTP interface: /go/ (screen B05), a seller's website links (screen C01), and requests to a business (B04). */
 import { Hono } from 'hono';
+import { actingNow } from '../../platform/acting';
 import { bool, str } from '../../platform/forms';
 import { type AppEnv, type Ctx, clientIp, ipPrefix, readCookie, readerZone } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
@@ -131,7 +132,8 @@ export function commerceRoutes() {
     if (!l) return null;
     const role = await roleIn(c, l);
     if (!role) return null;
-    return { listing: l, canEdit: canEditListing(role) };
+    // An agency only reads reports here, so it never sees the upload it would be refused.
+    return { listing: l, canEdit: canEditListing(role) && !actingNow() };
   }
 
   async function linksPage(c: Ctx, l: ListingRow, canEdit: boolean, form: { url: string; purpose: string; country: string; campaign: string }, errors: FieldError[], status: 200 | 422 = 200, flash?: string) {

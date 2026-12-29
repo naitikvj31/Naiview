@@ -3,7 +3,7 @@ import { and, count, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventBus, createSite, runHousekeeping } from '../../src/app';
 import { listings } from '../../src/modules/catalog/tables';
-import { leads } from '../../src/modules/commerce/tables';
+import { clicks, leads } from '../../src/modules/commerce/tables';
 import { lockAccount, unlockAccount } from '../../src/modules/identity';
 import { users } from '../../src/modules/identity/tables';
 import { fromBase32, hotp, stepAt } from '../../src/modules/identity/two-step-domain';
@@ -97,6 +97,13 @@ describe('signing up', () => {
     await twoStepOn(free);
     const refused = await free.post(HOME, { ...form, website: 'gmail.com' });
     expect([403, 422, 303]).toContain(refused.status);
+    // A parent domain such as co.in would put everyone under it at the agency.
+    const shared = new Browser(env);
+    await shared.signIn('meera@brightdesk.co.in', 'business', 'Meera Iyer');
+    await twoStepOn(shared);
+    const parent = await shared.post(HOME, { ...form, website: 'co.in' });
+    expect(parent.status).toBe(422);
+    expect(await text(parent)).toContain('Enter brightdesk.co.in, the domain of your email.');
     expect(await db().select().from(agencies)).toHaveLength(0);
 
     expect((await ankit.post(HOME, form)).headers.get('location')).toBe(`${HOME}?done=made`);
@@ -356,6 +363,22 @@ describe('conflicts of interest', () => {
     expect((await ankit.get(page)).status).toBe(403);
     await db().update(agencyAccess).set({ endedAt: new Date(env.clock.now.getTime() - 366 * DAY) }).where(eq(agencyAccess.id, id));
     expect((await ankit.get(page)).status).toBe(200);
+  });
+
+  it('count a colleague who never signed up only once the business says yes', async () => {
+    await db().delete(agencyAccess);
+    await db().delete(rateLimits);
+    const id = clientOf(await ask(ankit, ['reports']));
+    const colleague = new Browser(env);
+    await colleague.signIn('zoya@growthwala.example', 'member', 'Zoya Khan');
+    expect((await ankit.get(page)).status).toBe(403);
+    expect((await colleague.get(page)).status).toBe(200);
+    await decide(id, 'approve', ['reports']);
+    expect((await colleague.get(page)).status).toBe(403);
+    // Reports are for reading: the upload stays the business's own.
+    await db().insert(clicks).values({ id: uuidv7(), clickId: 'c_AGENCY01', linkId: 'lnk_PATNG1', listingId, fromPage: 'listing', counted: true, tracked: true, deviceClass: 'desktop', createdAt: env.clock.now });
+    expect(await text(ankit.get(`${BASE}/visits`))).not.toContain('Upload conversions');
+    expect(await text(owner.get(`${BASE}/visits`))).toContain('Upload conversions (CSV)');
   });
 });
 

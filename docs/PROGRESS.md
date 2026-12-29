@@ -983,6 +983,14 @@ Sources of truth:
   - Deleted on time: contacts who never agreed after 30 days, quiet ones after 180, closed leads after 90 days, every lead after 2 years. A person can ask what sales holds about their address; it is in their download too.
   - Open: whether an admin may also hold a sales role, the four deletion periods, and an admin as the second approver until a finance role exists.
 
+- **Agencies and Getting found (C05, J05, sections 86 and 87), 2026-12-30**
+  - An agency signs up with two-step sign-in and a work email whose domain is the agency's website, then asks a claimed business for tasks: invites, replies, widgets and badges, reports. Owners allow them task by task. Access lasts 90 days unless renewed, a request 14; an owner, the desk, leaving the agency, a lock, a ban or an erasure ends it at once. Emails F23 to F29, migration 0097.
+  - One gate before every business page refuses agency people with a 404 unless the route is named for a task they hold, and a test walks every /business route. Each change re-checks access under a lock and shows as "Agency · Person" in the client's log. Agency access uses no team place.
+  - Nobody at the agency can review, vote on or report a client while it asks or works for it, or for a year after. Colleagues who never signed up count from the business's yes, so one person can't block a whole company by asking.
+  - Getting found (`/business/listings/{slug}/getting-found`) shows which NaiView pages show a product, which are open to search engines and what each still needs, plus the reviews page's title and description, empty details and links to add. It uses the sitemap's own rules, and a test checks they agree.
+  - Not built: commission, referral credit and the partner programme (need billing), the monthly PDF report, "Remind the owner", the agency's own month numbers.
+  - Open: a second trust lead to remove an agency, Getting found for agencies with the Reports task, and asking every owner instead of one named work email.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.
