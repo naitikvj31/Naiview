@@ -57,6 +57,8 @@ describe('who changes it', () => {
   });
 
   it('the owner needs two-step sign-in on, with no 7 days of grace', async () => {
+    // Before anyone has one, there is no "other person" to speak of.
+    expect(await (await owner.get(PAGE)).text()).toContain('0 of 2 people use one already. They all get 7 days from their next visit to add one.');
     expect((await save({ everyone_step: 'yes' })).headers.get('location')).toBe('/account/two-step?need=business');
     await owner.post('/account/two-step/start', { method: 'app' });
     const html = await (await owner.get('/account/two-step/app')).text();
