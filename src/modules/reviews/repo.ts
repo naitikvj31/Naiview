@@ -225,6 +225,16 @@ export async function liveSince(db: Db, listingId: string, since: Date): Promise
 }
 
 /** How many of these reviews are live now. */
+/** A listing's live reviews and their average, worked out as its product page does. */
+export async function ratingOf(db: Db, listingId: string): Promise<{ avg: number | null; count: number }> {
+  const [row] = await db
+    .select({ n: count(), sum: sql<number>`coalesce(sum(${reviews.rating}), 0)::int` })
+    .from(reviews)
+    .where(and(eq(reviews.listingId, listingId), inArray(reviews.status, LIVE)));
+  const n = row?.n ?? 0;
+  return { count: n, avg: n ? Math.round((row!.sum / n) * 10) / 10 : null };
+}
+
 export async function countLive(db: Db, ids: string[]): Promise<number> {
   if (!ids.length) return 0;
   const [row] = await db.select({ n: count() }).from(reviews).where(and(inArray(reviews.id, ids), inArray(reviews.status, LIVE)));

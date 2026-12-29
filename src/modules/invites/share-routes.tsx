@@ -11,6 +11,7 @@ import { render } from '../../views/render';
 import { LinkButton } from '../../views/ui';
 import { isPublicListing, type ListingRow } from '../catalog';
 import { requireViewer } from '../identity';
+import { ratingOf } from '../reviews';
 import { collectionClosedUntil, insiderOf } from '../vendors';
 import { checkShareForm, INVITE, LINK_ID, readShareCode, SHARE, SHARE_CODE, type ShareForm } from './domain';
 import * as share from './share-service';
@@ -199,7 +200,8 @@ export async function shareOpen(c: Ctx, raw: string) {
   const seen = await share.noteOpen(c.var.deps, o.link, await network(c));
   if (seen === 'paused') return (await blocked(c, { ...o, state: 'paused' }))!;
   if (seen === 'slow') return state(c, 'Too many opens from your network', { icon: 'clock', tone: 'warn', text: 'Many people on your network opened this link in the last minute. Try again in a minute.', actions: home }, 429);
-  return render(c, meta(`Review ${o.listing.name}`), <ShareLanding listing={o.listing} code={o.link.code} short={urlOf(c, o.link.code).short} csrf={csrfToken(c)} />);
+  const rating = await ratingOf(c.var.deps.db, o.listing.id);
+  return render(c, meta(`Review ${o.listing.name}`), <ShareLanding listing={o.listing} rating={rating} code={o.link.code} short={urlOf(c, o.link.code).short} csrf={csrfToken(c)} />);
 }
 
 /** POST /r/{code}/start: the review form, as whoever is signed in, or after signing in. */

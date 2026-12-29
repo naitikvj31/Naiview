@@ -4,7 +4,7 @@ export { eraseAuthor, liveReviewCount, proofFilesOf, reportsExport, reviewsExpor
 export { remindersExport } from './reminders';
 export { draftsExport } from './drafts';
 export { appealAfterRequest, newReviewFacts, requestDecided, waitingForReply } from './business-mail';
-export { awardFacts, byPublicIds, monthReviews, countLive, findByPublicId, isLive, latestReviewedListing, listPublished, liveAmong, liveListingIdsOf, liveReviewersOf, liveReviewPairs, publicIdsOf, reviewedListingIds, liveSince, type MapFact, mapFacts, needAnswerCounts, publishedFacts, publishedPage, removedNotes, repliesFor, replyCounts, type SourceCount, sourceCounts, sourceTotals, reviewPulse, type ReviewPulse, weekFacts, sharedPlaceReviews, statusCounts, statusesByIds, type ReplyRow, type ReviewRow, type SortKey } from './repo';
+export { awardFacts, byPublicIds, monthReviews, countLive, findByPublicId, isLive, latestReviewedListing, listPublished, liveAmong, liveListingIdsOf, liveReviewersOf, liveReviewPairs, publicIdsOf, reviewedListingIds, liveSince, type MapFact, mapFacts, needAnswerCounts, publishedFacts, publishedPage, ratingOf, removedNotes, repliesFor, replyCounts, type SourceCount, sourceCounts, sourceTotals, reviewPulse, type ReviewPulse, weekFacts, sharedPlaceReviews, statusCounts, statusesByIds, type ReplyRow, type ReviewRow, type SortKey } from './repo';
 export { fileReport, markInvited, replyRateFor, reportOf, reviewHandlers, saveReply, sweepReviews } from './service';
 export {
   decidedToday, decideReview, type Decider, type HeldReview, heldReview, openProof, previewDecision, putBack, type QueueCounts, queueCounts, type QueueItem, queuePage, takeNext,
