@@ -225,7 +225,7 @@ export function pageRoutes() {
           <li>Trust Map questions: one year.</li>
           <li>Your email for subprocessor news: until you unsubscribe. If you don’t confirm it within 3 days, we delete it.</li>
           <li>Which NaiView news emails we sent you: 30 days.</li>
-          <li>Sales contacts: 30 days if you haven’t agreed to hear from us. Otherwise until 180 days pass with nothing new, or 90 days after the business decides. Our notes on the business: 2 years after the last one. If you ask us to stop, we delete your details and keep only a coded form of your email and phone, so nobody adds you again.</li>
+          <li>Sales contacts: 30 days if you haven’t agreed to hear from us. Otherwise until 180 days pass with nothing new, or 90 days after the business decides. Our notes on the business: until 2 years pass with nothing new. If you ask us to stop, we delete your details and keep only a coded form of your email and phone, so nobody adds you again.</li>
           <li>Grievances: your name, email and complaint, until one year after our decision.</li>
           <li>An appeal against a locked account: until one year after our decision, or until you delete your account.</li>
           <li>A ban, with your appeal against it: while the ban stands, then one year after it is lifted. A ban our team asked for but didn’t approve: one year. Both go when you delete your account; if your appeal against a ban is still open on that day, we decide it first.</li>
