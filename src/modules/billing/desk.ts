@@ -5,7 +5,7 @@ import { priceOf } from './domain';
 import { currentInvoice, type Invoice, isCorrected } from './invoices';
 import type { Refund } from './refunds';
 import type { Payment, Sub } from './store';
-import { changeReasons, invoices, ledger, paymentEvents, payments, refunds, subscriptions } from './tables';
+import { billingDetails, changeReasons, type Interval, invoices, ledger, paymentEvents, payments, type PlanId, refunds, subscriptions } from './tables';
 
 export interface DeskBilling {
   subs: Sub[];
@@ -34,13 +34,72 @@ export async function deskBilling(db: Db, now: Date): Promise<DeskBilling> {
   return {
     subs,
     failed: subs.filter((s) => s.status === 'past_due'),
-    monthCents: subs.reduce((n, s) => n + (s.interval === 'year' ? Math.round(priceOf(s.plan, 'year') / 12) : priceOf(s.plan, 'month')), 0),
+    monthCents: subs.reduce((n, s) => n + monthlyCents(s), 0),
     refunds: [...open, ...recent],
     reasons,
     events,
     invoices: latest,
     refunded: { cents: back?.cents ?? 0, n: back?.n ?? 0 },
   };
+}
+
+/** A plan's price for one month: a yearly one spread over 12. */
+const monthlyCents = (s: Pick<Sub, 'plan' | 'interval'>): number => (s.plan === 'free' || !s.interval ? 0 : s.interval === 'year' ? Math.round(priceOf(s.plan, 'year') / 12) : priceOf(s.plan, 'month'));
+
+/** What Businesses and plans (A07) shows of a plan: never the saved way to pay. */
+export interface PlanLine {
+  vendorId: string;
+  plan: PlanId;
+  interval: Interval | null;
+  status: Sub['status'];
+  periodEnd: Date | null;
+  nextPlan: PlanId | null;
+  failedAt: Date | null;
+  graceEndsAt: Date | null;
+  monthCents: number;
+}
+
+const lineOf = (s: Sub): PlanLine => ({
+  vendorId: s.vendorId,
+  plan: s.plan,
+  interval: s.interval,
+  status: s.status,
+  periodEnd: s.periodEnd,
+  nextPlan: s.nextPlan,
+  failedAt: s.failedAt,
+  graceEndsAt: s.graceEndsAt,
+  monthCents: monthlyCents(s),
+});
+
+/** The businesses asked for, or, with none asked, every paying one, soonest renewal first. No row means Free. */
+export async function planLines(db: Db, vendorIds?: string[]): Promise<PlanLine[]> {
+  if (vendorIds && !vendorIds.length) return [];
+  const rows = vendorIds
+    ? await db.select().from(subscriptions).where(inArray(subscriptions.vendorId, vendorIds))
+    : await db.select().from(subscriptions).where(ne(subscriptions.status, 'free')).orderBy(subscriptions.periodEnd).limit(200);
+  return rows.map(lineOf);
+}
+
+export interface Account {
+  line: PlanLine | null;
+  details: { legalName: string; gstin: string | null; country: string } | null;
+  /** Paid since 1 January (UTC), refunds taken off, before GST. */
+  paidCents: number;
+}
+
+export async function accountOf(db: Db, vendorId: string, now: Date): Promise<Account> {
+  const year = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
+  const [[sub], [details], [paid]] = await Promise.all([
+    db.select().from(subscriptions).where(eq(subscriptions.vendorId, vendorId)),
+    db.select({ legalName: billingDetails.legalName, gstin: billingDetails.gstin, country: billingDetails.country }).from(billingDetails).where(eq(billingDetails.vendorId, vendorId)),
+    db.select({ cents: sql<number>`coalesce(sum(${ledger.netCents}), 0)::int` }).from(ledger).where(and(eq(ledger.vendorId, vendorId), gte(ledger.at, year))),
+  ]);
+  return { line: sub ? lineOf(sub) : null, details: details ?? null, paidCents: paid?.cents ?? 0 };
+}
+
+/** A business's newest invoices and credit notes, for the people who see Billing in USD. */
+export async function invoicesOf(db: Db, vendorId: string, limit = 5): Promise<Invoice[]> {
+  return db.select().from(invoices).where(eq(invoices.vendorId, vendorId)).orderBy(desc(invoices.issuedAt), desc(invoices.seq)).limit(limit);
 }
 
 export interface RefundCase {

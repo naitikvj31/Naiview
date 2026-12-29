@@ -49,7 +49,8 @@ export interface TeamView {
 const openNow = (now: Date) => and(isNull(teamInvites.usedAt), isNull(teamInvites.cancelledAt), gt(teamInvites.expiresAt, now));
 const offerOpen = (now: Date) => and(isNull(teamHandovers.usedAt), isNull(teamHandovers.cancelledAt), gt(teamHandovers.expiresAt, now));
 
-async function seatsUsed(db: Db, vendorId: string, now: Date): Promise<number> {
+/** People and open invites together: each takes a place. */
+export async function seatsUsed(db: Db, vendorId: string, now: Date): Promise<number> {
   const [[a], [b]] = await Promise.all([
     db.select({ n: count() }).from(vendorMembers).where(and(eq(vendorMembers.vendorId, vendorId), eq(vendorMembers.status, 'active'))),
     db.select({ n: count() }).from(teamInvites).where(and(eq(teamInvites.vendorId, vendorId), openNow(now))),

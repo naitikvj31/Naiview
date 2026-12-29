@@ -1,5 +1,5 @@
 /** Catalog's database access. Only this module touches the catalog schema. */
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import { type CategoryInput, type ListingDetails, MAX_NEEDS, type NeedInput, type NewListing, needSlug } from './domain';
@@ -366,6 +366,17 @@ export async function needById(db: Db, id: string): Promise<NeedRow | undefined>
 
 export async function listingsOfVendor(db: Db, vendorId: string): Promise<ListingRow[]> {
   return db.select().from(listings).where(eq(listings.vendorId, vendorId)).orderBy(asc(listings.name));
+}
+
+/** How many products each business has. A merged one lives on in the other, so it isn't counted twice. */
+export async function productCounts(db: Db, vendorIds: string[]): Promise<Map<string, number>> {
+  if (!vendorIds.length) return new Map();
+  const rows = await db
+    .select({ v: listings.vendorId, n: count() })
+    .from(listings)
+    .where(and(inArray(listings.vendorId, [...new Set(vendorIds)]), ne(listings.state, 'merged')))
+    .groupBy(listings.vendorId);
+  return new Map(rows.map((r) => [r.v!, r.n]));
 }
 
 // ---- New listings a business asks for ----------------------------------------------------------------

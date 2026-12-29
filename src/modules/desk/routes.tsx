@@ -38,6 +38,7 @@ import { clusterRoutes } from './cluster-routes';
 import { trustRuleRoutes } from './rule-routes';
 import { securityRoutes } from './security-routes';
 import { adminRoutes } from './admin-routes';
+import { accountRoutes } from './accounts-routes';
 import { approvalRoutes } from './approvals-routes';
 import { billingDeskRoutes } from './billing-routes';
 import { awardRoutes } from './awards-routes';
@@ -332,6 +333,7 @@ export function deskRoutes() {
   r.route('/', awardRoutes());
   r.route('/', approvalRoutes());
   r.route('/', billingDeskRoutes());
+  r.route('/', accountRoutes());
   r.route('/', adminRoutes());
   r.route('/', categoryRoutes());
   r.route('/', bankRoutes());

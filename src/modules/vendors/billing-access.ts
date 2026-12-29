@@ -1,5 +1,5 @@
 /** Who handles a business's billing, for the billing module, which can't read teams itself. */
-import { inArray } from 'drizzle-orm';
+import { asc, eq, ilike, inArray, or } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import type { BillingAccess, Directory } from '../billing';
 import * as repo from './repo';
@@ -35,4 +35,29 @@ export async function vendorNames(db: Db, ids: string[]): Promise<Map<string, st
   if (!ids.length) return new Map();
   const rows = await db.select({ id: vendors.id, name: vendors.name }).from(vendors).where(inArray(vendors.id, [...new Set(ids)]));
   return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+export interface BusinessBrief {
+  id: string;
+  name: string;
+  domain: string;
+  country: string;
+}
+
+const BRIEF = { id: vendors.id, name: vendors.name, domain: vendors.domain, country: vendors.country };
+
+export async function businessBrief(db: Db, id: string): Promise<BusinessBrief | null> {
+  return (await db.select(BRIEF).from(vendors).where(eq(vendors.id, id)))[0] ?? null;
+}
+
+export async function businessBriefs(db: Db, ids: string[]): Promise<Map<string, BusinessBrief>> {
+  if (!ids.length) return new Map();
+  const rows = await db.select(BRIEF).from(vendors).where(inArray(vendors.id, [...new Set(ids)]));
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+/** Businesses whose name or domain has these words, for the desk's Businesses and plans. */
+export async function findBusinesses(db: Db, q: string, limit = 50): Promise<BusinessBrief[]> {
+  const p = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+  return db.select(BRIEF).from(vendors).where(or(ilike(vendors.name, p), ilike(vendors.domain, p))).orderBy(asc(vendors.name)).limit(limit);
 }

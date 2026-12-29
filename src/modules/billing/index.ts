@@ -5,10 +5,10 @@ export { limitsOf, lockSubs, selling } from './store';
 /** @public For a module that gates one tool on the plan. Most want `limitsOf`, which says the plan too. */
 export { planOf } from './store';
 export { closeBilling } from './actions';
-export { money, PLANS, BILLING, readCents, readRate, priceOf, YEAR_MONTHS } from './domain';
+export { countryName, money, PLANS, BILLING, readCents, readRate, priceOf, YEAR_MONTHS } from './domain';
 export { type PlanId, PLAN_IDS } from './tables';
 export { approveRefund, declineRefund, forgetRefundAsker, type Decision, refundsExport, refundsToDo, refundsWaiting, secondRefund, sendBackRefund } from './refunds';
 export { correctInvoice, currentInvoice, type Invoice, invoiceByNumber, invoiceDay, latestRate, setRate } from './invoices';
-export { canCorrect, type DeskBilling, deskBilling, refundCase, type RefundCase } from './desk';
+export { accountOf, canCorrect, type DeskBilling, deskBilling, invoicesOf, type PlanLine, planLines, refundCase, type RefundCase } from './desk';
 export { InvoicePage } from './views';
 export { numberFromSlug, numberSlug } from './domain';

@@ -1011,6 +1011,12 @@ Sources of truth:
   - Error pages on the desk drop the public header; a 404 leads to search and help, a 500 to the status page. The badge kit links its guidelines, and two-step setup shows a stepper shared with account recovery.
   - No new CSS or JS. /help grew 22 bytes gzipped; the product and home pages are unchanged.
 
+- **Businesses and plans (A07), 2026-12-30**
+  - The desk's `/businesses` lists paying businesses, soonest renewal first: plan, price a month, products, renewal and health (Good, Cancelling, Moving to a plan, or Unpaid for so many days). A search by name or website finds Free ones too, with `%` and `_` taken as text.
+  - One business's page shows its plan, what it paid this year before GST with refunds taken off, the invoice name and GSTIN, products, team places and the month's review invites. Only admins see its invoices. The saved way to pay never leaves the billing module.
+  - Admins and the two sales roles open it; nobody who decides reviews or answers support does, and the sales route walk holds it. Sales proposals now take plan names and prices from billing, so the two can't disagree.
+  - Not built: custom deals, staff changing a plan, trials and a named account manager. Products aren't limited by plan yet, though the boards say 1, 3, 15 and unlimited (founder question).
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

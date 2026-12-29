@@ -18,3 +18,4 @@ export {
 export {
   decideLogo, forgetLogoAsker, liveLogo, LOGO, logoById, logoHandlers, type LogoRow, logosOf, logosToDecide, logosToDecideCount, readLogo, removeLogo, sendLogo, sweepLogos, takeLogoDown,
 } from './logos';
+export { productCounts } from './repo';

@@ -90,6 +90,7 @@ describe('what sales people can open', () => {
     'GET /sales/leads/:ref', 'POST /sales/leads/:ref/plan', 'POST /sales/leads/:ref/stage', 'POST /sales/leads/:ref/notes', 'POST /sales/leads/:ref/contacts', 'POST /sales/leads/:ref/contacts/:id/show',
     'POST /sales/leads/:ref/contacts/:id/consent', 'POST /sales/leads/:ref/contacts/:id/delete', 'POST /sales/leads/:ref/contacts/:id/stop', 'POST /sales/leads/:ref/proposals',
     'GET /sales/proposals', 'GET /sales/proposals/:ref', 'POST /sales/proposals/:ref/approve', 'POST /sales/proposals/:ref/refuse', 'POST /sales/proposals/:ref/send', 'POST /sales/proposals/:ref/withdraw',
+    'GET /businesses', 'GET /businesses/:id',
   ];
   const FOR_MANAGERS = ['POST /sales/target', 'POST /sales/leads/:ref/owner'];
 

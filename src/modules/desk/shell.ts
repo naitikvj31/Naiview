@@ -103,6 +103,8 @@ export const RELIABILITY: readonly StaffRole[] = ['admin'];
 
 /** NaiView's own sales desk (N01 to N03). */
 export const SALES_DESK: readonly StaffRole[] = SALES_ROLES;
+/** Who sees Businesses and plans (A07): admins and sales, never anyone who decides reviews (section 6). */
+export const ACCOUNTS: readonly StaffRole[] = ['admin', ...SALES_ROLES];
 /** Who approves a discount above 20%, with a sales manager. Admins see that proposal and nothing else of sales. */
 export const BIG_DISCOUNTS: readonly StaffRole[] = ['admin'];
 /** Who reads every deal note, to check that nobody promised a business anything about its reviews. */
@@ -174,6 +176,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
             { label: 'Proposals', href: '/sales/proposals', icon: 'file', count: approve },
             { label: 'Import leads', href: '/sales/import', icon: 'upload' },
             { label: 'Do not contact', href: '/sales/do-not-contact', icon: 'lock' },
+            { label: 'Businesses and plans', href: '/businesses', icon: 'shop' },
           ],
         },
       ],
@@ -268,12 +271,15 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (POLICY_DESK.includes(role)) legal.push({ label: 'Policy notices', href: '/policy-notices', icon: 'file' });
   if (NEWS_DESK.includes(role)) legal.push({ label: 'Transparency reports', href: '/transparency-reports', icon: 'chart' });
   if (legal.length) nav.push({ title: 'Legal and policy', items: legal });
+  const money: DeskShell['nav'][number]['items'] = [];
+  if (ACCOUNTS.includes(role)) money.push({ label: 'Businesses and plans', href: '/businesses', icon: 'shop' });
+  if (BILLING_DESK.includes(role)) money.push({ label: 'Billing in USD', href: '/billing', icon: 'chart', count: await refundsToDo(c.var.deps.db) });
+  if (money.length) nav.push({ title: 'Money', items: money });
   const control: DeskShell['nav'][number]['items'] = [];
   if (APPROVERS.includes(role)) control.push({ label: 'Approvals', href: '/approvals', icon: 'check', count: await approvalCount(c.var.deps, c.var.staff!.memberId, role) });
   if (STATUS_POSTERS.includes(role)) control.push({ label: 'Status page', href: '/incidents', icon: 'alert' });
   if (RELIABILITY.includes(role)) control.push({ label: 'Reliability', href: RELIABILITY_PATH, icon: 'clock', count: (await reliabilitySignals(c.var.deps)).length });
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
-  if (BILLING_DESK.includes(role)) control.push({ label: 'Billing in USD', href: '/billing', icon: 'chart', count: await refundsToDo(c.var.deps.db) });
   if (SECURITY.includes(role)) {
     const [incidents, reports] = await Promise.all([incidentCounts(c.var.deps), securityReportCounts(c.var.deps)]);
     control.push({ label: 'Security incidents', href: '/security-incidents', icon: 'shield', count: incidents.active }, { label: 'Security reports', href: '/security-reports', icon: 'flag', count: reports.open });

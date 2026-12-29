@@ -6,8 +6,8 @@ import { asNewVisitor, checkPage, DESK, joinDesk, pick, signIn, watch } from './
 
 // Desktop and phone runs can share one server, so each claims a different listing.
 const TARGET = {
-  desktop: { slug: 'bharat-logistics', name: 'Bharat Logistics', domain: 'bharatlogistics.example' },
-  phone: { slug: 'meghdoot-hr', name: 'Meghdoot HR', domain: 'meghdoothr.example' },
+  desktop: { slug: 'bharat-logistics', name: 'Bharat Logistics', company: 'Bharat Logistics', domain: 'bharatlogistics.example' },
+  phone: { slug: 'meghdoot-hr', name: 'Meghdoot HR', company: 'Meghdoot Cloud', domain: 'meghdoothr.example' },
 } as const;
 const GSTIN = `29ABCDE1234F1Z${gstinCheck('29ABCDE1234F1Z')}`;
 
@@ -97,6 +97,16 @@ test('an owner buys a plan, gets the tax invoice, books a cancel and undoes it, 
   await expect(page).toHaveURL(`${DESK}/billing`);
   await expect(page.locator('h1')).toHaveText('Billing in USD');
   await expect(page.locator('main')).toContainText(`${t.name} Private Limited`);
+  await checkPage(page);
+
+  if (info.project.name === 'phone') await page.getByLabel('Desk menu').click();
+  await page.getByRole('link', { name: 'Businesses and plans' }).filter({ visible: true }).first().click();
+  await expect(page.locator('h1')).toHaveText('Businesses and plans');
+  await checkPage(page);
+  await page.getByRole('link', { name: t.company, exact: true }).click();
+  await expect(page.locator('h1')).toHaveText(t.company);
+  await expect(page.locator('main')).toContainText('Review invites this month');
+  await expect(page.getByRole('heading', { name: 'Invoices' })).toBeVisible();
   await checkPage(page);
   w.expectClean();
 });
