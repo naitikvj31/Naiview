@@ -33,6 +33,7 @@ export const SALES = {
   page: 50,
   noteMax: 2000,
   importMax: 100,
+  contactsMax: 20,
   /** Changes one person makes in an hour, and full addresses they open. Far above real use; each caps a stolen session. */
   changesPerHour: 200,
   showsPerHour: 40,

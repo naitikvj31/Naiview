@@ -45,14 +45,13 @@ export function readAddress(raw: string): Address | null {
 }
 
 export type AddResult = 'ok' | 'stopped' | 'twice' | 'full';
-const CONTACTS_MAX = 20;
 
 /** Adds one person inside the caller's transaction, which holds the contacts and the lead. */
 export async function addContactIn(deps: Keys, tx: Db, by: string, leadId: string, v: NewContact, now: Date): Promise<AddResult> {
   const h = await hashesOf(deps, v);
   if (await onStopList(tx, present(h.emailHash, h.phoneHash))) return 'stopped';
   const held = await tx.select({ emailHash: contacts.emailHash, phoneHash: contacts.phoneHash }).from(contacts).where(eq(contacts.leadId, leadId));
-  if (held.length >= CONTACTS_MAX) return 'full';
+  if (held.length >= SALES.contactsMax) return 'full';
   if (held.some((x) => (h.emailHash && x.emailHash === h.emailHash) || (h.phoneHash && x.phoneHash === h.phoneHash))) return 'twice';
   await tx.insert(contacts).values({
     id: uuidv7(now.getTime()),

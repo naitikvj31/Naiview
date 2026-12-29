@@ -192,7 +192,7 @@ export function salesRoutes() {
     if (!v.ok) return { contact, errors: v.errors };
     const res = await addContact(c.var.deps, me(c), ref, v.value);
     if (res === 'ok' || res === 'gone') return res;
-    const message = { stopped: 'This person is on the do-not-contact list. Nothing was saved.', twice: 'This lead already has a contact with that email or phone.', full: 'A lead holds up to 20 contacts. Delete one you no longer need.' }[res];
+    const message = { stopped: 'This person is on the do-not-contact list. Nothing was saved.', twice: 'This lead already has a contact with that email or phone.', full: `A lead holds up to ${SALES.contactsMax} contacts. Delete one you no longer need.` }[res];
     return { contact: res === 'stopped' ? undefined : contact, errors: [{ field: 'email', message }] };
   });
 
