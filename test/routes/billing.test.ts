@@ -271,6 +271,11 @@ describe('refunds', () => {
     await deliver();
     expect(mail('I11')?.text).toContain('CN/26-27/0001');
     expect((await tara.get(`${DESK}/billing`)).status).toBe(200);
+    // My work's search opens an invoice, a credit note or a refund by its number, for admins only.
+    expect((await tara.post('/go', { q: 'cn/26-27/0001' })).headers.get('location')).toBe('/billing/invoices/CN-26-27-0001');
+    expect((await tara.post('/go', { q: r!.ref.toLowerCase() })).headers.get('location')).toBe(`/billing/refunds/${r!.ref}`);
+    expect(await (await tara.post('/go', { q: 'NV/26-27/9999' })).text()).toContain('No invoice or credit note has that number.');
+    expect((await mod.post('/go', { q: 'CN/26-27/0001' })).status).toBe(422);
     expect(await verifyAuditChain(env.deps.db)).toBeNull();
   });
 

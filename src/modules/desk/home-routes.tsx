@@ -5,6 +5,7 @@ import type { AppEnv, Ctx } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { charCount, num, plural } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
+import { invoiceByNumber, numberFromSlug, refundCase } from '../billing';
 import { listingById } from '../catalog';
 import { unreadNoCount } from '../help';
 import { banByRef, lockAppealByRef, openBanAppealCount, openLockAppealCount } from '../identity';
@@ -15,7 +16,8 @@ import { lookAtWork, namesOf, onShift, requireStaff, ROLE_NAME, type StaffRole }
 import { deskCase, deskCounts } from '../support';
 import { type GoState, type HomeTile, HomePage, MyWorkPage } from './home-views';
 import { searchPeople } from './people-routes';
-import { APPEALS, CATALOG, DECIDERS, decider, GRIEVANCES, LOCK, PEOPLE, SAFETY, shell, SUPPORT_DESK } from './shell';
+import { deskInvoicePath } from './billing-views';
+import { APPEALS, BILLING_DESK, CATALOG, DECIDERS, decider, GRIEVANCES, LOCK, PEOPLE, SAFETY, shell, SUPPORT_DESK } from './shell';
 import { loadClusters } from './clusters';
 import { howLong } from './views';
 import { sinceLastLook, workFor } from './work';
@@ -41,6 +43,7 @@ function findsFor(role: StaffRole): string {
     ...(LOCK.includes(role) ? ['an account appeal, like AP-AB12CD34', 'a ban, like BN-AB12CD34'] : []),
     ...(GRIEVANCES.includes(role) ? ['a grievance, like GR-AB12CD'] : []),
     ...(SUPPORT_DESK.includes(role) ? ['a support case, like C-482130'] : []),
+    ...(BILLING_DESK.includes(role) ? ['an invoice or credit note, like NV/26-27/0001', 'a refund, like RF-AB12CD'] : []),
     ...(PEOPLE.includes(role) ? ['a member by email'] : []),
     ...(CATALOG.includes(role) ? ['a listing by name'] : []),
   ];
@@ -160,6 +163,15 @@ export function homeRoutes() {
     if (/^C-\d{6}$/i.test(q) && can(SUPPORT_DESK)) {
       const s = await deskCase(deps, q.toUpperCase());
       return s ? c.redirect(`/support/cases/${s.ref}`, 303) : workPage(c, { q, error: 'No support case has that number.' }, 422);
+    }
+    const invoice = numberFromSlug(q.toUpperCase().replace(/\//g, '-'));
+    if (invoice && can(BILLING_DESK)) {
+      const i = await invoiceByNumber(deps.db, invoice);
+      return i ? c.redirect(deskInvoicePath(i.number), 303) : workPage(c, { q, error: 'No invoice or credit note has that number.' }, 422);
+    }
+    if (/^RF-[0-9A-Z]{6}$/i.test(q) && can(BILLING_DESK)) {
+      const f = await refundCase(deps.db, q.toUpperCase());
+      return f ? c.redirect(`/billing/refunds/${f.r.ref}`, 303) : workPage(c, { q, error: 'No refund has that reference.' }, 422);
     }
     if (can(CATALOG)) return c.redirect(`/listings?q=${encodeURIComponent(q.slice(0, 80))}`, 303);
     return nope();
