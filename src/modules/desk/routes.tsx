@@ -23,6 +23,7 @@ import { helpDeskRoutes } from './help-routes';
 import { grievanceRoutes } from './grievance-routes';
 import { disputeDeskRoutes } from './dispute-routes';
 import { moveRoutes } from './move-routes';
+import { agencyDeskRoutes } from './agency-routes';
 import { sanctionRoutes } from './sanction-routes';
 import { privacyDeskRoutes } from './privacy-routes';
 import { legalRoutes } from './legal-routes';
@@ -345,6 +346,7 @@ export function deskRoutes() {
   r.route('/', privacyDeskRoutes());
   r.route('/', moveRoutes());
   r.route('/', sanctionRoutes());
+  r.route('/', agencyDeskRoutes());
   r.route('/', supportDeskRoutes());
   r.route('/', helpDeskRoutes());
   r.route('/', auditRoutes());

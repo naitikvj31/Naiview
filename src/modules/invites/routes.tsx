@@ -10,7 +10,7 @@ import { render } from '../../views/render';
 import { Button, CsrfField, LinkButton } from '../../views/ui';
 import { isPublicListing, type ListingRow, listingBySlug } from '../catalog';
 import { requireViewer, setFlash, signInWithCode } from '../identity';
-import { canEditListing, collectionClosedUntil, provedDomain, roleFor } from '../vendors';
+import { canEditListing, collectionClosedUntil, provedDomain, roleIn } from '../vendors';
 import { qrSvg } from '../../platform/qr';
 import { currentZone } from '../../platform/zone';
 import { asForm, checkEmail, checkMessage, checkWording, cleanFirstName, CODE, fillMessage, INVITE, LINK_ID, type MessageForm, MSG, starterMessage } from './domain';
@@ -61,7 +61,7 @@ export function invitesRoutes() {
   async function loadTeam(c: Ctx): Promise<Team | null> {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
     if (!l?.vendorId) return null;
-    const role = await roleFor(c.var.deps, c.var.viewer!.id, l);
+    const role = await roleIn(c, l);
     if (!role) return null;
     return { listing: l, canEdit: canEditListing(role), owner: { listing: l, vendorId: l.vendorId, by: c.var.viewer!.id, zone: currentZone() } };
   }

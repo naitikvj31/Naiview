@@ -20,6 +20,9 @@ import { fixRoutes } from './fixes';
 import { LogoCard, logoRoutes } from './logo-routes';
 import { draftNote, newListingRoutes } from './new-listing';
 import { stepFirst } from './step-up';
+import { agencyAsks, seatOf } from './agency';
+import { roleIn } from './agency-gate';
+import { agencyRoutes } from './agency-routes';
 import { requestsWaiting } from './team';
 import { companyStepDue } from './security';
 import { companyStepGate, securityRoutes } from './security-routes';
@@ -76,6 +79,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
   fixRoutes(r);
   changeRoutes(r);
   disputeRoutes(r);
+  agencyRoutes(r);
 
   // Public and cacheable, so it lives apart from /business, which is private to each signed-in person.
   r.get('/for-businesses', (c) => {
@@ -95,7 +99,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
 
   r.get('/business', requireViewer('business'), async (c) => {
     const id = c.var.viewer!.id;
-    const [mine, asked, waiting, twoStepOn, joinedAt, companyDue, disputes] = await Promise.all([
+    const [mine, asked, waiting, twoStepOn, joinedAt, companyDue, disputes, agencyWaiting, seat] = await Promise.all([
       svc.myListings(c.var.deps, id),
       requestsBy(c.var.deps.db, id),
       requestsWaiting(c.var.deps, id),
@@ -103,6 +107,8 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
       firstJoinedAt(c.var.deps.db, id),
       companyStepDue(c.var.deps.db, id, c.var.deps.now()),
       disputesOf(c.var.deps, id),
+      agencyAsks(c.var.deps, id),
+      seatOf(c.var.deps.db, c.var.viewer!),
     ]);
     const firstDue = [...companyDue].sort((a, b) => a.due.getTime() - b.due.getTime())[0];
     const requests = new Map(asked.map((a) => [a.listing.id, a.request]));
@@ -123,6 +129,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
         {waiting.map((w) => (
           <Alert tone="info" title={`${w.n === 1 ? '1 person is' : `${w.n} people are`} asking to join ${w.name}`}>
             <a href={`/business/team/${w.vendorId}`}>Let them in or turn them down</a>
+          </Alert>
+        ))}
+        {agencyWaiting.map((w) => (
+          <Alert tone="info" title={`${w.agency} asks to work on ${w.business}’s page`}>
+            <a href={`/business/agencies/${w.vendorId}`}>Answer {w.agency}</a>
           </Alert>
         ))}
         {disputes.map((d) => (
@@ -152,6 +163,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
                 Team
               </LinkButton>
             ) : null}
+            {seat?.status === 'active' ? (
+              <LinkButton href="/business/agency" kind="secondary" icon="shop">
+                {seat.agency.name} workspace
+              </LinkButton>
+            ) : null}
           </div>
         </div>
         {mine.length === 0 ? (
@@ -164,6 +180,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
                 Not on NaiView? List it
               </LinkButton>
             </div>
+            {seat ? null : (
+              <p class="small">
+                Work for an agency? <a href="/business/agency">Set up your agency</a> and ask businesses for access.
+              </p>
+            )}
           </Card>
         ) : (
           <div class="cards">
@@ -623,7 +644,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
     const deps = c.var.deps;
     const l = await listingBySlug(deps.db, c.req.param('slug') ?? '');
     if (!l) return notFound(c);
-    const role = await svc.roleFor(deps, c.var.viewer!.id, l);
+    const role = await roleIn(c, l);
     if (!role) return notFound(c);
     const [list, counts] = await Promise.all([
       listPublished(deps.db, l.id, { page, perPage: INBOX_PER_PAGE, sort: 'recent', unanswered: tab === 'needs' }),
@@ -674,7 +695,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
     const deps = c.var.deps;
     const l = await listingBySlug(deps.db, c.req.param('slug'));
     if (!l?.vendorId) return notFound(c);
-    if (!canEditListing(await svc.roleFor(deps, c.var.viewer!.id, l))) return notFound(c);
+    if (!canEditListing(await roleIn(c, l))) return notFound(c);
     const review = await findByPublicId(deps.db, c.req.param('publicId'));
     if (!review) return notFound(c);
     const vendor = await vendorById(deps.db, l.vendorId);

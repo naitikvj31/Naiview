@@ -1,5 +1,7 @@
 /** Cross-cutting persistence: rate limits, outbox events and the hash-chained audit log. */
 import { and, desc, eq, gt, gte, inArray, lt, sql } from 'drizzle-orm';
+import { HTTPException } from 'hono/http-exception';
+import { actingNow } from './acting';
 import { sha256Hex, uuidv7 } from './crypto';
 import type { Db } from './db/client';
 import { auditChecks, auditLog, outbox, rateLimits } from './db/tables';
@@ -73,14 +75,25 @@ export interface AuditEntry {
  * deletion breaks the chain. Call inside a transaction: the advisory lock serialises writers.
  */
 export async function audit(db: Db, entry: AuditEntry, now: Date): Promise<void> {
+  const acting = actingNow();
+  const mine = acting && entry.actorKind === 'user' && entry.actorId === acting.userId ? acting : null;
+  // Before the log's own lock, which comes last. Access that ended a moment ago rolls the whole change back.
+  if (mine && !(await mine.stillAllowed(db))) throw new HTTPException(403, { message: 'access ended' });
   await db.execute(sql`select pg_advisory_xact_lock(724001)`);
   const last = await db.select({ hash: auditLog.hash }).from(auditLog).orderBy(desc(auditLog.seq)).limit(1);
   const prevHash = last[0]?.hash ?? 'genesis';
   const id = uuidv7(now.getTime());
-  const detail = entry.detail ?? {};
+  const detail = mine ? { ...entry.detail, ...mine.detail } : (entry.detail ?? {});
   const body = canonicalJson([id, entry.actorId, entry.actorKind, entry.action, entry.target, detail, now.toISOString()]);
   const hash = await sha256Hex(`${prevHash}|${body}`);
   await db.insert(auditLog).values({ id, actorId: entry.actorId, actorKind: entry.actorKind, action: entry.action, target: entry.target, detail, prevHash, hash, at: now });
+  if (mine) mine.logged = true;
+}
+
+/** Everything done under these agency accesses, newest first: the log their client reads. */
+export async function auditByAccess(db: Db, accessIds: string[], limit: number): Promise<AuditRow[]> {
+  if (!accessIds.length) return [];
+  return db.select().from(auditLog).where(inArray(sql`${auditLog.detail}->>'agencyAccess'`, accessIds)).orderBy(desc(auditLog.seq)).limit(limit);
 }
 
 /** The newest entries about one thing, oldest first: a listing's history on the desk. `since` leaves out older ones. */

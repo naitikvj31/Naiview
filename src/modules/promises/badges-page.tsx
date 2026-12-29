@@ -1,4 +1,5 @@
 /** Every badge a product has, how far the next ones are, and the code for its website (S10). */
+import { mayOpen } from '../../platform/acting';
 import { formatDate, num, plural } from '../../platform/text';
 import { Bar, Button, Card, Chip, Crumbs, Icon, LinkButton, SelectField } from '../../views/ui';
 import { isListed, type ListingRow, MAX_PROMISES } from '../catalog';
@@ -168,11 +169,13 @@ export function BadgesPage(props: { listing: ListingRow; site: string; standings
           <p class="p">{promised.length ? 'Every promise you made is kept.' : 'You haven’t made a promise yet. Say what your product does well, and reviewers confirm it.'}</p>
         )}
         <p class="small">{`You have made ${promised.length} of ${MAX_PROMISES} promises. A promise is kept when at least ${NEEDS.kept * 100}% say it works, from ${NEEDS.promiseAnswers} answers or more.`}</p>
-        <div>
-          <LinkButton href={`${base}/promises`} kind="secondary" size="sm" icon="check">
-            Your promises
-          </LinkButton>
-        </div>
+        {mayOpen(`${base}/promises`) ? (
+          <div>
+            <LinkButton href={`${base}/promises`} kind="secondary" size="sm" icon="check">
+              Your promises
+            </LinkButton>
+          </div>
+        ) : null}
       </Card>
 
       <AwardMinimums title="Next awards" progress={props.progress} won={new Set(props.awards.map((a) => a.kind))} />

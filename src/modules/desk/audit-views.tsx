@@ -5,7 +5,7 @@ import { Alert, Button, Card, CsrfField, LinkButton, SelectField } from '../../v
 
 export const AUDIT_GROUPS: [key: string, label: string, prefixes: string[]][] = [
   ['reviews', 'Reviews, questions, reports and proof', ['review.', 'report.', 'request.', 'proof.', 'community.']],
-  ['listings', 'Listings, links, needs and business teams', ['listing.', 'link.', 'need.', 'vendor.']],
+  ['listings', 'Listings, links, needs, business teams and agencies', ['listing.', 'link.', 'need.', 'vendor.', 'agency.']],
   ['invites', 'Invites, review links and automations', ['invite.', 'invites.', 'automation.']],
   ['accounts', 'Accounts, sign-ins and data', ['account.', 'session.', 'data.', 'confirm.', 'people.']],
   ['staff', 'Staff and the desk', ['staff.', 'audit.', 'seo.', 'reliability.']],

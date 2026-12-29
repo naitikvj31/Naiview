@@ -6,7 +6,7 @@ import { render } from '../../views/render';
 import { LinkButton } from '../../views/ui';
 import { type ListingRow, listingBySlug } from '../catalog';
 import { requireViewer } from '../identity';
-import { roleFor } from '../vendors';
+import { roleIn } from '../vendors';
 import { CSV_LINK_HOURS, insightsCsv, isPeriod, type PeriodKey } from './domain';
 import { insightsOf } from './service';
 import { InsightsPage } from './views';
@@ -18,7 +18,7 @@ const LINK_MS = CSV_LINK_HOURS * 3_600_000;
 async function ownListing(c: Ctx): Promise<ListingRow | null> {
   const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
   if (!l) return null;
-  return (await roleFor(c.var.deps, c.var.viewer!.id, l)) ? l : null;
+  return (await roleIn(c, l)) ? l : null;
 }
 
 /** Tied to the listing, the person and the period, so a forwarded or saved link stops working after a day. */

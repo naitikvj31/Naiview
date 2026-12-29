@@ -37,7 +37,7 @@ function cannotPost(can: Standing, l: ListingRow, emailDomain: string): string |
   if (can.kind === 'insider') {
     return can.why === 'domain'
       ? `You’re signed in with an email at ${emailDomain}, which is ${l.companyName}’s own domain, so you can’t ask or answer here.`
-      : `You’re on ${l.companyName}’s team on NaiView, or asking to join it. Its owners, admins and editors answer here for ${l.companyName}.`;
+      : `You’re on ${l.companyName}’s team on NaiView, asking to join it, or at an agency that works for it. Its owners, admins and editors answer here for ${l.companyName}.`;
   }
   return null;
 }

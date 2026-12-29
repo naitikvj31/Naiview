@@ -66,6 +66,9 @@ export const APPEALS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
 /** Who opens a sanction on a business (G14, G15, G17, G18). Closing collection or an alert also needs a second trust lead (LOCK). */
 export const SANCTIONS: readonly StaffRole[] = ['senior_moderator', 'trust_lead'];
 
+/** Who sees every agency and removes one that breaks a rule (C05). */
+export const AGENCY_DESK: readonly StaffRole[] = ['trust_lead'];
+
 /** Who answers support cases (H04). */
 export const SUPPORT_DESK: readonly StaffRole[] = ['support', 'trust_lead'];
 
@@ -101,6 +104,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Warn or strike a business, and ask to close its review collection or show a consumer alert', SANCTIONS],
   ['Approve another person’s request to close a business’s review collection or show a consumer alert', LOCK],
   ['Decide who owns a business page when two sides claim it', DISPUTE_DESK],
+  ['Remove an agency that breaks a rule, or put one back', AGENCY_DESK],
   ['See proof files while deciding', DECIDERS],
   ['Suspend a listing, add or edit a category and its needs, check suggested fixes, and rename or move a listing when its business asks', CATALOG],
   ['Answer Trust Map questions and fix a map', RESEARCH],
@@ -175,6 +179,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
         { label: 'Review link bursts', href: '/review-links', icon: 'link', count: bursts },
         { label: 'Fraud signals', href: '/clusters', icon: 'shield', count: clusters.filter((x) => x.state === 'look').length },
         ...(SANCTIONS.includes(role) ? [{ label: 'Business sanctions', href: '/sanctions', icon: 'alert' as const }] : []),
+        ...(AGENCY_DESK.includes(role) ? [{ label: 'Agencies', href: '/agencies', icon: 'users' as const }] : []),
         ...(disputes ? [{ label: 'Ownership disputes', href: '/ownership-disputes', icon: 'shop' as const, count: disputes.open }] : []),
         { label: 'Trust rules', href: '/trust-rules', icon: 'list' },
       ],

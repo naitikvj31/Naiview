@@ -1,4 +1,5 @@
 /** Screen C02: visits NaiView sends to a business's website, checked for bots. */
+import { mayOpen } from '../../platform/acting';
 import { num } from '../../platform/text';
 import { Bar, Card, Crumbs, DayBars, Icon, LinkButton, SelectField, Stat } from '../../views/ui';
 import type { ListingRow } from '../catalog';
@@ -132,7 +133,7 @@ export function VisitsPage(props: { listing: ListingRow; v: Visits; by: By; hasL
   const phone = v.byDevice.find(([k]) => k === 'Phone')?.[1] ?? 0;
   return (
     <div class="wrap" data-tz-auto={props.guessed ? '' : undefined}>
-      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: base }, { name: 'Website links', href: `${base}/links` }, { name: 'Visits' }]} />
+      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: base }, { name: 'Website links', href: mayOpen(`${base}/links`) ? `${base}/links` : undefined }, { name: 'Visits' }]} />
       <div class="row row-between">
         <div class="stack stack-sm">
           <h1 class="h1">Visits from NaiView</h1>
@@ -148,11 +149,13 @@ export function VisitsPage(props: { listing: ListingRow; v: Visits; by: By; hasL
         <Card>
           <h2 class="h2">No visits yet</h2>
           <p class="p">Visits show here when buyers press a button on your listing that leads to your website.</p>
-          <div class="row">
-            <LinkButton href={`${base}/links`} icon="link">
-              {props.hasLinks ? 'See your website links' : 'Add your website link'}
-            </LinkButton>
-          </div>
+          {mayOpen(`${base}/links`) ? (
+            <div class="row">
+              <LinkButton href={`${base}/links`} icon="link">
+                {props.hasLinks ? 'See your website links' : 'Add your website link'}
+              </LinkButton>
+            </div>
+          ) : null}
         </Card>
       ) : (
         <>
