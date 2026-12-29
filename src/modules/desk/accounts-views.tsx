@@ -14,13 +14,16 @@ export interface AccountRow {
   products: number;
 }
 
+/** A booked change: a lower plan, or the same one billed the other way. */
+const nextName = (l: PlanLine) => (l.nextPlan === l.plan ? (l.nextInterval === 'year' ? 'yearly' : 'monthly') : PLANS[l.nextPlan!].name);
+
 const planName = (l: PlanLine | null) => (l && l.plan !== 'free' ? `${PLANS[l.plan].name}${l.interval === 'year' ? ', yearly' : ''}` : 'Free');
 
 function health(l: PlanLine | null, now: Date): { text: string; tone: Tone } {
   if (!l || l.plan === 'free') return { text: 'On Free', tone: 'neutral' };
   if (l.status === 'past_due') return { text: `Unpaid ${plural(Math.max(1, Math.floor((now.getTime() - l.failedAt!.getTime()) / DAY)), 'day')}`, tone: 'bad' };
   if (l.nextPlan === 'free') return { text: 'Cancelling', tone: 'warn' };
-  if (l.nextPlan) return { text: `Moving to ${PLANS[l.nextPlan].name}`, tone: 'blue' };
+  if (l.nextPlan) return { text: `Moving to ${nextName(l)}`, tone: 'blue' };
   return { text: 'Good', tone: 'ok' };
 }
 
@@ -126,7 +129,7 @@ export function AccountPage(props: { a: AccountView; now: Date }) {
       ? [['Moves to Free', formatDate(l.graceEndsAt!)]]
       : l.nextPlan === 'free'
         ? [['Ends', formatDate(l.periodEnd!)]]
-        : [['Renews', formatDate(l.periodEnd!)], ...(l.nextPlan ? ([['Then', PLANS[l.nextPlan].name]] as [string, string][]) : [])];
+        : [['Renews', formatDate(l.periodEnd!)], ...(l.nextPlan ? ([['Then', l.nextPlan === l.plan ? `${PLANS[l.plan].name}, ${nextName(l)}` : nextName(l)]] as [string, string][]) : [])];
   return (
     <>
       <p class="small">

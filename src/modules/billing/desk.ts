@@ -60,6 +60,7 @@ export interface PlanLine {
   status: Sub['status'];
   periodEnd: Date | null;
   nextPlan: PlanId | null;
+  nextInterval: Interval | null;
   failedAt: Date | null;
   graceEndsAt: Date | null;
   monthCents: number;
@@ -72,6 +73,7 @@ const lineOf = (s: Sub): PlanLine => ({
   status: s.status,
   periodEnd: s.periodEnd,
   nextPlan: s.nextPlan,
+  nextInterval: s.nextInterval,
   failedAt: s.failedAt,
   graceEndsAt: s.graceEndsAt,
   monthCents: monthlyCents(s),

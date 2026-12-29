@@ -76,6 +76,10 @@ describe('Businesses and plans', () => {
     expect(s).toContain('Team places');
     expect(s).not.toContain('<h2 class="h2">Invoices</h2>');
     expect(s).toContain('Sales never sees who wrote a review');
+    await env.deps.db.update(subscriptions).set({ nextPlan: 'growth', nextInterval: 'year' }).where(eq(subscriptions.vendorId, paying.id));
+    expect(await (await admin.get('/businesses')).text()).toContain('Moving to yearly');
+    expect(await (await admin.get(`/businesses/${paying.id}`)).text()).toContain('Growth, yearly');
+    await env.deps.db.update(subscriptions).set({ nextPlan: null, nextInterval: null }).where(eq(subscriptions.vendorId, paying.id));
     const l = await (await admin.get(`/businesses/${late.id}`)).text();
     expect(l).toContain('Moves to Free');
     expect((await admin.get(`/businesses/${randomUUID()}`)).status).toBe(404);

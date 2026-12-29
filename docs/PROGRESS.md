@@ -1015,6 +1015,7 @@ Sources of truth:
   - The desk's `/businesses` lists paying businesses, soonest renewal first: plan, price a month, products, renewal and health (Good, Cancelling, Moving to a plan, or Unpaid for so many days). A search by name or website finds Free ones too, with `%` and `_` taken as text.
   - One business's page shows its plan, what it paid this year before GST with refunds taken off, the invoice name and GSTIN, products, team places and the month's review invites. Only admins see its invoices. The saved way to pay never leaves the billing module.
   - Admins and the two sales roles open it; nobody who decides reviews or answers support does, and the sales route walk holds it. Sales proposals now take plan names and prices from billing, so the two can't disagree.
+  - The admin home shows monthly revenue from paid plans (Z01), and My work opens an invoice, credit note or refund by its number for admins (Z09).
   - Not built: custom deals, staff changing a plan, trials and a named account manager. Products aren't limited by plan yet, though the boards say 1, 3, 15 and unlimited (founder question).
 
 ## Module wiring plan (no import cycles)
