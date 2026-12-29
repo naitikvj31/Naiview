@@ -6,7 +6,7 @@ import { currentZone, localDay, ZONES, zoneLabel } from '../../platform/zone';
 import { Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, SelectField, TextArea, TextField } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { answersEnd, DEMO, type HoursForm, OUTCOME_LABEL, RESULT_LABEL, slotKey, WEEKDAYS, type WeekForm } from './demo-rules';
-import type { DayDemo, DemoView, Side } from './demos';
+import { type DayDemo, type DemoView, type Meeting, MEETING_TABS, type MeetingTab, type Side } from './demos';
 import type { LeadForm } from './domain';
 import { BuyerCard, LeadFields } from './lead-views';
 import type { CapForm, LeadHoursForm } from './lead-rules';
@@ -23,7 +23,7 @@ const styled = (style: string, o: Intl.DateTimeFormatOptions) => (d: Date): stri
 /** "9:30 am" and "Tue 23 Dec", in the reader's zone. */
 const clockText = styled('clock', { hour: 'numeric', minute: '2-digit', hour12: true });
 const dayText = styled('day', { weekday: 'short', day: 'numeric', month: 'short' });
-export const whenText = (d: Date): string => `${dayText(d)}, ${clockText(d)}`;
+const whenText = (d: Date): string => `${dayText(d)}, ${clockText(d)}`;
 /** The day only where it differs: a call can cross midnight. */
 const spanText = (a: Date, b: Date): string => `${whenText(a)} to ${dayText(a) === dayText(b) ? clockText(b) : whenText(b)}`;
 const minutesOf = (a: Date, b: Date): number => (b.getTime() - a.getTime()) / 60_000;
@@ -40,7 +40,7 @@ export interface ZoneShown {
 const carry = (z: ZoneShown): string => (z.picked ? `&tz=${encodeURIComponent(z.zone)}` : '');
 
 /** Free times by day, a few days to a page. Every time is a plain link. */
-export function TimeList(props: { times: Date[]; page: number; zone: ZoneShown; path: string }) {
+function TimeList(props: { times: Date[]; page: number; zone: ZoneShown; path: string }) {
   const days = new Map<string, Date[]>();
   for (const t of props.times) {
     const day = localDay(t, props.zone.zone);
@@ -638,5 +638,117 @@ export function DemoSections(props: { demos: { today: DayDemo[]; soon: DayDemo[]
         </section>
       ) : null}
     </>
+  );
+}
+
+/** "Monday to Friday, 09:00 to 17:00; Saturday, 10:00 to 14:00". */
+function weekText(week: WeekForm): string {
+  const parts: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = week[i]!;
+    if (!d.from) continue;
+    let j = i;
+    while (j + 1 < 7 && week[j + 1]!.from === d.from && week[j + 1]!.to === d.to) j++;
+    parts.push(`${WEEKDAYS[i]}${j > i ? ` to ${WEEKDAYS[j]}` : ''}, ${d.from} to ${d.to}`);
+    i = j;
+  }
+  return parts.join('; ');
+}
+
+const TAB_LABEL: Record<MeetingTab, string> = { upcoming: 'Upcoming', past: 'Past', cancelled: 'Cancelled' };
+
+export function MeetingsPage(props: { listing: ListingRow; tab: MeetingTab; items: Meeting[]; counts: Record<MeetingTab, number>; hours: { zone: string; week: WeekForm; minutes: number; notice: number; daysOff: number } | null; all: boolean; now: Date }) {
+  const l = props.listing;
+  const base = `/business/listings/${l.slug}`;
+  const h = props.hours;
+  const buyer = (m: Meeting) => (
+    <td>
+      <a href={`/business/demos/${m.publicId}`}>{m.buyer ?? 'Details deleted'}</a>
+      {m.company ? <div class="small">{m.company}</div> : null}
+    </td>
+  );
+  const when = (m: Meeting) => <td data-label={`When (${zoneLabel(currentZone())})`}>{whenText(m.startsAt)}</td>;
+  return (
+    <div class="wrap stack stack-lg">
+      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: base }, { name: 'Meetings' }]} />
+      <div class="stack stack-xs">
+        <h1 class="h1">Meetings</h1>
+        <p class="sub">Buyers book demos of {l.name} from your page. NaiView keeps the times, sends the reminders and asks both sides how it went.{props.all ? '' : ' You see the demos you host.'}</p>
+      </div>
+      <nav class="tabs" aria-label="Which meetings">
+        {MEETING_TABS.map((t) => (
+          <a href={`${base}/demos?tab=${t}`} aria-current={props.tab === t ? 'page' : undefined}>
+            {TAB_LABEL[t]} ({props.counts[t]})
+          </a>
+        ))}
+      </nav>
+      {props.items.length === 0 ? (
+        <Card>
+          <p class="p">{{ upcoming: 'No demos booked yet.', past: 'No demos have taken place yet.', cancelled: 'No demos were cancelled.' }[props.tab]}</p>
+        </Card>
+      ) : (
+        <div class="tbl-wrap">
+          <table class="tbl tbl-cards">
+            <thead>
+              <tr>
+                <th>Buyer</th>
+                <th>When ({zoneLabel(currentZone())})</th>
+                {props.tab === 'upcoming' ? <th>Host</th> : null}
+                <th>{props.tab === 'past' ? 'Held?' : props.tab === 'cancelled' ? 'Cancelled by' : 'Status'}</th>
+                {props.tab === 'past' ? <th>What the host said</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {props.items.map((m) => (
+                <tr>
+                  {buyer(m)}
+                  {when(m)}
+                  {props.tab === 'upcoming' ? <td data-label="Host">{m.host}</td> : null}
+                  {props.tab === 'upcoming' ? (
+                    <td data-label="Status">{m.startsAt <= props.now ? <Chip tone="blue">On now</Chip> : <Chip tone="ok">Booked</Chip>}</td>
+                  ) : props.tab === 'past' ? (
+                    <>
+                      <td data-label="Held?">
+                        <Chip tone={m.result === 'held' ? 'ok' : 'neutral'}>{RESULT_LABEL[m.result]}</Chip>
+                      </td>
+                      <td data-label="What the host said">{m.outcome ? OUTCOME_LABEL[m.outcome] : 'Not marked yet'}</td>
+                    </>
+                  ) : (
+                    <td data-label="Cancelled by">{m.cancelledBy === 'buyer' ? 'The buyer' : 'Your team'}</td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {props.tab === 'past' ? <p class="small">A demo counts as held when one side says so and the other doesn’t say no within {DEMO.answerDays} days. Nothing is charged for demos.</p> : null}
+      {props.all ? (
+        <Card class="stack stack-sm">
+          <h2 class="h2">Availability</h2>
+          {h ? (
+            <KeyValue
+              rows={[
+                ['Days and hours', `${weekText(h.week)} (${zoneLabel(h.zone)})`],
+                ['Length', plural(h.minutes, 'minute')],
+                ['Book at least', h.notice < 24 ? `${plural(h.notice, 'hour')} ahead` : `${plural(h.notice / 24, 'day')} ahead`],
+                ['Days off', h.daysOff ? plural(h.daysOff, 'day') : 'None'],
+                ['Reminders', 'Email, 24 hours and 1 hour before'],
+              ]}
+            />
+          ) : (
+            <p class="p">No demo times yet, so buyers send a request and you agree a time by email.</p>
+          )}
+          <div class="row">
+            <LinkButton href={`${base}/leads/hours`} kind="secondary">
+              {h ? 'Edit availability' : 'Set demo times'}
+            </LinkButton>
+            <LinkButton href={`${base}/leads/team`} kind="ghost">
+              Most a day per host
+            </LinkButton>
+          </div>
+        </Card>
+      ) : null}
+    </div>
   );
 }

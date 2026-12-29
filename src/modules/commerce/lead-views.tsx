@@ -280,6 +280,9 @@ export function LeadsPage(props: {
         <>
           <div class="row">
             <LinkButton href="/business/my-day">My day</LinkButton>
+            <LinkButton href={`${base(l)}/demos`} kind="secondary">
+              Meetings
+            </LinkButton>
             {all ? (
               <>
                 <LinkButton href={`${base(l)}/leads/rules`} kind="secondary">

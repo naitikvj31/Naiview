@@ -2,7 +2,7 @@
  * Demos at a set time (B04, S08, V04): a buyer books a free time, the lead rules pick the host, and either side can move
  * or cancel it. Each demo belongs to a request (leads.ts), which holds what the buyer shared. Nothing is charged.
  */
-import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, type SQL, sql } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -342,6 +342,62 @@ export async function calendarFor(deps: Deps, viewer: Viewer, side: Side, public
     text: `Join, move or cancel it on NaiView: ${url}`,
     url,
   };
+}
+
+export const MEETING_TABS = ['upcoming', 'past', 'cancelled'] as const;
+export type MeetingTab = (typeof MEETING_TABS)[number];
+
+export interface Meeting {
+  publicId: string;
+  /** Null once the buyer withdrew or their details went after a year. */
+  buyer: string | null;
+  company: string;
+  startsAt: Date;
+  endsAt: Date;
+  host: string;
+  outcome: DemoRow['outcome'];
+  buyerSays: DemoRow['buyerSays'];
+  result: DemoResult;
+  cancelledBy: DemoRow['cancelledBy'];
+}
+
+/** A listing's demos for its Meetings page (S08): every one for owners and admins, their own for a host. */
+export async function meetingsOf(deps: Deps, l: ListingRow, only: string | null, tab: MeetingTab): Promise<{ items: Meeting[]; counts: Record<MeetingTab, number> }> {
+  const now = deps.now();
+  const mine = and(eq(demos.listingId, l.id), only ? eq(demos.hostId, only) : undefined);
+  const where: Record<MeetingTab, SQL | undefined> = {
+    upcoming: and(eq(demos.status, 'booked'), gt(demos.endsAt, now)),
+    past: and(eq(demos.status, 'booked'), lte(demos.endsAt, now)),
+    cancelled: eq(demos.status, 'cancelled'),
+  };
+  const [[n], rows] = await Promise.all([
+    deps.db
+      .select({
+        upcoming: sql<number>`count(*) filter (where ${where.upcoming})::int`,
+        past: sql<number>`count(*) filter (where ${where.past})::int`,
+        cancelled: sql<number>`count(*) filter (where ${where.cancelled})::int`,
+      })
+      .from(demos)
+      .where(mine),
+    deps.db
+      .select()
+      .from(demos)
+      .innerJoin(leads, eq(leads.id, demos.leadId))
+      .where(and(mine, where[tab]))
+      .orderBy(tab === 'upcoming' ? asc(demos.startsAt) : desc(demos.startsAt))
+      .limit(100),
+  ]);
+  const hosts = await teammates(deps, [...new Set(rows.flatMap((r) => (r.demos.hostId ? [r.demos.hostId] : [])))]);
+  const items = await Promise.all(
+    rows.map(async ({ demos: d, leads: lead }) => {
+      const details = await detailsIn(deps, lead);
+      return {
+        publicId: d.publicId, buyer: details?.name ?? null, company: details?.company ?? '', startsAt: d.startsAt, endsAt: d.endsAt,
+        host: (d.hostId && hosts.get(d.hostId)?.name) || 'Nobody yet', outcome: d.outcome, buyerSays: d.buyerSays, result: demoResult(d, now), cancelledBy: d.cancelledBy,
+      };
+    }),
+  );
+  return { items, counts: { upcoming: n?.upcoming ?? 0, past: n?.past ?? 0, cancelled: n?.cancelled ?? 0 } };
 }
 
 export interface DayDemo {

@@ -277,6 +277,22 @@ describe('demo times', () => {
     expect((await dev.post(`/business/demos/${first.id}/outcome`, { outcome: 'no_show' })).status).toBe(404); // the week is over
   });
 
+  it('lists a listing’s demos as upcoming, past and cancelled: all of them for owners, their own for a host', async () => {
+    const past = await (await riya.get('/business/listings/patang-crm/demos?tab=past')).text();
+    expect(past).toContain(`/business/demos/${first.id}`);
+    expect(past).toContain('It happened');
+    expect(past).toContain('Not marked yet');
+    expect(past).toContain('Edit availability');
+    expect(await (await riya.get('/business/listings/patang-crm/demos?tab=cancelled')).text()).toContain(`/business/demos/${taken.id}`);
+    const host = await (await tara.get('/business/listings/patang-crm/demos?tab=past')).text();
+    expect(host).toContain('You see the demos you host.');
+    expect(host).not.toContain(`/business/demos/${first.id}`);
+    expect(host).not.toContain('Edit availability');
+    const stranger = new Browser(env);
+    await stranger.signIn('arvind@meghdoot.example', 'business', 'Arvind Menon');
+    expect((await stranger.get('/business/listings/patang-crm/demos')).status).toBe(404);
+  });
+
   it('cancels a demo to come when the buyer withdraws, hands others over when a host leaves, and erases the buyer', async () => {
     setClock('2026-12-28T06:00:00Z'); // Monday again
     const one = await booked('2026-12-29T04:30Z');

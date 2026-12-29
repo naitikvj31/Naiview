@@ -15,7 +15,7 @@ import { requestPeople } from '../vendors';
 import { calendarFile, DEMO, type HoursForm, NINE_TO_FIVE, readHours, readSlot, weekForm, type WeekForm } from './demo-rules';
 import { hoursOf } from './demo-store';
 import * as svc from './demos';
-import { BookDemoPage, DemoHoursPage, DemoPage, LeadTeamPage, MoveDemoPage, MyLinkPage, PickTimePage, type ZoneShown } from './demo-views';
+import { BookDemoPage, DemoHoursPage, DemoPage, LeadTeamPage, MeetingsPage, MoveDemoPage, MyLinkPage, PickTimePage, type ZoneShown } from './demo-views';
 import type { LeadForm } from './domain';
 import { type CapForm, type LeadHoursForm, leadHoursOf, saveCaps, saveLeadHours } from './lead-rules';
 import { leadAccess } from './leads';
@@ -155,6 +155,17 @@ export function demoRoutes(r: Hono<AppEnv>) {
   // ---- The business's settings ------------------------------------------------------------------------------------
 
   const business = { ...NOINDEX, area: 'business' as const };
+
+  r.get('/business/listings/:slug/demos', requireViewer('business'), async (c) => {
+    const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
+    const access = l?.vendorId ? await leadAccess(c.var.deps, c.var.viewer!.id, l) : null;
+    if (!l || (access !== 'all' && access !== 'mine')) return notFound(c);
+    const tab = svc.MEETING_TABS.find((t) => t === c.req.query('tab')) ?? 'upcoming';
+    const all = access === 'all';
+    const [list, saved] = await Promise.all([svc.meetingsOf(c.var.deps, l, all ? null : c.var.viewer!.id, tab), all ? hoursOf(c.var.deps.db, l.id) : null]);
+    const hours = saved && { zone: saved.zone, week: weekForm(saved.week), minutes: saved.minutes, notice: saved.noticeHours, daysOff: saved.daysOff.length };
+    return render(c, { ...business, title: `Demo meetings for ${l.name} | NaiView` }, <MeetingsPage listing={l} tab={tab} items={list.items} counts={list.counts} hours={hours} all={all} now={c.var.deps.now()} />);
+  });
 
   /** Hours and limits are for owners and admins. */
   async function managed(c: Ctx): Promise<ListingRow | null> {
