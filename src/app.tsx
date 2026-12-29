@@ -37,8 +37,7 @@ import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepRev
 import { accessGate, askAccessReview, staffHandlers, staffRoutes, staffZone, sweepStaff } from './modules/staff';
 import { proposalHandlers, proposalRoutes, sweepSales } from './modules/sales';
 import { agencyGate, billingAccess, businessRoleOf, canEditListing, clientsInConflict, checkDomains, endSanctions, insiderOf, roleFor, sendWeeklies, sweepAgencies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
-import { badRequest, forbidden, notFound, serverError, StatusPage } from './views/errors';
-import { render } from './views/render';
+import { badRequest, forbidden, notFound, serverError, tooLarge } from './views/errors';
 
 /** Every module's reactions to other modules' events, in one place. */
 export function createEventBus(): EventBus {
@@ -213,79 +212,42 @@ export interface AppOptions {
 const SIGNED_IN_PATHS = ['/signin', '/signin/*', '/signout', '/account', '/account/*', '/business', '/business/*', '/products/:slug/write', '/products/:slug/demo', '/reviews/*', '/write-a-review', '/appeals/*', '/r/*', '/support', '/support/*'];
 
 /** Forms are small; anything bigger is refused before it is parsed (section 15). */
-const smallBodies = bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.text('Too large', 413) });
+const smallBodies = bodyLimit({
+  maxSize: 64 * 1024,
+  onError: (c) => tooLarge(c as Ctx, 'That was too much to send', 'Go back and shorten what you wrote, or remove a file, then send it again.'),
+});
 
 /** Forms that can carry a proof file: 5 MB, and room for the text around it. */
 const fileBodies = bodyLimit({
   maxSize: 5.5 * 1024 * 1024,
-  onError: (c) =>
-    render(
-      c as Ctx,
-      { title: 'That file is too big | NaiView', robots: 'noindex, nofollow' },
-      <StatusPage icon="alert" tone="warn" title="That file is too big">
-        <p class="sub">Go back and choose one under 5 MB. What you wrote is still in the form.</p>
-      </StatusPage>,
-      413,
-    ),
+  onError: (c) => tooLarge(c as Ctx, 'That file is too big', 'Go back and choose one under 5 MB. What you wrote is still in the form.'),
 });
 const FILE_FORMS = /^\/(products\/[^/]+\/write|account\/reviews\/[^/]+\/(fix|respond|claim)|account\/privacy\/requests\/PR-[0-9A-Z]{6}\/proof|appeals\/new|business\/claims\/CL-[0-9A-Z]{6}\/files)$/;
 
 /** A support case: up to 3 files of 10 MB each, and room for the text around them. */
 const supportBodies = bodyLimit({
   maxSize: 31 * 1024 * 1024,
-  onError: (c) =>
-    render(
-      c as Ctx,
-      { title: 'Those files are too big | NaiView', robots: 'noindex, nofollow' },
-      <StatusPage icon="alert" tone="warn" title="Those files are too big">
-        <p class="sub">Go back and attach up to 3 files, each under 10 MB. What you wrote is still in the form.</p>
-      </StatusPage>,
-      413,
-    ),
+  onError: (c) => tooLarge(c as Ctx, 'Those files are too big', 'Go back and attach up to 3 files, each under 10 MB. What you wrote is still in the form.'),
 });
 
 /** A customer list or conversions: up to 500 KB of CSV, and room for the form around it. */
 const csvBodies = bodyLimit({
   maxSize: 600 * 1024,
-  onError: (c) =>
-    render(
-      c as Ctx,
-      { title: 'That file is too big | NaiView', robots: 'noindex, nofollow' },
-      <StatusPage icon="alert" tone="warn" title="That file is too big">
-        <p class="sub">Go back and choose a CSV file under 500 KB. You can split a long list and check each part.</p>
-      </StatusPage>,
-      413,
-    ),
+  onError: (c) => tooLarge(c as Ctx, 'That file is too big', 'Go back and choose a CSV file under 500 KB. You can split a long list and check each part.'),
 });
 const CSV_FORMS = /^\/business\/listings\/[^/]+\/(invites\/check|visits\/conversions)$/;
 
 /** A logo: 512 KB, and room for the form around it. */
 const logoBodies = bodyLimit({
   maxSize: 520 * 1024,
-  onError: (c) =>
-    render(
-      c as Ctx,
-      { title: 'That picture is too big | NaiView', robots: 'noindex, nofollow' },
-      <StatusPage icon="alert" tone="warn" title="That picture is too big">
-        <p class="sub">Go back and choose a logo under 512 KB.</p>
-      </StatusPage>,
-      413,
-    ),
+  onError: (c) => tooLarge(c as Ctx, 'That picture is too big', 'Go back and choose a logo under 512 KB.'),
 });
 const LOGO_FORM = /^\/business\/listings\/[^/]+\/logo$/;
 
 /** Account recovery for a business owner: one proof file of 10 MB, from a browser whose recovery is asking. */
 const recoveryBodies = bodyLimit({
   maxSize: 10.5 * 1024 * 1024,
-  onError: (c) =>
-    render(
-      c as Ctx,
-      { title: 'That file is too big | NaiView', robots: 'noindex, nofollow' },
-      <StatusPage icon="alert" tone="warn" title="That file is too big">
-        <p class="sub">Go back and choose one under 10 MB.</p>
-      </StatusPage>,
-      413,
-    ),
+  onError: (c) => tooLarge(c as Ctx, 'That file is too big', 'Go back and choose one under 10 MB.'),
 });
 
 /** Only someone signed in may send a large body, and only to a form that takes a file. Needs withViewer before it. */

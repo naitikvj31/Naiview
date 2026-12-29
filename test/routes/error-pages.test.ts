@@ -85,6 +85,37 @@ describe('a request that can’t be read', () => {
   });
 });
 
+describe('a form too big to read', () => {
+  const long = 'x'.repeat(70 * 1024);
+
+  it('on the site, says what to change, with a reference, and leads home', async () => {
+    const res = await new Browser(env).postForm('/signin', { email: long });
+    expect(res.status).toBe(413);
+    const html = await res.text();
+    expect(html).toContain('noindex, nofollow');
+    const main = mainOf(html);
+    expect(main).toContain('That was too much to send');
+    expect(main).toContain('Go back and shorten what you wrote, or remove a file, then send it again.');
+    expect(main).toContain('Go to the home page');
+    expect(main).toMatch(/Reference <span class="ref">NV-/);
+  });
+
+  it('on the desk, leads to the desk home without the public header', async () => {
+    const res = await staff.postForm('/reviews', { note: long });
+    expect(res.status).toBe(413);
+    const html = await res.text();
+    expect(html).toContain('That was too much to send');
+    expect(html).toContain('Go to the desk home');
+    expect(html).not.toContain('class="hdr"');
+  });
+
+  it('answers anything but a form with the status alone', async () => {
+    const res = await env.app.request('http://localhost/signin', { method: 'POST', body: JSON.stringify({ email: long }), headers: { 'content-type': 'application/json' } });
+    expect(res.status).toBe(413);
+    expect(await res.text()).toBe('Too large');
+  });
+});
+
 describe('a server error', () => {
   it('points to the status page', async () => {
     await env.deps.db.execute(sql`alter table catalog.listings rename to listings_away`);

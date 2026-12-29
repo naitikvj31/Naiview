@@ -1023,7 +1023,8 @@ Sources of truth:
   - Ratings say "1 star". Buyers are offered Visit website only for an active link. Website links fit a phone. Time zone pickers on visits, demos and the status page list India once, through one shared rule.
   - A desk role that can't open a page gets the desk's own error page, with Switch role when the person has another. The 400 page joins the other error pages. A review link's landing shows the product's rating line, and /trust/security uses the board's words.
   - No new CSS or JS; the product page is 5 bytes lighter gzipped.
-  - Then: a product's Write a review links say which product, on its page and on /write-a-review. Each Yes and No says whose review it rates, with the count still in its name. The business Sign in on /for-businesses says so. The vote's second label went, so the product page grew 58 bytes gzipped. A test now checks 11 buyer pages for two links with one name that lead apart. security.txt asks for English only. Left: the 413 pages.
+  - Then: a product's Write a review links say which product, on its page and on /write-a-review. Each Yes and No says whose review it rates, with the count still in its name. The business Sign in on /for-businesses says so. The vote's second label went, so the product page grew 58 bytes gzipped. A test now checks 11 buyer pages for two links with one name that lead apart. security.txt asks for English only.
+  - A form too big to read gets an error page like the others, on the site and the desk, with a reference and a way home; a JSON body gets the status alone.
 
 ## Module wiring plan (no import cycles)
 

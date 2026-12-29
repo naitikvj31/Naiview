@@ -108,6 +108,20 @@ export function badRequest(c: Ctx) {
   );
 }
 
+/** A body too big to read. A form gets a page that says what to change; anything else, such as JSON, only the status. */
+export function tooLarge(c: Ctx, title: string, words: string) {
+  if (!/^(multipart\/form-data|application\/x-www-form-urlencoded)/i.test(c.req.header('content-type') ?? '')) return c.text('Too large', 413);
+  const d = deskOr(c);
+  return render(
+    c,
+    { title: `${title} | NaiView`, robots: 'noindex, nofollow', ...d.area },
+    <StatusPage icon="alert" tone="warn" title={title} reference={ref(c)} actions={d.home}>
+      <p class="sub">{words}</p>
+    </StatusPage>,
+    413,
+  );
+}
+
 export function tooMany(c: Ctx, retryAfterSec: number, what = 'tries') {
   const minutes = Math.max(1, Math.ceil(retryAfterSec / 60));
   const d = deskOr(c);
