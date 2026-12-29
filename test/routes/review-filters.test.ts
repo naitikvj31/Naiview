@@ -104,6 +104,9 @@ describe('review filters', () => {
         expect(Number(heading(filtered)[1])).toBe(k);
       } else expect(html, `${n} stars`).not.toContain(link);
     }
+    expect(html).toContain('<span>1 star</span>');
+    expect(html).toContain('<option value="1">1 star</option>');
+    expect(html).not.toContain('1 stars');
   });
 
   it('with incentivized reviews, says the average without them', async () => {

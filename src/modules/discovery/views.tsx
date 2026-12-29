@@ -728,19 +728,19 @@ function RatingsCard(props: { stats: StatsRow | undefined; name: string; slug: s
           <Stars rating={a} size={18} />
           <span class="small">From {plural(count, 'review')}</span>
         </div>
-        <div class="ratings-bars" aria-label="Star counts">
+        <div class="ratings-bars">
           {[5, 4, 3, 2, 1].map((n) => {
             const k = s.starCounts[n - 1] ?? 0;
             const inner = (
               <>
-                <span>{n} stars</span>
+                <span>{plural(n, 'star')}</span>
                 <Bar pct={pct(k, count)} />
                 <span class="tnum">{pct(k, count)}%</span>
               </>
             );
             // A bar opens the reviews with those stars (section 52); an empty one has nothing to open.
             return k ? (
-              <a class="r" href={`/products/${props.slug}/reviews?rating=${n}#reviews`} aria-label={`${n} stars ${pct(k, count)}%: show the ${plural(k, 'review')}`}>
+              <a class="r" href={`/products/${props.slug}/reviews?rating=${n}#reviews`} aria-label={`${plural(n, 'star')} ${pct(k, count)}%: show the ${plural(k, 'review')}`}>
                 {inner}
               </a>
             ) : (
@@ -1089,7 +1089,7 @@ export function ProductPage(props: {
                   ...((s?.sources.incentivized?.count ?? 0) > 0 || f.source === 'incentivized' ? ([['incentivized', 'Incentivized']] as [string, string][]) : []),
                 ]}
               />
-              <SelectField id="rating" label="Stars" autosubmit value={f.rating ? String(f.rating) : ''} placeholder="All stars" options={[5, 4, 3, 2, 1].map((n) => [String(n), `${n} stars`] as [string, string])} />
+              <SelectField id="rating" label="Stars" autosubmit value={f.rating ? String(f.rating) : ''} placeholder="All stars" options={[5, 4, 3, 2, 1].map((n) => [String(n), plural(n, 'star')] as [string, string])} />
               <SelectField id="verified" label="Proof" autosubmit value={f.verified ? '1' : ''} placeholder="All reviews" options={[['1', 'With proof of use']]} />
               <SelectField id="size" label="Company size" autosubmit value={f.size} placeholder="All sizes" options={REVIEW_SIZES.map(([k, label]) => [k, label] as [string, string])} />
               <button type="submit" class="btn btn-secondary" data-js-hide>
