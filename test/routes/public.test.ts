@@ -106,6 +106,10 @@ describe('page for businesses', () => {
     for (const price of ['$0', '$200', '$600', '$1,000']) expect(body).toContain(price);
     expect(body).toContain('18% GST');
     expect(body).toContain('Paid plans are not open yet');
+    // The phone menu matches the wide header: no Write a review on business pages.
+    const menu = /<div class="menu-panel">([\s\S]*?)<\/div>/.exec(body)![1]!;
+    expect(menu).toContain('href="/business/claim"');
+    expect(menu).not.toContain('/write-a-review');
   });
 
   it('is what the header links to, and is in the sitemap while noindex pages are not', async () => {

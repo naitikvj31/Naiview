@@ -86,7 +86,8 @@ function Header(props: { area: 'public' | 'business' }) {
               {nav.map(([t, h]) => (
                 <a href={h}>{t}</a>
               ))}
-              <a href="/write-a-review">Write a review</a>
+              {/* As on a wide screen: business pages ask nobody to write a review, and their nav already leads to claiming. */}
+              {biz ? null : <a href="/write-a-review">Write a review</a>}
               <a href="/account" class="js-account">
                 Sign in
               </a>
