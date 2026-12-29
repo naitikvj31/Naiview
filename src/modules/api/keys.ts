@@ -27,19 +27,26 @@ export async function keysOf(db: Db, vendorId: string): Promise<ApiKeyRow[]> {
   return db.select().from(apiKeys).where(and(eq(apiKeys.vendorId, vendorId), since ? gt(apiKeys.createdAt, since) : undefined)).orderBy(asc(apiKeys.createdAt), asc(apiKeys.id));
 }
 
-/** Makes a key. It is returned once and never kept. Null when the business has the most it can have. */
-export async function makeKey(deps: Deps, by: By, name: string, scopes: Scope[]): Promise<string | null> {
+export type Made = { kind: 'made'; key: string } | { kind: 'full' } | { kind: 'taken' };
+
+/**
+ * Makes a key. It is returned once and never kept. A name already in use is refused, so a form sent twice can't make
+ * two keys, and every key's buttons have their own names.
+ */
+export async function makeKey(deps: Deps, by: By, name: string, scopes: Scope[]): Promise<Made> {
   const now = deps.now();
   const key = fresh();
   const keyHash = await hashOf(deps, key);
   return deps.db.transaction(async (tx) => {
     // Two people making a key at once still can't pass the limit.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`api-keys:${by.vendorId}`}, 0))`);
-    if ((await keysOf(tx, by.vendorId)).length >= API.keysPerBusiness) return null;
+    const held = await keysOf(tx, by.vendorId);
+    if (held.some((k) => k.name.toLowerCase() === name.toLowerCase())) return { kind: 'taken' as const };
+    if (held.length >= API.keysPerBusiness) return { kind: 'full' as const };
     const id = uuidv7(now.getTime());
     await tx.insert(apiKeys).values({ id, vendorId: by.vendorId, name, scopes, keyHash, last4: key.slice(-4), createdBy: by.userId, createdAt: now });
     await note(tx, by, 'made', now, { keyId: id, name, scopes });
-    return key;
+    return { kind: 'made' as const, key };
   });
 }
 

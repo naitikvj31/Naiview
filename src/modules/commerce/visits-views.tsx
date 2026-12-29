@@ -145,27 +145,30 @@ function Led(props: { v: Visits; base: string; canEdit: boolean; upload?: Upload
       ) : null}
       <div class="cards cards-stats">
         {CONVERSION_EVENTS.map((e) => (
-          <Stat label={EVENT_LABEL[e]} value={num(v.led[e])} note={e === 'paid' && v.led.paidCents ? `Worth ${formatUsd(v.led.paidCents)}` : 'Last 30 days'} />
+          <Stat label={EVENT_LABEL[e]} value={num(v.led[e])} note={e === 'paid' && v.led.paidCents ? `Worth ${formatUsd(v.led.paidCents)}` : v.counted ? `${pct(v.led[e], v.counted)} of counted visits` : 'Last 30 days'} />
         ))}
       </div>
       <p class="small">You report these; NaiView only checks that each click is ours. They never change your rating or rank.</p>
       {props.canEdit ? (
-        <form method="post" action={`${props.base}/visits/conversions#led`} enctype="multipart/form-data" class="stack">
-          <CsrfField token={props.csrf} />
-          <FileField
-            id="file"
-            label="Upload conversions (CSV)"
-            accept=".csv,text/csv"
-            hint={`Columns: click_id, event, occurred_at, value_usd. Events are trial_started, demo_booked and paid. Up to ${num(CONVERSION.rowsMax)} rows. Leave out names, emails and phone numbers.`}
-            error={failed}
-          />
+        <>
+          <h3 class="h3">Tell us about trials and sales</h3>
+          <p class="p">Send the click ID from the link when someone starts a trial, books a demo or pays. We never learn who they are.</p>
+          <ul class="list">
+            <li>Events: trial_started, demo_booked or paid. Add value_usd for a paid one.</li>
+            <li>Click IDs work for {CONVERSION.clickDays} days. The same click and event count once.</li>
+            <li>Emails, phone numbers and names are refused.</li>
+          </ul>
+          <form method="post" action={`${props.base}/visits/conversions#led`} enctype="multipart/form-data" class="stack">
+            <CsrfField token={props.csrf} />
+            <FileField id="file" label="Upload conversions (CSV)" accept=".csv,text/csv" hint={`Columns: click_id, event, occurred_at, value_usd. Up to ${num(CONVERSION.rowsMax)} rows. The click ID is nv_click in the address a buyer arrives on.`} error={failed} />
+            <div>
+              <Button kind="secondary">Upload file</Button>
+            </div>
+          </form>
           <p class="small">
-            The click ID is nv_click in the address a buyer arrives on. It works for {CONVERSION.clickDays} days. Your own system can also <a href="/developers#post-conversion">send conversions by API</a>.
+            Your own system can send them too: <a href="/developers#post-conversion">Developer docs</a> · <a href="/developers#errors">Errors and retries</a>
           </p>
-          <div>
-            <Button kind="secondary">Upload file</Button>
-          </div>
-        </form>
+        </>
       ) : null}
     </Card>
   );

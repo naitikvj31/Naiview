@@ -3,7 +3,7 @@ import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMoment, listText } from '../../platform/text';
 import { HOOK_TIMEOUT_MS } from '../../platform/webhooks';
-import { Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, TextField } from '../../views/ui';
+import { Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, LinkButton, Stat, TextField } from '../../views/ui';
 import { AUTO } from '../automations';
 import type { ListingRow } from '../catalog';
 import { anchorOf, type Endpoint, ENDPOINTS } from './contract';
@@ -32,7 +32,7 @@ export function PickBusinessPage(props: { businesses: { vendorId: string; name: 
 
 // ---- D01: keys ----------------------------------------------------------------------------------------------
 
-function Key(props: { k: ApiKeyRow; base: string; by: string | null; now: Date; csrf: string }) {
+function KeyRow(props: { k: ApiKeyRow; base: string; by: string | null; now: Date; csrf: string }) {
   const { k } = props;
   const Post = (p: { to: string; label: string; kind: 'secondary' | 'danger' }) => (
     <form method="post" action={`${props.base}/keys/${k.id}/${p.to}`}>
@@ -43,26 +43,33 @@ function Key(props: { k: ApiKeyRow; base: string; by: string | null; now: Date; 
     </form>
   );
   return (
-    <Card label={`Key: ${k.name}`} id={`k-${k.id}`}>
-      <div class="row row-between">
-        <h3 class="h3">{k.name}</h3>
-        {props.by ? null : <Chip tone="warn">Its maker left the team</Chip>}
-      </div>
-      <KeyValue
-        rows={[
-          ['Key', `Ends in ${k.last4}`],
-          ['May', listText(k.scopes.map((s, i) => (i ? SCOPE_LABEL[s][0].toLowerCase() : SCOPE_LABEL[s][0])))],
-          ['Made', `${formatDate(k.createdAt)}${props.by ? ` by ${props.by}` : ''}`],
-          ['Last used', k.usedAt ? formatMoment(k.usedAt) : 'Not yet'],
-        ]}
-      />
-      {k.prevUntil && k.prevUntil > props.now ? <p class="small">The one before it works until {formatMoment(k.prevUntil)}.</p> : null}
-      {props.by ? null : <p class="small">They may still have this key. Replace it, then stop using the old one.</p>}
-      <div class="row row-sm">
-        <Post to="replace" label={`Replace ${k.name}`} kind="secondary" />
-        <Post to="stop" label={`Stop ${k.name}`} kind="danger" />
-      </div>
-    </Card>
+    <tr id={`k-${k.id}`}>
+      <td>
+        <span class="strong">{k.name}</span>
+        {props.by ? null : (
+          <div>
+            <Chip tone="warn">Its maker left the team</Chip>
+            <p class="small">They may still have this key. Replace it, then stop using the old one.</p>
+          </div>
+        )}
+      </td>
+      <td>
+        Ends in <code>{k.last4}</code>
+        {k.prevUntil && k.prevUntil > props.now ? <div class="small">The one before it works until {formatMoment(k.prevUntil)}.</div> : null}
+      </td>
+      <td>{listText(k.scopes.map((s, i) => (i ? SCOPE_LABEL[s][0].toLowerCase() : SCOPE_LABEL[s][0])))}</td>
+      <td>{k.usedAt ? formatMoment(k.usedAt) : 'Not yet'}</td>
+      <td>
+        {formatDate(k.createdAt)}
+        {props.by ? <div class="small">by {props.by}</div> : null}
+      </td>
+      <td>
+        <div class="row row-sm">
+          <Post to="replace" label={`Replace ${k.name}`} kind="secondary" />
+          <Post to="stop" label={`Stop ${k.name}`} kind="danger" />
+        </div>
+      </td>
+    </tr>
   );
 }
 
@@ -84,12 +91,24 @@ export function KeysPage(props: {
   csrf: string;
 }) {
   const scopesError = errFor(props.errors, 'scopes');
+  const lastUsed = props.rows.reduce<Date | null>((at, k) => (k.usedAt && (!at || k.usedAt > at) ? k.usedAt : at), null);
+  const first = props.listings[0];
   return (
     <div class="wrap">
       <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: 'API keys' }]} />
-      <div class="stack stack-sm">
-        <h1 class="h1">API keys</h1>
-        <p class="sub">Let your own system read {props.business}’s reviews and leads, send invites and report conversions.</p>
+      <div class="row row-between row-top">
+        <div class="stack stack-sm">
+          <h1 class="h1">API keys</h1>
+          <p class="sub">Let your own system read {props.business}’s reviews and leads, send invites and report conversions.</p>
+        </div>
+        <div class="row row-sm">
+          <LinkButton href="/developers#errors" kind="secondary">
+            Errors and retries
+          </LinkButton>
+          <LinkButton href="/developers" kind="secondary" iconRight="arrow">
+            API docs
+          </LinkButton>
+        </div>
       </div>
       {props.flash ? (
         <Alert tone="ok" role="status">
@@ -106,15 +125,39 @@ export function KeysPage(props: {
           <code class="code">{props.made.key}</code>
         </Alert>
       ) : null}
+      <div class="cards cards-stats">
+        <Stat label="Keys" value={`${props.rows.length} of ${API.keysPerBusiness}`} note={props.rows.length < API.keysPerBusiness ? 'You can make more' : 'Stop one to make another'} />
+        <Stat label="Limit" value={`${API.perMinute} a minute`} note="For each key" />
+        <Stat label="Last call" value={lastUsed ? formatMoment(lastUsed) : 'None yet'} note="With any of your keys" />
+      </div>
       <div class="two-col">
         <div class="main">
           {props.rows.length ? (
-            <>
+            <Card id="keys">
               <h2 class="h2">Your keys</h2>
-              {props.rows.map((k) => (
-                <Key k={k} base={props.base} by={(k.createdBy && props.team.get(k.createdBy)) || null} now={props.now} csrf={props.csrf} />
-              ))}
-            </>
+              <div class="tbl-wrap">
+                <table class="tbl">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Key</th>
+                      <th>Can</th>
+                      <th>Last used</th>
+                      <th>Made</th>
+                      <th>
+                        <span class="visually-hidden">Change</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {props.rows.map((k) => (
+                      <KeyRow k={k} base={props.base} by={(k.createdBy && props.team.get(k.createdBy)) || null} now={props.now} csrf={props.csrf} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p class="small">Making or replacing a key needs two-step sign-in. Stopping one works at once.</p>
+            </Card>
           ) : null}
           {props.rows.length < API.keysPerBusiness ? (
             <Card id="new">
@@ -134,11 +177,23 @@ export function KeysPage(props: {
                     </p>
                   ) : null}
                 </fieldset>
-                <p class="small">Tick only what the system needs. Making or replacing a key needs two-step sign-in.</p>
+                <p class="small">Tick only what the system needs. Making a key needs two-step sign-in.</p>
                 <div>
                   <Button>Make key</Button>
                 </div>
               </form>
+            </Card>
+          ) : null}
+          {first ? (
+            <Card id="quickstart">
+              <h2 class="h2">Quickstart</h2>
+              <p class="p">Your newest reviews of {first.name}, with the key in your shell as NAIVIEW_KEY:</p>
+              <div class="preview tbl-wrap" tabindex={0} role="region" aria-label="A first call">
+                <pre>
+                  <code>{`curl "${props.siteUrl}/v1/listings/${first.id}/reviews?limit=5" \\\n  -H "Authorization: Bearer $NAIVIEW_KEY"`}</code>
+                </pre>
+              </div>
+              <p class="small">Every answer has the overall rating and the filter you used, so you can always show both beside a filtered list.</p>
             </Card>
           ) : null}
         </div>
@@ -148,11 +203,8 @@ export function KeysPage(props: {
             <ul class="list">
               <li>Keep it on your server, never in a web page or an app.</li>
               <li>Replace it when someone who has seen it leaves.</li>
-              <li>Each key can make {API.perMinute} requests a minute.</li>
+              <li>A key opens only {props.business}’s listings.</li>
             </ul>
-            <LinkButton href="/developers" kind="secondary" iconRight="arrow">
-              Read the API guide
-            </LinkButton>
           </Card>
           {props.listings.length ? (
             <Card id="ids">
@@ -168,6 +220,19 @@ export function KeysPage(props: {
                   </div>
                 ))}
               </dl>
+            </Card>
+          ) : null}
+          {props.listings.length ? (
+            <Card id="webhooks">
+              <h2 class="h2">Webhooks</h2>
+              <p class="p">To hear about new reviews and requests as they happen, add a webhook in each listing’s automations.</p>
+              <ul class="list">
+                {props.listings.map((l) => (
+                  <li>
+                    <a href={`/business/listings/${l.slug}/automations/webhooks`}>Webhook for {l.name}</a>
+                  </li>
+                ))}
+              </ul>
             </Card>
           ) : null}
         </div>
@@ -359,6 +424,10 @@ export function DevelopersPage(props: { siteUrl: string }) {
           <p class="p">
             Errors are <code>application/problem+json</code> (RFC 9457). Check <code>code</code>: it never changes, while the words may. A 422 lists every field to fix in <code>errors</code>. If you write to support, send the <code>request_id</code>.
           </p>
+          <ul class="list">
+            <li>An error never holds a key, another business’s data or anything about our own systems.</li>
+            <li>Another business’s ids answer 404, the same as ids that don’t exist, so ids can’t be tested.</li>
+          </ul>
           <Code title="An error" text={pretty({ type: `${site}/developers#invalid-fields`, title: PROBLEMS.invalid_fields.title, status: 422, detail: PROBLEMS.invalid_fields.fix, code: 'invalid_fields', request_id: '4k7m2q9xwz3h', errors: [{ field: 'stars', message: 'Use a whole number from 1 to 5.' }] })} />
           <div class="tbl-wrap">
             <table class="tbl">

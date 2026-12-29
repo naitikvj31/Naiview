@@ -9,7 +9,7 @@ import { statsFor, toRanked } from '../discovery';
 import { emailKey, memberZone, recipientOf } from '../identity';
 import { checkEmail, cleanFirstName, inviteOne, type InviteRefusal, invitedSince, inviteState } from '../invites';
 import { COMPANY_SIZE, findByPublicId, INDUSTRY, isLive, labelOf, proofLine, publishedPage, repliesFor, REVIEWER_ROLES, type ReplyRow, reviewRef, type ReviewRow } from '../reviews';
-import { ownerIds, provedDomain } from '../vendors';
+import { canEditListing, ownerIds, provedDomain, roleFor } from '../vendors';
 import type { ENDPOINTS, EndpointId } from './contract';
 import { API, type Cursor, type ProblemCode, readCursor, Refusal, writeCursor } from './domain';
 import type { Caller } from './keys';
@@ -160,8 +160,11 @@ export const HANDLERS: Handlers = {
     }
     const emailHash = await emailKey(deps, email.value);
     const since = new Date(now.getTime() - AUTO.askAgainDays * DAY);
-    const by = caller.key.createdBy ?? (await ownerIds(deps, vendorId))[0]!;
-    // A server has no daytime of its own: the reminder follows the zone of whoever made the key.
+    // Sent in the name of whoever made the key while they are still on the team, then the first owner's.
+    const madeBy = caller.key.createdBy;
+    const role = madeBy ? await roleFor(deps, madeBy, l) : null;
+    const by = madeBy && role && canEditListing(role) ? madeBy : (await ownerIds(deps, vendorId))[0]!;
+    // A server has no daytime of its own: the reminder follows the zone of the person it is sent for.
     const maker = await recipientOf(deps, by);
     const zone = (maker && (await memberZone(deps, maker.email))) || 'UTC';
     const askedBefore = async () => (await askedLately(deps.db, l.id, emailHash, now)) || (await invitedSince(deps.db, l.id, emailHash, since));

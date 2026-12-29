@@ -64,9 +64,10 @@ export function apiPages() {
     const form: KeyForm = { name: str(body, 'name', 200), scopes: [body.scopes ?? []].flat().filter((v): v is string => typeof v === 'string').slice(0, SCOPES.length) };
     const checked = checkKeyForm(form);
     if (!checked.ok) return page(c, t, { form, errors: checked.errors }, 422);
-    const key = await keys.makeKey(c.var.deps, t.by, checked.name, checked.scopes);
-    if (!key) return page(c, t, { form, refused: `You have ${API.keysPerBusiness} keys, the most a business can have. Stop one to make another.` }, 422);
-    return page(c, t, { made: { name: checked.name, key }, flash: 'Key made.' });
+    const made = await keys.makeKey(c.var.deps, t.by, checked.name, checked.scopes);
+    if (made.kind === 'taken') return page(c, t, { form, errors: [{ field: 'name', message: `You have a key named ${checked.name}. Give this one another name.` }] }, 422);
+    if (made.kind === 'full') return page(c, t, { form, refused: `You have ${API.keysPerBusiness} keys, the most a business can have. Stop one to make another.` }, 422);
+    return page(c, t, { made: { name: checked.name, key: made.key }, flash: 'Key made.' });
   });
 
   r.post('/business/api/:vendorId/keys/:id/replace', biz, async (c) => {

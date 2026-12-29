@@ -166,7 +166,7 @@ describe('making a key', () => {
     expect(key).not.toBe('');
     const again = await (await owner.get(page)).text();
     expect(again).not.toContain(key);
-    expect(again).toContain(`Ends in ${key.slice(-4)}`);
+    expect(again).toContain(`Ends in <code>${key.slice(-4)}</code>`);
     const [row] = await rows();
     expect(JSON.stringify(row)).not.toContain(key);
     expect(row!.scopes).toEqual([...SCOPES]);
@@ -174,6 +174,11 @@ describe('making a key', () => {
     expect(note).toMatchObject({ actorId: ownerId, target: `vendor:${own.vendorId}` });
     expect(JSON.stringify(note)).not.toMatch(/nvsk_/);
     expect(JSON.stringify(await apiKeysExport(db(), ownerId))).not.toMatch(/nvsk_|hash/i);
+    // The form sent again, or a second key of the same name, makes nothing.
+    const twice = await makeKey(SCOPES, 'everything');
+    expect(twice.status).toBe(422);
+    expect(await twice.text()).toContain('You have a key named everything.');
+    expect(await rows()).toHaveLength(1);
   });
 
   it('stops at the most a business can have, even when two are made at once', async () => {
