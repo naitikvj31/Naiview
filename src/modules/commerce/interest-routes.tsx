@@ -93,19 +93,38 @@ function ChoicePage(props: { company: string | null; share: boolean; csrf: strin
   );
 }
 
-function InterestPage(props: { listing: ListingRow; companies: { company: string; strength: Strength }[] }) {
+const STRENGTHS = ['High', 'Medium', 'Low'] as const;
+
+function InterestPage(props: { listing: ListingRow; companies: { company: string; strength: Strength }[]; only: Strength | null; total: number }) {
   const l = props.listing;
+  const here = `/business/listings/${l.slug}/interest`;
   return (
     <div class="wrap wrap-narrow stack stack-lg">
-      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Interested companies' }]} />
+      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: `/business/listings/${l.slug}` }, { name: 'Buyer interest' }]} />
       <div class="stack stack-xs">
-        <h1 class="h1">Companies interested in {l.name}</h1>
-        <p class="sub">From buyers who chose to share it, over the last {INTEREST.days} days. Companies, never people.</p>
+        <h1 class="h1">Buyer interest</h1>
+        <p class="sub">
+          Companies researching {l.name} on NaiView over the last {INTEREST.days} days. Shows companies, not people: only from signed-in buyers who chose to share their company’s interest, and a company only after {INTEREST.visits} or more visits by {INTEREST.people} or more of its people. A person’s name appears only when they book or message you.
+        </p>
       </div>
+      {props.total ? (
+        <div class="row row-between">
+          <nav class="tabs" aria-label="Strength">
+            {[null, ...STRENGTHS].map((x) => (
+              <a href={x ? `${here}?strength=${x}` : here} aria-current={props.only === x ? 'page' : undefined}>
+                {x ?? 'All'}
+              </a>
+            ))}
+          </nav>
+          <LinkButton href={`${here}.csv`} kind="secondary" size="sm" icon="download">
+            Export
+          </LinkButton>
+        </div>
+      ) : null}
       {props.companies.length === 0 ? (
         <Card>
           <p class="p">
-            None yet. A company shows here after {INTEREST.visits} visits by {INTEREST.people} or more of its people who said yes to sharing.
+            {props.total ? 'No company at this strength.' : `None yet. A company shows here after ${INTEREST.visits} visits by ${INTEREST.people} or more of its people who said yes to sharing.`}
           </p>
         </Card>
       ) : (
@@ -182,9 +201,26 @@ export function interestRoutes(r: Hono<AppEnv>) {
     return c.body(null, 204);
   });
 
+  const team = async (c: Ctx) => {
+    const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
+    return l && (await roleFor(c.var.deps, c.var.viewer!.id, l)) ? l : null;
+  };
+
   r.get('/business/listings/:slug/interest', requireViewer('business'), async (c) => {
-    const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
-    if (!l || !(await roleFor(c.var.deps, c.var.viewer!.id, l))) return notFound(c);
-    return render(c, { robots: 'noindex, nofollow', area: 'business', title: `Companies interested in ${l.name} | NaiView` }, <InterestPage listing={l} companies={await companiesFor(c.var.deps, l.id)} />);
+    const l = await team(c);
+    if (!l) return notFound(c);
+    const all = await companiesFor(c.var.deps, l.id);
+    const only = STRENGTHS.find((x) => x === c.req.query('strength')) ?? null;
+    const companies = only ? all.filter((x) => x.strength === only) : all;
+    return render(c, { robots: 'noindex, nofollow', area: 'business', title: `Buyer interest in ${l.name} | NaiView` }, <InterestPage listing={l} companies={companies} only={only} total={all.length} />);
+  });
+
+  r.get('/business/listings/:slug/interest.csv', requireViewer('business'), async (c) => {
+    const l = await team(c);
+    if (!l) return notFound(c);
+    const rows = (await companiesFor(c.var.deps, l.id)).map((x) => `${x.company},${x.strength}`);
+    c.header('Content-Type', 'text/csv; charset=utf-8');
+    c.header('Content-Disposition', `attachment; filename="${l.slug}-buyer-interest.csv"`);
+    return c.body(['Company,Strength', ...rows, ''].join('\r\n'));
   });
 }

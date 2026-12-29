@@ -490,7 +490,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
                 See requests
               </LinkButton>
               <LinkButton href={`/business/listings/${l.slug}/interest`} kind="secondary" icon="chart">
-                Interested companies
+                Buyer interest
               </LinkButton>
             </div>
           </Card>

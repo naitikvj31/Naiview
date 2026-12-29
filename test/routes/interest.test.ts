@@ -91,10 +91,15 @@ describe('company interest', () => {
     expect(page).toContain('northwind.example High');
     expect(page).not.toContain('acme.example');
     expect(page).not.toMatch(/arjun|sana|kavya/);
+    expect(await (await riya.get(`${PAGE}?strength=Low`)).text()).toContain('No company at this strength.');
+    const csv = await riya.get(`${PAGE}.csv`);
+    expect(csv.headers.get('content-type')).toContain('text/csv');
+    expect(await csv.text()).toBe('Company,Strength\r\nnorthwind.example,High\r\n');
     // Another business sees nothing of it.
     const arvind = new Browser(env);
     await arvind.signIn('arvind@meghdootcrm.example', 'business', 'Arvind Rao');
     expect((await arvind.get(PAGE)).status).toBe(404);
+    expect((await arvind.get(`${PAGE}.csv`)).status).toBe(404);
   });
 
   it('is in the buyer’s download, and goes when they say no, with the account, and after 30 days', async () => {
