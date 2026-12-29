@@ -24,6 +24,7 @@ const NEEDS_TWO = [
   'Announcing a change to the terms, the privacy notice or the subprocessors',
   'Sending the newsletter, and publishing a transparency report',
   'Adding, changing or turning off an extra question on the review form',
+  'A refund over $500 for one payment: admins only',
 ];
 
 export function ApprovalsPage(props: { items: Approval[]; now: Date }) {

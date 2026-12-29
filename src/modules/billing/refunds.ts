@@ -124,9 +124,9 @@ export async function sendBackRefund(deps: Deps, staffId: string, ref: string): 
 export const refundsOf = (db: Db, vendorId: string): Promise<Refund[]> => db.select().from(refunds).where(eq(refunds.vendorId, vendorId)).orderBy(desc(refunds.createdAt)).limit(50);
 
 /** What waits for a second person, for the desk's Approvals page. */
-export async function refundsWaiting(db: Db): Promise<{ ref: string; by: string; at: Date; cents: number }[]> {
+export async function refundsWaiting(db: Db): Promise<{ ref: string; vendorId: string; by: string; at: Date; cents: number }[]> {
   const rows = await db.select().from(refunds).where(eq(refunds.status, 'waiting'));
-  return rows.map((r) => ({ ref: r.ref, by: r.decidedBy!, at: r.decidedAt!, cents: r.amountCents }));
+  return rows.map((r) => ({ ref: r.ref, vendorId: r.vendorId, by: r.decidedBy!, at: r.decidedAt!, cents: r.amountCents }));
 }
 
 /** Refunds the desk has to act on: new, failed at the payment company, or waiting for a second person. */

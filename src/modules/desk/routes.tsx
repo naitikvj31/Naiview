@@ -38,6 +38,7 @@ import { trustRuleRoutes } from './rule-routes';
 import { securityRoutes } from './security-routes';
 import { adminRoutes } from './admin-routes';
 import { approvalRoutes } from './approvals-routes';
+import { billingDeskRoutes } from './billing-routes';
 import { awardRoutes } from './awards-routes';
 import { emailRoutes } from './email-routes';
 import { reliabilityRoutes } from './reliability-routes';
@@ -328,6 +329,7 @@ export function deskRoutes() {
   r.route('/', emailRoutes());
   r.route('/', awardRoutes());
   r.route('/', approvalRoutes());
+  r.route('/', billingDeskRoutes());
   r.route('/', adminRoutes());
   r.route('/', categoryRoutes());
   r.route('/', bankRoutes());

@@ -12,6 +12,7 @@ import { openBanAppealCount, openLockAppealCount } from '../identity';
 import { askCounts } from '../privacy';
 import { disputeCounts } from '../vendors';
 import { reportedCount } from '../community';
+import { refundsToDo } from '../billing';
 import { ROLE_NAME, type StaffRole } from '../staff';
 import { approvalCount } from './approvals';
 import { loadClusters } from './clusters';
@@ -90,6 +91,9 @@ export const STATUS_POSTERS: readonly StaffRole[] = ['admin', 'trust_lead'];
 /** Who adds staff and changes roles (A05). Admins manage access but don't decide reviews. */
 export const TEAM: readonly StaffRole[] = ['admin'];
 
+/** Who sees Billing in USD (Z06) and decides refunds. Over $500 for a payment, a second one of them agrees. */
+export const BILLING_DESK: readonly StaffRole[] = ['admin'];
+
 /** Who sees Reliability (Q05): queues, scheduled jobs and server errors. */
 export const RELIABILITY: readonly StaffRole[] = ['admin'];
 
@@ -125,6 +129,7 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Read security reports and run security incidents', SECURITY],
   ['Read the audit log', AUDIT],
   ['Add staff, change roles and confirm each person’s access every quarter', TEAM],
+  ['See plans, invoices and failed payments, decide refunds, approve another person’s refund over $500, correct an invoice and set the rupee rate', BILLING_DESK],
 ];
 
 export const decider = (c: Ctx): Decider => ({ id: c.var.staff!.memberId, senior: c.var.staff!.role !== 'moderator' });
@@ -233,6 +238,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
   if (STATUS_POSTERS.includes(role)) control.push({ label: 'Status page', href: '/incidents', icon: 'alert' });
   if (RELIABILITY.includes(role)) control.push({ label: 'Reliability', href: RELIABILITY_PATH, icon: 'clock', count: (await reliabilitySignals(c.var.deps)).length });
   if (TEAM.includes(role)) control.push({ label: 'Team', href: '/team', icon: 'users' });
+  if (BILLING_DESK.includes(role)) control.push({ label: 'Billing in USD', href: '/billing', icon: 'chart', count: await refundsToDo(c.var.deps.db) });
   if (SECURITY.includes(role)) {
     const [incidents, reports] = await Promise.all([incidentCounts(c.var.deps), securityReportCounts(c.var.deps)]);
     control.push({ label: 'Security incidents', href: '/security-incidents', icon: 'shield', count: incidents.active }, { label: 'Security reports', href: '/security-reports', icon: 'flag', count: reports.open });
