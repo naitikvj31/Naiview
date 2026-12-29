@@ -27,12 +27,15 @@ describe('/join', () => {
   it('offers only the roles that are built, each with a way in that works', async () => {
     const b = new Browser(env);
     const html = await (await b.get('/join')).text();
-    for (const role of ['Buyer or reviewer', 'Business owner or marketer', 'NaiView team']) expect(html).toContain(role);
-    for (const later of ['Sales rep', 'partner', 'Developer', 'Google', 'LinkedIn', 'GitHub', 'Microsoft']) expect(html).not.toContain(later);
-    for (const href of ['/signin?as=member', '/business/claim']) {
+    for (const role of ['Buyer or reviewer', 'Business owner or marketer', 'Agency', 'Developer', 'NaiView team']) expect(html).toContain(role);
+    for (const later of ['Sales rep', 'partner', 'Google', 'LinkedIn', 'GitHub', 'Microsoft']) expect(html).not.toContain(later);
+    for (const href of ['/signin?as=member', '/business/claim', '/developers']) {
       expect(html).toContain(`href="${href}"`);
       expect((await b.get(href)).status).toBe(200);
     }
+    // An agency signs in first, then sets up.
+    expect(html).toContain('href="/business/agency"');
+    expect((await b.get('/business/agency')).headers.get('location')).toMatch(/^\/signin\?.*agency/);
     // The team has no sign-up link on the public site.
     expect(html).not.toContain('href="/signin?as=team"');
   });

@@ -344,6 +344,26 @@ export function pageRoutes() {
         action: <LinkButton href="/business/claim">Claim your business</LinkButton>,
       },
       {
+        name: 'Agency',
+        does: 'Look after client businesses: invites, replies and reports, as each client allows.',
+        rows: [
+          ['Sign up with', 'An email at your agency’s own domain, with two-step sign-in on'],
+          ['We check', 'Your website is your email’s domain. Each client says yes, task by task.'],
+          ['You land on', 'Agency workspace'],
+        ],
+        action: <LinkButton href="/business/agency">Set up your agency</LinkButton>,
+      },
+      {
+        name: 'Developer',
+        does: 'Show reviews on your site and build on the API.',
+        rows: [
+          ['Sign up with', 'Your business account. An owner or admin makes the keys.'],
+          ['We check', 'Each key belongs to one business, and can be stopped at any time.'],
+          ['You land on', 'NaiView API'],
+        ],
+        action: <LinkButton href="/developers">Read the API guide</LinkButton>,
+      },
+      {
         name: 'NaiView team',
         does: 'Check reviews and help businesses.',
         rows: [
@@ -357,6 +377,7 @@ export function pageRoutes() {
     const glance = [
       ['Buyer or reviewer', host, 'Email code, password or passkey', 'After 30 days'],
       ['Business', `${host}/business`, 'Work email code, password or passkey', 'After 30 days'],
+      ['Agency', `${host}/business/agency`, 'Work email, with two-step sign-in', 'After 30 days'],
       ['NaiView team', 'A separate desk site', '2 passkeys only', 'After 12 hours, or 30 idle minutes'],
     ];
     return page(
