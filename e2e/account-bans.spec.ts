@@ -15,7 +15,7 @@ test('a trust lead asks to ban a member, another approves, and the member can on
   const wd = watch(page);
   await joinDesk(page, 'Rohit Malhotra', 'rohit@naiview.com');
   if (phone) await page.getByLabel('Desk menu').click();
-  await page.getByRole('link', { name: 'People' }).filter({ visible: true }).first().click();
+  await page.getByRole('link', { name: 'People and accounts' }).filter({ visible: true }).first().click();
   await page.getByLabel('Name or full email address').fill(email);
   await page.getByRole('button', { name: 'Search' }).click();
   await page.getByRole('link', { name: 'Open Rehan Kapur' }).click();

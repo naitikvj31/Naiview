@@ -38,7 +38,7 @@ const ALLOWED: Record<string, string[]> = {
   automations: ['catalog', 'identity', 'vendors', 'reviews', 'commerce', 'discovery', 'invites', 'billing'],
   api: ['catalog', 'identity', 'vendors', 'reviews', 'commerce', 'discovery', 'invites', 'automations'],
   // Nothing that rates, ranks or moderates may ever appear on a line that allows sales.
-  sales: ['catalog', 'discovery', 'staff'],
+  sales: ['catalog', 'discovery', 'staff', 'billing'],
 };
 
 const PURE_FORBIDDEN = [/^drizzle-orm/, /^hono/, /^postgres$/, /\/repo$/, /\/service$/, /\/routes$/, /platform\/db/, /platform\/http/, /platform\/store/];

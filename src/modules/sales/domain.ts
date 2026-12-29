@@ -2,20 +2,19 @@
 import type { FieldError } from '../../platform/forms';
 import type { StaffRole } from '../../platform/roles';
 import { charCount, containsEmail, containsPhone, FIRST_NAME, normalizeDomain, normalizeEmail, parseCsv, tidyText } from '../../platform/text';
+import { PLANS, YEAR_MONTHS } from '../billing';
 
 export const DAY_MS = 86_400_000;
 
-/** What sales can offer. Billing owns the plans: replace this one constant with its list when the two meet. `products` null: no limit. */
+/** What sales can offer: billing's paid plans and prices, so a proposal and the checkout never disagree. `products` null: no limit. */
 export const SALES_PLANS = {
-  starter: { name: 'Starter', monthCents: 20_000, products: 3 },
-  growth: { name: 'Growth', monthCents: 60_000, products: 15 },
-  scale: { name: 'Scale', monthCents: 100_000, products: null },
+  starter: { name: PLANS.starter.name, monthCents: PLANS.starter.monthCents, products: 3 },
+  growth: { name: PLANS.growth.name, monthCents: PLANS.growth.monthCents, products: 15 },
+  scale: { name: PLANS.scale.name, monthCents: PLANS.scale.monthCents, products: null },
 } as const satisfies Record<string, { name: string; monthCents: number; products: number | null }>;
 export type SalesPlan = keyof typeof SALES_PLANS;
-/** A year costs this many months. */
-const YEAR_COSTS_MONTHS = 10;
 
-export const CYCLES = [['monthly', 'Monthly'], ['yearly', `Yearly, the price of ${YEAR_COSTS_MONTHS} months`]] as const;
+export const CYCLES = [['monthly', 'Monthly'], ['yearly', `Yearly, the price of ${YEAR_MONTHS} months`]] as const;
 export type Cycle = (typeof CYCLES)[number][0];
 
 export const NEVER_BUYS = 'What this plan never buys: ratings, review removals, badges or faster moderation.';
@@ -103,7 +102,7 @@ export interface Offer {
 }
 
 export function priceOf(o: Pick<Offer, 'plan' | 'cycle' | 'discount'>): { listCents: number; priceCents: number; monthCents: number } {
-  const listCents = SALES_PLANS[o.plan].monthCents * (o.cycle === 'yearly' ? YEAR_COSTS_MONTHS : 1);
+  const listCents = SALES_PLANS[o.plan].monthCents * (o.cycle === 'yearly' ? YEAR_MONTHS : 1);
   const priceCents = Math.round((listCents * (100 - o.discount)) / 100);
   return { listCents, priceCents, monthCents: o.cycle === 'yearly' ? Math.round(priceCents / 12) : priceCents };
 }

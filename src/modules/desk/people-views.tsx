@@ -19,7 +19,7 @@ export function PeoplePage(props: { q: string; lines: PersonLine[] | null; csrf:
     <>
       <div class="desk-head">
         <div>
-          <h1 class="h1">People</h1>
+          <h1 class="h1">People and accounts</h1>
           <p class="sub">Find a member to help them or stop abuse. Addresses stay partly hidden, and every action needs a reason and is logged.</p>
         </div>
       </div>
@@ -249,7 +249,7 @@ export function PersonPage(props: { person: PersonView; live: number; canLock: b
   return (
     <>
       <p class="small">
-        <a href="/people">People</a>
+        <a href="/people">People and accounts</a>
       </p>
       <div class="desk-head">
         <div>

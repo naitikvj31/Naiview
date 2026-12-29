@@ -11,8 +11,8 @@ test('a trust lead finds a member, locks the account, then unlocks it', async ({
 
   await joinDesk(page, 'Farhan Ali', 'farhan@naiview.com', '/reviews');
   if (phone) await page.getByLabel('Desk menu').click();
-  await page.getByRole('link', { name: 'People' }).filter({ visible: true }).first().click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('People');
+  await page.getByRole('link', { name: 'People and accounts' }).filter({ visible: true }).first().click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('People and accounts');
   await checkPage(page);
   await page.getByLabel('Name or full email address').fill('kapoor');
   await page.getByRole('button', { name: 'Search' }).click();

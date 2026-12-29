@@ -253,7 +253,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     const [n, help] = await Promise.all([scamReportCounts(c.var.deps), unreadNoCount(c.var.deps.db)]);
     nav.push({
       title: 'Safety',
-      items: [{ label: 'Scam reports', href: '/scam-reports', icon: 'shield', count: n.open }, ...(PEOPLE.includes(role) ? [{ label: 'People', href: '/people', icon: 'user' as const }] : [])],
+      items: [{ label: 'Scam reports', href: '/scam-reports', icon: 'shield', count: n.open }, ...(PEOPLE.includes(role) ? [{ label: 'People and accounts', href: '/people', icon: 'user' as const }] : [])],
     });
     nav.push({ title: 'Help', items: [{ label: 'Help feedback', href: '/help-feedback', icon: 'chat', count: help }] });
   }

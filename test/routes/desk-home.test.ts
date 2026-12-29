@@ -148,7 +148,7 @@ describe('go to anything', () => {
 
     const res = await support.post('/go', { q: 'writer1@kirantraders.example' });
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain('<h1 class="h1">People</h1>');
+    expect(await res.text()).toContain('<h1 class="h1">People and accounts</h1>');
     const logged = JSON.stringify(await env.deps.db.select().from(auditLog).where(eq(auditLog.action, 'people.searched')));
     expect(logged).toContain('"by":"email"');
     expect(logged).not.toContain('kirantraders');

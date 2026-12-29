@@ -72,8 +72,9 @@ export const isPaid = (v: string): v is PaidPlan => isPlan(v) && v !== 'free';
 export const isInterval = (v: string): v is Interval => v === 'month' || v === 'year';
 export const rank = (p: PlanId): number => PLAN_IDS.indexOf(p);
 
-/** A year costs 10 months. */
-export const priceOf = (plan: PlanId, interval: Interval): number => PLANS[plan].monthCents * (interval === 'year' ? 10 : 1);
+/** A year costs this many months. */
+export const YEAR_MONTHS = 10;
+export const priceOf = (plan: PlanId, interval: Interval): number => PLANS[plan].monthCents * (interval === 'year' ? YEAR_MONTHS : 1);
 
 /** "$708.00": invoices and checkouts always show both decimals. */
 export function money(cents: number): string {

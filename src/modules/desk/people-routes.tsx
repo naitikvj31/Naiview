@@ -67,7 +67,7 @@ export async function searchPeople(c: Ctx, q: string) {
     // The search itself is logged, not what was typed: a typed address is personal data.
     await audit(deps.db, { actorId: c.var.staff!.memberId, actorKind: 'staff', action: 'people.searched', target: 'people', detail: { by: q.includes('@') ? 'email' : 'name', found: lines.length } }, now);
   }
-  return renderDesk(c, 'People', <PeoplePage q={q} lines={lines} csrf={csrfToken(c)} />, { shell: await shell(c, '/people') });
+  return renderDesk(c, 'People and accounts', <PeoplePage q={q} lines={lines} csrf={csrfToken(c)} />, { shell: await shell(c, '/people') });
 }
 
 export function peopleRoutes() {
@@ -75,7 +75,7 @@ export function peopleRoutes() {
   const seen = requireStaff(PEOPLE);
   const lockers = requireStaff(LOCK);
 
-  r.get('/people', seen, async (c) => renderDesk(c, 'People', <PeoplePage q="" lines={null} csrf={csrfToken(c)} />, { shell: await shell(c, '/people') }));
+  r.get('/people', seen, async (c) => renderDesk(c, 'People and accounts', <PeoplePage q="" lines={null} csrf={csrfToken(c)} />, { shell: await shell(c, '/people') }));
 
   // A search is posted, not put in the address, so a typed email never lands in history or request logs.
   r.post('/people', seen, async (c) => searchPeople(c, str(await c.req.parseBody(), 'q', 254).trim()));

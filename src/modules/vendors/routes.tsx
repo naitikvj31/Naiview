@@ -340,7 +340,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
                   ? `You’re signed in as ${v.emailMasked}, a personal email. To claim ${l.name}, sign in with an email at ${l.websiteDomain}.`
                   : `You’re signed in as ${v.emailMasked}. To claim ${l.name}, sign in with an email at ${l.websiteDomain}. Lookalike domains don’t count.`}
               </Alert>
-              <p class="small">Can’t get an email at that domain? A DNS check is coming soon.</p>
+              <p class="small">Can’t get an email at that domain? Ask a colleague who has one to claim it.</p>
               <form method="post" action="/signout">
                 <CsrfField token={csrfToken(c)} />
                 <Button kind="secondary">Sign out and use another email</Button>
