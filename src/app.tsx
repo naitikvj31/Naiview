@@ -37,7 +37,7 @@ import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepRev
 import { accessGate, askAccessReview, staffHandlers, staffRoutes, staffZone, sweepStaff } from './modules/staff';
 import { proposalHandlers, proposalRoutes, sweepSales } from './modules/sales';
 import { agencyGate, billingAccess, businessRoleOf, canEditListing, clientsInConflict, checkDomains, endSanctions, insiderOf, roleFor, sendWeeklies, sweepAgencies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
-import { forbidden, notFound, serverError, StatusPage } from './views/errors';
+import { badRequest, forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
 /** Every module's reactions to other modules' events, in one place. */
@@ -323,16 +323,7 @@ function handleErrors(app: Hono<AppEnv>, deps: Deps, site: 'site' | 'desk'): voi
   app.onError(async (err, c) => {
     if (err instanceof HTTPException) {
       if (err.status === 403) return forbidden(c, err.message === 'origin' || err.message === 'csrf' ? 'csrf' : 'denied');
-      if (err.status === 400) {
-        return render(
-          c,
-          { title: 'Something in the request was wrong | NaiView' },
-          <StatusPage icon="alert" tone="warn" title="We couldn’t read that request">
-            <p class="sub">Go back, check the form and try again.</p>
-          </StatusPage>,
-          400,
-        );
-      }
+      if (err.status === 400) return badRequest(c);
       return err.getResponse();
     }
     await noteCrash(c, deps, site, err);

@@ -66,6 +66,25 @@ describe('a desk page the role can’t open', () => {
   });
 });
 
+describe('a request that can’t be read', () => {
+  it('on the site, is kept out of search and leads home', async () => {
+    const res = await new Browser(env).get('/products/x%00');
+    expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain('We couldn’t read that request');
+    expect(html).toContain('noindex, nofollow');
+    expect(mainOf(html)).toContain('Go to the home page');
+  });
+
+  it('on the desk, leads to the desk home without the public header', async () => {
+    const res = await staff.get('/reviews%00');
+    expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain('Go to the desk home');
+    expect(html).not.toContain('class="hdr"');
+  });
+});
+
 describe('a server error', () => {
   it('points to the status page', async () => {
     await env.deps.db.execute(sql`alter table catalog.listings rename to listings_away`);

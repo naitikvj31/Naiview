@@ -96,6 +96,18 @@ export function forbidden(c: Ctx, kind: 'csrf' | 'denied' = 'denied', why?: stri
   );
 }
 
+export function badRequest(c: Ctx) {
+  const d = deskOr(c);
+  return render(
+    c,
+    { title: 'Something in the request was wrong | NaiView', robots: 'noindex, nofollow', ...d.area },
+    <StatusPage icon="alert" tone="warn" title="We couldn’t read that request" reference={ref(c)} actions={d.home}>
+      <p class="sub">Go back, check the form and try again.</p>
+    </StatusPage>,
+    400,
+  );
+}
+
 export function tooMany(c: Ctx, retryAfterSec: number, what = 'tries') {
   const minutes = Math.max(1, Math.ceil(retryAfterSec / 60));
   const d = deskOr(c);
