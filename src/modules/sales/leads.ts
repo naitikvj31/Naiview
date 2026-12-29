@@ -62,6 +62,7 @@ export async function importLeads(deps: Deps, me: Seller, rows: ImportRow[]): Pr
           const lead = await insertLead(sp, me.id, r.lead, now);
           if (!lead) return 'open' as const;
           if ((await addContactIn(deps, sp, me.id, lead.id, r.contact, now)) !== 'ok') throw new Stopped();
+          await audit(sp, { ...staff(me.id), action: 'sales.contact_added', target: leadTarget(lead.ref), detail: { source: r.contact.source, reason: r.contact.reason, imported: true } }, now);
           return 'added' as const;
         })
         .catch((err: unknown) => {

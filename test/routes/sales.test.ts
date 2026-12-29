@@ -225,6 +225,7 @@ describe('contacts are personal data', () => {
     expect(await db().select().from(salesLeads).where(eq(salesLeads.domain, 'importtwo.example'))).toHaveLength(0);
     const [one] = await db().select().from(salesLeads).where(eq(salesLeads.domain, 'importone.example'));
     expect((await contactsOf(one!.ref))[0]).toMatchObject({ emailConsent: null, source: 'event', reason: 'buyer' });
+    expect((await actions(one!.ref)).sort()).toEqual(['sales.contact_added', 'sales.lead_added']);
   });
 
   it('adds nothing from an import with a mistake in it', async () => {
