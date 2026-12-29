@@ -1026,6 +1026,10 @@ Sources of truth:
   - Then: a product's Write a review links say which product, on its page and on /write-a-review. Each Yes and No says whose review it rates, with the count still in its name. The business Sign in on /for-businesses says so. The vote's second label went, so the product page grew 58 bytes gzipped. A test now checks 11 buyer pages for two links with one name that lead apart. security.txt asks for English only.
   - A form too big to read gets an error page like the others, on the site and the desk, with a reference and a way home; a JSON body gets the status alone.
 
+- **Checks after the 30 December work, 2026-12-30**
+  - 1,907 tests in 172 files; 721 browser tests (364 desktop, 357 phone; 1 and 8 skipped where a test is for the other size); Selenium 559 in Firefox and 684 in Chrome, once its help step used the button's new name, Search help. Nothing failed.
+  - Lighthouse: 24 of 24 page runs at 100 and in budget. The product page is 209.9 KB of its 210, so whatever it gains next needs a trim first; sign-in carries 17.9 KB of script of its 18. Worker 1,327.1 KiB gzip (1,231.8 on 28 December).
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

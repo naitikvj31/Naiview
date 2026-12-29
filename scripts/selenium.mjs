@@ -248,7 +248,7 @@ async function journeys(name) {
 
     part = 'help';
     await d.get(O + '/'); await link('Help center'); await at(/\/help$/, 'the footer opens the help center'); await sound('help center');
-    await type('#f-q', 'delete account'); await button('Search'); await see('for “delete account”', 'help search finds articles');
+    await type('#f-q', 'delete account'); await button('Search help'); await see('for “delete account”', 'help search finds articles');
     await link('Download your data or delete your account'); await at(/\/help\/download-or-delete-your-data$/, 'an article opens'); await sound('help article');
     await button('No'); await at(/\/feedback$/, '“No” asks what went wrong');
     await button('Send feedback'); await see('Choose what went wrong.', 'a reason is needed');
