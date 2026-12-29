@@ -80,10 +80,12 @@ function Bars(props: { name: string; days: { day: string; level: Level; notes: s
 }
 
 function ZonePicker(props: { zone: string; picked: boolean }) {
-  const options = ZONES.some(([z]) => z === props.zone) ? ZONES : [[props.zone, zoneLabel(props.zone)] as [string, string], ...ZONES];
+  // A browser may still say Asia/Calcutta: that is the India already on the list, not one more.
+  const listed = ZONES.find(([z, label]) => z === props.zone || label === zoneLabel(props.zone))?.[0];
+  const options = listed ? ZONES : [[props.zone, zoneLabel(props.zone)] as [string, string], ...ZONES];
   return (
     <form method="get" action={PATH} class="row">
-      <SelectField id="tz" label="Times in" autosubmit value={props.zone} options={options} />
+      <SelectField id="tz" label="Times in" autosubmit value={listed ?? props.zone} options={options} />
       <button type="submit" class="btn btn-secondary btn-sm" data-js-hide>
         Show
       </button>

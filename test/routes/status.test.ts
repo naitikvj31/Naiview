@@ -49,6 +49,10 @@ describe('the public page', () => {
     expect(picked).toContain('<option value="Europe/London" selected="">United Kingdom</option>');
     expect(metaOf(picked).robots).toBe('noindex, follow');
     expect(await page('/status?tz=Not/AZone')).toContain('<option value="UTC" selected="">UTC</option>');
+    // The older name of India's zone picks India on the list, and India shows once.
+    const old = await page('/status?tz=Asia/Calcutta');
+    expect(old).toContain('<option value="Asia/Kolkata" selected="">India</option>');
+    expect(old.match(/>India<\/option>/g)).toHaveLength(1);
   });
 
   it('has a feed the edge can keep', async () => {
