@@ -239,4 +239,20 @@ const K14 = define({
   }),
 });
 
-export const emailsK = { K01, K02, K03, K04, K05, K06, K07, K08, K09, K10, K11, K12, K13, K14 };
+const K15 = define({
+  ...row('K15', 'Proposal answered', 'Live', 'The seller, or every sales manager when the seller has left', 'A business accepts or declines a proposal'),
+  sample: { firstName: 'Ishaan', business: 'Brightdesk Labs', proposal: 'PP-8D4N2K', plan: 'Scale, paid yearly', accepted: true, reason: '', path: '/sales/leads/SL-4T7M2Q' },
+  build: (v, ctx) => ({
+    stream: 'team',
+    subject: `${v.business} ${v.accepted ? 'accepted' : 'declined'} your proposal`,
+    preheader: v.accepted ? 'Get in touch to set up payment.' : `Why: ${v.reason}.`,
+    blocks: [
+      { kind: 'h', text: v.accepted ? 'They said yes' : 'They said no' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.business} ${v.accepted ? 'accepted' : 'declined'} proposal ${v.proposal}.${v.accepted ? ' We told them NaiView will be in touch to set up payment.' : ''}` },
+      { kind: 'facts', rows: [['Plan', v.plan], ...(v.accepted ? [] : [['Why', v.reason] as [string, string]])] },
+      { kind: 'button', label: 'Open the lead', href: at(ctx.adminUrl, v.path) },
+    ],
+  }),
+});
+
+export const emailsK = { K01, K02, K03, K04, K05, K06, K07, K08, K09, K10, K11, K12, K13, K14, K15 };

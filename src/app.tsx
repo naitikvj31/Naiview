@@ -34,6 +34,7 @@ import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPr
 import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews, writerOf } from './modules/reviews';
 import { accessGate, askAccessReview, staffHandlers, staffRoutes, staffZone, sweepStaff } from './modules/staff';
+import { proposalHandlers, proposalRoutes, sweepSales } from './modules/sales';
 import { businessRoleOf, canEditListing, checkDomains, endSanctions, insiderOf, roleFor, sendWeeklies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
@@ -88,7 +89,7 @@ export function createEventBus(): EventBus {
     .on('category.changed', purgeCategory)
     .on('listing.moved', listingMoved);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, logoHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, newsHandlers, deskHandlers, communityHandlers, automationHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, logoHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, newsHandlers, deskHandlers, communityHandlers, automationHandlers, proposalHandlers]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -143,6 +144,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   await step('sweepApi', () => sweepApi(deps));
   await step('conversions', async () => ({ conversions: await sweepConversions(deps.db, now) }));
   await step('sweepNews', () => sweepNews(deps));
+  await step('sweepSales', () => sweepSales(deps));
   await step('leadDetails', async () => ({ leadDetails: await sweepLeads(deps) }));
   await step('declinedListings', async () => ({ declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)) }));
   await step('logoAnswers', async () => ({ logoAnswers: await sweepLogos(deps) }));
@@ -381,6 +383,7 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', pageRoutes());
   app.route('/', noticeRoutes());
   app.route('/', newsRoutes());
+  app.route('/', proposalRoutes());
 
   handleErrors(app, deps, 'site');
   return app;

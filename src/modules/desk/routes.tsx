@@ -51,6 +51,7 @@ import { signInRuleRoutes } from './signin-rules';
 import { statusDeskRoutes } from './status-routes';
 import { bankRoutes } from './bank-routes';
 import { questionDeskRoutes } from './question-routes';
+import { salesRoutes } from './sales-routes';
 import { DECIDERS, decider, shell } from './shell';
 import { EMPTY_REPORT_FORM, ReportCasePage, type ReportFormValues, ReportsPage } from './report-views';
 import { DecidePage, EditDecidePage, EMPTY_DECISION, QueuePage } from './views';
@@ -353,5 +354,6 @@ export function deskRoutes() {
   r.route('/', appealRoutes());
   r.route('/', banDeskRoutes());
   r.route('/', questionDeskRoutes());
+  r.route('/', salesRoutes());
   return r;
 }

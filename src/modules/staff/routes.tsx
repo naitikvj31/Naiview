@@ -8,7 +8,7 @@ import { type AppEnv, type Ctx, clientIp, dropCookie, ipPrefix, putCookie, readC
 import { csrfToken } from '../../platform/http/middleware';
 import { safeNextPath } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
-import { isRole, isStaffEmail, ROLE_NAME, STAFF, type StaffRole } from './domain';
+import { isRole, isStaffEmail, ROLE_NAME, SALES_ROLES, STAFF, type StaffRole } from './domain';
 import * as repo from './repo';
 import * as svc from './service';
 import { DevAccountStep, InviteProblem, NoAccount, Onboarding, PasskeyStep, RoleStep, SigninFrame } from './views';
@@ -48,7 +48,10 @@ async function sessionOf(c: Ctx) {
   return staff;
 }
 
-/** Signed-in staff only, with a role picked; `roles` narrows it further. Others go to sign-in, or get 403. */
+/**
+ * Signed-in staff only, with a role picked; `roles` narrows it further. Others go to sign-in, or get 403. Sales roles
+ * get in only where `roles` names them, so a page added later is closed to them until someone decides otherwise.
+ */
 export function requireStaff(roles?: readonly StaffRole[]) {
   return createMiddleware<AppEnv>(async (c, next) => {
     const staff = await sessionOf(c);
@@ -56,7 +59,9 @@ export function requireStaff(roles?: readonly StaffRole[]) {
     const next_ = encodeURIComponent(here.pathname + here.search);
     if (!staff) return c.req.method === 'GET' ? c.redirect(`/signin?next=${next_}`, 303) : c.text('Sign in again.', 401);
     if (!staff.role) return c.redirect(`/signin/role?next=${next_}`, 303);
-    if (roles && !roles.includes(staff.role)) return c.text(`${ROLE_NAME[staff.role]} can’t open this page. Switch role if you have another.`, 403);
+    const selling = SALES_ROLES.includes(staff.role);
+    if (selling && here.pathname === '/' && c.req.method === 'GET') return c.redirect('/sales', 303);
+    if (roles ? !roles.includes(staff.role) : selling) return c.text(`${ROLE_NAME[staff.role]} can’t open this page. Switch role if you have another.`, 403);
     c.set('staff', staff);
     await next();
   });

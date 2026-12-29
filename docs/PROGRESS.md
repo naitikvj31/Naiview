@@ -976,6 +976,13 @@ Sources of truth:
 
 - **Desk People page (Z02), 2026-12-29**: it no longer says members have no password. Members can keep one now; support can only send a reset link.
 
+- **Sales desk (N01 to N03), 2026-12-30**
+  - Two new roles, `sales` and `sales_manager`, kept apart from review, support and admin roles in code and in the database (`staff_members_sales_apart_ck`, `staff_access_reviews_sales_apart_ck`). Sales sees `/sales` and nothing that touches reviews, ratings or moderation. Migration 0096.
+  - Pipeline with four numbers and a monthly target, leads by stage, contacts (20 a lead, CSV import of 100 at most, each written in the audit log), private notes, and a do-not-contact list that wins over everything.
+  - Proposals in USD for Starter, Growth and Scale ($200, $600 and $1,000 a month; a year costs 10 months): up to 10% off needs nobody, 11 to 20% a sales manager, 21 to 30% a manager and an admin. The business answers from a signed private link at `/proposals/{token}`, valid 14 days. H17 now sends; K15 (new) tells the seller.
+  - Deleted on time: contacts who never agreed after 30 days, quiet ones after 180, closed leads after 90 days, every lead after 2 years. A person can ask what sales holds about their address; it is in their download too.
+  - Open: whether an admin may also hold a sales role, the four deletion periods, and an admin as the second approver until a finance role exists.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

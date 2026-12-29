@@ -10,6 +10,7 @@ export const AUDIT_GROUPS: [key: string, label: string, prefixes: string[]][] = 
   ['accounts', 'Accounts, sign-ins and data', ['account.', 'session.', 'data.', 'confirm.', 'people.']],
   ['staff', 'Staff and the desk', ['staff.', 'audit.', 'seo.', 'reliability.']],
   ['safety', 'Scam reports', ['safety.']],
+  ['sales', 'Sales desk', ['sales.']],
 ];
 
 export const AUDIT_PERIODS: [key: string, label: string, days: number | null][] = [

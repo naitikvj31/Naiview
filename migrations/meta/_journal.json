@@ -673,6 +673,13 @@
       "when": 1798470236025,
       "tag": "0095_public_api",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1798566189183,
+      "tag": "0096_sales_desk",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { at, define, inventory, lit, md, only, usd } from '../kit';
+import { at, define, inventory, lit, md, only, plural, usd } from '../kit';
 
 const row = inventory('H');
 
@@ -279,19 +279,32 @@ const H16 = define({
 });
 
 const H17 = define({
-  ...row('H17', 'Your NaiView proposal', 'Later', 'Business contact', 'Sales sends a custom plan; valid 14 days; payment link'),
-  sample: { firstName: 'Nikhil', business: 'Brightdesk Labs', plan: 'Scale, paid yearly', price: 10000, valid: '4 Jan 2027', rep: 'Ishaan Rao', path: '/proposals/PP-8D4N' },
+  ...row('H17', 'Your NaiView proposal', 'Live', 'Business contact who agreed to emails', 'Sales sends a proposal; valid 14 days; accept or decline from a private link'),
+  sample: {
+    firstName: 'Nikhil', business: 'Brightdesk Labs', plan: 'Scale, paid yearly', price: 9000, yearly: true, discount: 10, products: 12, valid: '4 Jan 2027', rep: 'Ishaan Rao',
+    path: '/proposals/PP-8D4N2K.3f9a1c7e5b2d8046a1c3e5f708192a3b',
+  },
   build: (v, ctx) => ({
     stream: 'billing',
     subject: `Your NaiView proposal for ${v.business}`,
     preheader: `${v.plan}. Valid until ${v.valid}.`,
-    why: 'You get this because you asked NaiView sales for a plan.',
+    why: 'You get this because you agreed to hear from NaiView sales by email.',
     blocks: [
       { kind: 'h', text: 'Your proposal' },
       { kind: 'p', text: md`Hi ${v.firstName}, here’s the plan we discussed for ${v.business}.` },
-      { kind: 'facts', rows: [['Plan', v.plan], ['Price', `${usd(v.price)} a year, the price of 10 months`], ['GST', '18% added for an Indian GSTIN'], ['Valid until', v.valid]] },
-      { kind: 'button', label: 'Review and pay', href: at(ctx.siteUrl, v.path) },
-      { kind: 'small', text: 'A plan changes your tools, never your rating or which reviews show.' },
+      {
+        kind: 'facts',
+        rows: [
+          ['Plan', v.plan],
+          ['Covers', plural(v.products, 'product')],
+          ['Price', `${usd(v.price)} ${v.yearly ? 'a year, the price of 10 months' : 'a month'}${v.discount ? `, with ${v.discount}% off` : ''}`],
+          ['GST', '18% added for an Indian GSTIN'],
+          ['Valid until', v.valid],
+        ],
+      },
+      { kind: 'button', label: 'Read and answer', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'What this plan never buys: ratings, review removals, badges or faster moderation.' },
+      { kind: 'small', text: 'You pay nothing on that page. If you accept, NaiView will be in touch to set up payment. To stop hearing from us, decline there and tick “Don’t contact me again”.' },
       { kind: 'sign', text: `${v.rep} · NaiView sales` },
     ],
   }),

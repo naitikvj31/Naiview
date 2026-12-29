@@ -26,6 +26,7 @@ import { forgetShortlist, hiddenSuggestionsExport, shortlistExport } from '../sh
 import { fixesBy, forgetChangeAsker, forgetFixer, forgetLogoAsker } from '../catalog';
 import { casesForExport, forgetRequester } from '../support';
 import { legalExport } from '../safety';
+import { forgetSalesContact, salesExport } from '../sales';
 import { forgetUser } from '../trust';
 import { disputesExport, forgetDisputer, forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
 import { DAY_MS, DELETION, EMAILED, EXPORT, EXPORT_PARTS, type ExportPart, fileSize, partsOf } from './domain';
@@ -219,7 +220,7 @@ async function keepLink(deps: Deps, userId: string, at: Date): Promise<{ keepPat
 }
 
 const README: Record<ExportPart, string> = {
-  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; automations.json: automations you set up or that email you, API keys you made (not the keys themselves), and orders a business told us about so it can ask you for a review; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for, with any note the business keeps about you; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; nominee.json: the nominee you named; privacy-requests.json: what you asked us about your data and what we answered; news-emails.json: the NaiView news emails we sent you in the last 30 days',
+  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; automations.json: automations you set up or that email you, API keys you made (not the keys themselves), and orders a business told us about so it can ask you for a review; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for, with any note the business keeps about you; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; nominee.json: the nominee you named; privacy-requests.json: what you asked us about your data and what we answered; news-emails.json: the NaiView news emails we sent you in the last 30 days; sales-contacts.json: what NaiView’s sales team holds about your address, with the notes that name you',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; legal-cases.json: claims and copyright notices about your reviews, what you answered and the kind and size of any file you sent; badges.json: the reviewer badges you hold; questions.json: the questions you asked and the answers you wrote, with our decisions, and your poll votes; following.json: the questions and categories you follow',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on; question-reports.json: the reports you sent about questions and answers',
   signins: 'sign-ins.json: the devices you signed in on, your passkeys, and what you did with your account',
@@ -253,6 +254,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'nominee.json', data: json(await nomineeExport(deps, row.userId)) });
       entries.push({ name: 'privacy-requests.json', data: json(await asksExport(deps.db, row.userId)) });
       entries.push({ name: 'ownership-claims.json', data: json(await disputesExport(deps, row.userId)) });
+      entries.push({ name: 'sales-contacts.json', data: json(await salesExport(deps, me.account.email)) });
       entries.push({ name: 'news-emails.json', data: json(await newsExport(deps.db, row.userId)) });
     }
     if (part === 'reviews') {
@@ -408,6 +410,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
   return deps.db.transaction(async (tx) => {
     if (!(await holdDueAccount(tx, user.id, now))) return false;
     await holdPostsOf(tx, user.id);
+    await forgetSalesContact(deps, tx, user.emailHash);
     const reviews = await eraseAuthor(tx, user.id, keep, now);
     await eraseCommunityAuthor(tx, user.id, keep, now);
     await forgetFollower(tx, user.id);

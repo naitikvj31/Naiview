@@ -44,7 +44,7 @@ describe('who can open it', () => {
     expect(text).toContain('Admins manage access but can’t decide reviews.');
     const row = text.slice(text.indexOf("Decide new reviews and reports"), text.indexOf("</tr>", text.indexOf("Decide new reviews and reports")));
     expect(row.match(/>Yes</g)).toHaveLength(3);
-    expect(row.match(/>No</g)).toHaveLength(2);
+    expect(row.match(/>No</g)).toHaveLength(4);
   });
 });
 

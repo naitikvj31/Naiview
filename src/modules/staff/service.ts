@@ -16,7 +16,7 @@ import type { Deps } from '../../platform/deps';
 import type { StaffViewer } from '../../platform/http/context';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { TEAM_ZONE } from '../../platform/zone';
-import { isStaffEmail, quarterOf, STAFF, type StaffRole } from './domain';
+import { CLASH, isStaffEmail, quarterOf, rolesClash, STAFF, type StaffRole } from './domain';
 import * as repo from './repo';
 import type { MemberRow } from './repo';
 
@@ -48,6 +48,7 @@ export async function inviteMember(
   const email = input.email.trim().toLowerCase();
   if (!isStaffEmail(email, deps.config.staffDomain)) throw new Error(`Staff must use an @${deps.config.staffDomain} account`);
   if (!input.roles.length) throw new Error('Pick at least one role');
+  if (rolesClash(input.roles)) throw new Error(CLASH);
   const now = deps.now();
   const hash = await emailHash(deps, email);
   const existing = await repo.findMemberByEmailHash(deps.db, hash);
@@ -146,6 +147,7 @@ export async function confirmAccess(deps: Deps, by: string, memberId: string): P
   const m = await repo.findMember(deps.db, memberId);
   if (!m || m.state === 'left') return { ok: false, error: GONE };
   if (m.state !== 'active') return { ok: false, error: 'They haven’t joined the desk yet, so there is no access to confirm.' };
+  if (rolesClash(m.roles)) return { ok: false, error: CLASH };
   const now = deps.now();
   const quarter = quarterOf(now);
   await deps.db.transaction(async (tx) => {
@@ -159,6 +161,7 @@ export async function confirmAccess(deps: Deps, by: string, memberId: string): P
 export async function changeRoles(deps: Deps, by: string, memberId: string, roles: StaffRole[]): Promise<TeamChange> {
   if (by === memberId) return { ok: false, error: NOT_YOURSELF };
   if (!roles.length) return { ok: false, error: 'Pick at least one role.' };
+  if (rolesClash(roles)) return { ok: false, error: CLASH };
   const m = await repo.findMember(deps.db, memberId);
   if (!m || m.state === 'left') return { ok: false, error: GONE };
   const sorted = (r: StaffRole[]) => [...r].sort().join(',');
