@@ -1,5 +1,6 @@
 /** Review invite pages: boards 28–33 on the needs canvas. */
 import type { Child } from 'hono/jsx';
+import { mayOpen } from '../../platform/acting';
 import type { FieldError } from '../../platform/forms';
 import { formatDate, num, plural } from '../../platform/text';
 import { StatusPage } from '../../views/errors';
@@ -71,6 +72,8 @@ export function InvitesPage(props: {
         <Back href={`/business/listings/${l.slug}`}>{l.name} dashboard</Back>
         <h1 class="h1">Invite customers</h1>
         <p class="sub">Give us your customers’ emails. NaiView sends each one a link that works once, from its own address. Reviews that come from it show “Invited by the business”.</p>
+        {mayOpen(`/business/listings/${l.slug}/print`) ? (
+        <>
         <p class="small">
           Meeting customers in person? <a href={`/business/listings/${l.slug}/print`}>Print a QR code</a> for packaging, your counter or invoices, or make a{' '}
           <a href={`/business/listings/${l.slug}/review-links`}>review link</a> that counts opens and reviews.
@@ -78,6 +81,10 @@ export function InvitesPage(props: {
         <p class="small">
           Write your own <a href={`${base}/message`}>message and reminder</a> for the emails.
         </p>
+        </>
+        ) : (
+          <p class="small">The emails use {l.companyName}’s own message.</p>
+        )}
       </div>
       {props.flash ? (
         <Alert tone="ok" role="status">

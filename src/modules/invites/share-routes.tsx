@@ -11,7 +11,7 @@ import { render } from '../../views/render';
 import { LinkButton } from '../../views/ui';
 import { isPublicListing, type ListingRow } from '../catalog';
 import { requireViewer } from '../identity';
-import { collectionClosedUntil, roleFor } from '../vendors';
+import { collectionClosedUntil, insiderOf } from '../vendors';
 import { checkShareForm, INVITE, LINK_ID, readShareCode, SHARE, SHARE_CODE, type ShareForm } from './domain';
 import * as share from './share-service';
 import { NewShareLinkPage, ShareLanding, ShareLinkPage, ShareLinksPage } from './share-views';
@@ -167,8 +167,8 @@ async function blocked(c: Ctx, o: Found | 'paused'): Promise<Response | null> {
     </LinkButton>
   );
   const v = c.var.viewer;
-  if (v && ((await roleFor(c.var.deps, v.id, l)) || hostBelongsTo(v.emailDomain, l.websiteDomain))) {
-    const text = `You are a member of ${l.companyName}, so a review from you would be a conflict of interest. You can share the link with customers instead.`;
+  if (v && ((l.vendorId !== null && (await insiderOf(c.var.deps, v.id)).includes(l.vendorId)) || hostBelongsTo(v.emailDomain, l.websiteDomain))) {
+    const text = `You work at ${l.companyName} or for it, so a review from you would be a conflict of interest. You can share the link with customers instead.`;
     return state(c, 'You can’t review this product', { icon: 'user', tone: 'warn', text, actions: page }, 403);
   }
   const writable = l.state === 'claimed' || l.state === 'unclaimed';

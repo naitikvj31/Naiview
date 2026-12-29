@@ -10,7 +10,7 @@ import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, LinkButton,
 import type { FieldError } from '../../platform/forms';
 import { type ListingRow, listingBySlug } from '../catalog';
 import { recipientOf, requireViewer } from '../identity';
-import { canEditListing, provedDomain, requestPeople, roleFor } from '../vendors';
+import { canEditListing, provedDomain, requestPeople, roleIn } from '../vendors';
 import { isZone } from '../../platform/zone';
 import { type Upload, uploadConversions } from './conversions';
 import { CONVERSION, COUNTRIES, fromPage, LINK_ID, PURPOSE_LABEL, validateLink, visitsCsv } from './domain';
@@ -129,7 +129,7 @@ export function commerceRoutes() {
   async function loadEditable(c: Ctx): Promise<{ listing: ListingRow; canEdit: boolean } | null> {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
     if (!l) return null;
-    const role = await roleFor(c.var.deps, c.var.viewer!.id, l);
+    const role = await roleIn(c, l);
     if (!role) return null;
     return { listing: l, canEdit: canEditListing(role) };
   }

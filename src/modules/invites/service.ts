@@ -489,13 +489,15 @@ export async function resend(deps: Deps, o: Owner, id: string): Promise<InviteRe
 
 export async function cancel(deps: Deps, o: Owner, id: string): Promise<boolean> {
   const now = deps.now();
-  const rows = await deps.db
-    .update(reviewLinks)
-    .set({ status: 'cancelled', cancelledBy: 'business', closedAt: now })
-    .where(and(eq(reviewLinks.id, id), eq(reviewLinks.listingId, o.listing.id), eq(reviewLinks.status, 'open'), eq(reviewLinks.test, false)))
-    .returning({ id: reviewLinks.id });
-  if (rows.length) await audit(deps.db, { actorId: o.by, actorKind: 'user', action: 'invite.cancelled', target: `invite:${id}`, detail: {} }, now);
-  return rows.length > 0;
+  return deps.db.transaction(async (tx) => {
+    const rows = await tx
+      .update(reviewLinks)
+      .set({ status: 'cancelled', cancelledBy: 'business', closedAt: now })
+      .where(and(eq(reviewLinks.id, id), eq(reviewLinks.listingId, o.listing.id), eq(reviewLinks.status, 'open'), eq(reviewLinks.test, false)))
+      .returning({ id: reviewLinks.id });
+    if (rows.length) await audit(tx, { actorId: o.by, actorKind: 'user', action: 'invite.cancelled', target: `invite:${id}`, detail: {} }, now);
+    return rows.length > 0;
+  });
 }
 
 // ---- The customer's side ----------------------------------------------------------------------------------

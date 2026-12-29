@@ -6,7 +6,7 @@ import type { Deps } from '../../platform/deps';
 import { type AppEnv, type Ctx, cachePublic, clientIp, clientNetwork, ipPrefix, putCookie, readCookie } from '../../platform/http/context';
 import { csrfToken } from '../../platform/http/middleware';
 import { displayNameFor, formatUsd } from '../../platform/text';
-import { notFound, tooMany } from '../../views/errors';
+import { notFound, StatusPage, tooMany } from '../../views/errors';
 import { absUrl, render } from '../../views/render';
 import { Alert, Card, Icon, LinkButton, LogoTile } from '../../views/ui';
 import { categoryById, firstListings, type ListingRow, listingBySlug, listingsByIds, type NeedRow, needsOf, searchListings } from '../catalog';
@@ -139,6 +139,8 @@ function writable(l: ListingRow | undefined): l is ListingRow {
 export interface ReviewFeeds {
   /** Businesses a person is on the team of, or asking to join. Their products are theirs: no reviews, votes or member reports. */
   teams: (deps: Deps, userId: string) => Promise<string[]>;
+  /** Of those, the ones their agency works for: the page says why in its own words. */
+  clients: (deps: Deps, userId: string) => Promise<string[]>;
   /** Review invites still open for this person, from businesses they bought from. */
   invites: (deps: Deps, userId: string) => Promise<WaitingInvite[]>;
 }
@@ -146,10 +148,11 @@ export interface ReviewFeeds {
 export function reviewRoutes(feeds: ReviewFeeds) {
   const r = new Hono<AppEnv>();
   /** Why this person can't act as a buyer on this listing: their email is at the company, or they're on its team. */
-  const insider = async (c: Ctx, l: ListingRow): Promise<'domain' | 'team' | null> => {
+  const insider = async (c: Ctx, l: ListingRow): Promise<'domain' | 'team' | 'agency' | null> => {
     const viewer = c.var.viewer!;
     if (isOwnCompany(viewer, l)) return 'domain';
-    return l.vendorId !== null && (await feeds.teams(c.var.deps, viewer.id)).includes(l.vendorId) ? 'team' : null;
+    if (l.vendorId === null || !(await feeds.teams(c.var.deps, viewer.id)).includes(l.vendorId)) return null;
+    return (await feeds.clients(c.var.deps, viewer.id)).includes(l.vendorId) ? 'agency' : 'team';
   };
 
   // Public reviewer profiles (B07). Kept out of search engines, and never cached: turning one off takes it down at once.
@@ -238,8 +241,8 @@ export function reviewRoutes(feeds: ReviewFeeds) {
           </span>
           <h1 class="h1">You can’t review {l.name}</h1>
           <p class="sub">
-            {inside === 'domain' ? `You’re signed in with an email at ${viewer.emailDomain}, which is ${l.companyName}’s own domain.` : `You’re on ${l.companyName}’s team on NaiView.`}{' '}
-            People can’t review their own company’s products. Your business account is where you manage {l.name}’s page instead.
+            {inside === 'domain' ? `You’re signed in with an email at ${viewer.emailDomain}, which is ${l.companyName}’s own domain.` : inside === 'agency' ? `Your agency works for ${l.companyName}, or did in the last year.` : `You’re on ${l.companyName}’s team on NaiView.`}{' '}
+            {inside === 'agency' ? 'People can’t review a business they work for.' : `People can’t review their own company’s products. Your business account is where you manage ${l.name}’s page instead.`}
           </p>
           <LinkButton href="/business">Go to your business account</LinkButton>
         </div>,
@@ -624,6 +627,18 @@ export function reviewRoutes(feeds: ReviewFeeds) {
       );
     }
     const inside = await insider(c, l);
+    if (inside === 'agency') {
+      return render(
+        c,
+        REPORT_META,
+        <StatusPage icon="info" tone="teal" title="Your agency can’t report this review">
+          <p class="sub">
+            Your agency works for {l.companyName}, or did in the last year. {l.companyName} can report it from its own business account.
+          </p>
+        </StatusPage>,
+        403,
+      );
+    }
     if (inside) {
       const claimed = l.state === 'claimed';
       return render(

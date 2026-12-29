@@ -9,7 +9,7 @@ import { render } from '../../views/render';
 import { categoryById, isListed, listingBySlug, MAX_PROMISES, needsOf, slugRedirect } from '../catalog';
 import { awardProgress, BADGE_SHAPES, BADGE_STYLES, comingAwardsOf, liveAwardsOf, promiseState, statsFor, toRanked } from '../discovery';
 import { requireViewer } from '../identity';
-import { canEditListing, roleFor } from '../vendors';
+import { canEditListing, roleIn } from '../vendors';
 import { badgePath, WIDGET_LAYOUTS, WIDGET_MINS, type WidgetLayout, type WidgetMin } from './domain';
 import { AwardKitPage } from './awards-kit';
 import { BadgesPage } from './badges-page';
@@ -28,7 +28,7 @@ export function promiseRoutes() {
   /** The listing and whether this person may change it. Another company's listing is null, which answers 404. */
   async function mine(c: Ctx) {
     const l = await listingBySlug(c.var.deps.db, c.req.param('slug') ?? '');
-    const role = l ? await roleFor(c.var.deps, c.var.viewer!.id, l) : null;
+    const role = l ? await roleIn(c, l) : null;
     return l && role ? { listing: l, canEdit: canEditListing(role) } : null;
   }
 

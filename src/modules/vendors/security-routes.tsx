@@ -84,7 +84,7 @@ export function securityRoutes(r: Hono<AppEnv>) {
     const teams = await team.teamsActive(c.var.deps, c.var.viewer!.id);
     if (teams.length === 0) return c.redirect('/business', 303);
     if (teams.length === 1) return c.redirect(`/business/security/${teams[0]!.id}`, 303);
-    return render(c, { ...META, title: 'Company security | NaiView' }, <TeamChooser teams={teams} security />);
+    return render(c, { ...META, title: 'Company security | NaiView' }, <TeamChooser teams={teams} page="security" />);
   });
 
   r.get('/business/security/:vendorId', requireViewer('business'), async (c) => {

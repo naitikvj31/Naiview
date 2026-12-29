@@ -3,10 +3,10 @@ import { expect, test } from '@playwright/test';
 import { fromBase32, hotp, stepAt } from '../src/modules/identity/two-step-domain';
 import { asNewVisitor, checkPage, ORIGIN, pick, signIn, watch } from './helpers';
 
-// Each project has its own server, but a listing each keeps the runs apart anyway.
+// Each project has its own server, but a listing each keeps the runs apart anyway. The agency spec claims Meghdoot HR and Bharat Logistics.
 const TARGET = {
-  desktop: { slug: 'meghdoot-hr', name: 'Meghdoot HR', domain: 'meghdoothr.example' },
-  phone: { slug: 'bharat-logistics', name: 'Bharat Logistics', domain: 'bharatlogistics.example' },
+  desktop: { slug: 'vetan-payroll', name: 'Vetan Payroll', domain: 'vetan.example' },
+  phone: { slug: 'bahi-ledger', name: 'Bahi Ledger', domain: 'bahiledger.example' },
 } as const;
 
 /** The business's own server: no cookies, no form token. */

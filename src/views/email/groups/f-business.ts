@@ -366,4 +366,128 @@ const F22 = define({
   }),
 });
 
-export const emailsF = { F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22 };
+const AGENCY = { firstName: OWNER.firstName, business: OWNER.business, agency: 'Growthwala Digital', path: '/business/agencies/01J' };
+
+const F23 = define({
+  ...row('F23', 'An agency asks for access', 'Now', 'Owners', 'An agency asks to work on the business’s page; 14 days to answer'),
+  sample: { ...AGENCY, site: 'growthwala.example', by: 'Ankit Jain', tasks: 'Send review invites, Reports', reason: 'We run your customer emails and want to send review invites with them.', answerBy: '4 Jan 2027' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `${v.agency} asks to work on ${v.business}’s page`,
+    preheader: 'You choose what they can do, or say no.',
+    blocks: [
+      { kind: 'h', text: 'An agency asks for access' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} from ${v.agency} asks to do some of ${v.business}’s work on NaiView. They proved they work at ${v.site}.` },
+      { kind: 'facts', rows: [['Tasks', v.tasks], ['Why', v.reason], ['Answer by', v.answerBy]] },
+      { kind: 'button', label: 'Answer the request', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'Agencies never see billing, your team, security, automations or requests from buyers. Don’t know them? Turn them down.' },
+    ],
+  }),
+});
+
+const F24 = define({
+  ...row('F24', 'Agency access started', 'Now', 'Every owner', 'An owner approves an agency’s request'),
+  sample: { ...AGENCY, by: 'Priya Menon', tasks: 'Send review invites, Reports', until: '21 Mar 2027' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: `${v.agency} can work on ${v.business}’s page now`,
+    preheader: `Until ${v.until}. An owner can end it any time.`,
+    blocks: [
+      { kind: 'h', text: 'An agency has access' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} let ${v.agency} work on ${v.business}’s page.` },
+      { kind: 'facts', rows: [['Tasks', v.tasks], ['Ends', `${v.until}, unless an owner renews it`]] },
+      { kind: 'button', label: 'See or end access', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'Everything they do is in your log, with the name of the person who did it.' },
+    ],
+  }),
+});
+
+const F25 = define({
+  ...row('F25', 'Your request was answered', 'Now', 'The agency person who asked', 'An owner approves or turns down an agency’s request'),
+  sample: { firstName: 'Ankit', business: 'Brightdesk Labs', yes: true, tasks: 'Send review invites, Reports', until: '21 Mar 2027', askAgain: '20 Jan 2027', path: '/business/agency/clients/01J' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: v.yes ? `You can work on ${v.business}’s page now` : `${v.business} turned your request down`,
+    preheader: v.yes ? `Until ${v.until}.` : `You can ask again from ${v.askAgain}.`,
+    blocks: v.yes
+      ? [
+          { kind: 'h', text: `${v.business} said yes` },
+          { kind: 'p', text: md`Hi ${v.firstName}, an owner approved your request.` },
+          { kind: 'facts', rows: [['Tasks', v.tasks], ['Ends', `${v.until}, unless they renew it`]] },
+          { kind: 'button', label: 'Open this client', href: at(ctx.siteUrl, v.path) },
+          { kind: 'small', text: 'You need two-step sign-in on. The client sees everything your agency does.' },
+        ]
+      : [
+          { kind: 'h', text: `${v.business} said no` },
+          { kind: 'p', text: md`Hi ${v.firstName}, an owner turned your request down. You can ask again from ${v.askAgain}.` },
+          { kind: 'button', label: 'Go to your agency', href: at(ctx.siteUrl, '/business/agency') },
+        ],
+  }),
+});
+
+const F26 = define({
+  ...row('F26', 'Agency access ends soon', 'Now', 'Owners', '7 days before an agency’s access ends'),
+  sample: { ...AGENCY, until: '21 Mar 2027' },
+  build: (v, ctx) => ({
+    stream: 'business',
+    subject: `${v.agency}’s access ends on ${v.until}`,
+    preheader: 'Renew it to keep them working on your page.',
+    blocks: [
+      { kind: 'h', text: 'Agency access ends soon' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.agency} can work on ${v.business}’s page until ${v.until}. If you do nothing, it ends by itself.` },
+      { kind: 'button', label: 'Renew for 90 days', href: at(ctx.siteUrl, v.path) },
+    ],
+  }),
+});
+
+const F27 = define({
+  ...row('F27', 'Agency access ended', 'Now', 'Every owner, and the agency’s owners', 'Someone ends it, the time runs out, or the agency closes'),
+  sample: { ...AGENCY, when: '21 Mar 2027', how: 'Priya Menon ended it' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: `${v.agency} no longer works on ${v.business}’s page`,
+    preheader: `${v.how}.`,
+    blocks: [
+      { kind: 'h', text: 'Agency access ended' },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${v.agency}’s access to ${v.business}’s page on NaiView ended.` },
+      { kind: 'facts', rows: [['When', v.when], ['Why', v.how]] },
+      { kind: 'button', label: 'See what was done', href: at(ctx.siteUrl, v.path) },
+    ],
+  }),
+});
+
+const F28 = define({
+  ...row('F28', 'A client’s agency was removed', 'Now', 'Every owner of every client', 'The desk removes an agency that broke a rule'),
+  sample: { ...AGENCY, reason: 'It offered gift cards to customers in return for good reviews.' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: `We removed ${v.agency} from NaiView`,
+    preheader: `Its access to ${v.business}’s page has ended.`,
+    blocks: [
+      { kind: 'h', text: `${v.agency} was removed` },
+      { kind: 'p', text: md`Hi ${v.firstName}, we removed ${v.agency} from NaiView, so it can’t work on ${v.business}’s page any more. Your page, reviews and widgets stay as they are.` },
+      { kind: 'facts', rows: [['Why', v.reason]] },
+      { kind: 'button', label: 'See what they did for you', href: at(ctx.siteUrl, v.path) },
+      { kind: 'small', text: 'Invites they already sent still work. You can cancel any of them from your invites page.' },
+    ],
+  }),
+});
+
+const F29 = define({
+  ...row('F29', 'Your agency was removed', 'Now', 'The agency’s owners', 'The desk removes an agency that broke a rule'),
+  sample: { firstName: 'Ankit', agency: 'Growthwala Digital', reason: 'It offered gift cards to customers in return for good reviews.' },
+  build: (v, ctx) => ({
+    stream: 'security',
+    subject: `We removed ${v.agency} from NaiView`,
+    preheader: 'Its access to every client has ended.',
+    blocks: [
+      { kind: 'h', text: 'Your agency was removed' },
+      { kind: 'p', text: md`Hi ${v.firstName}, we removed ${v.agency} from NaiView. Its access to every client has ended, and we told each client. Your own account still works.` },
+      { kind: 'facts', rows: [['Why', v.reason]] },
+      { kind: 'button', label: 'Contact support', href: at(ctx.siteUrl, '/support/new') },
+      { kind: 'small', text: 'Think we got this wrong? Tell support what happened, and a person will look again.' },
+    ],
+  }),
+});
+
+export const emailsF = { F01, F02, F03, F04, F05, F06, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16, F17, F18, F19, F20, F21, F22, F23, F24, F25, F26, F27, F28, F29 };

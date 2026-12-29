@@ -52,7 +52,11 @@ export const auditLog = platform.table(
     at: ts('at').notNull(),
   },
   // One thing's history (a listing's, on the desk) without reading the whole log.
-  (t) => [index('audit_log_target_idx').on(t.target, t.seq)],
+  (t) => [
+    index('audit_log_target_idx').on(t.target, t.seq),
+    // What an agency did for a client, without reading the whole log.
+    index('audit_log_agency_idx').on(sql`(${t.detail}->>'agencyAccess')`, t.seq).where(sql`(${t.detail}->>'agencyAccess') is not null`),
+  ],
 );
 
 /**

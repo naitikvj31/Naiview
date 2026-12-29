@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, index, integer, pgSchema, primaryKey, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { Task } from './agency-domain';
 
 /** Businesses and who may act for them. One PostgreSQL schema per module (section 13). */
 export const vendorSchema = pgSchema('vendors');
@@ -233,5 +234,85 @@ export const disputeFiles = vendorSchema.table(
     check('dispute_files_side_ck', sql`${t.side} in ('claimant','business')`),
     check('dispute_files_type_ck', sql`${t.contentType} in ('application/pdf','image/png','image/jpeg','image/webp')`),
     index('dispute_files_dispute_idx').on(t.disputeId),
+  ],
+);
+
+/** An agency that works for listed businesses (C05). A work email at its website's domain proved it. */
+export const agencies = vendorSchema.table(
+  'agencies',
+  {
+    id: uuid('id').primaryKey(),
+    name: text('name').notNull(),
+    /** Stays taken after a removal, so a removed agency can't sign up again. */
+    domain: text('domain').notNull().unique(),
+    status: text('status').notNull().default('active'),
+    createdAt: ts('created_at').notNull(),
+    endedAt: ts('ended_at'),
+    /** The staff member who removed it, and why, as its clients read it. */
+    removedBy: uuid('removed_by'),
+    removeReason: text('remove_reason'),
+  },
+  (t) => [
+    check('agencies_status_ck', sql`${t.status} in ('active','closed','removed')`),
+    check('agencies_removed_ck', sql`${t.status} <> 'removed' or (${t.removedBy} is not null and ${t.removeReason} is not null)`),
+  ],
+);
+
+export const agencyMembers = vendorSchema.table(
+  'agency_members',
+  {
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull(),
+    role: text('role').notNull(),
+    status: text('status').notNull(),
+    createdAt: ts('created_at').notNull(),
+    leftAt: ts('left_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.agencyId, t.userId] }),
+    // One agency at a time, so what someone may do never depends on which hat they wear.
+    uniqueIndex('agency_members_one_uq').on(t.userId).where(sql`${t.status} in ('active','requested')`),
+    check('agency_members_role_ck', sql`${t.role} in ('owner','member')`),
+    check('agency_members_status_ck', sql`${t.status} in ('active','requested','removed')`),
+  ],
+);
+
+/** One agency's request to one business, and the access an owner gave. A new request is a new row. Kept a year after it ends. */
+export const agencyAccess = vendorSchema.table(
+  'agency_access',
+  {
+    id: uuid('id').primaryKey(),
+    agencyId: uuid('agency_id')
+      .notNull()
+      .references(() => agencies.id, { onDelete: 'cascade' }),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id, { onDelete: 'cascade' }),
+    status: text('status').notNull().default('waiting'),
+    asked: text('asked').array().notNull().$type<Task[]>(),
+    /** What the owner allowed; empty until then. */
+    tasks: text('tasks').array().notNull().default(sql`'{}'`).$type<Task[]>(),
+    reason: text('reason').notNull(),
+    askedBy: uuid('asked_by').notNull(),
+    askedAt: ts('asked_at').notNull(),
+    answerBy: ts('answer_by').notNull(),
+    decidedBy: uuid('decided_by'),
+    startedAt: ts('started_at'),
+    endsAt: ts('ends_at'),
+    remindedAt: ts('reminded_at'),
+    endedAt: ts('ended_at'),
+    endedHow: text('ended_how'),
+  },
+  (t) => [
+    uniqueIndex('agency_access_open_uq').on(t.agencyId, t.vendorId).where(sql`${t.status} in ('waiting','active')`),
+    index('agency_access_vendor_idx').on(t.vendorId, t.status),
+    index('agency_access_agency_idx').on(t.agencyId, t.status),
+    check('agency_access_status_ck', sql`${t.status} in ('waiting','active','declined','expired','withdrawn','ended')`),
+    check('agency_access_asked_ck', sql`cardinality(${t.asked}) > 0 and ${t.asked} <@ array['invites','replies','widgets','reports']`),
+    check('agency_access_tasks_ck', sql`${t.tasks} <@ array['invites','replies','widgets','reports']`),
+    check('agency_access_active_ck', sql`${t.status} <> 'active' or (cardinality(${t.tasks}) > 0 and ${t.decidedBy} is not null and ${t.startedAt} is not null and ${t.endsAt} is not null)`),
+    check('agency_access_reason_ck', sql`char_length(${t.reason}) between 20 and 300`),
   ],
 );

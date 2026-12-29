@@ -35,7 +35,7 @@ import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews, writerOf } from './modules/reviews';
 import { accessGate, askAccessReview, staffHandlers, staffRoutes, staffZone, sweepStaff } from './modules/staff';
 import { proposalHandlers, proposalRoutes, sweepSales } from './modules/sales';
-import { businessRoleOf, canEditListing, checkDomains, endSanctions, insiderOf, roleFor, sendWeeklies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
+import { agencyGate, businessRoleOf, canEditListing, clientsInConflict, checkDomains, endSanctions, insiderOf, roleFor, sendWeeklies, sweepAgencies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
@@ -132,6 +132,7 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   await step('sweepHelp', () => sweepHelp(deps));
   await step('sweepSupport', () => sweepSupport(deps));
   await step('sweepTeam', () => sweepTeam(deps));
+  await step('sweepAgencies', () => sweepAgencies(deps));
   await step('endSanctions', () => endSanctions(deps));
   await step('sweepDisputes', () => sweepDisputes(deps));
   await step('sendWeeklies', () => sendWeeklies(deps));
@@ -355,6 +356,8 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.use('*', csrfProtection('public'));
   app.use('*', drainAfterWrites(deps, bus));
   app.use('*', manualRedirects);
+  // Before every business page, so what an agency may open is decided in one place.
+  app.use('/business/*', agencyGate);
 
   app.route('/', discoveryRoutes());
   app.route('/', identityRoutes({ businessRole: businessRoleOf }));
@@ -366,7 +369,7 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', supportRoutes());
   app.route('/', privacyRoutes());
   app.route('/', recoveryRoutes());
-  app.route('/', reviewRoutes({ teams: insiderOf, invites: waitingFor }));
+  app.route('/', reviewRoutes({ teams: insiderOf, clients: clientsInConflict, invites: waitingFor }));
   // Owners, admins and editors answer questions for their business, as they reply to reviews.
   app.route('/', communityRoutes({ teams: insiderOf, speaksFor: async (d, userId, listing) => canEditListing(await roleFor(d, userId, listing)) }));
   app.route('/', vendorRoutes({ buyers: buyerActivity }));

@@ -1,5 +1,6 @@
 /** Vendors use cases: claim a listing, look up a person's role, save the details a business keeps. */
 import { uuidv7 } from '../../platform/crypto';
+import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import type { Viewer } from '../../platform/http/context';
 import { audit, emit } from '../../platform/store';
@@ -10,6 +11,8 @@ import {
 } from '../catalog';
 import { recipientOf } from '../identity';
 import { noteTeamNetwork } from '../trust';
+import { clientsInConflict, clientsNow, leaveAgencies } from './agency';
+import { agencyMailHandlers } from './agency-mail';
 import { canEditListing, type ClaimCheck, checkClaimEmail, type VendorRole } from './domain';
 import { provedFor, securityEmailHandlers } from './security';
 import * as repo from './repo';
@@ -197,6 +200,7 @@ export const vendorEmailHandlers: Record<string, (deps: Deps, p: Record<string, 
   ...weeklyHandlers,
   ...changeMailHandlers,
   ...sanctionHandlers,
+  ...agencyMailHandlers,
 };
 
 
@@ -225,9 +229,10 @@ export async function ownedAlone(deps: Pick<Deps, 'db'>, userId: string): Promis
   return alone.filter((n): n is string => n !== null);
 }
 
-/** Businesses the person is on the team of, or asking to join: their products are off limits for reviews and votes. */
-export async function insiderOf(deps: Pick<Deps, 'db'>, userId: string): Promise<string[]> {
-  return (await repo.membershipsOf(deps.db, userId)).filter((m) => m.status !== 'removed').map((m) => m.vendorId);
+/** Businesses the person is on the team of, asking to join, or whose agency they work at: their products are off limits for reviews and votes. */
+export async function insiderOf(deps: Pick<Deps, 'db' | 'now'>, userId: string): Promise<string[]> {
+  const [teams, clients] = await Promise.all([repo.membershipsOf(deps.db, userId), clientsInConflict(deps, userId)]);
+  return [...new Set([...teams.filter((m) => m.status !== 'removed').map((m) => m.vendorId), ...clients])];
 }
 
 /** The business teams part of a data download. */
@@ -235,13 +240,18 @@ export async function teamsOf(deps: Pick<Deps, 'db'>, userId: string) {
   return (await repo.membershipsOf(deps.db, userId)).map((m) => ({ business: m.vendor.name, domain: m.vendor.domain, role: m.role, status: m.status, since: m.createdAt.toISOString() }));
 }
 
-export const leaveAllTeams = repo.leaveAllTeams;
+/** Erasing an account: the person leaves every business team and agency. */
+export async function leaveAllTeams(tx: Db, userId: string, now: Date): Promise<number> {
+  await leaveAgencies(tx, userId, now);
+  return repo.leaveAllTeams(tx, userId);
+}
 
 /** Who handles requests from buyers (B04): a business's active owners and admins. */
 export const leadHandlers = (deps: Pick<Deps, 'db'>, vendorId: string) => repo.activeWithRoles(deps.db, vendorId, ['owner', 'admin']);
 
-/** Records the network a team member opened business pages from, for every business they are active in. */
+/** Records the network a team member, or someone at an agency working for the business, opened business pages from, for every business they are active in. */
 export async function noteNetwork(deps: Deps, userId: string, prefix: string): Promise<void> {
-  const ids = (await repo.membershipsOf(deps.db, userId)).filter((m) => m.status === 'active').map((m) => m.vendorId);
+  const [teams, clients] = await Promise.all([repo.membershipsOf(deps.db, userId), clientsNow(deps, userId)]);
+  const ids = [...new Set([...teams.filter((m) => m.status === 'active').map((m) => m.vendorId), ...clients])];
   if (ids.length) await noteTeamNetwork(deps.db, ids, await deps.keys.hash('ip-prefix', prefix), deps.now());
 }

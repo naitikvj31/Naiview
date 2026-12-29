@@ -1,4 +1,5 @@
 /** Screen K10: review insights for a business. */
+import { mayOpen } from '../../platform/acting';
 import { formatDate, num } from '../../platform/text';
 import { Alert, Bar, Card, Chip, Crumbs, Icon, LinkButton } from '../../views/ui';
 import type { ListingRow } from '../catalog';
@@ -47,11 +48,13 @@ function Funnel(props: { i: Insights; base: string }) {
           <p class="small">Opened counts people who pressed Start my review. A mail scanner opening the link doesn’t count.</p>
         </>
       )}
-      <div class="row">
-        <LinkButton href={`${props.base}/invites`} kind="secondary" icon="mail">
-          One-time links
-        </LinkButton>
-      </div>
+      {mayOpen(`${props.base}/invites`) ? (
+        <div class="row">
+          <LinkButton href={`${props.base}/invites`} kind="secondary" icon="mail">
+            One-time links
+          </LinkButton>
+        </div>
+      ) : null}
     </Card>
   );
 }
@@ -285,15 +288,17 @@ export function InsightsPage(props: { listing: ListingRow; i: Insights; csv: str
   const periods = Object.entries(PERIODS) as [PeriodKey, (typeof PERIODS)[PeriodKey]][];
   return (
     <div class="wrap">
-      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: base }, { name: 'Reviews', href: `${base}/reviews` }, { name: 'Insights' }]} />
+      <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: l.name, href: base }, { name: 'Reviews', href: mayOpen(`${base}/reviews`) ? `${base}/reviews` : undefined }, { name: 'Insights' }]} />
       <div class="row row-between">
         <div class="stack stack-sm">
           <h1 class="h1">Review insights</h1>
           <p class="sub">What reviewers say in stars and parts, and how one-time links turn into reviews.</p>
         </div>
-        <LinkButton href={`${base}/reviews?show=all`} kind="secondary">
-          All reviews
-        </LinkButton>
+        {mayOpen(`${base}/reviews`) ? (
+          <LinkButton href={`${base}/reviews?show=all`} kind="secondary">
+            All reviews
+          </LinkButton>
+        ) : null}
       </div>
       <div class="row">
         <nav class="seg" aria-label="Period">

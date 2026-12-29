@@ -1,5 +1,6 @@
 /** Business pages: the public page for businesses and the reviews inbox. */
 import type { Child } from 'hono/jsx';
+import { mayOpen } from '../../platform/acting';
 import { num } from '../../platform/text';
 import { Alert, Button, Card, Chip, Crumbs, CsrfField, ErrorSummary, errFor, type FieldError, Icon, LinkButton, LogoTile, SelectField, TextArea, TextField } from '../../views/ui';
 import type { ListingRow } from '../catalog';
@@ -195,9 +196,11 @@ export function ReviewsInboxPage(props: {
           <h1 class="h1">Reviews of {l.name}</h1>
           <p class="sub">Reply to every review. Replies are public, show your company’s name and are checked like reviews: no contact details, no threats, and nothing offered for changing a review.</p>
         </div>
-        <LinkButton href={`/business/listings/${l.slug}/insights`} kind="secondary" icon="chart">
-          Review insights
-        </LinkButton>
+        {mayOpen(`/business/listings/${l.slug}/insights`) ? (
+          <LinkButton href={`/business/listings/${l.slug}/insights`} kind="secondary" icon="chart">
+            Review insights
+          </LinkButton>
+        ) : null}
       </div>
       {props.flash ? <Alert tone="ok" role="status">{props.flash}</Alert> : null}
       <nav class="tabs" aria-label="Which reviews">
@@ -218,7 +221,7 @@ export function ReviewsInboxPage(props: {
             const refused = props.refused?.publicId === r.publicId ? props.refused : undefined;
             const open = props.canEdit && (!reply || props.editing === r.publicId || !!refused);
             return (
-              <ReviewCard review={r} reply={open ? undefined : reply} report={`${base}/${r.publicId}/report`} voteCounts>
+              <ReviewCard review={r} reply={open ? undefined : reply} report={mayOpen(`${base}/${r.publicId}/report`) ? `${base}/${r.publicId}/report` : undefined} voteCounts>
                 {open ? (
                   <form method="post" action={`${base}/${r.publicId}/reply#r-${r.publicId}`} class="stack stack-sm reply-form">
                     <CsrfField token={props.csrf} />

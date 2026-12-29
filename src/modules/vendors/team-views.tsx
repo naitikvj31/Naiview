@@ -213,6 +213,15 @@ export function TeamPage(props: {
           </LinkButton>
         </div>
       </Card>
+      <Card label="Agencies">
+        <h2 class="h2">Agencies</h2>
+        <p class="p">Let a marketing agency send invites, reply to reviews or read reports for {v.name}. It doesn’t use a place on your team.</p>
+        <div>
+          <LinkButton href={`/business/agencies/${v.id}`} kind="secondary" icon="users">
+            Agency access
+          </LinkButton>
+        </div>
+      </Card>
       <section class="stack stack-sm" aria-label="What each role can do">
         <h2 class="h2">What each role can do</h2>
         <RoleTable />
@@ -298,17 +307,18 @@ export function TeamPersonPage(props: {
 }
 
 /** More than one business: pick which team. */
-export function TeamChooser(props: { teams: { id: string; name: string; domain: string }[]; security?: boolean }) {
+export function TeamChooser(props: { teams: { id: string; name: string; domain: string }[]; page?: 'security' | 'agencies' }) {
+  const [title, open] = props.page === 'security' ? ['Company security', 'Open security'] : props.page === 'agencies' ? ['Agencies', 'Open agencies'] : ['Your teams', 'Open team'];
   return (
     <div class="wrap">
-      <h1 class="h1">{props.security ? 'Company security' : 'Your teams'}</h1>
+      <h1 class="h1">{title}</h1>
       <div class="cards">
         {props.teams.map((t) => (
           <Card>
             <span class="strong">{t.name}</span>
             <span class="small">{t.domain}</span>
-            <LinkButton href={`/business/${props.security ? 'security' : 'team'}/${t.id}`} size="sm">
-              {props.security ? 'Open security' : 'Open team'}
+            <LinkButton href={`/business/${props.page ?? 'team'}/${t.id}`} size="sm">
+              {open}
               <span class="visually-hidden"> {t.name}</span>
             </LinkButton>
           </Card>

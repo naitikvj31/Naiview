@@ -28,7 +28,7 @@ import { casesForExport, forgetRequester } from '../support';
 import { legalExport } from '../safety';
 import { forgetSalesContact, salesExport } from '../sales';
 import { forgetUser } from '../trust';
-import { disputesExport, forgetDisputer, forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
+import { agenciesExport, disputesExport, forgetDisputer, forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
 import { DAY_MS, DELETION, EMAILED, EXPORT, EXPORT_PARTS, type ExportPart, fileSize, partsOf } from './domain';
 import { askHandlers, type AskRow, asksExport, asksOf, forgetAsks, sweepAsks } from './asks';
 import { closeUnconfirmed, emailedHandlers } from './emailed';
@@ -242,7 +242,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
   const entries: ZipEntry[] = [];
   for (const part of row.parts) {
     if (part === 'account') {
-      entries.push({ name: 'account.json', data: json({ ...me.account, notifications: me.notifications, businessTeams: await teamsOf(deps, row.userId) }) });
+      entries.push({ name: 'account.json', data: json({ ...me.account, notifications: me.notifications, businessTeams: await teamsOf(deps, row.userId), agencies: await agenciesExport(deps, row.userId) }) });
       entries.push({ name: 'locks-and-bans.json', data: json({ lockAppeals: me.appeals, bans: await bansOf(deps.db, row.userId) }) });
       entries.push({ name: 'review-invites.json', data: json(await invitesExport(deps, row.userId)) });
       entries.push({ name: 'automations.json', data: json({ ...(await automationsExport(deps, row.userId)), apiKeys: await apiKeysExport(deps.db, row.userId) }) });
@@ -422,7 +422,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     await forgetRequester(tx, user.id, now);
     await eraseLeadsOf(tx, user.id, now);
     await forgetDisputer(tx, user.id, now);
-    const teams = await leaveAllTeams(tx, user.id);
+    const teams = await leaveAllTeams(tx, user.id, now);
     // After the teams: a request coming in now waits for that, then sees the person is gone.
     await returnLeadsOf(tx, user.id, now);
     await forgetUser(tx, user.id);
