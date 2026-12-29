@@ -20,6 +20,7 @@ import { discoveryRoutes, manualRedirects, refreshListingStats, rerankMoved, swe
 import { banRoutes, emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, memberZone, passkeyRoutes, passwordRoutes, requireViewer, sweepBans, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
 import { automationHandlers, automationRoutes, runAutomations, sweepAutomations } from './modules/automations';
+import { billingHandlers, billingRoutes, runBilling } from './modules/billing';
 import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
 import { helpRoutes, sweepHelp } from './modules/help';
 import { safetyHandlers, safetyRoutes, sweepSafety } from './modules/safety';
@@ -33,7 +34,7 @@ import { mayUploadProof, privacyHandlers, privacyRoutes, recoveryRoutes, sweepPr
 import { awardHandlers, keptHandlers, promiseRoutes } from './modules/promises';
 import { badgeHandlers, liveListingIdsOf, reviewHandlers, reviewRoutes, sweepReviews, writerOf } from './modules/reviews';
 import { accessGate, askAccessReview, staffHandlers, staffRoutes, staffZone, sweepStaff } from './modules/staff';
-import { businessRoleOf, canEditListing, checkDomains, endSanctions, insiderOf, roleFor, sendWeeklies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
+import { billingAccess, businessRoleOf, canEditListing, checkDomains, endSanctions, insiderOf, roleFor, sendWeeklies, sweepDisputes, sweepTeam, vendorEmailHandlers, vendorRoutes } from './modules/vendors';
 import { forbidden, notFound, serverError, StatusPage } from './views/errors';
 import { render } from './views/render';
 
@@ -87,7 +88,7 @@ export function createEventBus(): EventBus {
     .on('category.changed', purgeCategory)
     .on('listing.moved', listingMoved);
   // Emails go last, after the page data they may link to is up to date.
-  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, logoHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, newsHandlers, deskHandlers, communityHandlers, automationHandlers]) {
+  for (const handlers of [identityEmailHandlers, reviewHandlers, badgeHandlers, vendorEmailHandlers, logoHandlers, leadEmailHandlers, privacyHandlers, invitesHandlers, safetyHandlers, supportHandlers, awardHandlers, keptHandlers, staffHandlers, noticeHandlers, newsHandlers, deskHandlers, communityHandlers, automationHandlers, billingHandlers(billingAccess)]) {
     for (const [topic, h] of Object.entries(handlers)) bus.on(topic, h);
   }
   return bus;
@@ -140,6 +141,8 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   await step('sendFollowed', () => sendFollowed(deps));
   await step('sweepAutomations', () => sweepAutomations(deps));
   await step('sweepNews', () => sweepNews(deps));
+  // Renewals, retries and the end of the 7 days run with the rest, every hour.
+  await step('runBilling', () => runBilling(deps));
   await step('leadDetails', async () => ({ leadDetails: await sweepLeads(deps) }));
   await step('declinedListings', async () => ({ declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)) }));
   await step('logoAnswers', async () => ({ logoAnswers: await sweepLogos(deps) }));
@@ -360,6 +363,7 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', commerceRoutes());
   app.route('/', invitesRoutes());
   app.route('/', automationRoutes());
+  app.route('/', billingRoutes(billingAccess));
   app.route('/', insightsRoutes());
   app.route('/', shortlistRoutes());
   app.route('/', safetyRoutes({ member: requireViewer(), writerOf }));

@@ -26,7 +26,8 @@ import { fixesBy, forgetChangeAsker, forgetFixer, forgetLogoAsker } from '../cat
 import { casesForExport, forgetRequester } from '../support';
 import { legalExport } from '../safety';
 import { forgetUser } from '../trust';
-import { disputesExport, forgetDisputer, forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
+import { billingAloneIds, disputesExport, forgetDisputer, forgetTeamInvites, leaveAllTeams, ownedAlone, teamsOf } from '../vendors';
+import { closeBilling, forgetRefundAsker, lockSubs, refundsExport } from '../billing';
 import { DAY_MS, DELETION, EMAILED, EXPORT, EXPORT_PARTS, type ExportPart, fileSize, partsOf } from './domain';
 import { askHandlers, type AskRow, asksExport, asksOf, forgetAsks, sweepAsks } from './asks';
 import { closeUnconfirmed, emailedHandlers } from './emailed';
@@ -218,7 +219,7 @@ async function keepLink(deps: Deps, userId: string, at: Date): Promise<{ keepPat
 }
 
 const README: Record<ExportPart, string> = {
-  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; automations.json: automations you set up or that email you, and orders a business told us about so it can ask you for a review; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for, with any note the business keeps about you; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; nominee.json: the nominee you named; privacy-requests.json: what you asked us about your data and what we answered; news-emails.json: the NaiView news emails we sent you in the last 30 days',
+  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; automations.json: automations you set up or that email you, and orders a business told us about so it can ask you for a review; refunds.json: refunds you asked for on a business’s behalf; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for, with any note the business keeps about you; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; nominee.json: the nominee you named; privacy-requests.json: what you asked us about your data and what we answered; news-emails.json: the NaiView news emails we sent you in the last 30 days',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; legal-cases.json: claims and copyright notices about your reviews, what you answered and the kind and size of any file you sent; badges.json: the reviewer badges you hold; questions.json: the questions you asked and the answers you wrote, with our decisions, and your poll votes; following.json: the questions and categories you follow',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on; question-reports.json: the reports you sent about questions and answers',
   signins: 'sign-ins.json: the devices you signed in on, your passkeys, and what you did with your account',
@@ -244,6 +245,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'locks-and-bans.json', data: json({ lockAppeals: me.appeals, bans: await bansOf(deps.db, row.userId) }) });
       entries.push({ name: 'review-invites.json', data: json(await invitesExport(deps, row.userId)) });
       entries.push({ name: 'automations.json', data: json(await automationsExport(deps, row.userId)) });
+      entries.push({ name: 'refunds.json', data: json(await refundsExport(deps.db, row.userId)) });
       entries.push({ name: 'shortlist.json', data: json(await shortlistExport(deps.db, row.userId)) });
       entries.push({ name: 'requests.json', data: json(await leadsExport(deps, row.userId)) });
       entries.push({ name: 'suggestions-hidden.json', data: json(await hiddenSuggestionsExport(deps.db, row.userId)) });
@@ -403,9 +405,11 @@ export async function replayLedger(deps: Deps, entries: LedgerEntry[]): Promise<
 async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKeepReviews: boolean | null }): Promise<boolean> {
   const now = deps.now();
   const keep = user.deleteKeepReviews ?? true;
-  const [to, live] = await Promise.all([recipientOf(deps, user.id), liveReviewCount(deps.db, user.id)]);
+  const [to, live, billing] = await Promise.all([recipientOf(deps, user.id), liveReviewCount(deps.db, user.id), billingAloneIds(deps.db, user.id)]);
   return deps.db.transaction(async (tx) => {
     if (!(await holdDueAccount(tx, user.id, now))) return false;
+    // Before any review or audit lock, in the order every billing change takes them.
+    await lockSubs(tx, billing);
     await holdPostsOf(tx, user.id);
     const reviews = await eraseAuthor(tx, user.id, keep, now);
     await eraseCommunityAuthor(tx, user.id, keep, now);
@@ -419,6 +423,9 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     await eraseLeadsOf(tx, user.id, now);
     await forgetDisputer(tx, user.id, now);
     const teams = await leaveAllTeams(tx, user.id);
+    // Nobody is left to stop these plans, so they stop. Invoices stay for as long as tax law asks, without this person.
+    for (const vendorId of billing) await closeBilling(tx, vendorId, now);
+    await forgetRefundAsker(tx, user.id);
     // After the teams: a request coming in now waits for that, then sees the person is gone.
     await returnLeadsOf(tx, user.id, now);
     await forgetUser(tx, user.id);

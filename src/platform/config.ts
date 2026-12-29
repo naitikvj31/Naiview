@@ -1,4 +1,14 @@
 import { z } from 'zod';
+import { readGstin } from './gstin';
+
+/** Who sells the plans, as every invoice must say. `sac` is the service code and `lut` the export undertaking's number. */
+export interface Seller {
+  legalName: string;
+  address: string;
+  gstin: string;
+  sac: string | null;
+  lut: string | null;
+}
 
 type AppEnvName = 'development' | 'test' | 'production';
 export type TrustStage = 'launch' | 'learning' | 'steady';
@@ -28,6 +38,15 @@ export interface AppConfig {
   grievanceOfficer: string | null;
   /** Amazon SES for real email (src/platform/mail.ts). Required in production. */
   ses: { region: string; accessKeyId: string; secretAccessKey: string; configurationSet: string | null } | null;
+  /** The payment company. Only the test one exists, and production refuses it, so paid plans can't be bought there yet. */
+  payments: 'test' | null;
+  /** NaiView's own details for invoices. Without them no plan is sold, whatever payment company is set. */
+  seller: Seller | null;
+  /**
+   * The day the plans' own limits begin. Until it is set, and until that day, no business has less than it had before
+   * plans existed, so lowering what Free gives is always a choice with a date.
+   */
+  planLimitsFrom: Date | null;
 }
 
 const key32 = z
@@ -67,6 +86,13 @@ const EnvSchema = z.object({
   SES_ACCESS_KEY_ID: z.string().trim().regex(/^[A-Z0-9]{16,128}$/).optional(),
   SES_SECRET_ACCESS_KEY: z.string().trim().regex(/^[A-Za-z0-9/+=]{30,100}$/).optional(),
   SES_CONFIGURATION_SET: z.string().trim().regex(/^[\w-]{1,64}$/).optional(),
+  PAYMENTS: z.enum(['test']).optional(),
+  SELLER_LEGAL_NAME: z.string().trim().min(2).max(100).optional(),
+  SELLER_ADDRESS: z.string().trim().min(10).max(200).optional(),
+  SELLER_GSTIN: z.string().trim().refine((v) => readGstin(v).ok, 'must be a valid GSTIN').optional(),
+  SELLER_SAC: z.string().trim().regex(/^\d{4,8}$/).optional(),
+  SELLER_LUT: z.string().trim().regex(/^[A-Z0-9]{10,20}$/).optional(),
+  PLAN_LIMITS_FROM: z.iso.date().optional(),
 });
 
 /** Development keys are derived from fixed labels. They are refused in production. */
@@ -106,7 +132,10 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
   if (!e.TURNSTILE_SITE_KEY !== !e.TURNSTILE_SECRET_KEY) throw new Error('TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY go together');
   const sesParts = [e.SES_REGION, e.SES_ACCESS_KEY_ID, e.SES_SECRET_ACCESS_KEY].filter(Boolean).length;
   if (sesParts !== 0 && sesParts !== 3) throw new Error('SES_REGION, SES_ACCESS_KEY_ID and SES_SECRET_ACCESS_KEY go together');
+  const sellerParts = [e.SELLER_LEGAL_NAME, e.SELLER_ADDRESS, e.SELLER_GSTIN].filter(Boolean).length;
+  if (sellerParts !== 0 && sellerParts !== 3) throw new Error('SELLER_LEGAL_NAME, SELLER_ADDRESS and SELLER_GSTIN go together');
   if (prod) {
+    if (e.PAYMENTS === 'test') throw new Error('PAYMENTS=test takes no money: production must never use it');
     if (!e.HMAC_KEY || !e.ENC_KEY) throw new Error('HMAC_KEY and ENC_KEY are required in production');
     if (sameBytes(hmacKey, DEV_HMAC_KEY) || sameBytes(encKey, DEV_ENC_KEY)) {
       throw new Error('Development keys must never be used in production');
@@ -141,5 +170,8 @@ export function loadConfig(raw: Record<string, string | undefined>): AppConfig {
       e.SES_REGION && e.SES_ACCESS_KEY_ID && e.SES_SECRET_ACCESS_KEY
         ? { region: e.SES_REGION, accessKeyId: e.SES_ACCESS_KEY_ID, secretAccessKey: e.SES_SECRET_ACCESS_KEY, configurationSet: e.SES_CONFIGURATION_SET ?? null }
         : null,
+    payments: e.PAYMENTS ?? null,
+    seller: e.SELLER_LEGAL_NAME && e.SELLER_ADDRESS && e.SELLER_GSTIN ? { legalName: e.SELLER_LEGAL_NAME, address: e.SELLER_ADDRESS, gstin: e.SELLER_GSTIN.toUpperCase(), sac: e.SELLER_SAC ?? null, lut: e.SELLER_LUT ?? null } : null,
+    planLimitsFrom: e.PLAN_LIMITS_FROM ? new Date(`${e.PLAN_LIMITS_FROM}T00:00:00Z`) : null,
   };
 }

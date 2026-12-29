@@ -17,5 +17,6 @@ export { checkDomains } from './security';
 export { businessUsers } from './repo';
 export { SECURITY } from './security-rules';
 export { stepAlways } from './step-up';
+export { billingAccess, billingAloneIds } from './billing-access';
 export { approveSanction, closedAmong, collectionClosedUntil, endSanctions, openSanction, sanctionByCase, sanctionList, sanctionsWaiting, sendBackSanction, type SanctionRow } from './sanctions';
 export { checkSanction, SANCTION, type SanctionForm, STEP_NAME, type Step, STRIKE_REASONS } from './sanction-rules';

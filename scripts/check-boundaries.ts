@@ -15,7 +15,8 @@ const ALLOWED: Record<string, string[]> = {
   catalog: [],
   identity: [],
   trust: [],
-  vendors: ['catalog', 'identity', 'reviews', 'trust'],
+  billing: ['identity'],
+  vendors: ['catalog', 'identity', 'reviews', 'trust', 'billing'],
   reviews: ['catalog', 'identity', 'trust'],
   commerce: ['catalog', 'vendors', 'identity'],
   discovery: ['catalog', 'reviews', 'commerce', 'help', 'community', 'news'],
@@ -24,9 +25,9 @@ const ALLOWED: Record<string, string[]> = {
   notices: ['identity'],
   news: ['identity', 'reviews', 'safety'],
   staff: [],
-  desk: ['staff', 'reviews', 'catalog', 'identity', 'trust', 'safety', 'help', 'invites', 'support', 'vendors', 'promises', 'discovery', 'status', 'insights', 'privacy', 'notices', 'community', 'news'],
-  privacy: ['catalog', 'identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists', 'commerce', 'support', 'community', 'news', 'safety', 'automations'],
-  invites: ['catalog', 'identity', 'vendors', 'reviews'],
+  desk: ['staff', 'reviews', 'catalog', 'identity', 'trust', 'safety', 'help', 'invites', 'support', 'vendors', 'promises', 'discovery', 'status', 'insights', 'privacy', 'notices', 'community', 'news', 'billing'],
+  privacy: ['catalog', 'identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists', 'commerce', 'support', 'community', 'news', 'safety', 'automations', 'billing'],
+  invites: ['catalog', 'identity', 'vendors', 'reviews', 'billing'],
   insights: ['catalog', 'identity', 'vendors', 'reviews', 'invites'],
   shortlists: ['catalog', 'identity', 'discovery', 'reviews'],
   safety: ['staff'],
@@ -34,7 +35,7 @@ const ALLOWED: Record<string, string[]> = {
   status: [],
   support: ['identity', 'staff', 'vendors', 'help'],
   community: ['catalog', 'identity', 'reviews'],
-  automations: ['catalog', 'identity', 'vendors', 'reviews', 'commerce', 'discovery', 'invites'],
+  automations: ['catalog', 'identity', 'vendors', 'reviews', 'commerce', 'discovery', 'invites', 'billing'],
 };
 
 const PURE_FORBIDDEN = [/^drizzle-orm/, /^hono/, /^postgres$/, /\/repo$/, /\/service$/, /\/routes$/, /platform\/db/, /platform\/http/, /platform\/store/];
