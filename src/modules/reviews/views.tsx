@@ -666,7 +666,8 @@ export function SentPage(props: { review: ReviewRow; listing: { name: string; sl
           <h2 class="h2" id="seen">
             What buyers see
           </h2>
-          <ReviewCard review={r} voteCounts />
+          {/* Its writer can't report it, so the link would end on a refusal. */}
+          <ReviewCard review={r} voteCounts report={false} />
         </section>
       ) : null}
       <ExtraAnswers answers={r.extraAnswers} />
@@ -1172,7 +1173,7 @@ function replyDelay(review: ReviewRow, reply: ReplyRow): string {
 
 /**
  * A published review as buyers see it, with the business's reply (section 8). `children` adds tools below it, such as
- * the business's reply form; `report` is where its Report link goes: the public form, or the business's own in its inbox.
+ * the business's reply form; `report` is where its Report link goes: the public form, the business's own in its inbox, or false for none.
  */
 /** "24 people found it helpful, 3 didn’t", or null before anyone voted. */
 function helpfulLine(r: Pick<ReviewRow, 'helpfulCount' | 'notHelpfulCount'>): string | null {
@@ -1214,7 +1215,7 @@ function Votes(props: { review: ReviewRow; counts?: boolean }) {
 }
 
 export function ReviewCard(props: {
-  review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string; voteCounts?: boolean; bare?: boolean; children?: Child;
+  review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string | false; voteCounts?: boolean; bare?: boolean; children?: Child;
   /** The writer's public profile, when it is on and shows this card's name. */
   profile?: string;
 }) {
@@ -1324,9 +1325,11 @@ export function ReviewCard(props: {
       {props.bare ? null : (
         <div class="review-foot">
           <Votes review={r} counts={props.voteCounts} />
-          <a href={props.report ?? `/reviews/${r.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report this review by ${r.displayName}`}>
-            <Icon name="flag" size={14} /> Report this review
-          </a>
+          {props.report === false ? null : (
+            <a href={props.report ?? `/reviews/${r.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report this review by ${r.displayName}`}>
+              <Icon name="flag" size={14} /> Report this review
+            </a>
+          )}
           <p class="vote-note small" role="status"></p>
         </div>
       )}

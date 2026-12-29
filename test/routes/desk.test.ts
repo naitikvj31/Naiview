@@ -91,10 +91,11 @@ describe('proof of use', () => {
     expect(await page(b, '/products/saral-sales/reviews')).toContain('Proof of use · invoice');
     const live = await page(b, `/reviews/sent/${id}`);
     expect(live).toContain('The file you added is deleted.');
-    // The writer sees the review as buyers do, with the counts but no vote buttons of their own.
+    // The writer sees the review as buyers do, with the counts but no vote buttons or report link of their own.
     expect(live).toContain('What buyers see');
     expect(live).toContain(`id="r-${id}"`);
     expect(live).not.toContain('data-vote=');
+    expect(live).not.toContain(`/reviews/${id}/report`);
 
     const log = (await env.deps.db.select().from(auditLog)).filter((a) => a.target === `review:${proof.reviewId}`).map((a) => a.action);
     expect(log).toEqual(['proof.opened', 'review.decided']);
