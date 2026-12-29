@@ -38,11 +38,13 @@ describe('company interest', () => {
   it('asks once, on My requests, only someone with a work email, and starts as No', async () => {
     const kavya = await member('kavya@northwind.example');
     team.push(kavya);
+    expect((await seen(kavya, '/products/patang-crm/pricing')).status).toBe(204);
     expect(await (await kavya.get('/account/requests')).text()).toContain(ASK);
+    expect(await (await kavya.get('/account/requests')).text()).not.toContain(ASK);
+    expect(await env.deps.db.select({ share: interestChoices.share }).from(interestChoices)).toEqual([{ share: false }]);
     expect((await seen(kavya, '/products/patang-crm/pricing')).status).toBe(204);
     expect(await visits()).toHaveLength(0);
     expect((await kavya.post('/account/interest', { share: 'no' })).headers.get('location')).toBe('/account/interest?saved=no');
-    expect(await (await kavya.get('/account/requests')).text()).not.toContain(ASK);
     const page = await (await kavya.get('/account/interest')).text();
     expect(page).toContain('If you’re the only one from your company here, we never list it.');
     expect(page).toContain('never by your IP address');

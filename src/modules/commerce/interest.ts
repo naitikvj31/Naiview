@@ -28,6 +28,15 @@ export async function choiceOf(db: Db, userId: string): Promise<boolean | null> 
   return (await db.select({ share: interestChoices.share }).from(interestChoices).where(eq(interestChoices.userId, userId)))[0]?.share ?? null;
 }
 
+/** The one time we ask: from then on the answer is No until they say yes in their account. */
+export async function askOnce(deps: Deps, userId: string): Promise<void> {
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    const [asked] = await tx.insert(interestChoices).values({ userId, share: false, updatedAt: now }).onConflictDoNothing().returning({ userId: interestChoices.userId });
+    if (asked) await audit(tx, { actorId: userId, actorKind: 'user', action: 'interest.asked', target: `user:${userId}` }, now);
+  });
+}
+
 /** Saying No also deletes what was kept while it was Yes. */
 export async function choose(deps: Deps, userId: string, share: boolean): Promise<void> {
   const now = deps.now();

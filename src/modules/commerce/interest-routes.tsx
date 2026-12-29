@@ -10,7 +10,7 @@ import { Alert, Button, Card, Chip, Crumbs, CsrfField, LinkButton, RadioList } f
 import { type ListingRow, listingBySlug } from '../catalog';
 import { requireViewer } from '../identity';
 import { roleFor } from '../vendors';
-import { choiceOf, choose, companiesFor, companyDomain, INTEREST, noteVisit, type Strength } from './interest';
+import { askOnce, choiceOf, choose, companiesFor, companyDomain, INTEREST, noteVisit, type Strength } from './interest';
 
 /** Tells votes.js that this person said yes, so nobody else's browser sends anything. The server checks again. */
 const HINT = 'nv_interest';
@@ -42,13 +42,14 @@ function ChoiceForm(props: { company: string; share: boolean; csrf: string }) {
   );
 }
 
-/** Asked once, on My requests, of someone with a work email. An answer, even No, ends the asking. */
+/** Asked once, on My requests, of someone with a work email. Showing it records the No it starts with. */
 export async function askCard(c: Ctx) {
   const v = c.var.viewer!;
   const company = companyDomain(v.emailDomain);
   const share = await choiceOf(c.var.deps.db, v.id);
   setHint(c, share === true && !!company);
   if (!company || share !== null) return null;
+  await askOnce(c.var.deps, v.id);
   return (
     <Card class="stack stack-sm">
       <ChoiceForm company={company} share={false} csrf={csrfToken(c)} />

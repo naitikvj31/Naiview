@@ -11,17 +11,18 @@ test('a buyer shares their company’s interest, the pricing page counts it, and
   await asNewVisitor(page, info);
   await signIn(page, `rohan.${info.project.name}${Date.now() % 1e7}@kesarfoods.example`, { name: 'Rohan Bhalla' });
 
-  // Asked once, on My requests; the answer starts as No.
-  await page.goto('/account/requests');
-  await expect(page.getByRole('group', { name: 'Let businesses see that kesarfoods.example is interested in their product?' })).toBeVisible();
-  await expect(page.getByLabel('No, keep it private')).toBeChecked();
-  await checkPage(page);
+  // Nothing counts before a yes.
   await page.goto('/products/patang-crm/pricing');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Patang CRM pricing');
   await page.waitForTimeout(500);
   expect(seen).toEqual([]);
 
+  // Asked once, on My requests; the answer starts as No.
   await page.goto('/account/requests');
+  const ask = page.getByRole('group', { name: 'Let businesses see that kesarfoods.example is interested in their product?' });
+  await expect(ask).toBeVisible();
+  await expect(page.getByLabel('No, keep it private')).toBeChecked();
+  await checkPage(page);
   await page.getByLabel('Yes, share kesarfoods.example’s interest').check();
   await page.getByRole('button', { name: 'Save my choice' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved. You share your company’s interest.');
@@ -30,6 +31,9 @@ test('a buyer shares their company’s interest, the pricing page counts it, and
   const counted = page.waitForResponse((r) => new URL(r.url()).pathname === '/account/interest/seen');
   await page.goto('/products/patang-crm/pricing');
   expect((await counted).status()).toBe(204);
+  await page.goto('/account/requests');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('My requests');
+  await expect(ask).toHaveCount(0);
 
   // No deletes what was kept, and nothing more is sent.
   await page.goto('/account/interest');
