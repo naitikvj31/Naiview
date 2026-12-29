@@ -11,9 +11,10 @@ import { render } from '../../views/render';
 import { type ListingRow, listingBySlug, listingsOfVendor } from '../catalog';
 import { requireViewer } from '../identity';
 import { requestPeople } from '../vendors';
+import { weekForm } from './demo-rules';
 import { demosOf } from './demos';
 import { DemoSections } from './demo-views';
-import { addRule, changeRule, checkRule, editRule, fullToday, leadHoursOf, type RuleChoices, type RuleForm, RULES, rulesOf, whoGets } from './lead-rules';
+import { addRule, changeRule, checkRule, editRule, fullToday, hoursOfTeams, leadHoursOf, type RuleChoices, type RuleForm, RULES, rulesOf, whoGets } from './lead-rules';
 import { acceptLead, assignLead, checkPlan, myDay, type PlanForm, planLead } from './lead-team';
 import { MyDayPage, RulesPage, type TryForm } from './lead-team-views';
 import { LeadPage } from './lead-views';
@@ -41,8 +42,12 @@ export async function leadPage(c: Ctx, l: ListingRow, access: leads.LeadAccess, 
 export function leadTeamRoutes(r: Hono<AppEnv>) {
   r.get('/business/my-day', requireViewer('business'), async (c) => {
     const { zone } = readerZone(c);
-    const [day, demos] = await Promise.all([myDay(c.var.deps, c.var.viewer!.id, zone), demosOf(c.var.deps, c.var.viewer!.id, zone)]);
-    return day ? render(c, { ...NOINDEX, title: 'My day: demos and buyer requests | NaiView' }, <MyDayPage day={day} demos={<DemoSections demos={demos} />} />) : notFound(c);
+    const { deps } = c.var;
+    const [day, demos, hours] = await Promise.all([myDay(deps, c.var.viewer!.id, zone), demosOf(deps, c.var.viewer!.id, zone), hoursOfTeams(deps, c.var.viewer!.id)]);
+    if (!day) return notFound(c);
+    const teams = await Promise.all(hours.map(async (h) => ({ company: (await listingsOfVendor(deps.db, h.vendorId))[0]?.companyName ?? 'Your business', zone: h.zone, week: weekForm(h.week), passOn: h.passOn })));
+    const counts = { demos: demos.today.length, toMark: demos.toMark.length };
+    return render(c, { ...NOINDEX, title: 'My day: demos and buyer requests | NaiView' }, <MyDayPage day={day} counts={counts} teams={teams} demos={<DemoSections demos={demos} />} />);
   });
 
   async function load(c: Ctx) {

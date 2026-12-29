@@ -70,6 +70,9 @@ describe('working hours', () => {
     expect(await wrong.text()).toContain('Choose a time zone from the list.');
     expect((await riya.post(`${BASE}/team`, { zone: 'Asia/Kolkata', ...week('09:30', '17:30'), passOn: 'yes' })).headers.get('location')).toBe(`${BASE}/team?done=hours`);
     expect((await env.deps.db.select().from(auditLog).where(eq(auditLog.action, 'lead_hours.saved'))).length).toBe(1);
+    const day = await (await dev.get('/business/my-day')).text();
+    expect(day).toContain('Reply to a new request within 1 hour, Monday to Friday, 09:30 to 17:30 (India time).');
+    expect(day).toContain('One you don’t take within 15 working minutes goes to the next person.');
   });
 
   it('pass a request nobody takes to the next person of its rule after 15 minutes, then to nobody', async () => {

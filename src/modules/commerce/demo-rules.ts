@@ -186,9 +186,9 @@ export function checkMeetingLink(raw: string, proved: string | null): { ok: true
 
 export const OUTCOME_LABEL: Record<DemoOutcome, string> = {
   held: 'It happened',
-  no_show: 'The buyer didn’t join',
-  moved: 'We agreed on another time',
-  cancelled: 'We cancelled it',
+  no_show: 'The buyer did not join',
+  moved: 'Moved to a new time',
+  cancelled: 'We cancelled',
 };
 
 /** `open`: either side can still say. `unknown`: the week passed and neither did. */

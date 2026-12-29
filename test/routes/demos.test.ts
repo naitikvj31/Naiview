@@ -117,7 +117,7 @@ describe('demo times', () => {
     expect(ny).toContain('11:30 pm');
     const form = await (await b.get(`${BOOK}?at=2026-12-22T04:30Z`)).text();
     expect(form).toContain('name="at" value="2026-12-22T04:30Z"');
-    expect(form).toContain('Book this demo');
+    expect(form).toContain('Confirm booking');
     expect((await book(b, '2026-12-22T04:30Z', { consent: '' })).status).toBe(422);
     const res = await book(b, '2026-12-22T04:30Z');
     first = { b, email, id: idFrom(res) };

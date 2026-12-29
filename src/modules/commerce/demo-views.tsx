@@ -53,7 +53,7 @@ function TimeList(props: { times: Date[]; page: number; zone: ZoneShown; path: s
   return (
     <div class="stack stack-md" data-tz-auto={props.zone.guessed ? '' : undefined}>
       <form method="get" class="row">
-        <SelectField id="tz" label="Times are in" options={zoneOptions(props.zone.zone)} value={props.zone.zone} autosubmit />
+        <SelectField id="tz" label="Time zone" options={zoneOptions(props.zone.zone)} value={props.zone.zone} autosubmit />
         <button type="submit" class="btn btn-secondary btn-sm" data-js-hide>
           Show in this zone
         </button>
@@ -92,6 +92,22 @@ const DAYS_SHOWN = 5;
 
 const demoCrumbs = (l: ListingRow) => <Crumbs items={[{ name: 'Home', href: '/' }, { name: l.name, href: `/products/${l.slug}/reviews` }, { name: 'Book a demo' }]} />;
 
+function DemoFacts(props: { listing: ListingRow; minutes: number }) {
+  return (
+    <Card>
+      <KeyValue
+        rows={[
+          ['Product', props.listing.name],
+          ['Host', props.listing.companyName],
+          ['Length', plural(props.minutes, 'minute')],
+          ['Where', 'Video call. The link opens on your booking an hour before.'],
+          ['Cost', 'Free'],
+        ]}
+      />
+    </Card>
+  );
+}
+
 export function PickTimePage(props: { listing: ListingRow; minutes: number; times: Date[]; page: number; zone: ZoneShown; gone: boolean }) {
   const l = props.listing;
   const path = `/products/${l.slug}/demo`;
@@ -104,13 +120,15 @@ export function PickTimePage(props: { listing: ListingRow; minutes: number; time
         </Alert>
       ) : null}
       <div class="stack stack-xs">
-        <h1 class="h1">Book a demo of {l.name}</h1>
-        <p class="sub">
-          {plural(props.minutes, 'minute')} by video with {l.companyName}. Free.
-        </p>
+        <h1 class="h1">Book a free demo</h1>
+        <p class="sub">Pick a time that suits you. Your details go only to {l.companyName}, only for this meeting.</p>
       </div>
+      <DemoFacts listing={l} minutes={props.minutes} />
       {props.times.length ? (
-        <TimeList times={props.times} page={props.page} zone={props.zone} path={path} />
+        <>
+          <TimeList times={props.times} page={props.page} zone={props.zone} path={path} />
+          <p class="small">If someone books your time first, we tell you and keep what you typed.</p>
+        </>
       ) : (
         <Card>
           <p class="p">Every time in the next {DEMO.aheadDays} days is taken. Send a request instead, and they reply by email.</p>
@@ -146,7 +164,7 @@ export function BookDemoPage(props: {
     <div class="wrap wrap-narrow stack stack-lg">
       {demoCrumbs(l)}
       <div class="stack stack-xs">
-        <h1 class="h1">Book a demo of {l.name}</h1>
+        <h1 class="h1">Book a free demo</h1>
         {props.at ? (
           <p class="sub">
             {spanText(props.at, new Date(props.at.getTime() + props.minutes * 60_000))}, {zoneLabel(props.zone.zone)} time. <a href={`${path}${props.zone.picked ? `?tz=${encodeURIComponent(props.zone.zone)}` : ''}`}>Choose another time</a>
@@ -162,10 +180,11 @@ export function BookDemoPage(props: {
         ) : (
           <SelectField id="at" label={`Another time (${zoneLabel(props.zone.zone)})`} options={props.others.map((t) => [slotKey(t), whenText(t)])} error={errFor(props.errors, 'at')} />
         )}
+        <h2 class="h2">Your details</h2>
         <BuyerCard you={props.you} />
-        <LeadFields listing={l} form={props.form} errors={props.errors} />
+        <LeadFields listing={l} form={props.form} errors={props.errors} meeting />
         <div>
-          <Button>Book this demo</Button>
+          <Button>Confirm booking</Button>
         </div>
         <p class="small">We email you both, and remind you a day and an hour before. You can move or cancel it until it starts. It never changes ratings or rank.</p>
       </form>
@@ -245,7 +264,7 @@ export function DemoPage(props: { v: DemoView; errors: FieldError[]; note: strin
 
       {v.can.mark ? (
         <Card class="stack stack-sm">
-          <h2 class="h2">How did it go?</h2>
+          <h2 class="h2">How did the demo with {d?.company || buyerName(v)} go?</h2>
           <form method="post" action={`${here}/outcome`} class="stack stack-sm">
             <CsrfField token={csrf} />
             <RadioList
@@ -257,10 +276,16 @@ export function DemoPage(props: { v: DemoView; errors: FieldError[]; note: strin
               error={errFor(props.errors, 'outcome')}
             />
             <div>
-              <Button>Save what happened</Button>
+              <Button>Save outcome</Button>
             </div>
           </form>
-          {v.buyerSays ? <p class="small">The buyer says it {v.buyerSays === 'yes' ? 'happened' : 'didn’t happen'}.</p> : null}
+          {v.buyerSays ? (
+            <p class="small">The buyer says it {v.buyerSays === 'yes' ? 'happened' : 'didn’t happen'}.</p>
+          ) : v.outcome === 'held' || v.outcome === 'no_show' ? (
+            <p class="small">
+              Waiting for {buyerName(v)} to confirm. We ask them: “Did your demo with {l.companyName} happen on {dayText(v.startsAt)} at {clockText(v.startsAt)}?” With no answer by {whenText(answersEnd(v.endsAt))}, what you said stands.
+            </p>
+          ) : null}
         </Card>
       ) : null}
 
@@ -296,11 +321,12 @@ export function DemoPage(props: { v: DemoView; errors: FieldError[]; note: strin
               </LinkButton>
               {v.can.change ? (
                 <LinkButton href={`${here}/move`} kind="secondary">
-                  Move it
+                  Reschedule
                 </LinkButton>
               ) : null}
             </div>
             {v.can.join ? null : <p class="small">{buyer || v.isHost ? 'The Join button opens here 1 hour before.' : `Only ${v.hostName} and the buyer can join.`}</p>}
+            {buyer && v.can.change ? <p class="small">We remind you by email 24 hours and 1 hour before. After the call, we ask you one question: did it happen?</p> : null}
           </>
         ) : null}
         {v.can.rebook ? (
@@ -322,7 +348,7 @@ export function DemoPage(props: { v: DemoView; errors: FieldError[]; note: strin
             <CsrfField token={csrf} />
             <TextArea id="note" label={buyer ? `A note to ${l.companyName}` : 'A note to the buyer'} value={props.note} optional rows={2} maxlength={DEMO.noteMax} hint="It goes in the email that tells them, and we don’t keep it." error={errFor(props.errors, 'note')} />
             <div>
-              <Button kind="secondary">Cancel this demo</Button>
+              <Button kind="secondary">Cancel meeting</Button>
             </div>
           </form>
         </Card>
@@ -598,7 +624,17 @@ export function DemoSections(props: { demos: { today: DayDemo[]; soon: DayDemo[]
               {clockText(x.startsAt)} to {clockText(x.endsAt)}: {link(x)}
             </h3>
             <p class="small">{[x.product, x.details?.company, x.details?.size && `${x.details.size} people`, x.details?.language].filter(Boolean).join(' · ')}</p>
-            <p class="p">{x.details?.message ? `Wants to see: ${x.details.message}` : 'They didn’t say what they want to see.'}</p>
+            <p class="p">{x.details?.message ? `From the booking: “${x.details.message}”` : 'They didn’t say what they want to see.'}</p>
+            <div class="row">
+              {x.join ? (
+                <LinkButton href={`/business/demos/${x.publicId}/join`} icon="external" size="sm">
+                  Join the call<span class="visually-hidden"> with {x.details?.name ?? 'the buyer'}</span>
+                </LinkButton>
+              ) : null}
+              <LinkButton href={`/business/demos/${x.publicId}`} kind="secondary" size="sm">
+                After the demo<span class="visually-hidden"> with {x.details?.name ?? 'the buyer'}, {clockText(x.startsAt)}</span>
+              </LinkButton>
+            </div>
           </Card>
         ))}
       </section>
@@ -642,7 +678,7 @@ export function DemoSections(props: { demos: { today: DayDemo[]; soon: DayDemo[]
 }
 
 /** "Monday to Friday, 09:00 to 17:00; Saturday, 10:00 to 14:00". */
-function weekText(week: WeekForm): string {
+export function weekText(week: WeekForm): string {
   const parts: string[] = [];
   for (let i = 0; i < 7; i++) {
     const d = week[i]!;

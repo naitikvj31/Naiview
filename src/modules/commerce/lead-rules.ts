@@ -9,7 +9,7 @@ import type { Deps } from '../../platform/deps';
 import type { FieldError } from '../../platform/forms';
 import { audit } from '../../platform/store';
 import { TEAM_SIZES } from '../catalog';
-import { lockRequestPerson } from '../vendors';
+import { lockRequestPerson, requestTeams } from '../vendors';
 import { dayStart, isZone, localDay } from '../../platform/zone';
 import { openMinutesAfter, readWeek, type WeekForm, DEMO } from './demo-rules';
 import { lockHosts } from './demo-store';
@@ -60,6 +60,12 @@ export function whoGets(rules: LeadRule[], facts: LeadFacts, active: ReadonlySet
 }
 
 export type LeadHoursRow = typeof leadHours.$inferSelect;
+
+/** For My day: the working hours of each business this person answers requests for. */
+export async function hoursOfTeams(deps: Pick<Deps, 'db'>, userId: string): Promise<LeadHoursRow[]> {
+  const teams = await requestTeams(deps, userId);
+  return teams.length ? deps.db.select().from(leadHours).where(inArray(leadHours.vendorId, teams.map((t) => t.vendorId))).orderBy(asc(leadHours.vendorId)) : [];
+}
 
 export async function leadHoursOf(db: Db, vendorId: string): Promise<LeadHoursRow | null> {
   return (await db.select().from(leadHours).where(eq(leadHours.vendorId, vendorId)))[0] ?? null;

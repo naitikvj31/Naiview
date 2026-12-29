@@ -45,7 +45,8 @@ export function BuyerCard(props: { you: { name: string; email: string } }) {
 }
 
 /** What a buyer may add, and the consent to share it: the same for a request and for a booked demo. */
-export function LeadFields(props: { listing: ListingRow; form: LeadForm; errors: FieldError[] }) {
+/** `meeting`: for a demo booked at a set time, which the details are shared for. */
+export function LeadFields(props: { listing: ListingRow; form: LeadForm; errors: FieldError[]; meeting?: boolean }) {
   const l = props.listing;
   const f = props.form;
   const languages = l.attributes.languages ?? [];
@@ -57,12 +58,12 @@ export function LeadFields(props: { listing: ListingRow; form: LeadForm; errors:
         <SelectField id="language" label="Language for the call" options={languages.map((x) => [x, x])} value={f.language} optional placeholder="Any" error={errFor(props.errors, 'language')} />
       ) : null}
       <TextField id="phone" label="Phone" type="tel" value={f.phone} optional autocomplete="tel" inputmode="tel" hint="Only if you want a call." error={errFor(props.errors, 'phone')} />
-      <TextArea id="message" label="What do you want to see?" value={f.message} optional rows={4} maxlength={LEAD.messageMax} hint="Helps them prepare." error={errFor(props.errors, 'message')} />
+      <TextArea id="message" label="What do you want to see?" value={f.message} optional rows={4} maxlength={LEAD.messageMax} hint={props.meeting ? 'Helps the host prepare.' : 'Helps them prepare.'} error={errFor(props.errors, 'message')} />
       <Checkbox
         id="consent"
         checked={f.consent}
-        label={`Share my details with ${l.companyName} for this request`}
-        hint="They may contact you about this request only. Withdraw it any time from your account, and they lose your details."
+        label={`Share my details with ${l.companyName} for this ${props.meeting ? 'meeting' : 'request'}`}
+        hint={props.meeting ? 'They can contact you about this demo only. Withdraw any time from your account, and they lose your details.' : 'They may contact you about this request only. Withdraw it any time from your account, and they lose your details.'}
         error={errFor(props.errors, 'consent')}
       />
     </>

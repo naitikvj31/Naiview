@@ -408,6 +408,7 @@ export interface DayDemo {
   details: LeadDetails | null;
   /** Past the 24 hours a host has to say how it went. */
   late: boolean;
+  join: boolean;
 }
 
 /** The person's demos of today and the next 7 days, and those to mark, for My day. */
@@ -427,7 +428,7 @@ export async function demosOf(deps: Deps, userId: string, zone: string): Promise
   const items = await Promise.all(
     rows.map(async ({ demos: d, leads: lead }) => ({
       d,
-      item: { publicId: d.publicId, product: ls.get(d.listingId) ?? 'A product', startsAt: d.startsAt, endsAt: d.endsAt, details: await detailsIn(deps, lead), late: now.getTime() > d.endsAt.getTime() + DEMO.markHours * HOUR },
+      item: { publicId: d.publicId, product: ls.get(d.listingId) ?? 'A product', startsAt: d.startsAt, endsAt: d.endsAt, details: await detailsIn(deps, lead), late: now.getTime() > d.endsAt.getTime() + DEMO.markHours * HOUR, join: joinable(d, now) },
     })),
   );
   const pick = (f: (d: DemoRow) => boolean) => items.filter((x) => f(x.d)).map((x) => x.item);

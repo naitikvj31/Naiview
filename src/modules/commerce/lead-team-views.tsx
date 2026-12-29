@@ -2,8 +2,11 @@
 import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
 import { formatDate, plural, publicDate } from '../../platform/text';
-import { Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, LinkButton, SelectField, TextArea, TextField } from '../../views/ui';
+import { zoneLabel } from '../../platform/zone';
+import { Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, LinkButton, SelectField, Stat, TextArea, TextField } from '../../views/ui';
 import { type ListingRow, TEAM_SIZES } from '../catalog';
+import { DEMO, type WeekForm } from './demo-rules';
+import { weekText } from './demo-views';
 import { LEAD, LEAD_KIND_LABEL } from './domain';
 import { covers, type LeadRule, RULES, type RuleChoices, type RuleForm } from './lead-rules';
 import type { DayItem, MyDay, PlanForm } from './lead-team';
@@ -121,14 +124,27 @@ function DayList(props: { id: string; title: string; note: string; empty: string
   );
 }
 
-export function MyDayPage(props: { day: MyDay; demos: Child }) {
+export interface TeamHours {
+  company: string;
+  zone: string;
+  week: WeekForm;
+  passOn: boolean;
+}
+
+export function MyDayPage(props: { day: MyDay; counts: { demos: number; toMark: number }; teams: TeamHours[]; demos: Child }) {
   const d = props.day;
+  const overdue = d.due.filter((x) => x.followUpOn && x.followUpOn < d.today).length;
   return (
     <div class="wrap stack stack-lg">
       <Crumbs items={[{ name: 'Your listings', href: '/business' }, { name: 'My day' }]} />
       <div class="stack stack-xs">
         <h1 class="h1">My day</h1>
         <p class="sub">{dayText(d.today)}. Demos and buyer requests you have, across your products.</p>
+      </div>
+      <div class="desk-stats">
+        <Stat label="Demos today" value={props.counts.demos} note={props.counts.toMark ? `${props.counts.toMark} to mark` : 'All marked'} />
+        <Stat label="Follow-ups due" value={d.due.length} note={overdue ? `${overdue} overdue` : 'None overdue'} />
+        <Stat label="New requests" value={d.fresh.length} note="Not answered yet" />
       </div>
       <div>
         <LinkButton href="/business/my-day/link" kind="secondary" icon="link">
@@ -140,6 +156,19 @@ export function MyDayPage(props: { day: MyDay; demos: Child }) {
       <DayList id="new" title="New for you" note="Not answered yet. Oldest first." empty="No new requests." items={d.fresh} today={d.today} />
       <DayList id="later" title="Later" note="Open, with nothing due today." empty="Nothing else is open." items={d.later} today={d.today} />
       {d.seesFree ? <DayList id="free" title="Nobody has these" note="Open one to give it to someone, or take it yourself." empty="Every open request has someone." items={d.free} today={d.today} /> : null}
+      <Card class="stack stack-sm">
+        <h2 class="h2">Your team’s rules</h2>
+        <ul class="list">
+          {props.teams.map((t) => (
+            <li>
+              {props.teams.length > 1 ? `${t.company}: reply` : 'Reply'} to a new request within 1 hour, {weekText(t.week)} ({zoneLabel(t.zone)} time).
+              {t.passOn ? ` One you don’t take within ${DEMO.requestsAnswerIn} working minutes goes to the next person.` : ''}
+            </li>
+          ))}
+          <li>Mark every demo within {DEMO.markHours} hours: it happened, the buyer did not join, it moved, or you cancelled.</li>
+          <li>Never promise anything about reviews or ratings.</li>
+        </ul>
+      </Card>
     </div>
   );
 }
