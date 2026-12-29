@@ -12,13 +12,9 @@ import { localDay, shiftDay } from '../../platform/zone';
 import { type ListingRow, listingById, listingBySlug, listingsByIds } from '../catalog';
 import { accountFacts } from '../identity';
 import { provedDomain, roleFor } from '../vendors';
+import { INTEREST } from './domain';
 import { interestChoices, type InterestKind, interestVisits } from './tables';
 
-/**
- * `people`: 3, because with 2 either colleague, or a business that already talks to one of them, knows who the other is.
- * With 3, taking away the one person somebody knows of still leaves two.
- */
-export const INTEREST = { days: 30, visits: 3, people: 3, high: 6, medium: 3 } as const;
 
 /** The company someone's email stands for, or null: a personal address says nothing about where they work. */
 export const companyDomain = (emailDomain: string): string | null => (isFreeEmailDomain(emailDomain) || isDisposableEmailDomain(emailDomain) ? null : emailDomain.toLowerCase());

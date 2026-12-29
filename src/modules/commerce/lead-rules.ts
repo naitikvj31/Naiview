@@ -11,7 +11,8 @@ import { audit } from '../../platform/store';
 import { TEAM_SIZES } from '../catalog';
 import { lockRequestPerson, requestTeams } from '../vendors';
 import { dayStart, isZone, localDay } from '../../platform/zone';
-import { openMinutesAfter, readWeek, type WeekForm, DEMO } from './demo-rules';
+import { openMinutesAfter, readWeek, type WeekForm } from './demo-rules';
+import { DEMO } from './domain';
 import { lockHosts } from './demo-store';
 import { demoHosts, demos, leadHours, leadRulePeople, leadRules, leads } from './tables';
 

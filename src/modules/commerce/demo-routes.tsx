@@ -12,11 +12,11 @@ import { LinkButton } from '../../views/ui';
 import { type ListingRow, listingBySlug, listingsOfVendor } from '../catalog';
 import { recipientOf, requireViewer } from '../identity';
 import { requestPeople } from '../vendors';
-import { calendarFile, DEMO, type HoursForm, NINE_TO_FIVE, readHours, readSlot, weekForm, type WeekForm } from './demo-rules';
+import { calendarFile, type HoursForm, NINE_TO_FIVE, readHours, readSlot, weekForm, type WeekForm } from './demo-rules';
 import { hoursOf } from './demo-store';
 import * as svc from './demos';
 import { BookDemoPage, DemoHoursPage, DemoPage, LeadTeamPage, MeetingsPage, MoveDemoPage, MyLinkPage, PickTimePage, type ZoneShown } from './demo-views';
-import type { LeadForm } from './domain';
+import { DEMO, type LeadForm } from './domain';
 import { type CapForm, type LeadHoursForm, leadHoursOf, saveCaps, saveLeadHours } from './lead-rules';
 import { leadAccess } from './leads';
 

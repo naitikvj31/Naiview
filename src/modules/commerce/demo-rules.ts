@@ -2,6 +2,7 @@
 import type { FieldError } from '../../platform/forms';
 import { hostBelongsTo, isShortener } from '../../platform/text';
 import { clockAt, isZone, localDay, shiftDay, weekdayOf } from '../../platform/zone';
+import { DEMO } from './domain';
 import type { DemoOutcome, Week } from './tables';
 
 const MIN = 60_000;
@@ -9,11 +10,6 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 export const QUARTER = 15 * MIN;
 
-/** `requestsAnswerIn` is how long a rule's person has, in the business's hours, before a request passes on. */
-export const DEMO = {
-  aheadDays: 30, lengths: [15, 30, 45, 60], notices: [2, 4, 24, 48], daysOffMax: 60, demosADay: 4, demosADayMax: 20, requestsADayMax: 100,
-  markHours: 24, askAfterHours: 2, answerDays: 7, noteMax: 500, linkMax: 500, changesPerDay: 20, requestsAnswerIn: 15,
-} as const;
 
 export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 

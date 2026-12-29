@@ -10,7 +10,8 @@ import { Alert, Button, Card, Chip, Crumbs, CsrfField, LinkButton, RadioList } f
 import { type ListingRow, listingBySlug } from '../catalog';
 import { requireViewer } from '../identity';
 import { roleFor } from '../vendors';
-import { askOnce, choiceOf, choose, companiesFor, companyDomain, INTEREST, noteVisit, type Strength } from './interest';
+import { INTEREST } from './domain';
+import { askOnce, choiceOf, choose, companiesFor, companyDomain, noteVisit, type Strength } from './interest';
 
 /** Tells votes.js that this person said yes, so nobody else's browser sends anything. The server checks again. */
 const HINT = 'nv_interest';

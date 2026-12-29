@@ -188,6 +188,20 @@ export function visitsCsv(name: string, v: Visits): string {
 
 export const LEAD = { perDay: 5, againDays: 30, keepDays: 365, companyMax: 100, messageMax: 1000, noteMax: 1000, followUpDays: 365 } as const;
 
+// ---- Demos at a set time and company interest (B04, S08, V01 to V04) ----------------------------------------------
+
+/** `requestsAnswerIn` is how long a rule's person has, in the business's hours, before a request passes on. */
+export const DEMO = {
+  aheadDays: 30, lengths: [15, 30, 45, 60], notices: [2, 4, 24, 48], daysOffMax: 60, demosADay: 4, demosADayMax: 20, requestsADayMax: 100,
+  markHours: 24, askAfterHours: 2, answerDays: 7, noteMax: 500, linkMax: 500, changesPerDay: 20, requestsAnswerIn: 15,
+} as const;
+
+/**
+ * `people`: 3, because with 2 either colleague, or a business that already talks to one of them, knows who the other is.
+ * With 3, taking away the one person somebody knows of still leaves two.
+ */
+export const INTEREST = { days: 30, visits: 3, people: 3, high: 6, medium: 3 } as const;
+
 export const LEAD_KIND_LABEL: Record<LeadKind, string> = { demo: 'Product demo', pricing: 'Pricing call' };
 export const LEAD_KIND_NOTE: Record<LeadKind, string> = {
   demo: 'A live tour of the parts you ask about.',
