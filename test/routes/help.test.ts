@@ -29,6 +29,9 @@ describe('articles', () => {
     for (const a of ARTICLES.filter((x) => x.role === 'reviewers')) expect(html).toContain(`href="/help/${a.slug}"`);
     expect(html).not.toContain('href="/help/invite-customers"');
     expect(html).toContain('never asks for your password');
+    // Its button says what it searches: the footer's Search link finds products.
+    expect(html).toContain('Search help</button>');
+    expect(html).toContain('href="/support/cases">My tickets</a>');
     expect(await text('/')).toContain('href="/help"');
     const core = await text('/sitemaps/core.xml');
     expect(core).toContain('<loc>http://localhost/help</loc>');

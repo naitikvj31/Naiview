@@ -889,7 +889,7 @@ export function MyReviewsPage(props: {
                       <td>
                         <a href={`/reviews/sent/${r.publicId}`}>{listingName}</a>
                         <div class="small">{r.title}</div>
-                        <a class="small" href={`/products/${listingSlug}/reviews`}>
+                        <a class="small" href={`/products/${listingSlug}/reviews`} aria-label={`${listingName} product page`}>
                           Product page
                         </a>
                       </td>
@@ -901,6 +901,11 @@ export function MyReviewsPage(props: {
                         {r.withheldIn === 'IN' && r.status === 'published' ? <div class="small">Hidden in India by a government order</div> : null}
                         {r.status === 'published' && helpfulLine(r) ? <div class="small">{helpfulLine(r)}</div> : null}
                         <span class="row small">
+                          {r.status === 'needs_info' ? (
+                            <a href={`/account/reviews/${r.publicId}/fix`} aria-label={`Fix your ${listingName} review`}>
+                              Fix
+                            </a>
+                          ) : null}
                           {r.status === 'published' ? (
                             <a href={`/account/reviews/${r.publicId}/edit`} aria-label={`Edit your ${listingName} review`}>
                               Edit

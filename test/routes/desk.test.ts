@@ -260,6 +260,10 @@ describe('decisions', () => {
     const status = await page(b, `/reviews/sent/${id}`);
     expect(status).toContain('Your review needs one change');
     expect(status).not.toContain('Third one this week');
+    // My reviews leads straight to the fix, and names each product's link.
+    const mine = await page(b, '/account/reviews');
+    expect(mine).toContain(`href="/account/reviews/${id}/fix" aria-label="Fix your Patang CRM review"`);
+    expect(mine).toContain('aria-label="Patang CRM product page"');
     const form = await page(b, `/account/reviews/${id}/fix`);
     expect(form).toContain(`Follow-ups no longer slip ${people}`);
     expect(form).toContain('Your proof was accepted');
