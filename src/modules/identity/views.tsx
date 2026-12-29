@@ -511,6 +511,9 @@ export function AccountPage(props: {
             <LinkButton href="/account/requests" kind="secondary" icon="mail" block>
               My requests to businesses
             </LinkButton>
+            <LinkButton href="/account/interest" kind="secondary" icon="chart" block>
+              Company interest
+            </LinkButton>
             <LinkButton href="/business" kind="secondary" icon="box" block>
               My business listings
             </LinkButton>

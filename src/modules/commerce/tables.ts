@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, index, integer, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 export const commerce = pgSchema('commerce');
 
@@ -119,6 +119,10 @@ export const leads = commerce.table(
     followUpOn: date('follow_up_on', { mode: 'string' }),
     /** The team's private note. It is about the buyer, so it goes whenever their details go. */
     noteEnc: text('note_enc'),
+    /** When a request nobody answered goes to the next person of its rule, who had it before, and which rule. */
+    passAt: ts('pass_at'),
+    passRule: uuid('pass_rule'),
+    passedBy: uuid('passed_by').array().notNull().default(sql`'{}'::uuid[]`),
     createdAt: ts('created_at').notNull(),
     updatedAt: ts('updated_at').notNull(),
     wipedAt: ts('wiped_at'),
@@ -128,6 +132,7 @@ export const leads = commerce.table(
     check('leads_status_ck', sql`${t.status} in ('new','contacted','qualified','won','lost','withdrawn')`),
     check('leads_note_ck', sql`${t.detailsEnc} is not null or (${t.noteEnc} is null and ${t.followUpOn} is null)`),
     index('leads_assigned_idx').on(t.assignedTo).where(sql`${t.assignedTo} is not null`),
+    index('leads_pass_idx').on(t.passAt).where(sql`${t.passAt} is not null`),
     index('leads_vendor_time_idx').on(t.vendorId, t.createdAt),
     index('leads_buyer_idx').on(t.buyerId, t.listingId),
     index('leads_wipe_idx').on(t.createdAt).where(sql`${t.detailsEnc} is not null`),
@@ -168,4 +173,149 @@ export const leadRulePeople = commerce.table(
     lastTurn: integer('last_turn').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.ruleId, t.userId] }), index('lead_rule_people_user_idx').on(t.userId)],
+);
+
+/** Opening and closing time of each weekday from Monday, in minutes from midnight; null is a day off. */
+export type Week = ([open: number, close: number] | null)[];
+
+/** When a business answers requests, and whether one left unanswered passes to the next person of its rule. */
+export const leadHours = commerce.table('lead_hours', {
+  vendorId: uuid('vendor_id').primaryKey(),
+  zone: text('zone').notNull(),
+  week: jsonb('week').notNull().$type<Week>(),
+  passOn: boolean('pass_on').notNull(),
+  updatedBy: uuid('updated_by'),
+  updatedAt: ts('updated_at').notNull(),
+});
+
+/** When buyers can book a demo of a product (S08). A listing without a row keeps the request form. */
+export const demoHours = commerce.table(
+  'demo_hours',
+  {
+    listingId: uuid('listing_id').primaryKey(),
+    vendorId: uuid('vendor_id').notNull(),
+    zone: text('zone').notNull(),
+    week: jsonb('week').notNull().$type<Week>(),
+    minutes: integer('minutes').notNull(),
+    noticeHours: integer('notice_hours').notNull(),
+    /** Days with no demos, as YYYY-MM-DD in the business's zone. */
+    daysOff: jsonb('days_off').notNull().$type<string[]>(),
+    updatedBy: uuid('updated_by'),
+    updatedAt: ts('updated_at').notNull(),
+  },
+  (t) => [check('demo_hours_minutes_ck', sql`${t.minutes} in (15,30,45,60)`)],
+);
+
+/** Someone who answers a business's requests: their own meeting link, and the most they get in a day. */
+export const demoHosts = commerce.table(
+  'demo_hosts',
+  {
+    vendorId: uuid('vendor_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    /** Only this person and the buyer of one of their demos ever see it. Without one, they get no demos. */
+    linkEnc: text('link_enc'),
+    demosADay: integer('demos_a_day').notNull(),
+    /** Requests from rules in a day; null is no limit. */
+    requestsADay: integer('requests_a_day'),
+    updatedAt: ts('updated_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.vendorId, t.userId] }),
+    check('demo_hosts_caps_ck', sql`${t.demosADay} between 0 and 20 and (${t.requestsADay} is null or ${t.requestsADay} between 1 and 100)`),
+    index('demo_hosts_user_idx').on(t.userId),
+  ],
+);
+
+export const DEMO_OUTCOMES = ['held', 'no_show', 'moved', 'cancelled'] as const;
+export type DemoOutcome = (typeof DEMO_OUTCOMES)[number];
+
+/** A demo at a set time (B04, V04). Who the buyer is and what they wrote stay on the request it belongs to. */
+export const demos = commerce.table(
+  'demos',
+  {
+    id: uuid('id').primaryKey(),
+    publicId: text('public_id').notNull().unique(),
+    leadId: uuid('lead_id')
+      .notNull()
+      .unique()
+      .references(() => leads.id),
+    listingId: uuid('listing_id').notNull(),
+    vendorId: uuid('vendor_id').notNull(),
+    buyerId: uuid('buyer_id'),
+    hostId: uuid('host_id'),
+    startsAt: ts('starts_at').notNull(),
+    endsAt: ts('ends_at').notNull(),
+    status: text('status').notNull().$type<'booked' | 'cancelled'>().default('booked'),
+    cancelledBy: text('cancelled_by').$type<'buyer' | 'business'>(),
+    /** Goes up with every change of time or status: a calendar keeps the newest, and an email about an older one isn't sent. */
+    version: integer('version').notNull().default(0),
+    dayRemindedAt: ts('day_reminded_at'),
+    hourRemindedAt: ts('hour_reminded_at'),
+    /** When the buyer was asked whether it happened. */
+    askedAt: ts('asked_at'),
+    outcome: text('outcome').$type<DemoOutcome>(),
+    outcomeBy: uuid('outcome_by'),
+    outcomeAt: ts('outcome_at'),
+    buyerSays: text('buyer_says').$type<'yes' | 'no'>(),
+    buyerSaidAt: ts('buyer_said_at'),
+    createdAt: ts('created_at').notNull(),
+    updatedAt: ts('updated_at').notNull(),
+  },
+  (t) => [
+    check('demos_status_ck', sql`${t.status} in ('booked','cancelled') and (${t.status} = 'cancelled') = (${t.cancelledBy} is not null)`),
+    check('demos_cancelled_by_ck', sql`${t.cancelledBy} in ('buyer','business')`),
+    check('demos_outcome_ck', sql`${t.outcome} in ('held','no_show','moved','cancelled')`),
+    check('demos_buyer_says_ck', sql`${t.buyerSays} in ('yes','no')`),
+    check('demos_time_ck', sql`${t.endsAt} > ${t.startsAt}`),
+    index('demos_host_time_idx').on(t.hostId, t.startsAt),
+    index('demos_buyer_idx').on(t.buyerId),
+    index('demos_booked_idx').on(t.startsAt).where(sql`${t.status} = 'booked'`),
+  ],
+);
+
+/** Each quarter hour a host is taken. The key is what makes a double booking impossible, whatever the code does. */
+export const demoSlots = commerce.table(
+  'demo_slots',
+  {
+    hostId: uuid('host_id').notNull(),
+    at: ts('at').notNull(),
+    demoId: uuid('demo_id')
+      .notNull()
+      .references(() => demos.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.hostId, t.at] }),
+    check('demo_slots_quarter_ck', sql`extract(epoch from ${t.at})::bigint % 900 = 0`),
+    index('demo_slots_demo_idx').on(t.demoId),
+    index('demo_slots_at_idx').on(t.at),
+  ],
+);
+
+/** Whether a buyer shares their company's interest with businesses (V03). No row: not asked yet, which is No. */
+export const interestChoices = commerce.table('interest_choices', {
+  userId: uuid('user_id').primaryKey(),
+  share: boolean('share').notNull(),
+  updatedAt: ts('updated_at').notNull(),
+});
+
+export const INTEREST_KINDS = ['page', 'pricing', 'compare', 'alternatives', 'shortlist'] as const;
+export type InterestKind = (typeof INTEREST_KINDS)[number];
+
+/** What people who said yes looked at: the day only, once a day for each kind of page. Gone after 30 days. */
+export const interestVisits = commerce.table(
+  'interest_visits',
+  {
+    userId: uuid('user_id').notNull(),
+    listingId: uuid('listing_id').notNull(),
+    kind: text('kind').notNull().$type<InterestKind>(),
+    day: date('day', { mode: 'string' }).notNull(),
+    /** The company, as the domain of the work email the person proved. */
+    domain: text('domain').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.listingId, t.kind, t.day] }),
+    check('interest_visits_kind_ck', sql`${t.kind} in ('page','pricing','compare','alternatives','shortlist')`),
+    index('interest_visits_listing_idx').on(t.listingId, t.day),
+    index('interest_visits_day_idx').on(t.day),
+  ],
 );

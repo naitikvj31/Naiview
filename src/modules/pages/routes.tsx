@@ -179,6 +179,9 @@ export function pageRoutes() {
           <li>The products you save to your shortlist, and your notes on them. No business sees them.</li>
           <li>Fixes you suggest to a listing, with the link you give. The business sees the suggestion and the link, never your name.</li>
           <li>If you ask a business for a demo or a pricing call: your name, your email, and the company, phone and message you add. Stored encrypted, and shared only with that business’s owners and admins, and a system of theirs they connect, after you tick the box.</li>
+          <li>If you book a demo at a set time: the time, who hosts it, and whether it happened as you and the host each say. The host’s meeting link opens only for you and the host, from an hour before.</li>
+          <li>If you host demos for a business: your meeting link, stored encrypted, and how many demos and requests you take a day.</li>
+          <li>Only if you say yes to sharing your company’s interest: which products you look at while signed in (their page, pricing, comparisons, alternatives and shortlist saves), by day, with the domain of your work email. We never use your IP address for this, and note nothing if your browser sends Global Privacy Control.</li>
           <li>Only if you turn on a public profile: a page with your name as you show it, when you joined, and the reviews you wrote under that name. Search engines are asked not to list it, and turning it off takes it down at once.</li>
           <li>If you report a scam: what you wrote, and your email if you give it. Stored encrypted; only NaiView staff read it.</li>
           <li>If you report a security problem: what you wrote, the page you name, and your email if you give it. The email is stored encrypted; only our security team reads the report.</li>
@@ -189,7 +192,7 @@ export function pageRoutes() {
           <li>If you turn on NaiView news: that choice, and which issues we sent you, so nobody gets one twice.</li>
         </ul>
         <h2 class="h2">What businesses see</h2>
-        <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found, unless you send them a request for a demo or a pricing call. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
+        <p class="p">Businesses see your review and the name style you chose. They never see your email, your device or what our checks found, unless you send them a request for a demo or a pricing call. If you share your company’s interest, a business sees your work email’s domain and High, Medium or Low, only once 3 or more people from it said yes and looked, and never who, how many or when; a company of one is never shown. A business that invited you also sees whether you opened the invite and whether a review came from it.</p>
         <h2 class="h2">What NaiView staff see</h2>
         <p class="p">Support and our Trust team can find your account by your name or your exact email address. They see the address partly hidden, and each search and action is logged. If an account breaks our rules, a trust lead can lock it: you then see why, and can still download or delete your data. You can appeal a lock once within 30 days, and a trust lead who didn’t lock it decides. Two trust leads together can ban an account for fake reviews, threats or abuse, pretending to be someone else, or breaking the rules again and again. You then can’t sign in; to get a copy of your data or delete it, email privacy@naiview.com. We send a link to your account’s own address first, to check it’s you. Your copy comes the same way, as a link that works once and that staff can’t open, and a second person on our team approves a deletion. You can appeal a ban once within 30 days, and a trust lead who had no part in it decides. On a support case, support sees your address partly hidden too; showing it in full needs a written reason, and is logged. Support can see a business account only when one of its owners allows it, for up to 72 hours and view only; they see names and roles, never addresses, and every page they open is listed for the owners.</p>
         <h2 class="h2">Companies that help us</h2>
@@ -220,6 +223,9 @@ export function pageRoutes() {
           <li>Your shortlist and notes: until you remove them or delete your account.</li>
           <li>Fixes you suggest: kept for the listing’s history, but no longer linked to you once you delete your account.</li>
           <li>A request to a business: your details, and any note the business wrote about you, until you withdraw it, delete your account, or a year passes. The business keeps that a request came, and what it did with it. What it copied into its own tools is up to the business.</li>
+          <li>A booked demo: its time and what each side said, as long as the request it belongs to. Your details go with the request.</li>
+          <li>A host’s meeting link: until they remove it or leave the team.</li>
+          <li>Company interest: each visit for 30 days, and all of them at once when you say no or delete your account.</li>
           <li>Scam reports: one year.</li>
           <li>Security reports: one year after we close them. Your email: 30 days after we close it.</li>
           <li>Trust Map questions: one year.</li>

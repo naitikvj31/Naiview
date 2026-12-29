@@ -1,10 +1,19 @@
-// Helpful votes (boards 34 and 35). app.js loads this for someone signed in, on a page with reviews: Yes or No then
+// Helpful votes (boards 34 and 35), and company interest. app.js loads this for someone signed in. A vote, Yes or No,
 // saves in place. Each is a link to the vote page, which works without this file; that page's form gives the token,
 // and the page the vote answers with gives the counts. Rules as in app.js: no innerHTML with data, no inline handlers.
 (() => {
   'use strict';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  // Company interest (V03): only after a yes in the account, which sets this cookie. The server checks the yes again.
+  if (/(?:^|;\s*)(?:__Host-)?nv_interest=1(?:;|$)/.test(document.cookie) && !navigator.globalPrivacyControl && $('[data-in]')) {
+    fetch('/account/interest')
+      .then(async (res) => new DOMParser().parseFromString(await res.text(), 'text/html').querySelector('main input[name=_csrf]'))
+      .then((csrf) => csrf && fetch('/account/interest/seen', { method: 'POST', body: new URLSearchParams({ _csrf: csrf.value, path: location.pathname }) }))
+      .catch(() => {});
+  }
+
   const votes = $$('a[data-vote]');
   if (votes.length) {
     votes.forEach((a) => { a.setAttribute('role', 'button'); a.setAttribute('aria-pressed', 'false'); });

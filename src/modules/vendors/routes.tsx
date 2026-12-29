@@ -519,10 +519,13 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
           </Card>
           <Card>
             <h2 class="h2">Requests from buyers</h2>
-            <p class="p">Buyers ask for a demo or a pricing call from your page. Give each one to someone on your team. Only owners, admins and that person see who asked.</p>
-            <div>
+            <p class="p">Buyers book a demo or ask for a pricing call from your page. Give each one to someone on your team. Only owners, admins and that person see who asked.</p>
+            <div class="row">
               <LinkButton href={`/business/listings/${l.slug}/leads`} kind="secondary" icon="mail">
                 See requests
+              </LinkButton>
+              <LinkButton href={`/business/listings/${l.slug}/interest`} kind="secondary" icon="chart">
+                Buyer interest
               </LinkButton>
             </div>
           </Card>

@@ -1,16 +1,20 @@
 /**
  * Lead routing (V02): which teammate a new request goes to. Rules are checked from the top and the first match wins; a
- * group takes turns. With no match, the request stays with the business's owners and admins, as it does without rules.
+ * group takes turns. A request nobody answers can pass to the next person of its rule. With no match, the request stays with the business's owners and admins, as it does without rules.
  */
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, isNotNull, lte, notExists } from 'drizzle-orm';
 import { uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import type { FieldError } from '../../platform/forms';
 import { audit } from '../../platform/store';
 import { TEAM_SIZES } from '../catalog';
-import { lockRequestPerson } from '../vendors';
-import { leadRulePeople, leadRules } from './tables';
+import { lockRequestPerson, requestTeams } from '../vendors';
+import { dayStart, isZone, localDay } from '../../platform/zone';
+import { openMinutesAfter, readWeek, type WeekForm } from './demo-rules';
+import { DEMO } from './domain';
+import { lockHosts } from './demo-store';
+import { demoHosts, demos, leadHours, leadRulePeople, leadRules, leads } from './tables';
 
 export const RULES = { max: 20, peopleMax: 10, changesPerDay: 100 } as const;
 
@@ -56,22 +60,137 @@ export function whoGets(rules: LeadRule[], facts: LeadFacts, active: ReadonlySet
   return null;
 }
 
-/** Picks the person for a new request and moves the turn on. Runs in the transaction that saves the request. */
-export async function routeLead(tx: Db, vendorId: string, facts: LeadFacts): Promise<{ to: string; ruleId: string } | null> {
-  for (const r of await rulesOf(tx, vendorId)) {
-    if (!matches(r, facts)) continue;
-    // Two requests at once take turns too: the second waits here, then reads the turn the first one used.
-    const [rule] = await tx.select({ id: leadRules.id }).from(leadRules).where(eq(leadRules.id, r.id)).for('update');
-    if (!rule) continue;
-    const people = await tx.select().from(leadRulePeople).where(eq(leadRulePeople.ruleId, r.id)).orderBy(asc(leadRulePeople.position));
-    for (const p of byTurn(people)) {
-      if (!(await lockRequestPerson(tx, vendorId, p.userId))) continue;
-      const turn = Math.max(...people.map((x) => x.lastTurn)) + 1;
-      await tx.update(leadRulePeople).set({ lastTurn: turn }).where(and(eq(leadRulePeople.ruleId, r.id), eq(leadRulePeople.userId, p.userId)));
-      return { to: p.userId, ruleId: r.id };
-    }
+export type LeadHoursRow = typeof leadHours.$inferSelect;
+
+/** For My day: the working hours of each business this person answers requests for. */
+export async function hoursOfTeams(deps: Pick<Deps, 'db'>, userId: string): Promise<LeadHoursRow[]> {
+  const teams = await requestTeams(deps, userId);
+  return teams.length ? deps.db.select().from(leadHours).where(inArray(leadHours.vendorId, teams.map((t) => t.vendorId))).orderBy(asc(leadHours.vendorId)) : [];
+}
+
+export async function leadHoursOf(db: Db, vendorId: string): Promise<LeadHoursRow | null> {
+  return (await db.select().from(leadHours).where(eq(leadHours.vendorId, vendorId)))[0] ?? null;
+}
+
+/** People who already have as many of today's requests as they may get. Demos have their own limit. */
+export async function fullToday(db: Db, vendorId: string, zone: string, now: Date): Promise<Set<string>> {
+  const caps = await db.select().from(demoHosts).where(and(eq(demoHosts.vendorId, vendorId), isNotNull(demoHosts.requestsADay)));
+  if (!caps.length) return new Set();
+  const got = await db
+    .select({ id: leads.assignedTo, n: count() })
+    .from(leads)
+    .where(and(eq(leads.vendorId, vendorId), inArray(leads.assignedTo, caps.map((p) => p.userId)), gte(leads.createdAt, new Date(dayStart(zone, localDay(now, zone)))), notExists(db.select({ id: demos.id }).from(demos).where(eq(demos.leadId, leads.id)))))
+    .groupBy(leads.assignedTo);
+  const n = new Map(got.map((g) => [g.id, g.n]));
+  return new Set(caps.filter((p) => (n.get(p.userId) ?? 0) >= p.requestsADay!).map((p) => p.userId));
+}
+
+/** The next person on a rule who can take it, by turn. The rule is locked, so two requests at once take turns too. */
+async function nextOn(tx: Db, vendorId: string, ruleId: string, may: (userId: string) => boolean): Promise<{ to: string; others: number } | null> {
+  const [rule] = await tx.select({ id: leadRules.id }).from(leadRules).where(eq(leadRules.id, ruleId)).for('update');
+  if (!rule) return null;
+  const people = await tx.select().from(leadRulePeople).where(eq(leadRulePeople.ruleId, ruleId)).orderBy(asc(leadRulePeople.position));
+  for (const p of byTurn(people)) {
+    if (!may(p.userId) || !(await lockRequestPerson(tx, vendorId, p.userId))) continue;
+    const turn = Math.max(...people.map((x) => x.lastTurn)) + 1;
+    await tx.update(leadRulePeople).set({ lastTurn: turn }).where(and(eq(leadRulePeople.ruleId, ruleId), eq(leadRulePeople.userId, p.userId)));
+    return { to: p.userId, others: people.length - 1 };
   }
   return null;
+}
+
+/**
+ * Picks the person for a new request, or for a demo among the hosts who are free then, and moves the turn on. Runs in
+ * the transaction that saves it, with the business's hosts locked.
+ */
+export async function routeLead(tx: Db, vendorId: string, facts: LeadFacts, may: (userId: string) => boolean): Promise<{ to: string; ruleId: string; others: number } | null> {
+  for (const r of await rulesOf(tx, vendorId)) {
+    const next = matches(r, facts) ? await nextOn(tx, vendorId, r.id, may) : null;
+    if (next) return { ...next, ruleId: r.id };
+  }
+  return null;
+}
+
+/** When this person loses a request they don't answer: 15 of the business's working minutes from now. Null when it doesn't pass on. */
+export const passTime = (h: LeadHoursRow | null, others: number, now: Date): Date | null => (h?.passOn && others > 0 ? openMinutesAfter(h.week, h.zone, now, DEMO.requestsAnswerIn) : null);
+
+/** Requests whose 15 minutes are over go to the next person of the same rule who hasn't had them; after the last one, to nobody, so owners and admins see them as free. */
+export async function passLeads(deps: Pick<Deps, 'db' | 'now'>, tell: (tx: Db, leadId: string, to: string) => Promise<void>): Promise<number> {
+  const now = deps.now();
+  const due = await deps.db.select({ id: leads.id, vendorId: leads.vendorId }).from(leads).where(lte(leads.passAt, now)).orderBy(asc(leads.passAt)).limit(100);
+  let passed = 0;
+  for (const { id, vendorId } of due) {
+    await deps.db.transaction(async (tx) => {
+      await lockHosts(tx, vendorId);
+      const [row] = await tx.select().from(leads).where(and(eq(leads.id, id), lte(leads.passAt, now))).for('update');
+      if (!row) return;
+      const had = [...row.passedBy, ...(row.assignedTo ? [row.assignedTo] : [])];
+      const h = await leadHoursOf(tx, vendorId);
+      // Answered, taken back or wiped since, or the business turned passing on off: it stays where it is.
+      const still = row.status === 'new' && !!row.detailsEnc && !!row.assignedTo && !!h?.passOn;
+      const full = still ? await fullToday(tx, vendorId, h.zone, now) : new Set<string>();
+      const next = still && row.passRule ? await nextOn(tx, vendorId, row.passRule, (p) => !had.includes(p) && !full.has(p)) : null;
+      if (!still) {
+        await tx.update(leads).set({ passAt: null }).where(eq(leads.id, id));
+        return;
+      }
+      await tx.update(leads).set({ assignedTo: next?.to ?? null, passAt: next ? passTime(h, next.others, now) : null, passedBy: next ? had : [], updatedAt: now }).where(eq(leads.id, id));
+      if (next) await tell(tx, id, next.to);
+      await audit(tx, { actorId: null, actorKind: 'system', action: 'lead.passed_on', target: `listing:${row.listingId}`, detail: { lead: row.publicId, from: row.assignedTo, to: next?.to ?? null } }, now);
+      passed++;
+    });
+  }
+  return passed;
+}
+
+export interface LeadHoursForm {
+  zone: string;
+  week: WeekForm;
+  passOn: boolean;
+}
+
+export async function saveLeadHours(deps: Pick<Deps, 'db' | 'now'>, by: string, vendorId: string, f: LeadHoursForm): Promise<FieldError[]> {
+  const { week, errors } = readWeek(f.week);
+  if (!isZone(f.zone)) errors.push({ field: 'zone', message: 'Choose a time zone from the list.' });
+  if (errors.length) return errors;
+  const now = deps.now();
+  const values = { zone: f.zone, week, passOn: f.passOn, updatedBy: by, updatedAt: now };
+  await deps.db.transaction(async (tx) => {
+    await tx.insert(leadHours).values({ vendorId, ...values }).onConflictDoUpdate({ target: leadHours.vendorId, set: values });
+    await audit(tx, { actorId: by, actorKind: 'user', action: 'lead_hours.saved', target: `vendor:${vendorId}`, detail: { zone: f.zone, week, passOn: f.passOn } }, now);
+  });
+  return [];
+}
+
+export interface CapForm {
+  userId: string;
+  demos: string;
+  requests: string;
+}
+
+const whole = (v: string, min: number, max: number): number | null => (/^\d{1,3}$/.test(v.trim()) && Number(v) >= min && Number(v) <= max ? Number(v) : null);
+
+/** The most demos and requests each person gets in a day. Someone who left meanwhile is skipped. */
+export async function saveCaps(deps: Pick<Deps, 'db' | 'now'>, by: string, vendorId: string, forms: CapForm[]): Promise<FieldError[]> {
+  const errors: FieldError[] = [];
+  const caps = forms.map((f) => {
+    const demosADay = whole(f.demos, 0, DEMO.demosADayMax);
+    const requestsADay = f.requests.trim() ? whole(f.requests, 1, DEMO.requestsADayMax) : null;
+    if (demosADay === null) errors.push({ field: `demos-${f.userId}`, message: `Demos a day: a number from 0 to ${DEMO.demosADayMax}.` });
+    if (f.requests.trim() && requestsADay === null) errors.push({ field: `requests-${f.userId}`, message: `Requests a day: a number from 1 to ${DEMO.requestsADayMax}, or empty for no limit.` });
+    return { userId: f.userId, demosADay: demosADay ?? 0, requestsADay };
+  });
+  if (errors.length) return errors;
+  const now = deps.now();
+  await deps.db.transaction(async (tx) => {
+    await lockHosts(tx, vendorId);
+    for (const { userId, ...cap } of caps) {
+      if (!(await lockRequestPerson(tx, vendorId, userId))) continue;
+      await tx.insert(demoHosts).values({ vendorId, userId, ...cap, updatedAt: now }).onConflictDoUpdate({ target: [demoHosts.vendorId, demoHosts.userId], set: { ...cap, updatedAt: now } });
+    }
+    await audit(tx, { actorId: by, actorKind: 'user', action: 'lead_caps.saved', target: `vendor:${vendorId}`, detail: { caps } }, now);
+  });
+  return [];
 }
 
 export interface RuleForm {
@@ -117,6 +236,22 @@ export async function addRule(deps: Pick<Deps, 'db' | 'now'>, by: string, vendor
     await tx.insert(leadRulePeople).values(who.map((userId, position) => ({ ruleId: id, userId, position })));
     await audit(tx, { actorId: by, actorKind: 'user', action: 'lead_rule.added', target: `vendor:${vendorId}`, detail: { rule: id, size: f.size, language: f.language, listingId: f.product, who } }, now);
     return true;
+  });
+}
+
+/** Changes a rule where it stands. People who stay on it keep their turn; new ones come first. */
+export async function editRule(deps: Pick<Deps, 'db' | 'now'>, by: string, vendorId: string, id: string, f: RuleForm): Promise<'ok' | 'gone' | 'left'> {
+  const now = deps.now();
+  return deps.db.transaction(async (tx) => {
+    if (!(await lockRules(tx, vendorId)).some((r) => r.id === id)) return 'gone';
+    const who = [...new Set(f.who)];
+    for (const p of who) if (!(await lockRequestPerson(tx, vendorId, p))) return 'left';
+    const turns = new Map((await tx.select().from(leadRulePeople).where(eq(leadRulePeople.ruleId, id))).map((p) => [p.userId, p.lastTurn]));
+    await tx.update(leadRules).set({ size: f.size || null, language: f.language || null, listingId: f.product || null }).where(eq(leadRules.id, id));
+    await tx.delete(leadRulePeople).where(eq(leadRulePeople.ruleId, id));
+    await tx.insert(leadRulePeople).values(who.map((userId, position) => ({ ruleId: id, userId, position, lastTurn: turns.get(userId) ?? 0 })));
+    await audit(tx, { actorId: by, actorKind: 'user', action: 'lead_rule.changed', target: `vendor:${vendorId}`, detail: { rule: id, size: f.size, language: f.language, listingId: f.product, who } }, now);
+    return 'ok';
   });
 }
 

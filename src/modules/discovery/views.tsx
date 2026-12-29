@@ -900,7 +900,7 @@ export function ProductPage(props: {
     return `/products/${l.slug}/reviews${q ? `?${q}` : ''}#reviews`;
   };
   return (
-    <div class="wrap">
+    <div class="wrap" data-in="">
       <Crumbs items={[{ name: 'Home', href: '/' }, { name: props.category.name, href: `/categories/${props.category.slug}` }, { name: l.name }]} />
       {l.state === 'suspended' ? <Alert tone="bad" title="This listing is under review">NaiView is checking this business. Its reviews stay visible, and new reviews are paused.</Alert> : null}
       {props.alert ? <Alert tone="warn" title="Consumer alert">{props.alert}</Alert> : null}
@@ -1193,7 +1193,7 @@ export function ProductPage(props: {
 export function AlternativesPage(props: { listing: ListingRow; category: CategoryRow; items: Ranked[]; links: LinkMap }) {
   const l = props.listing;
   return (
-    <div class="wrap">
+    <div class="wrap" data-in="">
       <Crumbs items={[{ name: 'Home', href: '/' }, { name: props.category.name, href: `/categories/${props.category.slug}` }, { name: l.name, href: `/products/${l.slug}/reviews` }, { name: 'Alternatives' }]} />
       <div class="stack stack-sm">
         <h1 class="h1">Best {l.name} alternatives</h1>
@@ -1226,7 +1226,7 @@ export function PricingPage(props: { listing: ListingRow; category: CategoryRow;
   const priceOf = (p: PricingPlan) => (p.priceCents === null ? 'Custom quote' : p.priceCents === 0 ? '$0' : formatUsd(p.priceCents));
   const rows = [props.item, ...props.peers].sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0) || b.count - a.count);
   return (
-    <div class="wrap">
+    <div class="wrap" data-in="">
       <Crumbs items={[{ name: 'Home', href: '/' }, { name: props.category.name, href: `/categories/${props.category.slug}` }, { name: l.name, href: `/products/${l.slug}/reviews` }, { name: 'Pricing' }]} />
       <div class="stack stack-sm">
         <h1 class="h1">{l.name} pricing</h1>
@@ -1377,7 +1377,7 @@ export function ComparePage(props: { items: Ranked[]; category: CategoryRow | un
     return `${pct(n, r.stats?.reviewCount ?? 0)}%`;
   };
   return (
-    <div class="wrap">
+    <div class="wrap" data-in="">
       <Crumbs items={[{ name: 'Home', href: '/' }, ...(props.category ? [{ name: props.category.name, href: `/categories/${props.category.slug}` }] : []), { name: 'Compare' }]} />
       <div class="stack stack-sm">
         <h1 class="h1">{cols.map((c) => c.listing.name).join(' vs ')}</h1>

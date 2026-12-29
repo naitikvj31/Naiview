@@ -991,6 +991,14 @@ Sources of truth:
   - Not built: commission, referral credit and the partner programme (need billing), the monthly PDF report, "Remind the owner", the agency's own month numbers.
   - Open: a second trust lead to remove an agency, Getting found for agencies with the Reports task, and asking every owner instead of one named work email.
 
+- **Demo booking and buyer interest (B04, S08, V01 to V04, section 33), 2026-12-30**
+  - A listing with demo hours and a ready host lets buyers book a real time in their own zone, without JavaScript; without them the request form stays. 15-minute slots keyed by host and start, with the hosts' rows locked, stop double booking; US and UK clock changes are tested. Decision 0025, migration 0098.
+  - H04 to H09 send with a calendar file, once even after a failure; H19 (new) asks the buyer whether it happened, and with no answer in 7 days what the host said stands. The meeting link is in no email or calendar file: it opens only from the booking, for the two people, from an hour before. Nothing is charged.
+  - Lead rules gain working hours, a daily cap per person, editing a rule, and passing a request on after 15 working minutes. My day shows today's demos; Meetings (S08) has upcoming, past and cancelled ones.
+  - Buyer interest: asked once, No until changed, Global Privacy Control respected, no IP addresses. A company shows after 3 visits from 3 people in 30 days, as High, Medium or Low, with a filter and a CSV; visits go after 30 days.
+  - Speed: one selector in app.js, 13 bytes smaller, loads votes.js for signed-in visitors on pages with interest; the product page grew 11 bytes.
+  - Open: calendar connection, WhatsApp, meeting types, the 3-person threshold, and billing per held demo.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.
