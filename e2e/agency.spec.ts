@@ -1,4 +1,4 @@
-/** Agencies (C05): an agency sets up, asks a business, an owner allows one task, the agency replies to a review, and the owner sees it in the log and ends access. */
+/** Agencies (C05): an agency sets up, asks a business, an owner allows one task, the agency replies to a review, and the owner sees it in the log and ends access. Then the owner's Getting found page. */
 import { expect, type Page, test } from '@playwright/test';
 import { fromBase32, hotp, stepAt } from '../src/modules/identity/two-step-domain';
 import { asNewVisitor, checkPage, mailCount, mailOf, pick, signIn, watch } from './helpers';
@@ -110,6 +110,15 @@ test('an agency asks, the owner allows replies only, then ends it', async ({ pag
   await page.getByRole('button', { name: `End ${s.agency}’s access now` }).click();
   await expect(page.getByRole('status')).toHaveText('Access ended. They can’t open anything now.');
   await mailOf(email, 'F27', before);
+  await checkPage(page);
+
+  // Getting found: the NaiView pages that show the product, and which of them search engines may list.
+  await page.goto(`/business/listings/${s.slug}`);
+  await page.getByRole('link', { name: 'See where it shows' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Getting found');
+  const pages = page.getByRole('region', { name: 'Pages that show it' });
+  await expect(pages.getByRole('link', { name: 'Reviews', exact: true })).toHaveAttribute('href', `/products/${s.slug}/reviews`);
+  await expect(pages.getByRole('row').filter({ has: page.getByRole('link', { name: 'Reviews', exact: true }) })).toContainText('Open');
   await checkPage(page);
   w.expectClean();
 
