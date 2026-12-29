@@ -15,7 +15,7 @@ import {
 import { requestsOpen, visitLinks } from '../commerce';
 import { liveQuestionCount } from '../community';
 import { listPublished, profileLinksFor, publishedFacts, removedNotes, repliesFor, replyRateFor, type SortKey } from '../reviews';
-import { COMPARE_MAX, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, tally, titleYear } from './domain';
+import { COMPARE_MAX, comparePath, INDEX_RULES, NEEDS, parseCompare, pickDescription, pickTitle, rankByNeeds, reviewsPageMeta, tally, titleYear } from './domain';
 import { breadcrumbs, itemList, organization, pricingLd, productLd, robotsTxt, sitemapIndex, urlset, website } from './seo';
 import { categoryOf, loadRanked, needCounts, places, statsFor, topRated, toRanked, totals } from './service';
 import { askAboutMap, checkQuestion, latestMap, latestPeriod, type MapSize, periodLabel, type QuestionForm, SIZES } from './trust-map';
@@ -386,31 +386,13 @@ export function discoveryRoutes() {
     const indexable = !filtered && isListed(l) && INDEX_RULES.product(count);
     const base = `/products/${l.slug}/reviews`;
     const site = deps.config.siteUrl;
-    const year = titleYear(deps.now());
     const pageNote = page > 1 ? ` (page ${page})` : '';
     // A review hidden in one country makes the page differ by country, so no shared copy is kept.
     if (!list.withheld) cachePublic(c, 300, [EDGE_TAG.listing(l.id), EDGE_TAG.category(category.id)]);
     return render(
       c,
       {
-        title: pickTitle(
-          year
-            ? [
-                `${l.name} reviews ${year}: pricing, pros and cons${pageNote}`,
-                `${l.name} reviews ${year}: pricing and alternatives${pageNote}`,
-                `${l.name} reviews and pricing ${year}${pageNote}`,
-                `${l.name} reviews ${year}${pageNote}`,
-                `${l.name} reviews${pageNote}`,
-              ]
-            : [`${l.name} reviews: pricing, pros and cons${pageNote}`, `${l.name} reviews: pricing and alternatives${pageNote}`, `${l.name} reviews and pricing${pageNote}`, `${l.name} reviews${pageNote}`],
-        ),
-        description: pickDescription([
-          count > 0
-            ? `Read ${plural(count, 'review')} of ${l.name} by ${l.companyName} from businesses in India.`
-            : `${l.name} by ${l.companyName}: no published reviews yet. Used it? Write the first review.`,
-          ...(average !== null ? [`Rated ${average.toFixed(1)} out of 5.`] : []),
-          [`See pricing in USD, pros and cons, and the best ${category.listName} alternatives.`, 'See pricing in USD, pros and cons, and alternatives.', 'See pricing and alternatives.'],
-        ]),
+        ...reviewsPageMeta(l, count, average, category.listName, deps.now(), pageNote),
         // Filtered and sorted views point to the plain page; page 2+ is its own page (section 87).
         canonical: absUrl(c, filtered ? base : page > 1 ? `${base}?page=${page}` : base),
         robots: indexable ? 'index, follow' : 'noindex, follow',

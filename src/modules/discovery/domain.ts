@@ -1,4 +1,5 @@
 /** Ranking, index rules and search-page templates (sections 8, 16 and 87). Pure functions only. */
+import { plural } from '../../platform/text';
 
 const PRIOR_WEIGHT = 10;
 
@@ -70,6 +71,29 @@ export function pickTitle(candidates: string[]): string {
   if (short) return short;
   const base = candidates[candidates.length - 1] ?? 'NaiView';
   return base.slice(0, TITLE_MAX - SITE_SUFFIX.length - 1).trimEnd() + '…' + SITE_SUFFIX;
+}
+
+/** A product's reviews page as search shows it. The page and its business's Getting found page both use this. */
+export function reviewsPageMeta(l: { name: string; companyName: string }, count: number, average: number | null, listName: string, now: Date, pageNote = ''): { title: string; description: string } {
+  const year = titleYear(now);
+  return {
+    title: pickTitle(
+      year
+        ? [
+            `${l.name} reviews ${year}: pricing, pros and cons${pageNote}`,
+            `${l.name} reviews ${year}: pricing and alternatives${pageNote}`,
+            `${l.name} reviews and pricing ${year}${pageNote}`,
+            `${l.name} reviews ${year}${pageNote}`,
+            `${l.name} reviews${pageNote}`,
+          ]
+        : [`${l.name} reviews: pricing, pros and cons${pageNote}`, `${l.name} reviews: pricing and alternatives${pageNote}`, `${l.name} reviews and pricing${pageNote}`, `${l.name} reviews${pageNote}`],
+    ),
+    description: pickDescription([
+      count > 0 ? `Read ${plural(count, 'review')} of ${l.name} by ${l.companyName} from businesses in India.` : `${l.name} by ${l.companyName}: no published reviews yet. Used it? Write the first review.`,
+      ...(average !== null ? [`Rated ${average.toFixed(1)} out of 5.`] : []),
+      [`See pricing in USD, pros and cons, and the best ${listName} alternatives.`, 'See pricing in USD, pros and cons, and alternatives.', 'See pricing and alternatives.'],
+    ]),
+  };
 }
 
 /**

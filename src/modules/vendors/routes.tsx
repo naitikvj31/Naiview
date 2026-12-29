@@ -504,6 +504,15 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
             </div>
           </Card>
           <Card>
+            <h2 class="h2">Getting found</h2>
+            <p class="p">Which NaiView pages show {l.name}, which of them search engines may list, and what each still needs.</p>
+            <div class="row">
+              <LinkButton href={`/business/listings/${l.slug}/getting-found`} kind="secondary" icon="search">
+                See where it shows
+              </LinkButton>
+            </div>
+          </Card>
+          <Card>
             <h2 class="h2">Requests from buyers</h2>
             <p class="p">Buyers ask for a demo or a pricing call from your page. Give each one to someone on your team. Only owners, admins and that person see who asked.</p>
             <div>

@@ -1,5 +1,6 @@
 /** Review insights for businesses (section 54, screen K10): pure rules, no database. */
 import { toCsv } from '../../platform/text';
+import type { ListingRow } from '../catalog';
 
 export const PERIODS = {
   '30d': { days: 30, label: '30 days' },
@@ -302,4 +303,21 @@ export function insightsCsv(o: { name: string; period: PeriodKey; from: Date; to
   s.extras.forEach((g) => rows.push(['Extra question', g.asked ? g.label : `${g.label} (no longer asked)`, g.count ?? hidden, g.value === null ? '' : g.kind === 'stars' ? g.value : `${pct(g.value)} liked it`]));
   for (const [k, label] of STEPS) rows.push(['One-time links', label, o.funnel[k], '']);
   return toCsv(rows);
+}
+
+/** The listing details a business can fill in that are still empty, in the order of its details page. */
+export function missingDetails(l: Pick<ListingRow, 'logo' | 'tagline' | 'pricing' | 'attributes'>): string[] {
+  const a = l.attributes;
+  const out: [boolean, string][] = [
+    [!l.logo, 'A logo'],
+    [!l.tagline, 'A one-line description'],
+    [!l.pricing?.plans.length, 'Prices'],
+    [!a.features?.length, 'Features'],
+    [!a.integrations?.length, 'Tools it connects to'],
+    [!a.founded, 'Year founded'],
+    [!a.teamSize, 'Team size'],
+    [!a.languages?.length, 'Languages'],
+    [!a.supportHours, 'Support hours'],
+  ];
+  return out.filter(([empty]) => empty).map(([, name]) => name);
 }

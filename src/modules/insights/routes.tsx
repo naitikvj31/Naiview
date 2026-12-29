@@ -6,8 +6,10 @@ import { render } from '../../views/render';
 import { LinkButton } from '../../views/ui';
 import { type ListingRow, listingBySlug } from '../catalog';
 import { requireViewer } from '../identity';
-import { roleIn } from '../vendors';
-import { CSV_LINK_HOURS, insightsCsv, isPeriod, type PeriodKey } from './domain';
+import { searchPagesOf } from '../discovery';
+import { canEditListing, roleIn } from '../vendors';
+import { CSV_LINK_HOURS, insightsCsv, isPeriod, missingDetails, type PeriodKey } from './domain';
+import { GettingFoundPage } from './found-views';
 import { insightsOf } from './service';
 import { InsightsPage } from './views';
 
@@ -38,6 +40,18 @@ export function insightsRoutes() {
     const sig = await deps.keys.sign('insights-csv', csvValue(l, c.var.viewer!.id, q, exp));
     const csv = `/business/listings/${l.slug}/insights.csv?period=${q}&exp=${exp}&sig=${sig}`;
     return render(c, { ...META, title: `Review insights for ${l.name} | NaiView` }, <InsightsPage listing={l} i={i} csv={csv} />);
+  });
+
+  r.get('/business/listings/:slug/getting-found', requireViewer('business'), async (c) => {
+    const l = await listingBySlug(c.var.deps.db, c.req.param('slug'));
+    const role = l ? await roleIn(c, l) : null;
+    if (!l || !role) return notFound(c);
+    const found = await searchPagesOf(c.var.deps, l);
+    return render(
+      c,
+      { ...META, title: `Getting found in search: ${l.name} | NaiView` },
+      <GettingFoundPage listing={l} found={found} missing={missingDetails(l)} site={c.var.deps.config.siteUrl} canEdit={canEditListing(role)} />,
+    );
   });
 
   r.get('/business/listings/:slug/insights.csv', requireViewer('business'), async (c) => {
