@@ -13,7 +13,7 @@ let env: TestEnv;
 let admin: Browser;
 const SALES: StaffRole[] = ['sales', 'sales_manager'];
 const JUDGES: StaffRole[] = ['moderator', 'senior_moderator', 'trust_lead', 'support'];
-const CLASH = /can’t also/;
+const CLASH = /A sales role can’t go with a moderator, senior moderator, trust lead or support role/;
 
 beforeAll(async () => {
   env = await makeEnv();
@@ -64,19 +64,25 @@ describe('one person never sells and decides', () => {
   it('won’t confirm a mix that got in some other way', async () => {
     const { id } = await memberOf('Mod Person');
     const by = (await memberOf('Arjun Das')).id;
-    await env.deps.db.execute(sql`alter table staff.staff_members drop constraint staff_members_sales_apart_ck`);
+    await env.deps.db.execute(sql`alter table staff.members drop constraint staff_members_sales_apart_ck`);
     await env.deps.db.update(staffMembers).set({ roles: ['moderator', 'sales'] }).where(eq(staffMembers.id, id));
     expect(await confirmAccess(env.deps, by, id)).toMatchObject({ ok: false, error: expect.stringMatching(CLASH) });
     await env.deps.db.update(staffMembers).set({ roles: ['moderator'] }).where(eq(staffMembers.id, id));
+    await env.deps.db.execute(
+      sql`alter table staff.members add constraint staff_members_sales_apart_ck check (not ((roles @> '["sales"]' or roles @> '["sales_manager"]') and (roles @> '["moderator"]' or roles @> '["senior_moderator"]' or roles @> '["trust_lead"]' or roles @> '["support"]')))`,
+    );
   });
 });
 
 describe('what sales people can open', () => {
+  /** A value the parameter's own pattern accepts, so the request reaches the route and not a 404 beside it. */
+  const sample = (pattern?: string) =>
+    pattern ? pattern.split('|')[0]!.replace(/\[([^\]]+)\](?:\{(\d+)(?:,\d*)?\})?/g, (_m, chars: string, n?: string) => chars[0]!.repeat(Number(n ?? 1))) : '0190b0a0-0000-7000-8000-000000000000';
   /** Every address of the desk, from its own route table, so a page added later is walked too. */
   const walk = [...new Map(deskRoutes().routes.filter((r) => r.method === 'GET' || r.method === 'POST').map((r) => [`${r.method} ${r.path}`, r])).values()].map((r) => ({
     method: r.method,
     path: r.path,
-    url: r.path.replace(/:[A-Za-z]+(\{[^}]*\})?\??/g, '0190b0a0-0000-7000-8000-000000000000'),
+    url: r.path.replace(/:[A-Za-z]+(?:\{((?:[^{}]|\{[^}]*\})*)\})?\??/g, (_m, pattern?: string) => sample(pattern)),
   }));
   /** What each role may open. Anything else must answer 403 before it reads a thing. */
   const FOR_ALL = [

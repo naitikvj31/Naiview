@@ -21,7 +21,7 @@ export const SALES_ROLES: readonly StaffRole[] = ['sales', 'sales_manager'];
 /** What nobody holds together with a sales role: the first three decide reviews, and support reads cases and finds people. */
 const NOT_WITH_SALES: readonly StaffRole[] = ['moderator', 'senior_moderator', 'trust_lead', 'support'];
 
-export const CLASH = 'A sales role can’t go with a moderator, senior moderator, trust lead or support role. Pick one side.';
+export const CLASH = 'A sales role can’t go with a moderator, senior moderator, trust lead or support role.';
 
 /** Whoever sells to a business must have no say in its reviews (section 33). The database refuses it too. */
 export const rolesClash = (roles: readonly StaffRole[]): boolean => roles.some((r) => SALES_ROLES.includes(r)) && roles.some((r) => NOT_WITH_SALES.includes(r));

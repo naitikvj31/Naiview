@@ -125,7 +125,7 @@ describe('the pipeline', () => {
     const ref = await newLead(seller);
     await seller.post(`/sales/leads/${ref}/stage`, { stage: 'won' });
     const text = await page(seller, '/sales');
-    expect(text).toContain('Target for December 2026');
+    expect(text).toContain('Target for Dec 2026');
     expect(text).toMatch(/<strong>\$600<\/strong> a month won of \$6,000, 10%/);
     expect(text).not.toContain('Save target');
   });
@@ -325,7 +325,7 @@ describe('proposals', () => {
     expect((await act(seller, ref, 'send')).status).toBe(303);
     const mail = env.mailer.lastTo(email, 'H17')!;
     expect(mail.text).toContain('Growth, paid yearly');
-    expect(mail.text).toContain('$5,400 a year, the price of 10 months, with 10% off');
+    expect(mail.text).toContain('$5,400.00 a year, the price of 10 months, with 10% off');
     expect(mail.text).toContain(NEVER);
     expect(await leadOf(lead)).toMatchObject({ stage: 'proposal_sent', valueCents: 45_000 });
 
@@ -515,7 +515,8 @@ describe('the deletion rule', () => {
     expect(await left(180)).toEqual([0, 0, 0]);
     expect(await db().select().from(salesContacts)).toHaveLength(0);
     expect((await leadOf(quiet)).ref).toBe(quiet);
-    await left(731);
+    env.clock.now = new Date(start.getTime() + 731 * DAY);
+    await runHousekeeping(env.deps);
     expect(await db().select().from(salesLeads)).toHaveLength(0);
     expect(await db().select().from(salesNotes)).toHaveLength(0);
     expect(await db().select().from(salesProposals)).toHaveLength(0);
