@@ -977,10 +977,11 @@ export function LockAppealPage(props: { state: LockState; body: string; errors: 
 }
 
 export function NotificationsPage(props: { notes: NoteRow[]; show: NoteKind | null; unread: number; flash?: string; csrf: string }) {
-  const tabs: [string, string, boolean][] = [
+  // The header has an Account link of its own, so this one says what it shows.
+  const tabs: [string, string, boolean, string?][] = [
     ['/account/notifications', 'All', !props.show],
     ['/account/notifications?show=reviews', 'Reviews', props.show === 'reviews'],
-    ['/account/notifications?show=account', 'Account', props.show === 'account'],
+    ['/account/notifications?show=account', 'Account', props.show === 'account', 'Account notifications'],
   ];
   return (
     <div class="wrap wrap-narrow">
@@ -1005,8 +1006,8 @@ export function NotificationsPage(props: { notes: NoteRow[]; show: NoteKind | nu
       </div>
       <Card label="Your notifications">
         <nav class="auth-tabs" aria-label="Show">
-          {tabs.map(([href, label, on]) => (
-            <a href={href} aria-current={on ? 'page' : undefined}>
+          {tabs.map(([href, label, on, spoken]) => (
+            <a href={href} aria-current={on ? 'page' : undefined} aria-label={spoken}>
               {label}
             </a>
           ))}

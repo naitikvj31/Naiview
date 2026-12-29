@@ -28,6 +28,7 @@ import { AlreadyAskedPage, LeadsPage, MyRequestsPage, NoRequestPage, RequestPage
 import { LEAD_MOVES, type LeadForm } from './domain';
 
 const NOINDEX = { robots: 'noindex, nofollow' as const };
+const countryOf = (code: string): string => COUNTRIES.find(([x]) => x === code)?.[1] ?? code;
 
 function noTrack(c: Ctx): boolean {
   return c.req.header('sec-gpc') === '1' || readCookie(c, 'nv_notrack') === '1' || c.req.query('notrack') === '1';
@@ -184,7 +185,7 @@ export function commerceRoutes() {
                     return (
                       <tr>
                         <td class="strong">{PURPOSE_LABEL[k.purpose]}</td>
-                        <td>{COUNTRIES.find(([x]) => x === k.country)?.[1] ?? k.country}</td>
+                        <td>{countryOf(k.country)}</td>
                         <td>
                           {k.url}
                           <div class="small">
@@ -202,7 +203,7 @@ export function commerceRoutes() {
                           {canEdit && k.status !== 'stopped' ? (
                             <form method="post" action={`/business/listings/${l.slug}/links/${k.id}/stop`}>
                               <CsrfField token={csrf} />
-                              <Button kind="secondary" size="sm">
+                              <Button kind="secondary" size="sm" label={`Stop the ${PURPOSE_LABEL[k.purpose]} link${k.country === 'ALL' ? '' : ` for ${countryOf(k.country)}`}`}>
                                 Stop
                               </Button>
                             </form>

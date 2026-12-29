@@ -60,6 +60,7 @@ describe('notifications', () => {
     const html = await notesPage(tara);
     expect(html).toContain(`<a href="/account/reviews/${id}/fix" class="grow strong">One thing to fix in your Saral Sales review.`);
     expect(html).toContain('<span class="chip chip-teal">New</span>');
+    expect(html).toContain('aria-label="Account notifications">');
     expect(await (await tara.get('/account')).text()).toContain('Notifications, 1 new');
   });
 
