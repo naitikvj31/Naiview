@@ -193,7 +193,9 @@ describe('demo times', () => {
     const owner = await (await riya.get(`/business/demos/${first.id}`)).text();
     expect(owner).toContain('Show me the GST inbox.');
     expect(owner).toContain('Only Dev Mehta and the buyer can join.');
-    expect((await first.b.get(`/account/demos/${first.id}/join`)).status).toBe(409);
+    const early = await first.b.get(`/account/demos/${first.id}/join`);
+    expect(early.status).toBe(409);
+    expect(await early.text()).toMatch(/If it should be open, ask [^<]+ to check the meeting link\./);
   });
 
   it('cancels for either side, with a note that goes only in the email, and the buyer can book again', async () => {
@@ -252,7 +254,9 @@ describe('demo times', () => {
     expect(mails(soon.email, 'H07')).toHaveLength(1);
     expect((await soon.b.get(`/account/demos/${soon.id}/join`)).headers.get('location')).toBe(LINK);
     expect((await dev.get(`/business/demos/${soon.id}/join`)).headers.get('location')).toBe(LINK);
-    expect((await riya.get(`/business/demos/${soon.id}/join`)).status).toBe(409);
+    const notHost = await riya.get(`/business/demos/${soon.id}/join`);
+    expect(notHost.status).toBe(409);
+    expect(await notHost.text()).toContain('Only Dev Mehta and the buyer can join.');
     expect((await dev.post(`/business/demos/${soon.id}/outcome`, { outcome: 'held' })).status).toBe(404); // not started yet
 
     const day = await (await dev.get('/business/my-day')).text();

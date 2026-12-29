@@ -88,7 +88,7 @@ export function demoRoutes(r: Hono<AppEnv>) {
       return inZone(zone.zone, () =>
         render(
           c,
-          { ...meta, title: `${v.status === 'cancelled' ? 'Book another time' : 'Move the demo'} | NaiView` },
+          { ...meta, title: `${v.status === 'cancelled' ? 'Book another time' : 'Move the demo'} with ${v.listing.companyName} | NaiView` },
           <MoveDemoPage v={v} free={free && { minutes: free.hours.minutes, times: free.times }} at={found} gone={gone || (!!wanted && !found)} page={pageNo(c)} zone={zone} csrf={csrfToken(c)} />,
           gone ? 409 : 200,
         ),
@@ -121,9 +121,13 @@ export function demoRoutes(r: Hono<AppEnv>) {
       if (!v) return notFound(c);
       return render(
         c,
-        { ...meta, title: 'The call isn’t open | NaiView' },
+        { ...meta, title: 'You can’t join the call now | NaiView' },
         <StatusPage icon="clock" tone="warn" title="You can’t join from here now" actions={<LinkButton href={`${base}/${at(c)}`}>Open the booking</LinkButton>}>
-          <p class="sub">The call opens an hour before the demo and closes an hour after it. If it should be open, ask {side === 'buyer' ? v.listing.companyName : 'your host'} to check the meeting link.</p>
+          <p class="sub">
+            {side === 'business' && !v.isHost
+              ? `Only ${v.hostName} and the buyer can join.`
+              : `The call opens an hour before the demo and closes an hour after it. If it should be open, ${side === 'buyer' ? `ask ${v.listing.companyName} to check the meeting link` : 'check your meeting link in My day'}.`}
+          </p>
         </StatusPage>,
         409,
       );
