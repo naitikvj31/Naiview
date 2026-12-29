@@ -345,6 +345,8 @@ export interface AccessLine {
   tasks: Task[];
   reason: string;
   askedBy: string;
+  /** The owner who said yes, by name. */
+  givenBy: string | null;
   askedAt: Date;
   answerBy: Date;
   startedAt: Date | null;
@@ -365,7 +367,7 @@ async function linesWhere(deps: Pick<Deps, 'db' | 'keys' | 'now'>, where: Return
     .where(where)
     .orderBy(desc(agencyAccess.askedAt))
     .limit(200);
-  const people = await teammates(deps, [...new Set(rows.map((r) => r.x.askedBy))]);
+  const people = await teammates(deps, [...new Set(rows.flatMap((r) => [r.x.askedBy, ...(r.x.decidedBy ? [r.x.decidedBy] : [])]))]);
   return rows.map(({ x, a, v }) => ({
     id: x.id,
     agencyId: a.id,
@@ -379,6 +381,7 @@ async function linesWhere(deps: Pick<Deps, 'db' | 'keys' | 'now'>, where: Return
     tasks: x.tasks,
     reason: x.reason,
     askedBy: people.get(x.askedBy)?.name ?? LEFT,
+    givenBy: x.status === 'declined' || !x.decidedBy ? null : (people.get(x.decidedBy)?.name ?? LEFT),
     askedAt: x.askedAt,
     answerBy: x.answerBy,
     startedAt: x.startedAt,

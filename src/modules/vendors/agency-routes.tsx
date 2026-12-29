@@ -55,7 +55,7 @@ export function agencyRoutes(r: Hono<AppEnv>) {
     const [seat, found] = await Promise.all([seatOf(c), svc.agencyAtDomain(c.var.deps.db, v.emailDomain)]);
     return render(
       c,
-      { ...META, title: 'For agencies | NaiView' },
+      { ...META, title: 'Work for businesses as an agency | NaiView' },
       <AgencyStartPage
         emailDomain={v.emailDomain}
         emailMasked={v.emailMasked}
@@ -76,7 +76,7 @@ export function agencyRoutes(r: Hono<AppEnv>) {
     const [clients, people] = await Promise.all([svc.clientsOf(c.var.deps, seat.agency.id), svc.peopleAt(c.var.deps, [seat.agency.id])]);
     return render(
       c,
-      { ...META, title: 'Your agency | NaiView' },
+      { ...META, title: `${seat.agency.name}, agency workspace | NaiView` },
       <AgencyHomePage seat={seat} me={c.var.viewer!.id} clients={clients} people={people.get(seat.agency.id) ?? []} flash={DONE[c.req.query('done') ?? '']} refused={refused} csrf={csrfToken(c)} />,
       refused ? 422 : 200,
     );
@@ -135,7 +135,7 @@ export function agencyRoutes(r: Hono<AppEnv>) {
     const block = o.refused || o.errors ? null : await svc.canAsk(c.var.deps, seat, c.var.viewer!.id, l);
     return render(
       c,
-      { ...META, title: 'Ask for access | NaiView' },
+      { ...META, title: `Ask ${l.companyName} for access | NaiView` },
       <AskPage listing={l} agency={seat.agency.name} form={o.form ?? { tasks: [], reason: '' }} errors={o.errors ?? []} blocked={o.refused ?? (block ? svc.blockWords(block, l) : undefined)} csrf={csrfToken(c)} />,
       o.errors ? 422 : o.refused ? 409 : 200,
     );
@@ -168,7 +168,7 @@ export function agencyRoutes(r: Hono<AppEnv>) {
     const a = seat?.status === 'active' ? (await svc.clientsOf(deps, seat.agency.id)).find((x) => x.id === c.req.param('id')) : undefined;
     if (!a) return notFound(c);
     const [products, log] = await Promise.all([a.state === 'on' ? svc.productsOf(deps, a.vendorId) : [], svc.accessLogOf(deps, [a])]);
-    return render(c, { ...META, title: `${a.business}, a client | NaiView` }, <ClientPage a={a} products={products} log={log} flash={CLIENT_DONE[c.req.query('done') ?? '']} csrf={csrfToken(c)} />);
+    return render(c, { ...META, title: `${a.business}, a client of your agency | NaiView` }, <ClientPage a={a} products={products} log={log} flash={CLIENT_DONE[c.req.query('done') ?? '']} csrf={csrfToken(c)} />);
   });
 
   r.post(`${HOME}/clients/:id/end`, signedIn, async (c) => {
@@ -208,7 +208,7 @@ export function agencyRoutes(r: Hono<AppEnv>) {
 
   r.get('/business/agencies', signedIn, async (c) => {
     const teams = await teamsActive(c.var.deps, c.var.viewer!.id);
-    if (teams.length > 1) return render(c, { ...META, title: 'Agencies | NaiView' }, <TeamChooser teams={teams} page="agencies" />);
+    if (teams.length > 1) return render(c, { ...META, title: 'Agencies that work for you | NaiView' }, <TeamChooser teams={teams} page="agencies" />);
     return c.redirect(teams[0] ? `/business/agencies/${teams[0].id}` : '/business', 303);
   });
 

@@ -77,10 +77,12 @@ function Notes(props: { flash?: string; refused?: string }) {
 }
 
 const RULES = [
-  'Never write, buy, edit or remove a review, and never offer anything for one.',
+  'Never write, buy, edit or remove reviews, for any client.',
   'Never contact reviewers outside NaiView.',
-  'Send invites only with the client’s one-time links and message.',
-  'Nobody at the agency can review a client, vote on its reviews or report them as a buyer. That lasts a year after the work ends.',
+  'Invites go only through the client’s one-time links and message.',
+  `Access ends after ${AGENCY.accessDays} days unless the owner renews it.`,
+  'Everyone has their own sign-in, with two-step sign-in on. No shared passwords.',
+  'Nobody at the agency can review a client, vote on its reviews or report them. That lasts a year after the work ends.',
 ];
 
 function RulesCard() {
@@ -92,7 +94,7 @@ function RulesCard() {
           <li>{r}</li>
         ))}
       </ul>
-      <p class="small">We remove an agency that breaks one, and tell every client why.</p>
+      <p class="small">Break a rule and we remove the agency, and tell every client why.</p>
     </Card>
   );
 }
@@ -194,6 +196,9 @@ export function AgencyHomePage(props: { seat: Seat; me: string; clients: AccessL
             ) : (
               <p class="p">No clients yet. Ask a business for access, and its owner decides what you can do.</p>
             )}
+            <p class="small">
+              You sign in as yourself. Clients never share their password with you, and everything you do shows as “{seat.agency.name} · {people.find((p) => p.id === props.me)?.name ?? 'your name'}” in their log.
+            </p>
           </Card>
           {past.length ? (
             <Card label="Past clients and requests">
@@ -359,7 +364,7 @@ export function AskPage(props: { listing: ListingRow; agency: string; form: { ta
       <Crumbs items={[{ name: 'Your agency', href: '/business/agency' }, { name: 'Ask for access', href: '/business/agency/ask' }, { name: l.companyName }]} />
       <div class="stack stack-sm">
         <h1 class="h1">Ask {l.companyName} for access</h1>
-        <p class="sub">The owner chooses which tasks to allow. Access covers every {l.companyName} product on NaiView.</p>
+        <p class="sub">The owners get an email from NaiView, choose what you can do, and can end it any time. Access covers every {l.companyName} product on NaiView.</p>
       </div>
       {props.blocked ? (
         <>
@@ -377,8 +382,9 @@ export function AskPage(props: { listing: ListingRow; agency: string; form: { ta
           <ErrorSummary errors={e} />
           <form method="post" action={`/business/agency/ask/${l.slug}`} class="stack" novalidate>
             <CsrfField token={props.csrf} />
-            <TaskBoxes id="tasks" legend="What do you want to do?" tasks={TASKS} picked={f.tasks} error={errFor(e, 'tasks')} />
-            <TextArea id="reason" label="Why" hint={`The owner reads this. ${AGENCY.reason[0]} to ${AGENCY.reason[1]} characters, no links or contact details.`} value={f.reason} error={errFor(e, 'reason')} rows={4} maxlength={AGENCY.reason[1] + 100} />
+            <TaskBoxes id="tasks" legend="What you’ll do for them" tasks={TASKS} picked={f.tasks} error={errFor(e, 'tasks')} />
+            <p class="small">Billing, team and security are never offered to an agency.</p>
+            <TextArea id="reason" label="Why they should say yes" hint={`${AGENCY.reason[0]} to ${AGENCY.reason[1]} characters. The owners see this. Leave out links and contact details.`} value={f.reason} error={errFor(e, 'reason')} rows={4} maxlength={AGENCY.reason[1] + 100} />
             <p class="small">
               They see your name, {props.agency} and its website. A request ends after {AGENCY.requestDays} days. Access lasts {AGENCY.accessDays} days unless they renew it.
             </p>
@@ -445,9 +451,10 @@ export function ClientPage(props: { a: AccessLine; products: ListingRow[]; log: 
             <h2 class="h2">Access</h2>
             <KeyValue
               rows={[
-                [a.state === 'on' ? 'Allowed' : 'Asked for', taskList(a.state === 'on' ? a.tasks : a.asked)],
+                [a.state === 'on' ? 'What you can do' : 'Asked for', taskList(a.state === 'on' ? a.tasks : a.asked)],
                 ['Asked by', a.askedBy],
                 ['Asked', formatDate(a.askedAt)],
+                ...(a.givenBy ? ([['Given by', a.givenBy]] as [string, Child][]) : []),
                 ...(a.startedAt ? ([['Started', formatDate(a.startedAt)]] as [string, Child][]) : []),
                 ...(a.state === 'on' ? ([['Ends', formatDate(a.endsAt!)]] as [string, Child][]) : []),
               ]}
