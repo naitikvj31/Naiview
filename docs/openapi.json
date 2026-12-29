@@ -1,0 +1,2008 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "NaiView API",
+    "version": "1",
+    "summary": "Read your reviews and leads, send review invites and report conversions.",
+    "description": "Guide: https://naiview.com/developers"
+  },
+  "servers": [
+    {
+      "url": "https://naiview.com"
+    }
+  ],
+  "paths": {
+    "/v1/listings/{id}": {
+      "get": {
+        "operationId": "get_listing",
+        "summary": "Get a listing",
+        "description": "One of your products, with its overall rating.",
+        "externalDocs": {
+          "url": "https://naiview.com/developers#get-listing"
+        },
+        "security": [
+          {
+            "ApiKey": [
+              "listings:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing’s id, from your API keys page.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "company": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "tagline": {
+                      "type": "string"
+                    },
+                    "category": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "overall": {
+                      "type": "object",
+                      "properties": {
+                        "average": {
+                          "description": "Average stars to one decimal, or null under 3 reviews.",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "All published reviews."
+                        }
+                      },
+                      "required": [
+                        "average",
+                        "count"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "company",
+                    "url",
+                    "tagline",
+                    "category",
+                    "overall"
+                  ]
+                },
+                "example": {
+                  "id": "0193e4a0-1c00-7000-8000-00000000a001",
+                  "name": "LedgerLeaf",
+                  "company": "LedgerLeaf",
+                  "url": "https://naiview.com/products/ledgerleaf",
+                  "tagline": "Accounts and returns for small shops",
+                  "category": "Accounting software",
+                  "overall": {
+                    "average": 4.3,
+                    "count": 27
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: missing_key, invalid_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: missing_scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_fields",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited, too_many_bad_keys",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "code: server_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/listings/{id}/reviews": {
+      "get": {
+        "operationId": "list_reviews",
+        "summary": "List a listing’s reviews",
+        "description": "Published reviews, newest first. Every answer has the overall rating from all reviews and the filter you used. When you show a filtered list, show both beside it.",
+        "externalDocs": {
+          "url": "https://naiview.com/developers#list-reviews"
+        },
+        "security": [
+          {
+            "ApiKey": [
+              "reviews:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The listing’s id, from your API keys page.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "stars",
+            "in": "query",
+            "required": false,
+            "description": "Only reviews with this many stars.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Published on this day or later (UTC).",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Published on this day or earlier (UTC).",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many to give, 20 unless you say.",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "next_cursor from the page before.",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "overall": {
+                      "type": "object",
+                      "properties": {
+                        "average": {
+                          "description": "Average stars to one decimal, or null under 3 reviews.",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "All published reviews."
+                        }
+                      },
+                      "required": [
+                        "average",
+                        "count"
+                      ]
+                    },
+                    "filter": {
+                      "type": "object",
+                      "properties": {
+                        "stars": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "from": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "to": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "The filter and the overall rating in words, ready to show."
+                        }
+                      },
+                      "required": [
+                        "stars",
+                        "from",
+                        "to",
+                        "label"
+                      ]
+                    },
+                    "reviews": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "listing_id": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "stars": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "does_well": {
+                            "type": "string"
+                          },
+                          "lets_down": {
+                            "type": "string"
+                          },
+                          "what_changed": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "reviewer": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "description": "As the reviewer chose to show it."
+                              },
+                              "role": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "company_size": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "industry": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "role",
+                              "company_size",
+                              "industry"
+                            ]
+                          },
+                          "proof": {
+                            "type": "string",
+                            "description": "What we checked, in the words the page shows."
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "organic",
+                              "invited",
+                              "incentivized"
+                            ],
+                            "description": "Show it with the review when it isn’t organic."
+                          },
+                          "published_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "edited_at": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hidden_in": {
+                            "description": "A country where a government order hides this review. Don’t show it there.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "reply": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "published_at": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "edited_at": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "text",
+                                  "published_at",
+                                  "edited_at"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "listing_id",
+                          "url",
+                          "stars",
+                          "title",
+                          "does_well",
+                          "lets_down",
+                          "what_changed",
+                          "reviewer",
+                          "proof",
+                          "source",
+                          "published_at",
+                          "edited_at",
+                          "hidden_in",
+                          "reply"
+                        ]
+                      }
+                    },
+                    "next_cursor": {
+                      "description": "Send it as cursor for the next page. Null on the last one.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "overall",
+                    "filter",
+                    "reviews",
+                    "next_cursor"
+                  ]
+                },
+                "example": {
+                  "overall": {
+                    "average": 4.3,
+                    "count": 27
+                  },
+                  "filter": {
+                    "stars": 4,
+                    "from": null,
+                    "to": null,
+                    "label": "Showing 4-star reviews. Overall 4.3 of 5 from all 27 reviews on NaiView."
+                  },
+                  "reviews": [
+                    {
+                      "id": "R-04EZJAZR",
+                      "listing_id": "0193e4a0-1c00-7000-8000-00000000a001",
+                      "url": "https://naiview.com/products/ledgerleaf/reviews#r-04ezjazr",
+                      "stars": 4,
+                      "title": "Quick to file",
+                      "does_well": "Returns take half the time they used to.",
+                      "lets_down": "Reports are slow to load at the end of a month.",
+                      "what_changed": null,
+                      "reviewer": {
+                        "name": "Aarav S.",
+                        "role": "Manager",
+                        "company_size": "11–50 people",
+                        "industry": "Retail"
+                      },
+                      "proof": "Email confirmed",
+                      "source": "invited",
+                      "published_at": "2026-12-12T09:30:00.000Z",
+                      "edited_at": null,
+                      "hidden_in": null,
+                      "reply": {
+                        "from": "LedgerLeaf",
+                        "text": "Thanks, Aarav. Faster reports are on the way.",
+                        "published_at": "2026-12-13T06:00:00.000Z",
+                        "edited_at": null
+                      }
+                    }
+                  ],
+                  "next_cursor": "MTc5NzA2NzgwMDAwMC4wNGV6amF6cg"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: missing_key, invalid_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: missing_scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_fields",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited, too_many_bad_keys",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "code: server_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reviews/{id}": {
+      "get": {
+        "operationId": "get_review",
+        "summary": "Get a review",
+        "description": "One published review of your product, with your reply. A review that comes down answers 404, so take it off your site too.",
+        "externalDocs": {
+          "url": "https://naiview.com/developers#get-review"
+        },
+        "security": [
+          {
+            "ApiKey": [
+              "reviews:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(R-)?[0-9a-z]{8}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "overall": {
+                      "type": "object",
+                      "properties": {
+                        "average": {
+                          "description": "Average stars to one decimal, or null under 3 reviews.",
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991,
+                          "description": "All published reviews."
+                        }
+                      },
+                      "required": [
+                        "average",
+                        "count"
+                      ]
+                    },
+                    "review": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "listing_id": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "stars": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "does_well": {
+                          "type": "string"
+                        },
+                        "lets_down": {
+                          "type": "string"
+                        },
+                        "what_changed": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "reviewer": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "description": "As the reviewer chose to show it."
+                            },
+                            "role": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "company_size": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "industry": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "role",
+                            "company_size",
+                            "industry"
+                          ]
+                        },
+                        "proof": {
+                          "type": "string",
+                          "description": "What we checked, in the words the page shows."
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "organic",
+                            "invited",
+                            "incentivized"
+                          ],
+                          "description": "Show it with the review when it isn’t organic."
+                        },
+                        "published_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "edited_at": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "hidden_in": {
+                          "description": "A country where a government order hides this review. Don’t show it there.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "reply": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "from": {
+                                  "type": "string"
+                                },
+                                "text": {
+                                  "type": "string"
+                                },
+                                "published_at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "edited_at": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "from",
+                                "text",
+                                "published_at",
+                                "edited_at"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "listing_id",
+                        "url",
+                        "stars",
+                        "title",
+                        "does_well",
+                        "lets_down",
+                        "what_changed",
+                        "reviewer",
+                        "proof",
+                        "source",
+                        "published_at",
+                        "edited_at",
+                        "hidden_in",
+                        "reply"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "overall",
+                    "review"
+                  ]
+                },
+                "example": {
+                  "overall": {
+                    "average": 4.3,
+                    "count": 27
+                  },
+                  "review": {
+                    "id": "R-04EZJAZR",
+                    "listing_id": "0193e4a0-1c00-7000-8000-00000000a001",
+                    "url": "https://naiview.com/products/ledgerleaf/reviews#r-04ezjazr",
+                    "stars": 4,
+                    "title": "Quick to file",
+                    "does_well": "Returns take half the time they used to.",
+                    "lets_down": "Reports are slow to load at the end of a month.",
+                    "what_changed": null,
+                    "reviewer": {
+                      "name": "Aarav S.",
+                      "role": "Manager",
+                      "company_size": "11–50 people",
+                      "industry": "Retail"
+                    },
+                    "proof": "Email confirmed",
+                    "source": "invited",
+                    "published_at": "2026-12-12T09:30:00.000Z",
+                    "edited_at": null,
+                    "hidden_in": null,
+                    "reply": {
+                      "from": "LedgerLeaf",
+                      "text": "Thanks, Aarav. Faster reports are on the way.",
+                      "published_at": "2026-12-13T06:00:00.000Z",
+                      "edited_at": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: missing_key, invalid_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: missing_scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_fields",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited, too_many_bad_keys",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "code: server_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/leads": {
+      "get": {
+        "operationId": "list_leads",
+        "summary": "List leads",
+        "description": "Buyers who asked you for a demo or a pricing call, newest first. They agreed to share their details for that request only, so don’t add them to a mailing list.",
+        "externalDocs": {
+          "url": "https://naiview.com/developers#list-leads"
+        },
+        "security": [
+          {
+            "ApiKey": [
+              "leads:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "listing_id",
+            "in": "query",
+            "required": false,
+            "description": "The listing’s id, from your API keys page.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Only leads with this status.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "new",
+                "contacted",
+                "qualified",
+                "won",
+                "lost",
+                "withdrawn"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many to give, 20 unless you say.",
+            "schema": {
+              "default": 20,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "next_cursor from the page before.",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "leads": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "listing_id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "demo",
+                              "pricing"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "new",
+                              "contacted",
+                              "qualified",
+                              "won",
+                              "lost",
+                              "withdrawn"
+                            ]
+                          },
+                          "created_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "buyer": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "email": {
+                                    "type": "string"
+                                  },
+                                  "company": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "phone": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "company_size": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "language": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "email",
+                                  "company",
+                                  "phone",
+                                  "message",
+                                  "company_size",
+                                  "language"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Null once the buyer took the request back or a year passed. Delete your copy then too."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "listing_id",
+                          "kind",
+                          "status",
+                          "created_at",
+                          "buyer"
+                        ]
+                      }
+                    },
+                    "next_cursor": {
+                      "description": "Send it as cursor for the next page. Null on the last one.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "leads",
+                    "next_cursor"
+                  ]
+                },
+                "example": {
+                  "leads": [
+                    {
+                      "id": "L-7KQ2M9",
+                      "listing_id": "0193e4a0-1c00-7000-8000-00000000a001",
+                      "kind": "demo",
+                      "status": "new",
+                      "created_at": "2026-12-20T08:15:00.000Z",
+                      "buyer": {
+                        "name": "Meera Nair",
+                        "email": "meera@buyer.example",
+                        "company": "Clay & Co",
+                        "phone": null,
+                        "message": "Can it handle two shops?",
+                        "company_size": "11-50",
+                        "language": "English"
+                      }
+                    }
+                  ],
+                  "next_cursor": null
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: missing_key, invalid_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: missing_scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_fields",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited, too_many_bad_keys",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "code: server_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invites": {
+      "post": {
+        "operationId": "send_invite",
+        "summary": "Send a review invite",
+        "description": "Emails one customer a link to review your product, with the message saved on your invites page. Invite every customer who agreed to your emails, not only happy ones, and never offer anything for a review. Each invite counts toward your 50 a month.",
+        "externalDocs": {
+          "url": "https://naiview.com/developers#send-invite"
+        },
+        "security": [
+          {
+            "ApiKey": [
+              "invites:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "listing_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "The listing’s id, from your API keys page."
+                  },
+                  "first_name": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Letters only, 40 characters at most."
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 320,
+                    "description": "The customer’s email. We keep it encrypted, and delete it 30 days after the invite ends."
+                  },
+                  "consent": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "True only if this person bought or used the product and agreed to hear from you."
+                  },
+                  "days": {
+                    "default": 30,
+                    "description": "How many days the link works.",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30
+                  }
+                },
+                "required": [
+                  "listing_id",
+                  "first_name",
+                  "email",
+                  "consent"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "listing_id": "0193e4a0-1c00-7000-8000-00000000a001",
+                "first_name": "Riya",
+                "email": "riya@customer.example",
+                "consent": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "listing_id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "sent",
+                        "opened",
+                        "closed"
+                      ],
+                      "description": "Closed: the link was used, cancelled or ran out. We don’t say which, so no review leads back to a customer."
+                    },
+                    "sent_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "expires_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "listing_id",
+                    "status",
+                    "sent_at",
+                    "expires_at"
+                  ]
+                },
+                "example": {
+                  "id": "0193f2b4-6d10-7a41-9c52-3f0e8a7d1b20",
+                  "listing_id": "0193e4a0-1c00-7000-8000-00000000a001",
+                  "status": "sent",
+                  "sent_at": "2026-12-21T06:00:00.000Z",
+                  "expires_at": "2027-01-20T06:00:00.000Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code: invalid_json, idempotency_key_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: missing_key, invalid_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: missing_scope, invites_paused, collection_closed, plan_limit_reached",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code: request_in_progress, invite_already_open, asked_recently, opted_out",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "code: body_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "code: unsupported_media_type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_fields, idempotency_key_reused",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited, too_many_bad_keys",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "code: server_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/invites/{id}": {
+      "get": {
+        "operationId": "get_invite",
+        "summary": "Get an invite’s status",
+        "description": "How far an invite got. It never says who wrote a review, or whether this customer did.",
+        "externalDocs": {
+          "url": "https://naiview.com/developers#get-invite"
+        },
+        "security": [
+          {
+            "ApiKey": [
+              "invites:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "listing_id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "sent",
+                        "opened",
+                        "closed"
+                      ],
+                      "description": "Closed: the link was used, cancelled or ran out. We don’t say which, so no review leads back to a customer."
+                    },
+                    "sent_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "expires_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "listing_id",
+                    "status",
+                    "sent_at",
+                    "expires_at"
+                  ]
+                },
+                "example": {
+                  "id": "0193f2b4-6d10-7a41-9c52-3f0e8a7d1b20",
+                  "listing_id": "0193e4a0-1c00-7000-8000-00000000a001",
+                  "status": "opened",
+                  "sent_at": "2026-12-21T06:00:00.000Z",
+                  "expires_at": "2027-01-20T06:00:00.000Z"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: missing_key, invalid_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: missing_scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_fields",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited, too_many_bad_keys",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "code: server_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/conversions": {
+      "post": {
+        "operationId": "post_conversion",
+        "summary": "Report a conversion",
+        "description": "Tells us what a visit from NaiView led to, for your Visits report. Keep the nv_click value from the address the buyer arrived on; it works for 30 days. Each click and event counts once.",
+        "externalDocs": {
+          "url": "https://naiview.com/developers#post-conversion"
+        },
+        "security": [
+          {
+            "ApiKey": [
+              "conversions:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "click_id": {
+                    "type": "string",
+                    "pattern": "^c_[2-9A-HJ-NP-Z]{8}$",
+                    "description": "The nv_click value."
+                  },
+                  "event": {
+                    "type": "string",
+                    "enum": [
+                      "trial_started",
+                      "demo_booked",
+                      "paid"
+                    ]
+                  },
+                  "value_usd": {
+                    "description": "What it was worth in US dollars, with 2 decimals at most.",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "occurred_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "When it happened, with a time zone."
+                  }
+                },
+                "required": [
+                  "click_id",
+                  "event",
+                  "occurred_at"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "click_id": "c_7KQ2M9XA",
+                "event": "paid",
+                "value_usd": 200,
+                "occurred_at": "2026-12-20T10:30:00Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "listing_id": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string",
+                      "enum": [
+                        "trial_started",
+                        "demo_booked",
+                        "paid"
+                      ]
+                    },
+                    "counted": {
+                      "type": "boolean",
+                      "description": "False when this click and event were counted before."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "listing_id",
+                    "event",
+                    "counted"
+                  ]
+                },
+                "example": {
+                  "id": "0193f2b7-02c8-7f13-8a66-51d2c94e7a08",
+                  "listing_id": "0193e4a0-1c00-7000-8000-00000000a001",
+                  "event": "paid",
+                  "counted": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "code: invalid_json, idempotency_key_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "code: missing_key, invalid_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "code: missing_scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code: not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code: request_in_progress",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "code: click_expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "code: body_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "code: unsupported_media_type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code: invalid_fields, idempotency_key_reused, personal_data_not_allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code: rate_limited, too_many_bad_keys",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "code: server_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A secret key from your API keys page. Use it on a server, never in a browser or an app."
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "A new random value for each new request. Repeating a request within 24 hours gives its first answer again.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,200}$"
+        }
+      }
+    },
+    "headers": {
+      "RateLimit-Limit": {
+        "description": "Requests a minute for this key.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimit-Remaining": {
+        "description": "Requests left in this minute.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "RateLimit-Reset": {
+        "description": "Seconds until the count starts again.",
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "Idempotent-Replayed": {
+        "description": "true when this is the first answer given again.",
+        "schema": {
+          "type": "string",
+          "const": "true"
+        }
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "description": "RFC 9457 problem details. Check code: it never changes, and the words may.",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "request_id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_json",
+              "idempotency_key_required",
+              "missing_key",
+              "invalid_key",
+              "missing_scope",
+              "invites_paused",
+              "collection_closed",
+              "plan_limit_reached",
+              "not_found",
+              "method_not_allowed",
+              "request_in_progress",
+              "invite_already_open",
+              "asked_recently",
+              "opted_out",
+              "click_expired",
+              "body_too_large",
+              "unsupported_media_type",
+              "invalid_fields",
+              "personal_data_not_allowed",
+              "idempotency_key_reused",
+              "rate_limited",
+              "too_many_bad_keys",
+              "server_error"
+            ]
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "field",
+                "message"
+              ],
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

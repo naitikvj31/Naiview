@@ -562,7 +562,7 @@ export function ConnectPage(props: {
     <div class="wrap">
       <Top l={l} title="Webhook and order key" sub="Connect your own system: we call it, or it tells us an order was delivered." at={[{ name: 'Webhook and order key' }]} flash={props.flash} refused={props.refused} />
       <p class="p">
-        <a href="/help/webhooks">How webhooks work, with code to check the signature</a>
+        <a href="/help/webhooks">How webhooks work, with code to check the signature</a>. To read reviews and send invites from your system, see <a href="/developers">the API</a>.
       </p>
       <Card id="webhook">
         <div class="row row-between">

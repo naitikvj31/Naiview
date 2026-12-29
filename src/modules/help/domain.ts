@@ -255,9 +255,10 @@ export const ARTICLES: Article[] = [
       'Open your listing and add your website links.',
       'Visits from NaiView are counted after bot checks.',
       'The Visits report shows the last 30 days in your own time zone, and downloads as a CSV file.',
+      'To see what visits led to, upload trials, demos and paid orders with their click IDs. Your own system can also send them.',
     ],
     go: { href: '/business', label: 'Your listings' },
-    updated: '2026-12-23',
+    updated: '2026-12-28',
   },
   {
     slug: 'edit-your-page',

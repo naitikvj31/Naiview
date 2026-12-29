@@ -4,7 +4,7 @@ export { eraseAuthor, liveReviewCount, proofFilesOf, reportsExport, reviewsExpor
 export { remindersExport } from './reminders';
 export { draftsExport } from './drafts';
 export { appealAfterRequest, newReviewFacts, requestDecided, waitingForReply } from './business-mail';
-export { awardFacts, byPublicIds, monthReviews, countLive, findByPublicId, isLive, latestReviewedListing, listPublished, liveAmong, liveListingIdsOf, liveReviewersOf, liveReviewPairs, publicIdsOf, reviewedListingIds, liveSince, type MapFact, mapFacts, needAnswerCounts, publishedFacts, removedNotes, repliesFor, replyCounts, type SourceCount, sourceCounts, sourceTotals, reviewPulse, type ReviewPulse, weekFacts, sharedPlaceReviews, statusCounts, statusesByIds, type ReplyRow, type ReviewRow, type SortKey } from './repo';
+export { awardFacts, byPublicIds, monthReviews, countLive, findByPublicId, isLive, latestReviewedListing, listPublished, liveAmong, liveListingIdsOf, liveReviewersOf, liveReviewPairs, publicIdsOf, reviewedListingIds, liveSince, type MapFact, mapFacts, needAnswerCounts, publishedFacts, publishedPage, removedNotes, repliesFor, replyCounts, type SourceCount, sourceCounts, sourceTotals, reviewPulse, type ReviewPulse, weekFacts, sharedPlaceReviews, statusCounts, statusesByIds, type ReplyRow, type ReviewRow, type SortKey } from './repo';
 export { fileReport, markInvited, replyRateFor, reportOf, reviewHandlers, saveReply, sweepReviews } from './service';
 export {
   decidedToday, decideReview, type Decider, type HeldReview, heldReview, openProof, previewDecision, putBack, type QueueCounts, queueCounts, type QueueItem, queuePage, takeNext,
@@ -18,8 +18,8 @@ export { ReportPage, ReportSentPage, ReviewCard, STATUS_LABEL } from './views';
 export { profileLinksFor } from './profile';
 export { badgeHandlers, badgesExport } from './badges';
 export {
-  CHANGE_REASONS, COMPANY_SIZE, COPY_NOTE, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, STARS_AFTER_REPLY_DAYS, FIX_REASONS, FREQUENCY, isPublicId, labelOf, ORDER_REASON, PART_DOWN, PARTS, PROOF, proofLine, proofTypeOf, REJECT_REASONS, REMOVE_REASONS,
-  REPLY_MAX, REPLY_MIN, REPLY_RATE, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportDecisionForm, type ReportOutcome, reviewRef, VENDOR_REASONS,
+  CHANGE_REASONS, COMPANY_SIZE, COPY_NOTE, DECISION_REASONS, type DecisionForm, describeFile, DESK, DURATION, EDIT_REASON_OPTS, STARS_AFTER_REPLY_DAYS, FIX_REASONS, FREQUENCY, INDUSTRY, isPublicId, labelOf, ORDER_REASON, PART_DOWN, PARTS, PROOF, proofLine, proofTypeOf, REJECT_REASONS, REMOVE_REASONS,
+  REPLY_MAX, REPLY_MIN, REPLY_RATE, REPORT_REASON_SHORT, REPORT_REASON_TEXT, type ReportDecisionForm, type ReportOutcome, reviewRef, ROLES as REVIEWER_ROLES, VENDOR_REASONS,
 } from './domain';
 export { BANK, extraAnswerText, KIND_NAME } from './question-rules';
 export {

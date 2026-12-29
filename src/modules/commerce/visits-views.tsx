@@ -1,9 +1,11 @@
 /** Screen C02: visits NaiView sends to a business's website, checked for bots. */
-import { num } from '../../platform/text';
-import { Bar, Card, Crumbs, DayBars, Icon, LinkButton, SelectField, Stat } from '../../views/ui';
+import { formatUsd, num, plural } from '../../platform/text';
+import { Alert, Bar, Button, Card, Crumbs, CsrfField, DayBars, FileField, Icon, LinkButton, SelectField, Stat } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { ZONES, zoneLabel } from '../../platform/zone';
-import { NOT_COUNTED, VISITS, type Visits } from './domain';
+import type { Upload } from './conversions';
+import { CONVERSION, EVENT_LABEL, NOT_COUNTED, VISITS, type Visits } from './domain';
+import { CONVERSION_EVENTS } from './tables';
 
 const BY = [
   ['page', 'Page'],
@@ -21,7 +23,7 @@ const SHOWS = [
 const pct = (n: number, of: number) => (of ? `${((n / of) * 100).toFixed(1)}%` : '0%');
 const dayLabel = (d: string) => new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
 
-function Chart(props: { v: Visits; by: By; picked: boolean }) {
+function Chart(props: { v: Visits; by: By; picked: boolean; base: string }) {
   const days = props.v.perDay.slice(-VISITS.chartDays);
   const top = Math.max(...days.map((d) => d.counted), 0);
   const best = days.reduce((a, d) => (d.counted > a.counted ? d : a), days[0]!);
@@ -33,7 +35,7 @@ function Chart(props: { v: Visits; by: By; picked: boolean }) {
           {top ? `${num(days.reduce((t, d) => t + d.counted, 0))} in 14 days. Busiest: ${dayLabel(best.day)}, with ${num(best.counted)}. ` : 'No counted visits in these 14 days. '}
           Days are {zoneLabel(props.v.zone)} time.
         </figcaption>
-        <ZonePicker zone={props.v.zone} by={props.by} picked={props.picked} />
+        <ZonePicker zone={props.v.zone} by={props.by} picked={props.picked} base={props.base} />
         <DayBars days={days.map((d) => ({ day: d.day, n: d.counted }))} title={(day, n) => `${dayLabel(day)}: ${num(n)} counted visits`} />
         <details>
           <summary>Show as a table</summary>
@@ -64,10 +66,10 @@ function Chart(props: { v: Visits; by: By; picked: boolean }) {
 }
 
 /** Days follow the browser's time zone; this changes it for one look. Works without scripts, with a button. */
-function ZonePicker(props: { zone: string; by: By; picked: boolean }) {
+function ZonePicker(props: { zone: string; by: By; picked: boolean; base: string }) {
   const options = ZONES.some(([z]) => z === props.zone) ? ZONES : [[props.zone, zoneLabel(props.zone)] as [string, string], ...ZONES];
   return (
-    <form method="get" class="row zone-form">
+    <form method="get" action={`${props.base}/visits`} class="row zone-form">
       {props.by === 'page' ? null : <input type="hidden" name="by" value={props.by} />}
       <SelectField id="tz" label="Time zone" autosubmit value={props.zone} options={options} />
       <button type="submit" class="btn btn-secondary btn-sm" data-js-hide>
@@ -116,6 +118,59 @@ function Sources(props: { v: Visits; by: By; base: string; zone: string; picked:
   );
 }
 
+const PROBLEMS_SHOWN = 20;
+
+/** Trials, demos and paid customers the business told us about, and the CSV way to tell us. */
+function Led(props: { v: Visits; base: string; canEdit: boolean; upload?: Upload; csrf: string }) {
+  const { v, upload: u } = props;
+  const failed = u?.kind === 'refused' ? u.message : undefined;
+  return (
+    <Card label="What the visits led to" id="led">
+      <h2 class="h2">What the visits led to</h2>
+      {u?.kind === 'done' ? (
+        <Alert tone={u.counted || !u.problems.length ? 'ok' : 'warn'} role="status">
+          {plural(u.counted, 'conversion')} added.{u.again ? ` ${num(u.again)} already counted.` : ''}
+          {u.problems.length ? ` ${plural(u.problems.length, 'row')} not added.` : ''}
+        </Alert>
+      ) : null}
+      {u?.kind === 'done' && u.problems.length ? (
+        <ul class="list">
+          {u.problems.slice(0, PROBLEMS_SHOWN).map((p) => (
+            <li>
+              Row {p.row}: {p.message}
+            </li>
+          ))}
+          {u.problems.length > PROBLEMS_SHOWN ? <li>And {num(u.problems.length - PROBLEMS_SHOWN)} more.</li> : null}
+        </ul>
+      ) : null}
+      <div class="cards cards-stats">
+        {CONVERSION_EVENTS.map((e) => (
+          <Stat label={EVENT_LABEL[e]} value={num(v.led[e])} note={e === 'paid' && v.led.paidCents ? `Worth ${formatUsd(v.led.paidCents)}` : 'Last 30 days'} />
+        ))}
+      </div>
+      <p class="small">You report these; NaiView only checks that each click is ours. They never change your rating or rank.</p>
+      {props.canEdit ? (
+        <form method="post" action={`${props.base}/visits/conversions#led`} enctype="multipart/form-data" class="stack">
+          <CsrfField token={props.csrf} />
+          <FileField
+            id="file"
+            label="Upload conversions (CSV)"
+            accept=".csv,text/csv"
+            hint={`Columns: click_id, event, occurred_at, value_usd. Events are trial_started, demo_booked and paid. Up to ${num(CONVERSION.rowsMax)} rows. Leave out names, emails and phone numbers.`}
+            error={failed}
+          />
+          <p class="small">
+            The click ID is nv_click in the address a buyer arrives on. It works for {CONVERSION.clickDays} days. Your own system can also <a href="/developers#post-conversion">send conversions by API</a>.
+          </p>
+          <div>
+            <Button kind="secondary">Upload file</Button>
+          </div>
+        </form>
+      ) : null}
+    </Card>
+  );
+}
+
 const query = (by: By, zone: string | null) => {
   const q = new URLSearchParams();
   if (by !== 'page') q.set('by', by);
@@ -124,7 +179,7 @@ const query = (by: By, zone: string | null) => {
   return s ? `?${s}` : '';
 };
 
-export function VisitsPage(props: { listing: ListingRow; v: Visits; by: By; hasLinks: boolean; picked: boolean; guessed: boolean }) {
+export function VisitsPage(props: { listing: ListingRow; v: Visits; by: By; hasLinks: boolean; picked: boolean; guessed: boolean; canEdit: boolean; upload?: Upload; csrf: string }) {
   const { listing: l, v } = props;
   const base = `/business/listings/${l.slug}`;
   const removed = v.all - v.counted;
@@ -162,7 +217,8 @@ export function VisitsPage(props: { listing: ListingRow; v: Visits; by: By; hasL
             <Stat label="Top page" value={page ? page[0] : '—'} note={page ? `${pct(page[1], v.counted)} of counted visits` : 'Nothing counted yet'} />
             <Stat label="On a phone" value={pct(phone, v.counted)} note={`${num(phone)} counted visits`} />
           </div>
-          <Chart v={v} by={props.by} picked={props.picked} />
+          <Chart v={v} by={props.by} picked={props.picked} base={base} />
+          <Led v={v} base={base} canEdit={props.canEdit} upload={props.upload} csrf={props.csrf} />
           <div class="two-col">
             <div class="main">
               <Sources v={v} by={props.by} base={base} zone={v.zone} picked={props.picked} />

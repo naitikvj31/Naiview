@@ -422,6 +422,12 @@ export async function decideDispute(deps: Deps, who: Decider, ref: string, outco
 
 // ---- Emails, privacy and retention ---------------------------------------------------------------------
 
+/** When a decision last gave this business's pages to a new team. Nothing the old team set up may work after it. */
+export async function teamReplacedAt(db: Db, vendorId: string): Promise<Date | null> {
+  const [d] = await db.select({ at: ownershipDisputes.endedAt }).from(ownershipDisputes).where(and(eq(ownershipDisputes.vendorId, vendorId), eq(ownershipDisputes.status, 'moved'))).orderBy(desc(ownershipDisputes.endedAt)).limit(1);
+  return d?.at ?? null;
+}
+
 async function disputeById(db: Db, id: string): Promise<DisputeRow | undefined> {
   return (await db.select().from(ownershipDisputes).where(eq(ownershipDisputes.id, id)).limit(1))[0];
 }

@@ -36,6 +36,16 @@ export async function limitReached(db: Db, key: string, limit: number, windowSec
   return (row?.count ?? 0) >= limit;
 }
 
+/** Seconds left of a pause that began within the last `forSec`, or 0. Unlike a window, a pause runs its full length from when it began. */
+export async function pausedFor(db: Db, key: string, forSec: number, now: Date): Promise<number> {
+  const [row] = await db.select({ at: rateLimits.windowStart }).from(rateLimits).where(and(eq(rateLimits.key, key), gt(rateLimits.windowStart, new Date(now.getTime() - forSec * 1000)))).orderBy(desc(rateLimits.windowStart)).limit(1);
+  return row ? Math.max(1, Math.ceil((row.at.getTime() + forSec * 1000 - now.getTime()) / 1000)) : 0;
+}
+
+export async function startPause(db: Db, key: string, now: Date): Promise<void> {
+  await db.insert(rateLimits).values({ key, windowStart: now, count: 1 }).onConflictDoNothing();
+}
+
 /** Deletes counters whose window has ended. They can no longer change any decision. Returns how many went. */
 export async function sweepRateLimits(db: Db, now: Date): Promise<number> {
   const ended = new Date(now.getTime() - RATE_WINDOW_MAX_SEC * 1000);

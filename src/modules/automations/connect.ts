@@ -1,11 +1,12 @@
 /** The two connections to a business's own system: the webhook we call, and the key it sends orders with. */
-import { and, eq, lt } from 'drizzle-orm';
+import { and, eq, lt, lte } from 'drizzle-orm';
 import { randomToken, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { audit, hitLimit } from '../../platform/store';
 import { checkHookUrl, ownHosts } from '../../platform/webhooks';
-import { type ListingRow, listingsByIds } from '../catalog';
+import { type ListingRow, listingsByIds, listingsOfVendor } from '../catalog';
+import { teamReplacedAt } from '../vendors';
 import { AUTO } from './domain';
 import { callHook, cancelWaiting, hookWords } from './runs';
 import { automations, hooks, orderKeys } from './tables';
@@ -162,6 +163,27 @@ export async function findKey(deps: Deps, key: string): Promise<KeyRow | undefin
   return old?.prevUntil && old.prevUntil > deps.now() ? old : undefined;
 }
 
+// ---- A team that lost its pages ----------------------------------------------------------------------------
+
+/** What a past team set up on one page by `until`: its automations, webhook and order key. */
+async function removeSetup(db: Db, p: { id: string; vendorId: string }, until: Date, now: Date): Promise<number> {
+  return db.transaction(async (tx) => {
+    const mine = await tx.delete(automations).where(and(eq(automations.listingId, p.id), eq(automations.vendorId, p.vendorId), lte(automations.createdAt, until))).returning({ id: automations.id });
+    for (const a of mine) await cancelWaiting(tx, a.id, now);
+    const h = await tx.delete(hooks).where(and(eq(hooks.listingId, p.id), eq(hooks.vendorId, p.vendorId), lte(hooks.createdAt, until))).returning({ id: hooks.listingId });
+    const k = await tx.delete(orderKeys).where(and(eq(orderKeys.listingId, p.id), eq(orderKeys.vendorId, p.vendorId), lte(orderKeys.createdAt, until))).returning({ id: orderKeys.listingId });
+    const n = mine.length + h.length + k.length;
+    if (n) await audit(tx, { actorId: null, actorKind: 'system', action: 'automation.removed_with_team', target: `listing:${p.id}`, detail: { vendorId: p.vendorId, automations: mine.length } }, now);
+    return n;
+  });
+}
+
+/** An ownership decision gave the pages to a new team: the old one's webhook must hear nothing more, and its key must stop. */
+export async function afterDispute(deps: Deps, vendorId: string): Promise<void> {
+  const at = await teamReplacedAt(deps.db, vendorId);
+  if (at) for (const l of await listingsOfVendor(deps.db, vendorId)) await removeSetup(deps.db, { id: l.id, vendorId }, at, deps.now());
+}
+
 // ---- Housekeeping -------------------------------------------------------------------------------------------
 
 /** Old secrets and keys end, and nothing a past team set up stays on a page that isn't theirs now. */
@@ -182,16 +204,7 @@ export async function sweepConnections(deps: Deps): Promise<Record<string, numbe
   let moved = 0;
   for (const p of pairs) {
     if (owner.get(p.id) === p.vendorId) continue;
-    await db.transaction(async (tx) => {
-      const mine = await tx.delete(automations).where(and(eq(automations.listingId, p.id), eq(automations.vendorId, p.vendorId))).returning({ id: automations.id });
-      for (const a of mine) await cancelWaiting(tx, a.id, now);
-      const h = await tx.delete(hooks).where(and(eq(hooks.listingId, p.id), eq(hooks.vendorId, p.vendorId))).returning({ id: hooks.listingId });
-      const k = await tx.delete(orderKeys).where(and(eq(orderKeys.listingId, p.id), eq(orderKeys.vendorId, p.vendorId))).returning({ id: orderKeys.listingId });
-      const n = mine.length + h.length + k.length;
-      if (!n) return;
-      moved += n;
-      await audit(tx, { actorId: null, actorKind: 'system', action: 'automation.removed_with_team', target: `listing:${p.id}`, detail: { vendorId: p.vendorId, automations: mine.length } }, now);
-    });
+    moved += await removeSetup(db, p, now, now);
   }
   return { automationsMoved: moved };
 }

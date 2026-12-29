@@ -25,7 +25,7 @@ const ALLOWED: Record<string, string[]> = {
   news: ['identity', 'reviews', 'safety'],
   staff: [],
   desk: ['staff', 'reviews', 'catalog', 'identity', 'trust', 'safety', 'help', 'invites', 'support', 'vendors', 'promises', 'discovery', 'status', 'insights', 'privacy', 'notices', 'community', 'news'],
-  privacy: ['catalog', 'identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists', 'commerce', 'support', 'community', 'news', 'safety', 'automations'],
+  privacy: ['catalog', 'identity', 'reviews', 'vendors', 'trust', 'invites', 'shortlists', 'commerce', 'support', 'community', 'news', 'safety', 'automations', 'api'],
   invites: ['catalog', 'identity', 'vendors', 'reviews'],
   insights: ['catalog', 'identity', 'vendors', 'reviews', 'invites'],
   shortlists: ['catalog', 'identity', 'discovery', 'reviews'],
@@ -35,6 +35,7 @@ const ALLOWED: Record<string, string[]> = {
   support: ['identity', 'staff', 'vendors', 'help'],
   community: ['catalog', 'identity', 'reviews'],
   automations: ['catalog', 'identity', 'vendors', 'reviews', 'commerce', 'discovery', 'invites'],
+  api: ['catalog', 'identity', 'vendors', 'reviews', 'commerce', 'discovery', 'invites', 'automations'],
 };
 
 const PURE_FORBIDDEN = [/^drizzle-orm/, /^hono/, /^postgres$/, /\/repo$/, /\/service$/, /\/routes$/, /platform\/db/, /platform\/http/, /platform\/store/];

@@ -50,6 +50,35 @@ export const clicks = commerce.table(
   (t) => [index('clicks_link_time_idx').on(t.linkId, t.createdAt), index('clicks_listing_time_idx').on(t.listingId, t.createdAt)],
 );
 
+export const CONVERSION_EVENTS = ['trial_started', 'demo_booked', 'paid'] as const;
+export type ConversionEvent = (typeof CONVERSION_EVENTS)[number];
+
+/**
+ * What a business says a click led to (section 85). A click and an event count once. It holds nothing about the person:
+ * only the click ID NaiView made, what happened, when, and what it was worth.
+ */
+export const conversions = commerce.table(
+  'conversions',
+  {
+    id: uuid('id').primaryKey(),
+    clickId: text('click_id').notNull(),
+    listingId: uuid('listing_id').notNull(),
+    event: text('event').notNull().$type<ConversionEvent>(),
+    valueCents: integer('value_cents'),
+    occurredAt: ts('occurred_at').notNull(),
+    reportedAt: ts('reported_at').notNull(),
+    via: text('via').notNull().$type<'api' | 'csv'>(),
+  },
+  (t) => [
+    check('conversions_event_ck', sql`${t.event} in ('trial_started','demo_booked','paid')`),
+    check('conversions_via_ck', sql`${t.via} in ('api','csv')`),
+    check('conversions_value_ck', sql`${t.valueCents} is null or ${t.valueCents} between 0 and 100000000`),
+    uniqueIndex('conversions_once_uq').on(t.clickId, t.event),
+    index('conversions_listing_idx').on(t.listingId, t.occurredAt),
+    index('conversions_reported_idx').on(t.reportedAt),
+  ],
+);
+
 /** Domains stopped for phishing or malware (section 85). Every row stops links at once, so it needs both people from the start. */
 export const blockedDomains = commerce.table(
   'blocked_domains',

@@ -357,6 +357,18 @@ function nextDaytime(now: Date, zone: string): Date {
   return new Date(t);
 }
 
+/** One ask per person per product in 90 days, however the business's own system asks: an automation or the API. */
+export async function askedLately(db: Db, listingId: string, emailHash: string, now: Date): Promise<boolean> {
+  const rows = await db
+    .select({ at: asked.at })
+    .from(asked)
+    .where(and(eq(asked.emailHash, emailHash), eq(asked.listingId, listingId), gte(asked.at, new Date(now.getTime() - AUTO.askAgainDays * DAY))))
+    .limit(1);
+  return rows.length > 0;
+}
+
+export const noteAsked = async (db: Db, listingId: string, emailHash: string, now: Date): Promise<void> => void (await db.insert(asked).values({ listingId, emailHash, at: now }));
+
 async function doInvite(deps: Deps, d: Doing): Promise<Result> {
   const now = deps.now();
   if (!d.order?.customerEnc) return { state: 'skipped', note: 'The customer’s details were deleted, so nobody was asked.' };
@@ -367,11 +379,7 @@ async function doInvite(deps: Deps, d: Doing): Promise<Result> {
   if (!name.ok) return { state: 'skipped', note: name.message };
   if (!email.ok) return { state: 'skipped', note: email.message };
   const emailHash = await emailKey(deps, email.value);
-  const [before] = await deps.db
-    .select({ at: asked.at })
-    .from(asked)
-    .where(and(eq(asked.emailHash, emailHash), eq(asked.listingId, d.run.listingId), gte(asked.at, new Date(now.getTime() - AUTO.askAgainDays * DAY))))
-    .limit(1);
+  const before = await askedLately(deps.db, d.run.listingId, emailHash, now);
   if (before) return { state: 'skipped', note: `This customer was asked about ${d.listing.name} in the last ${AUTO.askAgainDays} days.` };
   const by = d.automation.updatedBy ?? (await ownerIds(deps, d.run.vendorId))[0];
   if (!by) return { state: 'failed', note: 'Your business has no owner now.', fix: 'Write to support to add one.' };
@@ -384,7 +392,7 @@ async function doInvite(deps: Deps, d: Doing): Promise<Result> {
     // The customer's details go with the run, so trying it again later couldn't send anything.
     return res.state === 'failed' ? { ...res, fix: 'Invite this customer yourself from Invite customers.' } : res;
   }
-  await deps.db.insert(asked).values({ listingId: d.run.listingId, emailHash, at: now });
+  await noteAsked(deps.db, d.run.listingId, emailHash, now);
   return { state: 'done', note: 'Review invite sent.' };
 }
 

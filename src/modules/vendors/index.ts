@@ -7,7 +7,7 @@ export { businessesOf, insiderOf, leadHandlers, leaveAllTeams, ownedAlone, prove
 // Disputes need the claim check from service, so their handlers join here rather than there.
 export const vendorEmailHandlers = { ...serviceHandlers, ...disputeHandlers };
 export {
-  conflictOf, decideDispute, type DeskDispute, DISPUTE, disputeByRef, disputeCounts, type DisputeLine, disputeList, disputesExport, forgetDisputer, isDisputeRef, openDisputeFile, sweepDisputes,
+  conflictOf, decideDispute, type DeskDispute, DISPUTE, disputeByRef, disputeCounts, type DisputeLine, disputeList, disputesExport, forgetDisputer, isDisputeRef, openDisputeFile, sweepDisputes, teamReplacedAt,
 } from './disputes';
 export { forgetTeamInvites, leadIds, lockRequestPerson, ownerIds, requestPeople, requestTeams, sweepTeam, teamFor, teamMembers, teamPeople } from './team';
 export { ROLE_NAMES } from './domain';

@@ -3,7 +3,7 @@
  * admins get it. The buyer's details are encrypted, go to nobody else, and are wiped when the buyer withdraws, deletes
  * the account, or a year passes. Requests are free for now; they never touch ratings or rank.
  */
-import { and, desc, eq, gte, isNotNull, lt, ne } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, lt, ne, or } from 'drizzle-orm';
 import { randomId, uuidv7 } from '../../platform/crypto';
 import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
@@ -135,6 +135,30 @@ export async function leadAccess(deps: Deps, userId: string, l: ListingRow): Pro
 export async function leadsOf(deps: Deps, listingId: string, only?: string) {
   const rows = await deps.db.select().from(leads).where(and(eq(leads.listingId, listingId), only ? eq(leads.assignedTo, only) : undefined)).orderBy(desc(leads.createdAt)).limit(200);
   return Promise.all(rows.map(async (r) => ({ ref: leadRef(r.publicId), publicId: r.publicId, kind: r.kind, status: r.status, createdAt: r.createdAt, assignedTo: r.assignedTo, followUpOn: r.followUpOn, details: await detailsIn(deps, r) })));
+}
+
+/**
+ * One page of a business's requests for its own system, newest first. As on the page, a request the buyer took back or
+ * whose year is over keeps its place without their details; the team's private note never leaves.
+ */
+export async function leadsPage(deps: Deps, o: { vendorId: string; listingIds: string[]; status?: LeadStatus; after?: { at: Date; id: string }; limit: number }) {
+  if (!o.listingIds.length) return { items: [], more: false };
+  const after = o.after;
+  const rows = await deps.db
+    .select()
+    .from(leads)
+    .where(
+      and(
+        eq(leads.vendorId, o.vendorId),
+        inArray(leads.listingId, o.listingIds),
+        o.status ? eq(leads.status, o.status) : undefined,
+        after ? or(lt(leads.createdAt, after.at), and(eq(leads.createdAt, after.at), lt(leads.publicId, after.id))) : undefined,
+      ),
+    )
+    .orderBy(desc(leads.createdAt), desc(leads.publicId))
+    .limit(o.limit + 1);
+  const items = await Promise.all(rows.slice(0, o.limit).map(async (r) => ({ publicId: r.publicId, ref: leadRef(r.publicId), listingId: r.listingId, kind: r.kind, status: r.status, createdAt: r.createdAt, details: await detailsIn(deps, r) })));
+  return { items, more: rows.length > o.limit };
 }
 
 export async function leadCount(db: Db, listingId: string): Promise<{ all: number; fresh: number }> {

@@ -9,7 +9,7 @@ import { emailKeyOf } from '../identity';
 import { appealAfterRequest, newReviewFacts, requestDecided } from '../reviews';
 import { leadSummary } from '../commerce';
 import { seasonWins } from '../discovery';
-import { type By, sweepConnections } from './connect';
+import { afterDispute, type By, sweepConnections } from './connect';
 import { AUTO, brokenRule, nextWeekly } from './domain';
 import { type AutomationRow, cancelWaiting, causeHandlers, failureHandlers, specOf, sweepRuns } from './runs';
 import { asked, automations, orders, runs, type RunState, type Spec, steps } from './tables';
@@ -180,6 +180,7 @@ export const automationHandlers: Record<string, Handler> = {
     const d = await appealAfterRequest(deps.db, String(p.decisionId));
     if (d) await causeHandlers.decided(deps, d, String(p.decisionId));
   },
+  'vendor.dispute_decided': (deps, p) => afterDispute(deps, String(p.vendorId)),
   // One comes per person to email, so the run key keeps it to one run.
   'promise.kept': (deps, p) => causeHandlers.promise(deps, String(p.listingId), String(p.needId)),
   'awards.approved': async (deps, p) => {

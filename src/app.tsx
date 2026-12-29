@@ -13,12 +13,13 @@ import { recordServerError, sweepServerErrors } from './platform/server-errors';
 import { dailyAuditCheck, sweepRateLimits } from './platform/store';
 import { sweepTrust } from './modules/trust';
 import { listingById, logoHandlers, sweepDeclinedDrafts, sweepLogos } from './modules/catalog';
-import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepLeads } from './modules/commerce';
+import { buyerActivity, commerceRoutes, leadEmailHandlers, sweepConversions, sweepLeads } from './modules/commerce';
 import { communityHandlers, communityRoutes, sendFollowed, sweepFollows } from './modules/community';
 import { deskHandlers, deskRoutes } from './modules/desk';
 import { discoveryRoutes, manualRedirects, refreshListingStats, rerankMoved, sweepTrustMaps } from './modules/discovery';
 import { banRoutes, emailChangeRoutes, finishEmailChanges, identityEmailHandlers, identityRoutes, memberZone, passkeyRoutes, passwordRoutes, requireViewer, sweepBans, sweepIdentity, twoStepRoutes, withViewer } from './modules/identity';
 import { insightsRoutes } from './modules/insights';
+import { apiPages, apiRoutes, sweepApi } from './modules/api';
 import { automationHandlers, automationRoutes, runAutomations, sweepAutomations } from './modules/automations';
 import { invitesHandlers, invitesRoutes, sweepInvites, waitingFor } from './modules/invites';
 import { helpRoutes, sweepHelp } from './modules/help';
@@ -139,6 +140,8 @@ export async function runHousekeeping(deps: Deps): Promise<Record<string, number
   await step('sweepFollows', () => sweepFollows(deps));
   await step('sendFollowed', () => sendFollowed(deps));
   await step('sweepAutomations', () => sweepAutomations(deps));
+  await step('sweepApi', () => sweepApi(deps));
+  await step('conversions', async () => ({ conversions: await sweepConversions(deps.db, now) }));
   await step('sweepNews', () => sweepNews(deps));
   await step('leadDetails', async () => ({ leadDetails: await sweepLeads(deps) }));
   await step('declinedListings', async () => ({ declinedListings: await sweepDeclinedDrafts(deps.db, new Date(now.getTime() - DECLINED_DRAFT_DAYS * 86_400_000)) }));
@@ -231,7 +234,7 @@ const supportBodies = bodyLimit({
     ),
 });
 
-/** A customer list: up to 500 KB of CSV, and room for the form around it. */
+/** A customer list or conversions: up to 500 KB of CSV, and room for the form around it. */
 const csvBodies = bodyLimit({
   maxSize: 600 * 1024,
   onError: (c) =>
@@ -244,7 +247,7 @@ const csvBodies = bodyLimit({
       413,
     ),
 });
-const CSV_FORMS = /^\/business\/listings\/[^/]+\/invites\/check$/;
+const CSV_FORMS = /^\/business\/listings\/[^/]+\/(invites\/check|visits\/conversions)$/;
 
 /** A logo: 512 KB, and room for the form around it. */
 const logoBodies = bodyLimit({
@@ -298,6 +301,13 @@ function drainAfterWrites(deps: Deps, bus: EventBus): MiddlewareHandler<AppEnv> 
 /** "GET /products/:slug/reviews": the pattern, never the address, which can hold a key or a name. */
 const routeOf = (c: Ctx) => `${c.req.method} ${matchedRoutes(c).find((r) => r.method !== 'ALL')?.path ?? '(no route)'}`;
 
+/** A crash in the log and on the reliability page, by route and request id. */
+async function noteCrash(c: Ctx, deps: Deps, site: 'site' | 'desk', err: unknown): Promise<void> {
+  const route = routeOf(c);
+  deps.log('error', 'unhandled error', { requestId: c.var.requestId, site, route, error: safeError(err), stack: stackFrames(err) });
+  await c.var.later(recordServerError(deps, { ref: c.var.requestId, site, route, err }));
+}
+
 function handleErrors(app: Hono<AppEnv>, deps: Deps, site: 'site' | 'desk'): void {
   app.notFound((c) => notFound(c));
   app.onError(async (err, c) => {
@@ -315,9 +325,7 @@ function handleErrors(app: Hono<AppEnv>, deps: Deps, site: 'site' | 'desk'): voi
       }
       return err.getResponse();
     }
-    const route = routeOf(c);
-    deps.log('error', 'unhandled error', { requestId: c.var.requestId, site, route, error: safeError(err), stack: stackFrames(err) });
-    await c.var.later(recordServerError(deps, { ref: c.var.requestId, site, route, err }));
+    await noteCrash(c, deps, site, err);
     return serverError(c);
   });
 }
@@ -335,6 +343,9 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
     app.use('/apple-touch-icon.png', opts.assets);
   }
   app.get('/favicon.ico', (c) => c.redirect('/favicon.svg', 301));
+  // Before sessions, forms and redirects: the API answers by itself, so none of them can ever apply to it.
+  app.use('/v1/*', drainAfterWrites(deps, bus));
+  app.route('/', apiRoutes({ failed: (c, err) => noteCrash(c, deps, 'site', err) }));
   app.use('*', refuseNul);
   app.use('*', canonicalPaths);
   for (const p of SIGNED_IN_PATHS) app.use(p, withViewer, withReaderZone);
@@ -360,6 +371,7 @@ export function createSite(deps: Deps, opts: AppOptions, bus: EventBus) {
   app.route('/', commerceRoutes());
   app.route('/', invitesRoutes());
   app.route('/', automationRoutes());
+  app.route('/', apiPages());
   app.route('/', insightsRoutes());
   app.route('/', shortlistRoutes());
   app.route('/', safetyRoutes({ member: requireViewer(), writerOf }));
