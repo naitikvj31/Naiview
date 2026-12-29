@@ -158,10 +158,12 @@ describe('download your data', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="naiview-data-\d{4}-\d{2}-\d{2}\.zip"$/);
     const files = unzip(new Uint8Array(await res.arrayBuffer()));
-    expect([...files.keys()]).toEqual(['README.txt', 'account.json', 'locks-and-bans.json', 'review-invites.json', 'automations.json', 'shortlist.json', 'requests.json', 'suggestions-hidden.json', 'listing-fixes.json', 'support-cases.json', 'nominee.json', 'privacy-requests.json', 'ownership-claims.json', 'news-emails.json', 'reviews.json', 'legal-cases.json', 'badges.json', 'review-reminders.json', 'review-drafts.json', 'following.json', 'questions.json', 'sign-ins.json']);
+    expect([...files.keys()]).toEqual(['README.txt', 'account.json', 'locks-and-bans.json', 'review-invites.json', 'automations.json', 'shortlist.json', 'requests.json', 'company-interest.json', 'demo-hosting.json', 'suggestions-hidden.json', 'listing-fixes.json', 'support-cases.json', 'nominee.json', 'privacy-requests.json', 'ownership-claims.json', 'news-emails.json', 'reviews.json', 'legal-cases.json', 'badges.json', 'review-reminders.json', 'review-drafts.json', 'following.json', 'questions.json', 'sign-ins.json']);
     expect(JSON.parse(text(files.get('badges.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('shortlist.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('requests.json')))).toEqual([]);
+    expect(JSON.parse(text(files.get('company-interest.json')))).toEqual({ shareMyCompanysInterest: false, visits: [] });
+    expect(JSON.parse(text(files.get('demo-hosting.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('suggestions-hidden.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('listing-fixes.json')))).toEqual([]);
     expect(JSON.parse(text(files.get('support-cases.json')))).toEqual([]);
