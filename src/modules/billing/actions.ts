@@ -5,7 +5,7 @@ import type { Db } from '../../platform/db/client';
 import type { Deps } from '../../platform/deps';
 import { safeError } from '../../platform/safe-error';
 import { hitLimit } from '../../platform/store';
-import { type Amounts, amountsFor, BILLING, checkDetails, type DetailsForm, LEAVE_REASONS, limitsFor, money, nextEnd, PLANS, priceOf, prorate, type Proration, rank } from './domain';
+import { type Amounts, amountsFor, BILLING, checkDetails, type DetailsForm, LEAVE_REASONS, money, nextEnd, PLANS, priceOf, prorate, type Proration, rank } from './domain';
 import type { FieldError } from '../../platform/forms';
 import { payKey, push } from './settle';
 import { buyerOf, type DetailsRow, detailsOf, FREE, lockSub, note, openSub, type Payment, pendingOf, selling, setSub, type Sub, tell, type Who } from './store';
@@ -231,7 +231,3 @@ export async function closeBilling(tx: Db, vendorId: string, now: Date): Promise
   await setSub(tx, vendorId, FREE, now);
   await note(tx, null, 'closed', vendorId, { plan: sub.plan }, now);
 }
-
-/** The plan's limits before and after, for the page that says what changes. */
-export const limitsChange = (deps: Pick<Deps, 'config' | 'now'>, from: PlanId, to: PlanId) => ({ from: limitsFor(from, deps.config.planLimitsFrom, deps.now()), to: limitsFor(to, deps.config.planLimitsFrom, deps.now()) });
-

@@ -24,9 +24,15 @@ export async function subOf(db: Db, vendorId: string): Promise<Sub | null> {
 /** Tools and limits only. Ratings, ranking, moderation and badges must never ask (section 26; a test checks). */
 export const planOf = async (db: Db, vendorId: string): Promise<PlanId> => (await subOf(db, vendorId))?.plan ?? 'free';
 
-export async function limitsOf(deps: Pick<Deps, 'db' | 'config' | 'now'>, vendorId: string): Promise<Limits & { plan: PlanId }> {
+/**
+ * The day the plans' own limits begin. Until plans can be bought, nobody has less than before plans existed, whatever
+ * PLAN_LIMITS_FROM says: a business can't be held to a limit it has no way to pay to raise.
+ */
+export const limitsFrom = (deps: Pick<Deps, 'config' | 'payments'>): Date | null => (selling(deps) ? deps.config.planLimitsFrom : null);
+
+export async function limitsOf(deps: Pick<Deps, 'db' | 'config' | 'now' | 'payments'>, vendorId: string): Promise<Limits & { plan: PlanId }> {
   const plan = await planOf(deps.db, vendorId);
-  return { plan, ...limitsFor(plan, deps.config.planLimitsFrom, deps.now()) };
+  return { plan, ...limitsFor(plan, limitsFrom(deps), deps.now()) };
 }
 
 /** The row, held until the transaction ends. Every change of plan, payment or refund starts here, before any other lock. */

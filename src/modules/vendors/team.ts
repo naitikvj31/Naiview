@@ -7,6 +7,7 @@ import type { FieldError } from '../../platform/forms';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { formatDate, maskEmail } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
+import { limitsOf } from '../billing';
 import { type ConfirmResult, emailKey, emailKeyOf, findPeople, recipientOf, startConfirmation, teammates, useConfirmation } from '../identity';
 import { canChangeMember, canManageTeam, checkTeamInvite, type GivenRole, inviteState, type InviteState, REQUEST_ROLES, ROLE_NAMES, TEAM, type TeamInviteForm, type VendorRole } from './domain';
 import * as repo from './repo';
@@ -38,6 +39,8 @@ export interface TeamView {
   requests: { id: string; name: string; local: string; at: Date }[];
   invites: { id: string; firstName: string; local: string; role: GivenRole; expiresAt: Date }[];
   seatsUsed: number;
+  /** The plan's team places (billing's limits). */
+  seats: number;
   /** An owner's offer waiting for the admin to accept (F11). */
   handover: { from: string; fromName: string; to: string; toName: string; expiresAt: Date } | null;
 }
@@ -55,13 +58,14 @@ async function seatsUsed(db: Db, vendorId: string, now: Date): Promise<number> {
 
 const ORDER: Record<VendorRole, number> = { owner: 0, admin: 1, editor: 2, analyst: 3, billing: 4 };
 
-export async function teamView(deps: Pick<Deps, 'db' | 'keys' | 'now'>, t: Team): Promise<TeamView> {
+export async function teamView(deps: Pick<Deps, 'db' | 'keys' | 'now' | 'config' | 'payments'>, t: Team): Promise<TeamView> {
   const now = deps.now();
-  const [rows, invites, used, [offer]] = await Promise.all([
+  const [rows, invites, used, [offer], limits] = await Promise.all([
     deps.db.select().from(vendorMembers).where(and(eq(vendorMembers.vendorId, t.vendor.id), inArray(vendorMembers.status, ['active', 'requested']))),
     deps.db.select().from(teamInvites).where(and(eq(teamInvites.vendorId, t.vendor.id), openNow(now))).orderBy(teamInvites.createdAt),
     seatsUsed(deps.db, t.vendor.id, now),
     deps.db.select().from(teamHandovers).where(and(eq(teamHandovers.vendorId, t.vendor.id), offerOpen(now))).limit(1),
+    limitsOf(deps, t.vendor.id),
   ]);
   const people = await teammates(deps, rows.map((r) => r.userId));
   const person = (id: string) => ({ name: people.get(id)?.name ?? 'Name not given', local: people.get(id)?.local ?? '' });
@@ -73,6 +77,7 @@ export async function teamView(deps: Pick<Deps, 'db' | 'keys' | 'now'>, t: Team)
     requests: rows.filter((r) => r.status === 'requested').map((r) => ({ id: r.userId, ...person(r.userId), at: r.createdAt })),
     invites: await Promise.all(invites.map(async (i) => ({ id: i.id, firstName: await deps.keys.decrypt(i.firstNameEnc), local: (await deps.keys.decrypt(i.emailEnc)).split('@')[0]!, role: i.role as GivenRole, expiresAt: i.expiresAt }))),
     seatsUsed: used,
+    seats: limits.seats,
     handover: offer ? { from: offer.fromUser, fromName: person(offer.fromUser).name, to: offer.toUser, toName: person(offer.toUser).name, expiresAt: offer.expiresAt } : null,
   };
 }
@@ -141,7 +146,10 @@ export async function requestsWaiting(deps: Pick<Deps, 'db'>, userId: string): P
 
 export type TeamResult = { kind: 'ok' } | { kind: 'refused'; message: string } | { kind: 'invalid'; errors: FieldError[] };
 
-const full = (): TeamResult => ({ kind: 'refused', message: `Your team has ${TEAM.seats} places, and all are taken or invited. Remove someone or cancel an invite first.` });
+const full = (seats: number): TeamResult => ({ kind: 'refused', message: `Your team has ${seats} places, and all are taken or invited. Remove someone or cancel an invite first.` });
+
+/** The plan's places, people and open invites together. */
+const seatsOf = async (deps: Deps, vendorId: string) => (await limitsOf(deps, vendorId)).seats;
 
 /** Invites one person by email. The link works once, for 7 days, and only for that address. */
 export async function inviteTeammate(deps: Deps, t: Team, form: TeamInviteForm): Promise<TeamResult> {
@@ -155,7 +163,8 @@ export async function inviteTeammate(deps: Deps, t: Team, form: TeamInviteForm):
   if (known && (await repo.membership(deps.db, t.vendor.id, known.id))?.status === 'active') return { kind: 'refused', message: 'This person is already on your team.' };
   const [open] = await deps.db.select().from(teamInvites).where(and(eq(teamInvites.vendorId, t.vendor.id), eq(teamInvites.emailHash, emailHash), openNow(now))).limit(1);
   if (open) return { kind: 'refused', message: `This person already has an invite that works until ${formatDate(open.expiresAt)}. Cancel it to send a new one.` };
-  if ((await seatsUsed(deps.db, t.vendor.id, now)) >= TEAM.seats) return full();
+  const seats = await seatsOf(deps, t.vendor.id);
+  if ((await seatsUsed(deps.db, t.vendor.id, now)) >= seats) return full(seats);
   const hit = await hitLimit(deps.db, `team-invite:${t.vendor.id}`, TEAM.invitesPerDay, 86_400, now);
   if (!hit.ok) return { kind: 'refused', message: `You can send ${TEAM.invitesPerDay} team invites a day. Try again tomorrow.` };
   const token = randomToken(15);
@@ -207,7 +216,8 @@ export async function decideRequest(deps: Deps, t: Team, userId: string, approve
   const m = await memberOf(deps.db, t.vendor.id, userId);
   if (m?.status !== 'requested') return null;
   const now = deps.now();
-  if (approve && (await seatsUsed(deps.db, t.vendor.id, now)) >= TEAM.seats) return full();
+  const seats = await seatsOf(deps, t.vendor.id);
+  if (approve && (await seatsUsed(deps.db, t.vendor.id, now)) >= seats) return full(seats);
   await deps.db.transaction(async (tx) => {
     await tx
       .update(vendorMembers)

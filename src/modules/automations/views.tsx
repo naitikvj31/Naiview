@@ -55,7 +55,9 @@ export function ListPage(props: {
   rows: AutomationRow[];
   last: Map<string, RunRow>;
   total: number;
-  month: { used: number; next: Date };
+  /** The plan's automations, and runs a month. */
+  most: number;
+  month: { used: number; next: Date; most: number };
   hook?: HookRow;
   orderKey?: KeyRow;
   flash?: string;
@@ -64,7 +66,7 @@ export function ListPage(props: {
 }) {
   const { listing: l, rows } = props;
   const base = baseOf(l);
-  const full = props.total >= AUTO.perBusiness;
+  const full = props.total >= props.most;
   return (
     <div class="wrap">
       <Top l={l} title="Automations" sub={`What NaiView does for ${l.name} on its own.`} flash={props.flash} refused={props.refused} />
@@ -154,8 +156,8 @@ export function ListPage(props: {
             <h2 class="h2">This month</h2>
             <KeyValue
               rows={[
-                ['Runs', `${num(props.month.used)} of ${num(AUTO.runsPerMonth)}`],
-                ['Automations', `${props.total} of ${AUTO.perBusiness}, on all your pages`],
+                ['Runs', `${num(props.month.used)} of ${num(props.month.most)}`],
+                ['Automations', `${props.total} of ${props.most}, on all your pages`],
                 ['Counts reset', formatDate(props.month.next)],
               ]}
             />
@@ -177,11 +179,14 @@ export function ListPage(props: {
 
 // ---- T03 ----------------------------------------------------------------------------------------------------
 
-export function RecipesPage(props: { listing: ListingRow; full: boolean }) {
+/** `most`: the plan's number, when every one is used. */
+export const fullText = (most: number) => `You have ${most} automations, the most your plan allows. Delete one to add another.`;
+
+export function RecipesPage(props: { listing: ListingRow; most: number | null }) {
   const base = baseOf(props.listing);
   return (
     <div class="wrap">
-      <Top l={props.listing} title="Recipes" sub="Pick one, check it, turn it on." at={[{ name: 'Recipes' }]} refused={props.full ? `You have ${AUTO.perBusiness} automations, the most a business can have. Delete one to add another.` : undefined} />
+      <Top l={props.listing} title="Recipes" sub="Pick one, check it, turn it on." at={[{ name: 'Recipes' }]} refused={props.most !== null ? fullText(props.most) : undefined} />
       <div class="cards">
         {RECIPES.map((r) => (
           <Card tag="article">

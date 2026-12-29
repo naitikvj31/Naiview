@@ -6,13 +6,15 @@ const row = inventory('I');
 /** Billing emails that aren't a payment record say why the reader gets them. */
 const MANAGES = 'You get this because you manage billing for a business on NaiView.';
 /** Amounts are whole cents. `taxCents` is 0 outside India and without a GSTIN, and then no line mentions GST. */
-const BILL = { firstName: 'Nikhil', business: 'Brightdesk Labs', plan: 'Growth', netCents: 60000, taxCents: 10800, method: 'Card ending 4242', billingPath: '/business/billing' };
+/** Each business's billing page has its own address: /business/billing/{its id}. */
+const PAGE = '/business/billing/01942b7e-8a3c-7d2e-9f10-2a3b4c5d6e7f';
+const BILL = { firstName: 'Nikhil', business: 'Brightdesk Labs', plan: 'Growth', netCents: 60000, taxCents: 10800, method: 'Card ending 4242', billingPath: PAGE };
 const cents = (n: number) => usd(n / 100);
 const total = (v: { netCents: number; taxCents: number }) => cents(v.netCents + v.taxCents);
 const amounts = (v: { netCents: number; taxCents: number }, last = 'Total'): [string, string][] =>
   v.taxCents ? [['Amount', cents(v.netCents)], ['GST (18%)', cents(v.taxCents)], [last, total(v)]] : [[last, total(v)]];
 const withTax = (v: { taxCents: number }) => (v.taxCents ? ', GST included' : '');
-const INVOICE = { invoice: 'NV/26-27/0412', invoicePath: '/business/billing/invoices/NV-26-27-0412' };
+const INVOICE = { invoice: 'NV/26-27/0412', invoicePath: `${PAGE}/invoices/NV-26-27-0412` };
 
 const I01 = define({
   ...row('I01', 'Welcome to {plan}', 'Live', 'Owner and billing', 'A paid plan starts; it is the first receipt too'),
@@ -184,7 +186,7 @@ const I10 = define({
 
 const I11 = define({
   ...row('I11', 'Refund issued', 'Live', 'Owner and billing', 'The payment company confirms a refund'),
-  sample: { ...BILL, cents: 70800, to: 'Card ending 4242', reason: 'Charged twice', note: 'CN/26-27/0031', notePath: '/business/billing/invoices/CN-26-27-0031' },
+  sample: { ...BILL, cents: 70800, to: 'Card ending 4242', reason: 'Charged twice', note: 'CN/26-27/0031', notePath: `${PAGE}/invoices/CN-26-27-0031` },
   build: (v, ctx) => ({
     stream: 'billing',
     subject: `We refunded ${cents(v.cents)} to ${v.business}`,
@@ -200,7 +202,7 @@ const I11 = define({
 
 const I12 = define({
   ...row('I12', 'Invoice corrected', 'Live', 'Owner and billing', 'An invoice’s billing details are corrected, with a credit note and a new invoice'),
-  sample: { ...BILL, note: 'CN/26-27/0031', notePath: '/business/billing/invoices/CN-26-27-0031', old: 'NV/26-27/0412', fresh: 'NV/26-27/0413', freshPath: '/business/billing/invoices/NV-26-27-0413', cents: 70800 },
+  sample: { ...BILL, note: 'CN/26-27/0031', notePath: `${PAGE}/invoices/CN-26-27-0031`, old: 'NV/26-27/0412', fresh: 'NV/26-27/0413', freshPath: `${PAGE}/invoices/NV-26-27-0413`, cents: 70800 },
   build: (v, ctx) => ({
     stream: 'billing',
     subject: `Invoice ${v.old} is corrected`,

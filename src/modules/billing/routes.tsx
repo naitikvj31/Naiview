@@ -16,7 +16,7 @@ import { amountsFor, BILLING, checkRefundAsk, type DetailsForm, isInterval, isPa
 import { currentInvoice, invoiceByNumber, invoiceDay, invoicesOf } from './invoices';
 import { askRefund, refundable, refundsOf } from './refunds';
 import { applyEvent } from './settle';
-import { buyerOf, detailsOf, paymentsOf, selling, subOf, type Who } from './store';
+import { buyerOf, detailsOf, limitsFrom, paymentsOf, selling, subOf, type Who } from './store';
 import { type Interval, PLAN_IDS, type PlanId } from './tables';
 import { saveDetails } from './actions';
 import { baseOf, BillingPage, type BillingProps, ChangePage, CheckoutPage, ChooserPage, InvoicePage, TestPayPage, UpgradePage } from './views';
@@ -72,7 +72,7 @@ export function billingRoutes(access: BillingAccess) {
     const now = deps.now();
     const [sub, d, invoices, pays, refunds] = await Promise.all([subOf(deps.db, id), detailsOf(deps.db, id), invoicesOf(deps.db, id), paymentsOf(deps.db, id), refundsOf(deps.db, id)]);
     const sell = selling(deps);
-    const limits = Object.fromEntries(PLAN_IDS.map((x) => [x, limitsFor(x, deps.config.planLimitsFrom, now)])) as BillingProps['limits'];
+    const limits = Object.fromEntries(PLAN_IDS.map((x) => [x, limitsFor(x, limitsFrom(deps), now)])) as BillingProps['limits'];
     const nextPlan: PlanId = sub?.nextPlan && sub.nextPlan !== 'free' ? sub.nextPlan : (sub?.plan ?? 'free');
     const renewal = sub && sub.status !== 'free' && d && sell ? amountsFor(priceOf(nextPlan, sub.nextInterval ?? sub.interval!), buyerOf(d), sell.seller.gstin) : null;
     const tries = sub?.status === 'past_due' ? BILLING.retryDays.map((_, n) => retryAt(sub.failedAt!, n)!).filter((t, n) => n >= sub.tries && t > now && t < sub.graceEndsAt!) : [];
@@ -255,8 +255,8 @@ export function billingRoutes(access: BillingAccess) {
     if (sub.status === 'past_due' && to !== 'free') return main(c, p, { refused: 'Pay the failed renewal first, or cancel.' }, 409);
     const now = deps.now();
     const at = sub.status === 'active' && sub.periodEnd! > now ? sub.periodEnd! : null;
-    const from = limitsFor(sub.plan, deps.config.planLimitsFrom, now);
-    const next = limitsFor(to, deps.config.planLimitsFrom, at ?? now);
+    const from = limitsFor(sub.plan, limitsFrom(deps), now);
+    const next = limitsFor(to, limitsFrom(deps), at ?? now);
     return render(
       c,
       { ...META, title: `${to === 'free' ? 'Cancel your plan' : `Move to ${PLANS[to].name}`} | NaiView` },

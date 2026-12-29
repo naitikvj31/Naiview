@@ -59,7 +59,7 @@ export function TeamPage(props: {
           People at {v.name} who use this business account. Everyone signs in with a work email at {v.domain}.
         </p>
         <p class="small">
-          {view.seatsUsed} of {TEAM.seats} places used, people and open invites together.
+          {view.seatsUsed} of {view.seats} places used, people and open invites together.
         </p>
       </div>
       {props.flash ? (

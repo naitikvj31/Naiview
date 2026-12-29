@@ -149,7 +149,7 @@ async function insertLinks(deps: Deps, o: Owner, people: (Customer & { hash: str
     for (const r of rows) await emit(tx, 'invite.send', { linkId: r.row.id, code: r.sealed, kind: 'E01' }, now);
     const actor = o.auto ? ({ actorId: null, actorKind: 'system' } as const) : ({ actorId: o.by, actorKind: 'user' } as const);
     await audit(tx, { ...actor, action: 'invites.sent', target: `listing:${o.listing.id}`, detail: { count: rows.length, batchId, ...(o.auto ? { automationId: o.auto.automationId } : {}) } }, now);
-    await noteUsage(tx, { vendorId: o.vendorId, listingId: o.listing.id }, now);
+    await noteUsage(tx, deps, { vendorId: o.vendorId, listingId: o.listing.id }, now);
   });
   return rows.map((r) => r.row.id);
 }
@@ -163,7 +163,7 @@ export async function inviteOne(deps: Deps, o: Owner, person: Customer, days: nu
   const stop = await inviteStop(deps.db, o.vendorId, now);
   if (stop) return { kind: 'refused', message: MSG[stop.kind](formatDate(stop.until)) };
   const hash = await emailKey(deps, person.email);
-  const use = await monthUse(deps.db, o.vendorId, now);
+  const use = await monthUse(deps, o.vendorId, now);
   if (use.left < 1) return { kind: 'refused', message: MSG.none(formatDate(use.next)), next: use.next };
   const { stopped, full } = await blocked(deps.db, [hash], now);
   if (stopped.has(hash)) return { kind: 'refused', message: MSG.stopped };
@@ -272,7 +272,7 @@ async function sortOut(deps: Deps, o: Owner, customers: Customer[]) {
   const hashed = await Promise.all(customers.map(async (c) => ({ ...c, hash: await emailKey(deps, c.email) })));
   const hashes = hashed.map((c) => c.hash);
   await endExpired(deps.db, o.listing.id, hashes, now);
-  const [{ stopped, full }, open, use] = await Promise.all([blocked(deps.db, hashes, now), withOpenInvite(deps.db, o.listing.id, hashes, now), monthUse(deps.db, o.vendorId, now)]);
+  const [{ stopped, full }, open, use] = await Promise.all([blocked(deps.db, hashes, now), withOpenInvite(deps.db, o.listing.id, hashes, now), monthUse(deps, o.vendorId, now)]);
   const ready = hashed.filter((c) => !stopped.has(c.hash) && !full.has(c.hash) && !open.has(c.hash));
   return {
     ready,
