@@ -55,7 +55,7 @@ const I02 = define({
 
 const I03 = define({
   ...row('I03', 'Your GST invoice', 'Live', 'Owner and billing', 'A renewal is paid by a business with a GSTIN, in place of I02'),
-  sample: { ...BILL, ...INVOICE, date: '21 Jan 2027', next: '21 Feb 2027', gstin: '27ABCDE1234F1Z5', rupees: '₹59,613.60 at ₹84.2000', extra: false },
+  sample: { ...BILL, ...INVOICE, date: '21 Jan 2027', next: '21 Feb 2027', gstin: '27ABCDE1234F1Z0', rupees: '₹59,613.60 at ₹84.2000', extra: false },
   build: (v, ctx) => ({
     stream: 'billing',
     subject: `GST invoice ${v.invoice}: ${total(v)}`,

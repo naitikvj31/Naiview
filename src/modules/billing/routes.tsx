@@ -222,7 +222,7 @@ export function billingRoutes(access: BillingAccess) {
     if (!sub) return main(c, p, { refused: 'Choose a plan first.' }, 409);
     const q = await upgradeQuote(deps, sub, to);
     if ('kind' in q) return main(c, p, { refused: q.message }, 409);
-    return render(c, { ...META, title: `Upgrade to ${PLANS[to].name} | NaiView` }, <UpgradePage v={p.vendor} q={q} method={sub.methodLabel} refused={refused} csrf={csrfToken(c)} />, refused ? 409 : 200);
+    return render(c, { ...META, title: `Upgrade to ${PLANS[to].name}: today’s charge | NaiView` }, <UpgradePage v={p.vendor} q={q} method={sub.methodLabel} refused={refused} csrf={csrfToken(c)} />, refused ? 409 : 200);
   }
 
   r.get(`/business/billing/${ID}/upgrade`, biz, async (c) => {
@@ -259,7 +259,7 @@ export function billingRoutes(access: BillingAccess) {
     const next = limitsFor(to, limitsFrom(deps), at ?? now);
     return render(
       c,
-      { ...META, title: `${to === 'free' ? 'Cancel your plan' : `Move to ${PLANS[to].name}`} | NaiView` },
+      { ...META, title: `${to === 'free' ? 'Cancel your paid plan' : `Move to the ${PLANS[to].name} plan`} | NaiView` },
       <ChangePage v={p.vendor} sub={sub} to={to} interval={interval} at={at} from={from} next={next} reason={o.reason ?? ''} note={o.note ?? ''} errors={o.errors ?? []} refused={o.refused} csrf={csrfToken(c)} />,
       status,
     );
@@ -347,7 +347,7 @@ export function billingRoutes(access: BillingAccess) {
     const t = testOf(c.var.deps);
     const ask = t?.asks.get(c.req.param('id'));
     if (!ask) return notFound(c);
-    return render(c, { robots: 'noindex, nofollow', title: 'Test payment page | NaiView' }, <TestPayPage id={c.req.param('id')} amount={ask.amountCents ? money(ask.amountCents) : 'Saves a way to pay. Nothing is charged.'} description={ask.description} csrf={csrfToken(c)} />);
+    return render(c, { robots: 'noindex, nofollow', title: 'Test payment page: no money moves | NaiView' }, <TestPayPage id={c.req.param('id')} amount={ask.amountCents ? money(ask.amountCents) : 'Saves a way to pay. Nothing is charged.'} description={ask.description} csrf={csrfToken(c)} />);
   });
 
   r.post('/test-payments/:id{[A-Za-z0-9_-]{20}}', async (c) => {

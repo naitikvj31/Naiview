@@ -20,7 +20,7 @@ import { Browser, DESK, makeEnv, ORIGIN, type TestEnv } from '../helpers';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const SELLER = `27ABCDE1234F1Z${gstinCheck('27ABCDE1234F1Z')}`;
-const KARNATAKA = `29AAPFU0939F1Z${gstinCheck('29AAPFU0939F1Z')}`;
+const KARNATAKA = `29ABCDE1234F1Z${gstinCheck('29ABCDE1234F1Z')}`;
 
 let env: TestEnv;
 let pay: TestPayments;
