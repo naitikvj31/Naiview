@@ -293,23 +293,41 @@ describe('demo times', () => {
     expect((await stranger.get('/business/listings/patang-crm/demos')).status).toBe(404);
   });
 
-  it('cancels a demo to come when the buyer withdraws, hands others over when a host leaves, and erases the buyer', async () => {
-    setClock('2026-12-28T06:00:00Z'); // Monday again
-    const one = await booked('2026-12-29T04:30Z');
-    const two = await booked('2026-12-29T05:00Z');
-    await deliver();
-    const before = env.mailer.sent.length;
-    const lead = (await env.deps.db.select().from(leads).where(eq(leads.id, (await demoOf(one.id)).leadId)))[0]!;
-    expect((await one.b.post(`/account/requests/${lead.publicId}/withdraw`, {})).status).toBe(303);
-    expect(await demoOf(one.id)).toMatchObject({ status: 'cancelled', cancelledBy: 'buyer' });
-    await deliver();
-    expect(env.mailer.sent.slice(before).filter((m) => m.kind === 'H09').map((m) => m.to)).toEqual(['dev@patangcrm.example']);
-
+  it('gives a booked demo to someone else only if they take demos and are free then', async () => {
+    setClock('2027-01-04T06:00:00Z'); // Monday
+    const mine = await booked('2027-01-05T05:00Z');
+    const lead = (await env.deps.db.select().from(leads).where(eq(leads.id, (await demoOf(mine.id)).leadId)))[0]!;
+    const assign = (to: string) => riya.post(`/business/listings/patang-crm/leads/${lead.publicId}/assign`, { to });
+    const busy = await assign(ids['Tara Sen']!);
+    expect(busy.status).toBe(422);
+    expect(await busy.text()).toContain('This request has a demo booked.');
     expect((await tara.post('/business/my-day/link', { vendor: vendorId, link: 'https://zoom.us/j/5550001111' })).status).toBe(303);
-    await env.deps.db.transaction((tx) => returnLeadsOf(tx, ids['Dev Mehta']!, env.deps.now()));
-    expect(await demoOf(two.id)).toMatchObject({ status: 'booked', hostId: ids['Tara Sen'] });
+    expect((await assign(ids['Tara Sen']!)).status).toBe(303);
+    expect(await demoOf(mine.id)).toMatchObject({ status: 'booked', hostId: ids['Tara Sen'] });
     await deliver();
     expect(mails('tara@patangcrm.example', 'H05')).toHaveLength(1);
+    expect((await assign(ids['Dev Mehta']!)).status).toBe(303);
+  });
+
+  it('cancels a demo to come when the buyer withdraws, hands others over when a host leaves, and erases the buyer', async () => {
+    const leadOf = async (id: string) => (await env.deps.db.select().from(leads).where(eq(leads.id, (await demoOf(id)).leadId)))[0]!;
+    const one = await booked('2027-01-05T04:30Z');
+    const two = await booked('2027-01-05T06:00Z');
+    expect((await riya.post(`/business/listings/patang-crm/leads/${(await leadOf(two.id)).publicId}/assign`, { to: ids['Dev Mehta']! })).status).toBe(303);
+    await deliver();
+    const before = env.mailer.sent.length;
+    const host = (await demoOf(one.id)).hostId === ids['Tara Sen'] ? 'tara@patangcrm.example' : 'dev@patangcrm.example';
+    expect((await one.b.post(`/account/requests/${(await leadOf(one.id)).publicId}/withdraw`, {})).status).toBe(303);
+    expect(await demoOf(one.id)).toMatchObject({ status: 'cancelled', cancelledBy: 'buyer' });
+    await deliver();
+    expect(env.mailer.sent.slice(before).filter((m) => m.kind === 'H09').map((m) => m.to)).toEqual([host]);
+
+    const h05 = mails('tara@patangcrm.example', 'H05').length;
+    await env.deps.db.transaction((tx) => returnLeadsOf(tx, ids['Dev Mehta']!, env.deps.now()));
+    expect(await demoOf(two.id)).toMatchObject({ status: 'booked', hostId: ids['Tara Sen'] });
+    expect((await leadOf(two.id)).assignedTo).toBe(ids['Tara Sen']);
+    await deliver();
+    expect(mails('tara@patangcrm.example', 'H05')).toHaveLength(h05 + 2); // this one, and the one given back to Dev before
 
     const buyerId = (await demoOf(two.id)).buyerId!;
     await env.deps.db.transaction((tx) => eraseLeadsOf(tx, buyerId, env.deps.now()));
