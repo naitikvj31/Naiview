@@ -1155,6 +1155,7 @@ export function EditReviewPage(props: {
                 'A business may ask you to update after fixing a problem, but may not offer anything for it',
                 `Stars raised within ${STARS_AFTER_REPLY_DAYS} days of a business reply: a moderator checks the edit first`,
                 'Edits asked for by the business are labelled, so buyers know',
+                'Delete it any time from My reviews',
               ].map((t) => (
                 <li>
                   <Icon name="check" /> {t}
