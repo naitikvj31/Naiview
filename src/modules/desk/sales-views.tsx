@@ -216,7 +216,7 @@ const NEVER_SELLS = 'Sales never sells ratings, review removals, badges or faste
 
 const Back = (props: { here: string }) => (
   <p class="small">
-    <a href="/sales">Pipeline</a> › {props.here}
+    <a href="/sales">All leads</a> › {props.here}
   </p>
 );
 
@@ -413,7 +413,7 @@ function Contact(props: { k: ContactView; path: string; shown: boolean; errors: 
             <Button kind="ghost" size="sm" label={`Delete ${k.name}`}>
               Delete
             </Button>
-            <Button kind="danger" size="sm" formaction={`${path}/stop`} label={`Delete ${k.name} and never contact again`}>
+            <Button kind="danger" size="sm" formaction={`${path}/stop`} label={`Delete and never contact again: ${k.name}`}>
               Delete and never contact again
             </Button>
           </form>
@@ -529,7 +529,7 @@ function OfferCard(props: { offers: DeskProposal[]; contacts: ContactView[]; min
             id="plan" label="Plan" value={f.plan} error={errFor(e, 'plan')}
             options={Object.entries(SALES_PLANS).map(([k, p]): [string, string] => [k, `${p.name}, ${formatUsd(p.monthCents)} a month, ${p.products ? `up to ${p.products} products` : 'any number of products'}`])}
           />
-          <SelectField id="cycle" label="Paid" options={pick(CYCLES)} value={f.cycle} error={errFor(e, 'cycle')} />
+          <SelectField id="cycle" label="Billing" options={pick(CYCLES)} value={f.cycle} error={errFor(e, 'cycle')} />
           <TextField id="products" label="Products covered" value={f.products} inputmode="numeric" maxlength={4} error={errFor(e, 'products')} />
           <TextField
             id="discount" label="Discount, %" optional value={f.discount} inputmode="numeric" maxlength={3} error={errFor(e, 'discount')}
