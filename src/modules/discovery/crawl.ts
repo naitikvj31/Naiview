@@ -70,18 +70,20 @@ function short(rule: (n: number) => boolean, have: number): number {
 
 const page = (name: string, path: string | null, open: boolean, missing: string): SearchPage => ({ name, path, open, missing: open ? null : missing });
 
-/** A product's reviews, alternatives and pricing pages. `rated` counts its category's products with 3+ reviews, itself included. */
-function ownPages(l: Place, rated: number, categoryName: string, now: Date): [SearchPage, SearchPage, SearchPage] {
+/** Whether a product's reviews, alternatives and pricing pages may be indexed. `rated` counts its category's products with 3+ reviews, itself included. */
+function ownOpen(l: Place, rated: number, now: Date) {
   const others = rated - withReviews([l]);
-  return [
-    page('Reviews', `/products/${l.slug}/reviews`, INDEX_RULES.product(l.count), plural(short(INDEX_RULES.product, l.count), 'more review')),
-    page('Alternatives', `/products/${l.slug}/alternatives`, INDEX_RULES.alternatives(others), `${plural(short(INDEX_RULES.alternatives, others), 'more product')} in ${categoryName} with 3 or more reviews`),
-    page('Pricing', `/products/${l.slug}/pricing`, pricingFresh(l.pricesCheckedAt, now), l.pricesCheckedAt ? `Prices saved again. You last saved them on ${formatDate(new Date(l.pricesCheckedAt))}.` : 'Your prices'),
-  ];
+  return { reviews: INDEX_RULES.product(l.count), alternatives: INDEX_RULES.alternatives(others), pricing: pricingFresh(l.pricesCheckedAt, now), others };
 }
 
-function categoryPage(category: Pick<CategoryRow, 'name' | 'slug'>, rated: number): SearchPage {
-  return page(category.name, `/categories/${category.slug}`, INDEX_RULES.category(rated), `${plural(short(INDEX_RULES.category, rated), 'more product')} with 3 or more reviews`);
+/** The same pages, with what each still needs: worded only here, so the sitemap does no extra work. */
+function ownPages(l: Place, rated: number, categoryName: string, now: Date): SearchPage[] {
+  const o = ownOpen(l, rated, now);
+  return [
+    page('Reviews', `/products/${l.slug}/reviews`, o.reviews, plural(short(INDEX_RULES.product, l.count), 'more review')),
+    page('Alternatives', `/products/${l.slug}/alternatives`, o.alternatives, `${plural(short(INDEX_RULES.alternatives, o.others), 'more product')} in ${categoryName} with 3 or more reviews`),
+    page('Pricing', `/products/${l.slug}/pricing`, o.pricing, l.pricesCheckedAt ? `Prices saved again. You last saved them on ${formatDate(new Date(l.pricesCheckedAt))}.` : 'Your prices'),
+  ];
 }
 
 /** The pairs the compare sitemap lists for one category: its most reviewed products with 5+ reviews each. */
@@ -130,7 +132,7 @@ export async function searchPagesOf(deps: Pick<Deps, 'db' | 'now'>, l: ListingRo
     websiteLink: !!links.get(l.id),
     pages: [
       ...ownPages(me, rated, category.name, now),
-      categoryPage(category, rated),
+      page(category.name, `/categories/${category.slug}`, INDEX_RULES.category(rated), `${plural(short(INDEX_RULES.category, rated), 'more product')} with 3 or more reviews`),
       ...lists.map((p) => page(`${category.name}: ${p.need.name}`, `/categories/${category.slug}/best-for/${p.need.slug}`, INDEX_RULES.need(p.ranked.length), `${plural(short(INDEX_RULES.need, p.ranked.length), 'more product')} with enough answers from reviewers`)),
       ...compared,
     ],
@@ -192,7 +194,7 @@ export async function sitemapUrls(deps: Pick<Deps, 'db' | 'config' | 'now'>, nam
     const maps = await mapSummaries(db);
     for (const cat of await allCategories(db)) {
       const items = byCat.get(cat.id) ?? [];
-      if (categoryPage(cat, withReviews(items)).open) urls.push({ loc: `${site}/categories/${cat.slug}`, lastmod: lastReview(items) });
+      if (INDEX_RULES.category(withReviews(items))) urls.push({ loc: `${site}/categories/${cat.slug}`, lastmod: lastReview(items) });
       const m = maps.get(cat.id);
       if (m && INDEX_RULES.trustMap(m.onMap)) urls.push({ loc: site + mapPath(cat.slug), lastmod: m.builtAt });
     }
@@ -209,10 +211,10 @@ export async function sitemapUrls(deps: Pick<Deps, 'db' | 'config' | 'now'>, nam
     const cats = new Map([...byCat].map(([id, items]) => [id, { rated: withReviews(items), last: lastReview(items) }]));
     for (const l of slice) {
       const cat = cats.get(l.categoryId)!;
-      const [reviews, alternatives, pricing] = ownPages(l, cat.rated, '', deps.now());
-      if (reviews.open) urls.push({ loc: site + reviews.path, lastmod: l.lastReviewAt ?? l.updatedAt });
-      if (alternatives.open) urls.push({ loc: site + alternatives.path, lastmod: cat.last });
-      if (pricing.open) urls.push({ loc: site + pricing.path, lastmod: new Date(l.pricesCheckedAt!) });
+      const open = ownOpen(l, cat.rated, deps.now());
+      if (open.reviews) urls.push({ loc: `${site}/products/${l.slug}/reviews`, lastmod: l.lastReviewAt ?? l.updatedAt });
+      if (open.alternatives) urls.push({ loc: `${site}/products/${l.slug}/alternatives`, lastmod: cat.last });
+      if (open.pricing) urls.push({ loc: `${site}/products/${l.slug}/pricing`, lastmod: new Date(l.pricesCheckedAt!) });
     }
   }
   return urls;
