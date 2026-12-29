@@ -58,6 +58,12 @@ export const zoneFor = (country: string | null | undefined): string => ZONE_OF[c
 const RENAMED: Record<string, string> = { 'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Katmandu': 'Asia/Kathmandu' };
 export const zoneLabel = (z: string): string => ZONES.find(([k]) => k === (RENAMED[z] ?? z))?.[1] ?? z.replace(/_/g, ' ');
 
+/** A time zone picker's choice and list: an older name such as Asia/Calcutta picks the entry already listed, not a second India; a zone not listed goes first. */
+export function zoneChoices(zone: string): { value: string; options: [string, string][] } {
+  const listed = RENAMED[zone] ?? zone;
+  return ZONES.some(([z]) => z === listed) ? { value: listed, options: ZONES } : { value: zone, options: [[zone, zoneLabel(zone)], ...ZONES] };
+}
+
 // Building a formatter costs far more than using one, so each zone's is built once.
 const PARTS = new Map<string, Intl.DateTimeFormat>();
 function partsOf(zone: string, at: number): Record<string, string> {

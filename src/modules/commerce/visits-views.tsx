@@ -3,7 +3,7 @@ import { mayOpen } from '../../platform/acting';
 import { formatUsd, num, plural } from '../../platform/text';
 import { Alert, Bar, Button, Card, Crumbs, CsrfField, DayBars, FileField, Icon, LinkButton, SelectField, Stat } from '../../views/ui';
 import type { ListingRow } from '../catalog';
-import { ZONES, zoneLabel } from '../../platform/zone';
+import { zoneChoices, zoneLabel } from '../../platform/zone';
 import type { Upload } from './conversions';
 import { CONVERSION, EVENT_LABEL, NOT_COUNTED, VISITS, type Visits } from './domain';
 import { CONVERSION_EVENTS } from './tables';
@@ -68,11 +68,11 @@ function Chart(props: { v: Visits; by: By; picked: boolean; base: string }) {
 
 /** Days follow the browser's time zone; this changes it for one look. Works without scripts, with a button. */
 function ZonePicker(props: { zone: string; by: By; picked: boolean; base: string }) {
-  const options = ZONES.some(([z]) => z === props.zone) ? ZONES : [[props.zone, zoneLabel(props.zone)] as [string, string], ...ZONES];
+  const z = zoneChoices(props.zone);
   return (
     <form method="get" action={`${props.base}/visits`} class="row zone-form">
       {props.by === 'page' ? null : <input type="hidden" name="by" value={props.by} />}
-      <SelectField id="tz" label="Time zone" autosubmit value={props.zone} options={options} />
+      <SelectField id="tz" label="Time zone" autosubmit value={z.value} options={z.options} />
       <button type="submit" class="btn btn-secondary btn-sm" data-js-hide>
         Show
       </button>
