@@ -130,6 +130,9 @@ const H07 = define({
   }),
 });
 
+/** "You" starts a sentence; after "Hi Kavya," it is "you". */
+const inSentence = (by: string): string => (by === 'You' ? 'you' : by);
+
 const H08 = define({
   ...row('H08', 'Demo moved', 'Live', 'Buyer and host', 'Either side reschedules'),
   sample: { ...DEMO, by: 'Rahul Verma', was: 'Tue 23 Dec 2026, 3:00 pm IST', when: 'Wed 24 Dec 2026, 11:00 am IST' },
@@ -139,7 +142,7 @@ const H08 = define({
     preheader: `${v.by} moved it.`,
     blocks: [
       { kind: 'h', text: 'Your demo has moved' },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} moved your ${v.product} demo.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${inSentence(v.by)} moved your ${v.product} demo.` },
       { kind: 'facts', rows: [['Was', v.was], ['Now', v.when], ['With', v.other]] },
       { kind: 'button', label: 'Update your calendar', href: at(ctx.siteUrl, `${v.path}/calendar.ics`) },
       { kind: 'button2', label: 'Move or cancel', href: at(ctx.siteUrl, v.path) },
@@ -156,7 +159,7 @@ const H09 = define({
     preheader: `${v.by} cancelled it.`,
     blocks: [
       { kind: 'h', text: 'Your demo is cancelled' },
-      { kind: 'p', text: md`Hi ${v.firstName}, ${v.by} cancelled your ${v.product} demo.` },
+      { kind: 'p', text: md`Hi ${v.firstName}, ${inSentence(v.by)} cancelled your ${v.product} demo.` },
       ...only(!!v.note, { kind: 'quote', body: v.note, by: v.by }),
       { kind: 'button', label: v.forHost ? 'Open the booking' : 'Book another time', href: at(ctx.siteUrl, v.path) },
       { kind: 'button2', label: 'Take it off your calendar', href: at(ctx.siteUrl, `${v.path}/calendar.ics`) },
