@@ -82,3 +82,14 @@ describe('Businesses and plans', () => {
     expect((await admin.get('/businesses/not-an-id')).status).toBe(404);
   });
 });
+
+describe('the admin home', () => {
+  it('shows monthly revenue from the paid plans, and links Billing in USD and Businesses and plans', async () => {
+    const html = await (await admin.get('/admin')).text();
+    expect(html).toContain('Monthly revenue');
+    // Growth monthly ($600) and Starter monthly ($200), which is still being tried again.
+    expect(html).toContain('$800.00');
+    expect(html).toContain('2 paying businesses, in USD before GST');
+    expect(html).toContain('Who is on which plan, and whether it is paid');
+  });
+});

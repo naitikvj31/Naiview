@@ -9,6 +9,6 @@ export { countryName, money, PLANS, BILLING, readCents, readRate, priceOf, YEAR_
 export { type PlanId, PLAN_IDS } from './tables';
 export { approveRefund, declineRefund, forgetRefundAsker, type Decision, refundsExport, refundsToDo, refundsWaiting, secondRefund, sendBackRefund } from './refunds';
 export { correctInvoice, currentInvoice, type Invoice, invoiceByNumber, invoiceDay, latestRate, setRate } from './invoices';
-export { accountOf, canCorrect, type DeskBilling, deskBilling, invoicesOf, type PlanLine, planLines, refundCase, type RefundCase } from './desk';
+export { accountOf, canCorrect, type DeskBilling, deskBilling, invoicesOf, monthlyRevenue, type PlanLine, planLines, refundCase, type RefundCase } from './desk';
 export { InvoicePage } from './views';
 export { numberFromSlug, numberSlug } from './domain';

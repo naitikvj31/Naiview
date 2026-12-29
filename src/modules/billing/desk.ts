@@ -1,5 +1,5 @@
 /** Read for the desk's Billing page (Z06). Only admins see it: people who decide reviews never see who pays (section 6). */
-import { and, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { priceOf } from './domain';
 import { currentInvoice, type Invoice, isCorrected } from './invoices';
@@ -45,6 +45,12 @@ export async function deskBilling(db: Db, now: Date): Promise<DeskBilling> {
 
 /** A plan's price for one month: a yearly one spread over 12. */
 const monthlyCents = (s: Pick<Sub, 'plan' | 'interval'>): number => (s.plan === 'free' || !s.interval ? 0 : s.interval === 'year' ? Math.round(priceOf(s.plan, 'year') / 12) : priceOf(s.plan, 'month'));
+
+/** Paid plans now, priced for a month, before GST, for the admin home (Z01). */
+export async function monthlyRevenue(db: Db): Promise<{ cents: number; paying: number }> {
+  const rows = await db.select({ plan: subscriptions.plan, interval: subscriptions.interval, n: count() }).from(subscriptions).where(ne(subscriptions.status, 'free')).groupBy(subscriptions.plan, subscriptions.interval);
+  return { cents: rows.reduce((t, r) => t + monthlyCents(r) * r.n, 0), paying: rows.reduce((t, r) => t + r.n, 0) };
+}
 
 /** What Businesses and plans (A07) shows of a plan: never the saved way to pay. */
 export interface PlanLine {

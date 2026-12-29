@@ -1,12 +1,15 @@
 /** Platform admin home (Z01): the numbers that matter, every page an admin runs, and what no admin can do. */
-import { num } from '../../platform/text';
+import { num, plural } from '../../platform/text';
 import { Card, Icon, type IconName, LinkButton, Stat } from '../../views/ui';
+import { money } from '../billing';
 import { SIGN_IN_METHODS, type SignInMethod } from '../identity';
 
 export interface AdminHome {
   people: { members: number; business: number; staff: number };
   month: { published: number; waiting: number; notPublished: number };
   approvals: number;
+  /** Only for the people who see Billing in USD. */
+  revenue: { cents: number; paying: number } | null;
   signIns: { month: string; methods: Record<SignInMethod, number>; leaksBlocked: number };
   twoStep: { owners: number; ownersOn: number; business: number; businessOn: number; members: number; membersOn: number };
   links: { label: string; href: string; icon: IconName; about: string }[];
@@ -44,6 +47,7 @@ export function AdminHomePage(props: { d: AdminHome }) {
       <div class="cards cards-stats">
         <Stat label="People" value={people.members + people.staff} note={`${num(reviewers)} reviewers · ${num(people.business)} business users · ${num(people.staff)} staff`} />
         <Stat label="Reviews this month" value={month.published + month.waiting + month.notPublished} note={`${num(month.published)} published · ${num(month.waiting)} waiting · ${num(month.notPublished)} not published`} />
+        {props.d.revenue ? <Stat label="Monthly revenue" value={money(props.d.revenue.cents)} note={`${plural(props.d.revenue.paying, 'paying business', 'paying businesses')}, in USD before GST`} /> : null}
         <Stat label="Waiting for you" value={props.d.approvals} note="Changes someone else asked for" />
       </div>
       <div class="two-col">

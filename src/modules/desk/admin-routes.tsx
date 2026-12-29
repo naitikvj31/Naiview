@@ -2,18 +2,21 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../../platform/http/context';
 import { renderDesk } from '../../views/desk';
+import { monthlyRevenue } from '../billing';
 import { memberCounts, signInNumbers, twoStepUsers } from '../identity';
 import { monthReviews } from '../reviews';
 import { activeStaffCount, requireStaff } from '../staff';
 import { businessUsers } from '../vendors';
 import { type AdminHome, AdminHomePage } from './admin-views';
 import { approvalCount } from './approvals';
-import { ADMIN_HOME, shell } from './shell';
+import { ADMIN_HOME, BILLING_DESK, shell } from './shell';
 
 /** What each menu page is for, in the design's order. A page the admin's menu doesn't offer isn't listed. */
 const ABOUT: [href: string, about: string][] = [
   ['/sign-in-rules', 'Passwords, codes, passkeys and the second step'],
   ['/approvals', 'Changes that wait for a second person'],
+  ['/billing', 'Plans, invoices, failed payments and refunds'],
+  ['/businesses', 'Who is on which plan, and whether it is paid'],
   ['/review-sources', 'Organic, invited and incentivized, everywhere'],
   ['/categories', 'The category tree'],
   ['/security-incidents', 'Alerts and incidents, with their deadlines'],
@@ -42,7 +45,7 @@ export function adminRoutes() {
     const deps = c.var.deps;
     const now = deps.now();
     const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    const [sh, members, business, staff, month, approvals, signIns] = await Promise.all([
+    const [sh, members, business, staff, month, approvals, signIns, revenue] = await Promise.all([
       shell(c, '/admin'),
       memberCounts(deps.db),
       businessUsers(deps.db),
@@ -50,6 +53,7 @@ export function adminRoutes() {
       monthReviews(deps.db, from),
       approvalCount(deps, c.var.staff!.memberId, c.var.staff!.role!),
       signInNumbers(deps.db, from),
+      BILLING_DESK.includes(c.var.staff!.role!) ? monthlyRevenue(deps.db) : null,
     ]);
     const on = await twoStepUsers(deps.db, business.all);
     const items = new Map(sh.nav.flatMap((g) => g.items).map((i) => [i.href, i]));
@@ -57,6 +61,7 @@ export function adminRoutes() {
       people: { members: members.members, business: business.all.length, staff },
       month,
       approvals,
+      revenue,
       signIns: { month: MONTH.format(from), ...signIns },
       twoStep: {
         owners: business.owners.length,
