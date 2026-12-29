@@ -68,6 +68,12 @@ export function BillingDeskPage(props: { b: DeskBilling; names: Map<string, stri
                   </tr>
                 );
               })}
+              <tr>
+                <th scope="row">Total</th>
+                <td data-label="Price a month">—</td>
+                <td data-label="Businesses">{num(b.subs.length)}</td>
+                <td data-label="Monthly revenue">{money(b.monthCents)}</td>
+              </tr>
             </tbody>
           </table>
         </div>
