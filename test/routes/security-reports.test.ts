@@ -30,7 +30,10 @@ describe('the form', () => {
     expect(metaOf(html).robots).toBe('index, follow');
     expect(html).toContain('replies within 3 working days');
     expect(html).toContain('We don’t pay rewards for reports.');
-    expect(await (await b.get('/trust/security')).text()).toContain(`href="${PATH}"`);
+    const policy = await (await b.get('/trust/security')).text();
+    expect(policy).toContain(`href="${PATH}"`);
+    expect(policy).toContain('<h2 class="h2">Found a security bug?</h2>');
+    expect(policy).toContain('href="/.well-known/security.txt"');
     expect(await (await b.get('/')).text()).toContain(`href="${PATH}"`);
     const txt = await (await b.get('/.well-known/security.txt')).text();
     expect(txt).toContain(`Contact: http://localhost${PATH}\nContact: mailto:security@naiview.com\nExpires: `);
