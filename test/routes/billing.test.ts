@@ -90,6 +90,10 @@ describe('buying a plan', () => {
     expect((await stranger.get(BASE)).status).toBe(404);
     expect((await stranger.post(`${BASE}/undo`, {})).status).toBe(404);
     expect((await new Browser(env).get(BASE)).status).toBe(303);
+    expect(await (await owner.get('/business')).text()).toContain('href="/business/billing"');
+    const team = await (await owner.get(`/business/team/${vendorId}`)).text();
+    expect(team).toContain('is on the Free plan: 10 team places.');
+    expect(team).toContain(`href="${BASE}"`);
   });
 
   it('checks the GSTIN against the state', async () => {
@@ -294,6 +298,9 @@ describe('erasing the account', () => {
     expect((await env.deps.db.select().from(refunds).where(eq(refunds.askedBy, riya!.id))).length).toBe(0);
     expect(await sub()).toMatchObject({ status: 'free', plan: 'free', methodToken: null });
     expect(kept).toBeGreaterThan(0);
+    const notice = await (await new Browser(env).get('/privacy')).text();
+    expect(notice).toContain('Tax invoices and credit notes, with the business name, address and GSTIN on them: 8 years');
+    expect(notice).toContain('we never see them');
   });
 });
 

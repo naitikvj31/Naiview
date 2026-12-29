@@ -153,6 +153,11 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
                 Team
               </LinkButton>
             ) : null}
+            {mine.some((m) => m.status === 'active' && (m.role === 'owner' || m.role === 'billing')) ? (
+              <LinkButton href="/business/billing" kind="secondary" icon="file">
+                Billing
+              </LinkButton>
+            ) : null}
           </div>
         </div>
         {mine.length === 0 ? (

@@ -7,7 +7,7 @@ import type { FieldError } from '../../platform/forms';
 import { audit, emit, hitLimit } from '../../platform/store';
 import { formatDate, maskEmail } from '../../platform/text';
 import { emailDate, sendEmail } from '../../views/email/send';
-import { limitsOf } from '../billing';
+import { limitsOf, type PlanId } from '../billing';
 import { type ConfirmResult, emailKey, emailKeyOf, findPeople, recipientOf, startConfirmation, teammates, useConfirmation } from '../identity';
 import { canChangeMember, canManageTeam, checkTeamInvite, type GivenRole, inviteState, type InviteState, REQUEST_ROLES, ROLE_NAMES, TEAM, type TeamInviteForm, type VendorRole } from './domain';
 import * as repo from './repo';
@@ -39,7 +39,8 @@ export interface TeamView {
   requests: { id: string; name: string; local: string; at: Date }[];
   invites: { id: string; firstName: string; local: string; role: GivenRole; expiresAt: Date }[];
   seatsUsed: number;
-  /** The plan's team places (billing's limits). */
+  /** The plan, and its team places (billing's limits). */
+  plan: PlanId;
   seats: number;
   /** An owner's offer waiting for the admin to accept (F11). */
   handover: { from: string; fromName: string; to: string; toName: string; expiresAt: Date } | null;
@@ -77,6 +78,7 @@ export async function teamView(deps: Pick<Deps, 'db' | 'keys' | 'now' | 'config'
     requests: rows.filter((r) => r.status === 'requested').map((r) => ({ id: r.userId, ...person(r.userId), at: r.createdAt })),
     invites: await Promise.all(invites.map(async (i) => ({ id: i.id, firstName: await deps.keys.decrypt(i.firstNameEnc), local: (await deps.keys.decrypt(i.emailEnc)).split('@')[0]!, role: i.role as GivenRole, expiresAt: i.expiresAt }))),
     seatsUsed: used,
+    plan: limits.plan,
     seats: limits.seats,
     handover: offer ? { from: offer.fromUser, fromName: person(offer.fromUser).name, to: offer.toUser, toName: person(offer.toUser).name, expiresAt: offer.expiresAt } : null,
   };
