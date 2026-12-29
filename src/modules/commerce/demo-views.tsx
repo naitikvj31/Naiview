@@ -2,7 +2,7 @@
 import type { Child } from 'hono/jsx';
 import type { FieldError } from '../../platform/forms';
 import { plural, publicDate } from '../../platform/text';
-import { currentZone, localDay, ZONES, zoneLabel } from '../../platform/zone';
+import { currentZone, localDay, zoneChoices, zoneLabel } from '../../platform/zone';
 import { Alert, Button, Card, Checkbox, Chip, Crumbs, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, SelectField, TextArea, TextField } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { answersEnd, type HoursForm, OUTCOME_LABEL, RESULT_LABEL, slotKey, WEEKDAYS, type WeekForm } from './demo-rules';
@@ -28,7 +28,6 @@ const whenText = (d: Date): string => `${dayText(d)}, ${clockText(d)}`;
 const spanText = (a: Date, b: Date): string => `${whenText(a)} to ${dayText(a) === dayText(b) ? clockText(b) : whenText(b)}`;
 const minutesOf = (a: Date, b: Date): number => (b.getTime() - a.getTime()) / 60_000;
 
-const zoneOptions = (zone: string): [string, string][] => (ZONES.some(([z]) => z === zone) ? ZONES : [[zone, zoneLabel(zone)], ...ZONES]);
 
 export interface ZoneShown {
   zone: string;
@@ -53,7 +52,7 @@ function TimeList(props: { times: Date[]; page: number; zone: ZoneShown; path: s
   return (
     <div class="stack stack-md" data-tz-auto={props.zone.guessed ? '' : undefined}>
       <form method="get" class="row">
-        <SelectField id="tz" label="Time zone" options={zoneOptions(props.zone.zone)} value={props.zone.zone} autosubmit />
+        <SelectField id="tz" label="Time zone" {...zoneChoices(props.zone.zone)} autosubmit />
         <button type="submit" class="btn btn-secondary btn-sm" data-js-hide>
           Show in this zone
         </button>
@@ -467,7 +466,7 @@ export function DemoHoursPage(props: { listing: ListingRow; on: boolean; form: H
       <ErrorSummary errors={props.errors} />
       <form method="post" action={here} class="stack stack-md" novalidate>
         <CsrfField token={props.csrf} />
-        <SelectField id="zone" label="Your time zone" options={zoneOptions(f.zone)} value={f.zone} hint="Buyers see times in theirs." error={errFor(props.errors, 'zone')} />
+        <SelectField id="zone" label="Your time zone" {...zoneChoices(f.zone)} hint="Buyers see times in theirs." error={errFor(props.errors, 'zone')} />
         <div class="fields">
           <SelectField id="minutes" label="Length" options={LENGTHS} value={f.minutes} error={errFor(props.errors, 'minutes')} />
           <SelectField id="notice" label="Notice you need" options={NOTICES} value={f.notice} error={errFor(props.errors, 'notice')} />
@@ -556,7 +555,7 @@ export function LeadTeamPage(props: { listing: ListingRow; on: boolean; hours: L
         </div>
         <form method="post" action={here} class="stack stack-md" novalidate>
           <CsrfField token={props.csrf} />
-          <SelectField id="zone" label="Your time zone" options={zoneOptions(props.hours.zone)} value={props.hours.zone} error={errFor(props.errors, 'zone')} />
+          <SelectField id="zone" label="Your time zone" {...zoneChoices(props.hours.zone)} error={errFor(props.errors, 'zone')} />
           <WeekFields week={props.hours.week} errors={props.errors} />
           <Checkbox
             id="passOn"

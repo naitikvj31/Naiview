@@ -14,13 +14,13 @@ import { blockedDomains, clicks, leads, type LinkPurpose, outboundLinks } from '
 
 export type LinkRow = typeof outboundLinks.$inferSelect;
 
-/** Each listing's live link for one button (Visit website by default), for all countries. */
+/** Each listing's live link for one button (Visit website by default), for all countries. A paused one isn't offered: it ends on "not answering". */
 export async function visitLinks(db: Db, listingIds: string[], purpose: LinkPurpose = 'visit_website'): Promise<Map<string, string>> {
   if (listingIds.length === 0) return new Map();
   const rows = await db
     .select({ id: outboundLinks.id, listingId: outboundLinks.listingId })
     .from(outboundLinks)
-    .where(and(inArray(outboundLinks.listingId, listingIds), eq(outboundLinks.purpose, purpose), eq(outboundLinks.country, 'ALL'), ne(outboundLinks.status, 'stopped')));
+    .where(and(inArray(outboundLinks.listingId, listingIds), eq(outboundLinks.purpose, purpose), eq(outboundLinks.country, 'ALL'), eq(outboundLinks.status, 'active')));
   return new Map(rows.map((r) => [r.listingId, r.id]));
 }
 

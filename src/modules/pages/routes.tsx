@@ -135,10 +135,15 @@ export function pageRoutes() {
             The companies that handle data for us are on our <a href="/trust/subprocessors">subprocessors</a> page.
           </li>
         </ul>
-        <h2 class="h2">Report a problem</h2>
+        <h2 class="h2">Found a security bug?</h2>
         <p class="p">
-          Use our <a href="/trust/security/report">security report form</a>, or email security@naiview.com, with the steps to see it. Please don’t access other people’s data or disrupt the service. We reply within 3 working days and won’t take legal action against good-faith research.
+          Use our <a href="/trust/security/report">security report form</a>, or email security@naiview.com, with the steps to see it. Both are in our <a href="/.well-known/security.txt">security.txt</a>. We reply within 3 working days.
         </p>
+        <ul class="list">
+          <li>Use test accounts, never other people’s data.</li>
+          <li>Don’t disrupt the service.</li>
+          <li>We won’t take legal action against good-faith research within these rules.</li>
+        </ul>
       </Article>,
     ),
   );

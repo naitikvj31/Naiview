@@ -37,7 +37,9 @@ describe('listing a new product', () => {
   });
 
   it('offers it when claim search finds nothing, and fills in what it knows', async () => {
-    expect(await text(kosh, '/business/claim?q=kosh')).toContain('href="/business/new"');
+    const found = await text(kosh, '/business/claim?q=kosh');
+    expect(found).toContain('href="/business/new"');
+    expect(found).toContain('aria-label="Search listings"');
     const page = await text(kosh, '/business/new');
     expect(page).toContain('List a new product');
     expect(page).toContain('value="koshledger.example"');

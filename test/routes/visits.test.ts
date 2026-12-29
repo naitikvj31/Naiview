@@ -88,6 +88,10 @@ describe('the visits report', () => {
     expect(picked).toContain(`href="${PAGE}.csv?tz=America%2FNew_York"`);
     expect(picked).toContain(`href="${PAGE}?tz=America%2FNew_York#from"`);
     expect(await html(`${PAGE}?tz=Mars/Phobos`)).toContain('Days are Japan time.');
+    // A browser that still says Asia/Calcutta picks the India on the list, not a second one.
+    const calcutta = await html(`${PAGE}?tz=Asia/Calcutta`);
+    expect(calcutta).toContain('<option value="Asia/Kolkata" selected="">India</option>');
+    expect(calcutta.match(/>India<\/option>/g)).toHaveLength(1);
 
     owner.cookies.set('nv_tz', 'Not/A_Zone');
     expect(await html()).toContain('Days are UTC time.');

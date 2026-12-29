@@ -248,12 +248,14 @@ export function ReviewsInboxPage(props: {
                           Cancel
                         </LinkButton>
                       ) : null}
-                      <Button>{reply ? 'Save reply' : 'Post reply'}</Button>
+                      <Button label={`${reply ? 'Save reply' : 'Post reply'} to ${r.displayName}`}>{reply ? 'Save reply' : 'Post reply'}</Button>
                     </div>
                   </form>
                 ) : reply && props.canEdit ? (
                   <div>
-                    <a href={`${base}?show=${props.tab}&edit=${r.publicId}#r-${r.publicId}`}>Edit reply</a>
+                    <a href={`${base}?show=${props.tab}&edit=${r.publicId}#r-${r.publicId}`} aria-label={`Edit reply to ${r.displayName}`}>
+                      Edit reply
+                    </a>
                   </div>
                 ) : null}
               </ReviewCard>

@@ -9,10 +9,11 @@ import type { Place, Ranked, StatsRow } from './service';
 
 export type LinkMap = Map<string, string>;
 
-function VisitButton(props: { linkId: string | undefined; from: string; size?: 'sm' | 'md' | 'lg'; block?: boolean; label?: string }) {
+/** `of`: the product's name, for the spoken name where several of these share a page. */
+function VisitButton(props: { linkId: string | undefined; from: string; size?: 'sm' | 'md' | 'lg'; block?: boolean; label?: string; of?: string }) {
   if (!props.linkId) return null;
   return (
-    <LinkButton href={`/go/${props.linkId}?from=${props.from}`} rel="nofollow noopener" size={props.size} block={props.block} iconRight="external">
+    <LinkButton href={`/go/${props.linkId}?from=${props.from}`} rel="nofollow noopener" size={props.size} block={props.block} iconRight="external" label={props.of ? `Visit website of ${props.of}` : undefined}>
       {props.label ?? 'Visit website'}
     </LinkButton>
   );
@@ -96,11 +97,11 @@ function ListingCard(props: { item: Ranked; rank?: number; link?: string; from: 
       <div class="lcard-actions">
         {tile ? (
           <>
-            <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" size="sm">
+            <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" size="sm" label={`View ${l.name}`}>
               View
             </LinkButton>
             {props.link ? (
-              <a class="btn btn-ghost btn-sm" href={`/go/${props.link}?from=${props.from}`} rel="nofollow noopener">
+              <a class="btn btn-ghost btn-sm" href={`/go/${props.link}?from=${props.from}`} rel="nofollow noopener" aria-label={`Visit website of ${l.name}`}>
                 Visit website
                 <Icon name="external" size={17} />
               </a>
@@ -108,8 +109,8 @@ function ListingCard(props: { item: Ranked; rank?: number; link?: string; from: 
           </>
         ) : (
           <>
-            <VisitButton linkId={props.link} from={props.from} size="sm" />
-            <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" size="sm">
+            <VisitButton linkId={props.link} from={props.from} size="sm" of={l.name} />
+            <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" size="sm" label={`Read reviews of ${l.name}`}>
               Read reviews
             </LinkButton>
           </>
@@ -727,19 +728,19 @@ function RatingsCard(props: { stats: StatsRow | undefined; name: string; slug: s
           <Stars rating={a} size={18} />
           <span class="small">From {plural(count, 'review')}</span>
         </div>
-        <div class="ratings-bars" aria-label="Star counts">
+        <div class="ratings-bars">
           {[5, 4, 3, 2, 1].map((n) => {
             const k = s.starCounts[n - 1] ?? 0;
             const inner = (
               <>
-                <span>{n} stars</span>
+                <span>{plural(n, 'star')}</span>
                 <Bar pct={pct(k, count)} />
                 <span class="tnum">{pct(k, count)}%</span>
               </>
             );
             // A bar opens the reviews with those stars (section 52); an empty one has nothing to open.
             return k ? (
-              <a class="r" href={`/products/${props.slug}/reviews?rating=${n}#reviews`} aria-label={`${n} stars ${pct(k, count)}%: show the ${plural(k, 'review')}`}>
+              <a class="r" href={`/products/${props.slug}/reviews?rating=${n}#reviews`} aria-label={`${plural(n, 'star')} ${pct(k, count)}%: show the ${plural(k, 'review')}`}>
                 {inner}
               </a>
             ) : (
@@ -1088,7 +1089,7 @@ export function ProductPage(props: {
                   ...((s?.sources.incentivized?.count ?? 0) > 0 || f.source === 'incentivized' ? ([['incentivized', 'Incentivized']] as [string, string][]) : []),
                 ]}
               />
-              <SelectField id="rating" label="Stars" autosubmit value={f.rating ? String(f.rating) : ''} placeholder="All stars" options={[5, 4, 3, 2, 1].map((n) => [String(n), `${n} stars`] as [string, string])} />
+              <SelectField id="rating" label="Stars" autosubmit value={f.rating ? String(f.rating) : ''} placeholder="All stars" options={[5, 4, 3, 2, 1].map((n) => [String(n), plural(n, 'star')] as [string, string])} />
               <SelectField id="verified" label="Proof" autosubmit value={f.verified ? '1' : ''} placeholder="All reviews" options={[['1', 'With proof of use']]} />
               <SelectField id="size" label="Company size" autosubmit value={f.size} placeholder="All sizes" options={REVIEW_SIZES.map(([k, label]) => [k, label] as [string, string])} />
               <button type="submit" class="btn btn-secondary" data-js-hide>
@@ -1346,8 +1347,8 @@ function ListingCardWithCompare(props: { item: Ranked; rank: number; link: strin
       </div>
       <p class="p">{alt.tagline}</p>
       <div class="lcard-actions">
-        <VisitButton linkId={props.link} from="alternatives" size="sm" />
-        <LinkButton href={comparePath(props.base.slug, alt.slug)} kind="secondary" size="sm" icon="compare">
+        <VisitButton linkId={props.link} from="alternatives" size="sm" of={alt.name} />
+        <LinkButton href={comparePath(props.base.slug, alt.slug)} kind="secondary" size="sm" icon="compare" label={`Compare with ${props.base.name}: ${alt.name}`}>
           Compare with {props.base.name}
         </LinkButton>
       </div>
@@ -1398,8 +1399,8 @@ export function ComparePage(props: { items: Ranked[]; category: CategoryRow | un
                       {c.listing.name}
                     </a>
                     <span class="small">{c.listing.companyName}</span>
-                    <VisitButton linkId={props.links.get(c.listing.id)} from="compare" size="sm" />
-                    <a class="small" href={`/account/shortlist?add=${c.listing.slug}`} rel="nofollow">
+                    <VisitButton linkId={props.links.get(c.listing.id)} from="compare" size="sm" of={c.listing.name} />
+                    <a class="small" href={`/account/shortlist?add=${c.listing.slug}`} rel="nofollow" aria-label={`Save to shortlist: ${c.listing.name}`}>
                       Save to shortlist
                     </a>
                     {cols.length > 2 ? (

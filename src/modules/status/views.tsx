@@ -1,7 +1,7 @@
 /** The public status page (Q03). Bars are plain SVG, so the page needs no script or stylesheet of its own. */
 import type { Child } from 'hono/jsx';
 import { formatDayMonth, formatMoment, listText, plural } from '../../platform/text';
-import { ZONES, zoneLabel } from '../../platform/zone';
+import { zoneChoices } from '../../platform/zone';
 import { Alert, Card, Chip, SelectField, type Tone } from '../../views/ui';
 import { dayDate, historyOf, type Incident, isState, LEVEL_NAME, type Level, levelOf, PARTS, partName, partsNow, phaseOf, STATUS, stateName, worstLevel } from './domain';
 import type { StatusData, Update } from './service';
@@ -80,12 +80,10 @@ function Bars(props: { name: string; days: { day: string; level: Level; notes: s
 }
 
 function ZonePicker(props: { zone: string; picked: boolean }) {
-  // A browser may still say Asia/Calcutta: that is the India already on the list, not one more.
-  const listed = ZONES.find(([z, label]) => z === props.zone || label === zoneLabel(props.zone))?.[0];
-  const options = listed ? ZONES : [[props.zone, zoneLabel(props.zone)] as [string, string], ...ZONES];
+  const z = zoneChoices(props.zone);
   return (
     <form method="get" action={PATH} class="row">
-      <SelectField id="tz" label="Times in" autosubmit value={listed ?? props.zone} options={options} />
+      <SelectField id="tz" label="Times in" autosubmit value={z.value} options={z.options} />
       <button type="submit" class="btn btn-secondary btn-sm" data-js-hide>
         Show
       </button>

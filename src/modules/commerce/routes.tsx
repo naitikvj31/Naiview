@@ -28,6 +28,7 @@ import { AlreadyAskedPage, LeadsPage, MyRequestsPage, NoRequestPage, RequestPage
 import { LEAD_MOVES, type LeadForm } from './domain';
 
 const NOINDEX = { robots: 'noindex, nofollow' as const };
+const countryOf = (code: string): string => COUNTRIES.find(([x]) => x === code)?.[1] ?? code;
 
 function noTrack(c: Ctx): boolean {
   return c.req.header('sec-gpc') === '1' || readCookie(c, 'nv_notrack') === '1' || c.req.query('notrack') === '1';
@@ -165,7 +166,7 @@ export function commerceRoutes() {
             <p class="p">No links yet. Add your website below so buyers can visit it from your listing.</p>
           ) : (
             <div class="tbl-wrap">
-              <table class="tbl">
+              <table class="tbl tbl-cards">
                 <thead>
                   <tr>
                     <th>Button</th>
@@ -184,25 +185,29 @@ export function commerceRoutes() {
                     return (
                       <tr>
                         <td class="strong">{PURPOSE_LABEL[k.purpose]}</td>
-                        <td>{COUNTRIES.find(([x]) => x === k.country)?.[1] ?? k.country}</td>
-                        <td>
-                          {k.url}
-                          <div class="small">
-                            <code>{k.id}</code> · {site}/go/{k.id} · added {formatDate(k.createdAt)}
+                        <td data-label="Country">{countryOf(k.country)}</td>
+                        <td data-label="Address">
+                          <div>
+                            {k.url}
+                            <div class="small">
+                              <code>{k.id}</code> · {site}/go/{k.id} · added {formatDate(k.createdAt)}
+                            </div>
                           </div>
                         </td>
-                        <td>
+                        <td data-label="Status">
                           <Chip tone={k.status === 'active' ? 'ok' : k.status === 'paused' ? 'warn' : 'neutral'}>{k.status === 'active' ? 'Live' : k.status === 'paused' ? 'Paused' : 'Stopped'}</Chip>
                         </td>
-                        <td class="num">
-                          {num(n.counted)}
-                          <div class="small">{num(n.all - n.counted)} not counted</div>
+                        <td class="num" data-label="Visits (30 days)">
+                          <div>
+                            {num(n.counted)}
+                            <div class="small">{num(n.all - n.counted)} not counted</div>
+                          </div>
                         </td>
                         <td class="num">
                           {canEdit && k.status !== 'stopped' ? (
                             <form method="post" action={`/business/listings/${l.slug}/links/${k.id}/stop`}>
                               <CsrfField token={csrf} />
-                              <Button kind="secondary" size="sm">
+                              <Button kind="secondary" size="sm" label={`Stop the ${PURPOSE_LABEL[k.purpose]} link${k.country === 'ALL' ? '' : ` for ${countryOf(k.country)}`}`}>
                                 Stop
                               </Button>
                             </form>

@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { readerZone, withReaderZone } from '../../src/platform/http/context';
 import { formatDate, formatMoment } from '../../src/platform/text';
-import { addWorkingDays, currentZone, inZone, localDay, localHour } from '../../src/platform/zone';
+import { addWorkingDays, currentZone, inZone, localDay, localHour, ZONES, zoneChoices } from '../../src/platform/zone';
 import { emailDate, emailMoment } from '../../src/views/email/send';
 
 const LATE = new Date('2026-12-31T20:30:00Z'); // 1 Jan, 2 am in India; still 31 Dec in New York
@@ -80,5 +80,16 @@ describe('team working days', () => {
     // Friday 25 Dec 2026, 3 pm in India: 3 working days later is Wednesday 30 Dec.
     const due = addWorkingDays(new Date('2026-12-25T09:30:00Z'), 3);
     expect(due.toISOString()).toBe('2026-12-30T09:30:00.000Z');
+  });
+});
+
+describe('a time zone picker', () => {
+  it('picks the listed India for the older name Asia/Calcutta, and lists a zone it lacks first', () => {
+    expect(zoneChoices('Asia/Calcutta')).toEqual({ value: 'Asia/Kolkata', options: ZONES });
+    expect(zoneChoices('Asia/Kolkata')).toEqual({ value: 'Asia/Kolkata', options: ZONES });
+    const other = zoneChoices('Pacific/Chatham');
+    expect(other.value).toBe('Pacific/Chatham');
+    expect(other.options[0]).toEqual(['Pacific/Chatham', 'Pacific/Chatham']);
+    expect(other.options).toHaveLength(ZONES.length + 1);
   });
 });

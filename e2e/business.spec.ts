@@ -53,6 +53,8 @@ test('claim a listing, add a link, stop it', async ({ page }, info) => {
   // Refreshing after adding never adds it twice (the page was reached by a redirect).
   await page.reload();
   await expect(page.locator('tr', { hasText: `app.${t.domain}/signup` })).toHaveCount(1);
+  // On a phone each link is a card of its own, no wider than the screen.
+  await checkPage(page);
 
   // The new link works for buyers straight away.
   const linkId = (await row.locator('code').first().textContent())?.trim();

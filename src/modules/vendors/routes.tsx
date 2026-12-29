@@ -260,7 +260,7 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
             <span class="visually-hidden">Find your business</span>
             <input type="search" name="q" value={q} placeholder="Your product or company name" maxlength={80} />
           </label>
-          <button type="submit" class="btn btn-lg">
+          <button type="submit" class="btn btn-lg" aria-label="Search listings">
             Search
           </button>
         </form>

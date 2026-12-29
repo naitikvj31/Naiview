@@ -2,7 +2,7 @@
 import { raw } from 'hono/html';
 import type { FieldError } from '../../platform/forms';
 import { formatDate, formatMoment, num } from '../../platform/text';
-import { Alert, Button, Card, Chip, CsrfField, errFor, ErrorSummary, LinkButton, LogoTile, Stat, TextField, type Tone } from '../../views/ui';
+import { Alert, Button, Card, Chip, CsrfField, errFor, ErrorSummary, LinkButton, LogoTile, RatingLine, Stat, TextField, type Tone } from '../../views/ui';
 import type { ListingRow } from '../catalog';
 import { SHARE, SHARE_KIND_HELP, SHARE_KINDS, type ShareForm, type ShareKind } from './domain';
 import type { ShareState, ShareView } from './share-service';
@@ -295,7 +295,7 @@ export function ShareLinkPage(props: { listing: ListingRow; link: ShareView; url
 }
 
 /** What a customer sees when they open a live review link (L04, open state). */
-export function ShareLanding(props: { listing: ListingRow; code: string; short: string; csrf: string }) {
+export function ShareLanding(props: { listing: ListingRow; rating: { avg: number | null; count: number }; code: string; short: string; csrf: string }) {
   const { listing: l } = props;
   return (
     <div class="wrap wrap-confirm">
@@ -305,6 +305,7 @@ export function ShareLanding(props: { listing: ListingRow; code: string; short: 
           <div class="stack stack-xs grow">
             <h1 class="h2-lg">{l.name}</h1>
             <span class="small">by {l.companyName}</span>
+            <RatingLine avg={props.rating.avg} count={props.rating.count} size={15} />
           </div>
         </div>
         <ol class="steps-list">

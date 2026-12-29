@@ -84,6 +84,9 @@ describe('website links', () => {
     const body = await res.text();
     expect(body).toContain('https://patangcrm.example/');
     expect(body).toContain('Visits (30 days)');
+    // Each Stop button says which link it stops.
+    expect(body).toContain('aria-label="Stop the Visit website link"');
+    expect(body).toContain('aria-label="Stop the Pricing link"');
   });
 
   it('refuses links that break a rule, saying which rule', async () => {
@@ -128,7 +131,7 @@ describe('replies to reviews (section 11, screen S09)', () => {
     expect(res.status).toBe(200);
     const body = await res.text();
     expect(body).toContain('Needs reply (14)');
-    expect(body).toContain('Post reply');
+    expect(body).toMatch(/aria-label="Post reply to [^"]+">Post reply</);
     expect(res.headers.get('cache-control')).toContain('no-store');
   });
 

@@ -103,6 +103,10 @@ describe('opening a link', () => {
     expect(html).toContain('Patang CRM');
     expect(html).toContain('Start my review');
     expect(html).toContain('Invited by the business');
+    // The same rating as the product page, so a customer knows they have the right product.
+    const product = await (await new Browser(env).get('/products/patang-crm/reviews')).text();
+    const line = /<strong>\d\.\d<\/strong><span class="muted">\(\d+ reviews\)<\/span>/.exec(html)![0];
+    expect(product).toContain(line);
     expect(html).not.toContain('Invoice footer');
     const list = await (await owner.get(LINKS)).text();
     expect(list).toMatch(/Invoice footer<\/a><\/td><td>Open link<\/td><td class="num">1<\/td>/);
