@@ -60,7 +60,7 @@ export function notFound(c: Ctx) {
           <>
             {d.home}
             <LinkButton href="/search" kind="secondary" icon="search">
-              Search NaiView
+              Open search
             </LinkButton>
             <LinkButton href="/help" kind="ghost">
               Help center
@@ -125,7 +125,7 @@ export function serverError(c: Ctx, status: ContentfulStatusCode = 500) {
           {d.home}
           {d.desk ? null : (
             <LinkButton href="/status" kind="secondary">
-              NaiView status
+              Status page
             </LinkButton>
           )}
         </>

@@ -24,6 +24,8 @@ describe('a page that isn’t there', () => {
     expect(main).toContain('We couldn’t find that page');
     expect(main).toContain('href="/search"');
     expect(main).toContain('href="/help"');
+    expect(main).toContain('Open search');
+    expect(main).toContain('Help center');
   });
 
   it('on the desk, leads to the desk home, without the public header and its links', async () => {
@@ -43,7 +45,9 @@ describe('a server error', () => {
     try {
       const res = await new Browser(env).get('/products/patang-crm/reviews');
       expect(res.status).toBe(500);
-      expect(mainOf(await res.text())).toContain('href="/status"');
+      const main = mainOf(await res.text());
+      expect(main).toContain('href="/status"');
+      expect(main).toContain('Status page');
     } finally {
       await env.deps.db.execute(sql`alter table catalog.listings_away rename to listings`);
     }
