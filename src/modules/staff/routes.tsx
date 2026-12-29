@@ -8,6 +8,8 @@ import { type AppEnv, type Ctx, clientIp, dropCookie, ipPrefix, putCookie, readC
 import { csrfToken } from '../../platform/http/middleware';
 import { safeNextPath } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
+import { forbidden } from '../../views/errors';
+import { LinkButton } from '../../views/ui';
 import { isRole, isStaffEmail, ROLE_NAME, SALES_ROLES, STAFF, type StaffRole } from './domain';
 import * as repo from './repo';
 import * as svc from './service';
@@ -61,7 +63,19 @@ export function requireStaff(roles?: readonly StaffRole[]) {
     if (!staff.role) return c.redirect(`/signin/role?next=${next_}`, 303);
     const selling = SALES_ROLES.includes(staff.role);
     if (selling && here.pathname === '/' && c.req.method === 'GET') return c.redirect('/sales', 303);
-    if (roles ? !roles.includes(staff.role) : selling) return c.text(`${ROLE_NAME[staff.role]} can’t open this page. Switch role if you have another.`, 403);
+    if (roles ? !roles.includes(staff.role) : selling) {
+      const other = staff.roles.length > 1;
+      return forbidden(
+        c,
+        'denied',
+        `${ROLE_NAME[staff.role]} can’t open this page. ${other ? 'Switch role if one of yours can.' : 'If you need it, ask an admin.'}`,
+        other ? (
+          <LinkButton href={`/signin/role?next=${next_}`} kind="secondary">
+            Switch role
+          </LinkButton>
+        ) : undefined,
+      );
+    }
     c.set('staff', staff);
     await next();
   });

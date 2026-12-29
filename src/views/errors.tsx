@@ -75,19 +75,21 @@ export function notFound(c: Ctx) {
   );
 }
 
-export function forbidden(c: Ctx, kind: 'csrf' | 'denied' = 'denied') {
+/** `why` says more than the general words, such as which role was refused; `also` is one more way on. */
+export function forbidden(c: Ctx, kind: 'csrf' | 'denied' = 'denied', why?: string, also?: Child) {
   const csrf = kind === 'csrf';
   const d = deskOr(c);
   return render(
     c,
     { title: csrf ? 'This form expired | NaiView' : 'You can’t open this page | NaiView', robots: 'noindex, nofollow', ...d.area },
-    <StatusPage icon="lock" tone="bad" title={csrf ? 'This form expired' : 'You can’t open this page'} reference={ref(c)} actions={d.home}>
+    <StatusPage icon="lock" tone="bad" title={csrf ? 'This form expired' : 'You can’t open this page'} reference={ref(c)} actions={<>{d.home}{also}</>}>
       <p class="sub">
         {csrf
           ? 'For your safety we only accept forms sent from a NaiView page in this browser. Go back, reload the page and send it again.'
-          : d.desk
-            ? 'Your roles don’t include this page. If you need it, ask an admin.'
-            : 'Your account doesn’t have access to this page. If you think it should, ask the owner of the business account.'}
+          : why ??
+            (d.desk
+              ? 'Your roles don’t include this page. If you need it, ask an admin.'
+              : 'Your account doesn’t have access to this page. If you think it should, ask the owner of the business account.')}
       </p>
     </StatusPage>,
     403,

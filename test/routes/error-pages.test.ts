@@ -1,7 +1,8 @@
 /** Error pages (G03, Q01): where each leads, on the site and on the desk. */
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { deskBrowser } from '../desk';
+import { inviteMember } from '../../src/modules/staff';
+import { deskBrowser, onboard } from '../desk';
 import { Browser, makeEnv, type TestEnv } from '../helpers';
 
 let env: TestEnv;
@@ -36,6 +37,32 @@ describe('a page that isn’t there', () => {
     expect(html).not.toContain('class="hdr"');
     expect(html).not.toContain('href="/categories"');
     expect(html).not.toContain('href="/search"');
+  });
+});
+
+describe('a desk page the role can’t open', () => {
+  it('says which role was refused, as a page of its own', async () => {
+    const res = await staff.get('/audit');
+    expect(res.status).toBe(403);
+    const html = await res.text();
+    expect(html).toContain('<h1 class="h1">You can’t open this page</h1>');
+    expect(html).toContain('Moderator can’t open this page. If you need it, ask an admin.');
+    expect(html).toContain('Go to the desk home');
+    expect(html).toContain('noindex, nofollow');
+    expect(html).not.toContain('class="hdr"');
+    // One role only, so there is nothing to switch to.
+    expect(html).not.toContain('Switch role');
+  });
+
+  it('offers to switch when the person holds a role that may', async () => {
+    const { url } = await inviteMember(env.deps, { email: 'tavi@naiview.com', name: 'Tavi Desk', roles: ['moderator', 'support'], invitedBy: null });
+    const both = await onboard(env, 'tavi@naiview.com', url);
+    expect((await both.post('/signin/role', { role: 'support', next: '/' })).status).toBe(303);
+    const res = await both.get('/audit');
+    expect(res.status).toBe(403);
+    const html = await res.text();
+    expect(html).toContain('Support agent can’t open this page. Switch role if one of yours can.');
+    expect(html).toContain('href="/signin/role?next=%2Faudit"');
   });
 });
 
