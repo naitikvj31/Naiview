@@ -56,7 +56,9 @@ const page = async (b: Browser, path: string) => (await b.get(path)).text();
 describe('proof of use', () => {
   it('keeps the file encrypted, shows it only to the moderator holding the review, and deletes it on the decision', async () => {
     const { b, id, email } = await send('saral-sales', { file: pdf() });
-    expect(await page(b, `/reviews/sent/${id}`)).toContain('Your file is waiting for the moderator. We delete it as soon as they decide.');
+    const waiting = await page(b, `/reviews/sent/${id}`);
+    expect(waiting).toContain('Your file is waiting for the moderator. We delete it as soon as they decide.');
+    expect(waiting).toContain('Only you and our moderators can read it until it’s live.');
 
     const proof = (await proofOf(id))!;
     expect(proof).toMatchObject({ contentType: 'application/pdf', size: pdf().size });
@@ -91,6 +93,7 @@ describe('proof of use', () => {
     expect(await page(b, '/products/saral-sales/reviews')).toContain('Proof of use · invoice');
     const live = await page(b, `/reviews/sent/${id}`);
     expect(live).toContain('The file you added is deleted.');
+    expect(live).not.toContain('Only you and our moderators');
     // The writer sees the review as buyers do, with the counts but no vote buttons or report link of their own.
     expect(live).toContain('What buyers see');
     expect(live).toContain(`id="r-${id}"`);
@@ -393,7 +396,9 @@ describe('one appeal', () => {
     const mail = env.mailer.lastTo(email, 'C07')!.text;
     const ref = /\/appeals\/new\?d=(D-[0-9A-Z]{8})/.exec(mail)![1]!;
     expect(mail).toContain('it seems to be about a different product or company.');
-    expect(await page(b, `/reviews/sent/${id}`)).toContain(`/appeals/new?d=${ref}`);
+    const refused = await page(b, `/reviews/sent/${id}`);
+    expect(refused).toContain(`/appeals/new?d=${ref}`);
+    expect(refused).toContain('Only you and our moderators can read it.</p>');
 
     const at = `/appeals/new?d=${ref}`;
     const other = new Browser(env);

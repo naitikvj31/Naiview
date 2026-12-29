@@ -548,6 +548,9 @@ const STATUS_COPY: Record<string, { tone: 'ok' | 'info' | 'warn' | 'bad'; title:
   rejected: { tone: 'bad', title: 'This review can’t be published', text: 'The reason is below. If you think we got it wrong, write to trust@naiview.com with your review number.' },
 };
 
+/** Sent and not yet decided: it may still go live. */
+const HELD = new Set(['submitted', 'screening', 'in_review', 'needs_info', 'flagged']);
+
 export const STATUS_LABEL: Record<string, [string, 'ok' | 'blue' | 'warn' | 'bad' | 'neutral']> = {
   draft: ['Draft', 'neutral'],
   submitted: ['Being checked', 'blue'],
@@ -643,6 +646,11 @@ export function SentPage(props: { review: ReviewRow; listing: { name: string; sl
         </ul>
       ) : null}
       {refused && d.appeal?.decided ? <p class="p">We read your appeal, and the decision is final.</p> : null}
+      {HELD.has(r.status) ? (
+        <p class="p">Only you and our moderators can read it until it’s live.</p>
+      ) : r.status === 'rejected' ? (
+        <p class="p">Only you and our moderators can read it.</p>
+      ) : null}
       <p class="p">
         Your reference: <span class="ref">{reviewRef(r.publicId)}</span>
       </p>
