@@ -12,7 +12,7 @@ import { openBanAppealCount, openLockAppealCount } from '../identity';
 import { askCounts } from '../privacy';
 import { disputeCounts } from '../vendors';
 import { reportedCount } from '../community';
-import { stopCount, toApprove } from '../sales';
+import { toApprove } from '../sales';
 import { ROLE_NAME, SALES_ROLES, type StaffRole } from '../staff';
 import { approvalCount } from './approvals';
 import { loadClusters } from './clusters';
@@ -154,7 +154,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     current,
   };
   if (SALES_DESK.includes(role)) {
-    const [approve, stopped] = await Promise.all([toApprove(c.var.deps, { id: s.memberId, role }), stopCount(c.var.deps.db)]);
+    const approve = await toApprove(c.var.deps, { id: s.memberId, role });
     return {
       ...base,
       nav: [
@@ -164,7 +164,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
             { label: 'Pipeline', href: '/sales', icon: 'list' },
             { label: 'Proposals', href: '/sales/proposals', icon: 'file', count: approve },
             { label: 'Import leads', href: '/sales/import', icon: 'upload' },
-            { label: 'Do not contact', href: '/sales/do-not-contact', icon: 'lock', count: stopped },
+            { label: 'Do not contact', href: '/sales/do-not-contact', icon: 'lock' },
           ],
         },
       ],
