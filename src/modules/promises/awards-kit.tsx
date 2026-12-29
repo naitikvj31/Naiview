@@ -157,9 +157,12 @@ export function AwardKitPage(props: {
         <Card class="stack stack-sm">
           <h2 class="h2">No awards yet</h2>
           <p class="p">Awards come from fixed rules over verified reviews, one season a quarter. No plan or payment changes who wins.</p>
-          <div>
+          <div class="row">
             <LinkButton href="/awards" kind="secondary">
               Read the award rules
+            </LinkButton>
+            <LinkButton href="/awards/badge-guidelines" kind="ghost">
+              Badge guidelines
             </LinkButton>
           </div>
         </Card>
