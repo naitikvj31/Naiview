@@ -52,7 +52,7 @@ export async function needPages(db: Db, byCat: Map<string, Place[]>): Promise<{ 
 // ---- One product's pages: the sitemap and a business's Getting found page read the same rules ----
 
 /** A NaiView page that shows a product, and whether search engines may index it. */
-export interface SearchPage {
+interface SearchPage {
   name: string;
   /** Null for a kind of page that doesn't exist for this product yet. */
   path: string | null;
@@ -71,7 +71,7 @@ function short(rule: (n: number) => boolean, have: number): number {
 const page = (name: string, path: string | null, open: boolean, missing: string): SearchPage => ({ name, path, open, missing: open ? null : missing });
 
 /** A product's reviews, alternatives and pricing pages. `rated` counts its category's products with 3+ reviews, itself included. */
-export function ownPages(l: Place, rated: number, categoryName: string, now: Date): [SearchPage, SearchPage, SearchPage] {
+function ownPages(l: Place, rated: number, categoryName: string, now: Date): [SearchPage, SearchPage, SearchPage] {
   const others = rated - withReviews([l]);
   return [
     page('Reviews', `/products/${l.slug}/reviews`, INDEX_RULES.product(l.count), plural(short(INDEX_RULES.product, l.count), 'more review')),
@@ -80,12 +80,12 @@ export function ownPages(l: Place, rated: number, categoryName: string, now: Dat
   ];
 }
 
-export function categoryPage(category: Pick<CategoryRow, 'name' | 'slug'>, rated: number): SearchPage {
+function categoryPage(category: Pick<CategoryRow, 'name' | 'slug'>, rated: number): SearchPage {
   return page(category.name, `/categories/${category.slug}`, INDEX_RULES.category(rated), `${plural(short(INDEX_RULES.category, rated), 'more product')} with 3 or more reviews`);
 }
 
 /** The pairs the compare sitemap lists for one category: its most reviewed products with 5+ reviews each. */
-export function comparePairs(items: Place[]): [Place, Place][] {
+function comparePairs(items: Place[]): [Place, Place][] {
   const top = items.filter((i) => i.count >= 5).sort((a, b) => b.count - a.count || a.slug.localeCompare(b.slug)).slice(0, SITEMAP.comparedPerCategory);
   return top.flatMap((a, i) => top.slice(i + 1).map((b): [Place, Place] => [a, b]));
 }
