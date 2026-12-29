@@ -72,7 +72,7 @@ export function PeoplePage(props: { q: string; lines: PersonLine[] | null; csrf:
           </table>
         </div>
       )}
-      <p class="small">There is no way to see or set a password here: members sign in with one-time codes, and no password is stored.</p>
+      <p class="small">There is no “see password” or “set password” here. Support can only send a reset link, from the person’s page.</p>
     </>
   );
 }

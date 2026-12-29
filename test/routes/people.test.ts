@@ -50,6 +50,9 @@ describe('finding a member', () => {
     expect(byName.text).not.toContain('Arun Mehta');
     expect(byName.text).not.toContain('riya.sharma@lotus.example');
     expect(byName.text).toContain('r******@lotus.example');
+    // Members can keep a password now, so the page must not say none is stored.
+    expect(byName.text).toContain('Support can only send a reset link');
+    expect(byName.text).not.toContain('no password is stored');
     riyaId = byName.text.match(/href="\/people\/([0-9a-f-]{36})"/)![1]!;
 
     expect((await search('Riya.Sharma@Lotus.example')).text).toContain(`/people/${riyaId}`);
