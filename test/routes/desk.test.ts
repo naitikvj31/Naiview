@@ -56,7 +56,9 @@ const page = async (b: Browser, path: string) => (await b.get(path)).text();
 describe('proof of use', () => {
   it('keeps the file encrypted, shows it only to the moderator holding the review, and deletes it on the decision', async () => {
     const { b, id, email } = await send('saral-sales', { file: pdf() });
-    expect(await page(b, `/reviews/sent/${id}`)).toContain('Your file is waiting for the moderator. We delete it as soon as they decide.');
+    const waiting = await page(b, `/reviews/sent/${id}`);
+    expect(waiting).toContain('Your file is waiting for the moderator. We delete it as soon as they decide.');
+    expect(waiting).toContain('Only you and our moderators can read it until it’s live.');
 
     const proof = (await proofOf(id))!;
     expect(proof).toMatchObject({ contentType: 'application/pdf', size: pdf().size });
@@ -91,10 +93,12 @@ describe('proof of use', () => {
     expect(await page(b, '/products/saral-sales/reviews')).toContain('Proof of use · invoice');
     const live = await page(b, `/reviews/sent/${id}`);
     expect(live).toContain('The file you added is deleted.');
-    // The writer sees the review as buyers do, with the counts but no vote buttons of their own.
+    expect(live).not.toContain('Only you and our moderators');
+    // The writer sees the review as buyers do, with the counts but no vote buttons or report link of their own.
     expect(live).toContain('What buyers see');
     expect(live).toContain(`id="r-${id}"`);
     expect(live).not.toContain('data-vote=');
+    expect(live).not.toContain(`/reviews/${id}/report`);
 
     const log = (await env.deps.db.select().from(auditLog)).filter((a) => a.target === `review:${proof.reviewId}`).map((a) => a.action);
     expect(log).toEqual(['proof.opened', 'review.decided']);
@@ -259,6 +263,10 @@ describe('decisions', () => {
     const status = await page(b, `/reviews/sent/${id}`);
     expect(status).toContain('Your review needs one change');
     expect(status).not.toContain('Third one this week');
+    // My reviews leads straight to the fix, and names each product's link.
+    const mine = await page(b, '/account/reviews');
+    expect(mine).toContain(`href="/account/reviews/${id}/fix" aria-label="Fix your Patang CRM review"`);
+    expect(mine).toContain('aria-label="Patang CRM product page"');
     const form = await page(b, `/account/reviews/${id}/fix`);
     expect(form).toContain(`Follow-ups no longer slip ${people}`);
     expect(form).toContain('Your proof was accepted');
@@ -388,7 +396,9 @@ describe('one appeal', () => {
     const mail = env.mailer.lastTo(email, 'C07')!.text;
     const ref = /\/appeals\/new\?d=(D-[0-9A-Z]{8})/.exec(mail)![1]!;
     expect(mail).toContain('it seems to be about a different product or company.');
-    expect(await page(b, `/reviews/sent/${id}`)).toContain(`/appeals/new?d=${ref}`);
+    const refused = await page(b, `/reviews/sent/${id}`);
+    expect(refused).toContain(`/appeals/new?d=${ref}`);
+    expect(refused).toContain('Only you and our moderators can read it.</p>');
 
     const at = `/appeals/new?d=${ref}`;
     const other = new Browser(env);

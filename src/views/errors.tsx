@@ -29,25 +29,47 @@ function ref(c: Ctx) {
   return `NV-${c.var.requestId}`;
 }
 
+/** The desk shares these pages, but the public header, footer and links would all lead to pages the desk doesn't have. */
+function onDesk(c: Ctx): boolean {
+  return new URL(c.req.url).hostname === new URL(c.var.deps.config.adminUrl).hostname;
+}
+
+function deskOr(c: Ctx) {
+  const desk = onDesk(c);
+  return {
+    desk,
+    area: desk ? ({ area: 'bare' } as const) : {},
+    home: <LinkButton href="/">{desk ? 'Go to the desk home' : 'Go to the home page'}</LinkButton>,
+  };
+}
+
 export function notFound(c: Ctx) {
+  const d = deskOr(c);
   return render(
     c,
-    { title: 'Page not found | NaiView', robots: 'noindex, nofollow' },
+    { title: 'Page not found | NaiView', robots: 'noindex, nofollow', ...d.area },
     <StatusPage
       icon="search"
       tone="warn"
       title="We couldn’t find that page"
       reference={ref(c)}
       actions={
-        <>
-          <LinkButton href="/">Go to the home page</LinkButton>
-          <LinkButton href="/search" kind="secondary" icon="search">
-            Search NaiView
-          </LinkButton>
-        </>
+        d.desk ? (
+          d.home
+        ) : (
+          <>
+            {d.home}
+            <LinkButton href="/search" kind="secondary" icon="search">
+              Open search
+            </LinkButton>
+            <LinkButton href="/help" kind="ghost">
+              Help center
+            </LinkButton>
+          </>
+        )
       }
     >
-      <p class="sub">The address may be mistyped, or the page may be gone. Try searching for the product or category.</p>
+      <p class="sub">The address may be mistyped, or the page may be gone.{d.desk ? '' : ' Try searching for the product or category.'}</p>
     </StatusPage>,
     404,
   );
@@ -55,20 +77,17 @@ export function notFound(c: Ctx) {
 
 export function forbidden(c: Ctx, kind: 'csrf' | 'denied' = 'denied') {
   const csrf = kind === 'csrf';
+  const d = deskOr(c);
   return render(
     c,
-    { title: csrf ? 'This form expired | NaiView' : 'You can’t open this page | NaiView', robots: 'noindex, nofollow' },
-    <StatusPage
-      icon="lock"
-      tone="bad"
-      title={csrf ? 'This form expired' : 'You can’t open this page'}
-      reference={ref(c)}
-      actions={<LinkButton href="/">Go to the home page</LinkButton>}
-    >
+    { title: csrf ? 'This form expired | NaiView' : 'You can’t open this page | NaiView', robots: 'noindex, nofollow', ...d.area },
+    <StatusPage icon="lock" tone="bad" title={csrf ? 'This form expired' : 'You can’t open this page'} reference={ref(c)} actions={d.home}>
       <p class="sub">
         {csrf
           ? 'For your safety we only accept forms sent from a NaiView page in this browser. Go back, reload the page and send it again.'
-          : 'Your account doesn’t have access to this page. If you think it should, ask the owner of the business account.'}
+          : d.desk
+            ? 'Your roles don’t include this page. If you need it, ask an admin.'
+            : 'Your account doesn’t have access to this page. If you think it should, ask the owner of the business account.'}
       </p>
     </StatusPage>,
     403,
@@ -77,13 +96,14 @@ export function forbidden(c: Ctx, kind: 'csrf' | 'denied' = 'denied') {
 
 export function tooMany(c: Ctx, retryAfterSec: number, what = 'tries') {
   const minutes = Math.max(1, Math.ceil(retryAfterSec / 60));
+  const d = deskOr(c);
   c.header('Retry-After', String(retryAfterSec));
   return render(
     c,
-    { title: 'Please wait a moment | NaiView', robots: 'noindex, nofollow' },
-    <StatusPage icon="clock" tone="warn" title="Please wait a moment" reference={ref(c)} actions={<LinkButton href="/">Go to the home page</LinkButton>}>
+    { title: 'Please wait a moment | NaiView', robots: 'noindex, nofollow', ...d.area },
+    <StatusPage icon="clock" tone="warn" title="Please wait a moment" reference={ref(c)} actions={d.home}>
       <p class="sub">
-        Too many {what} from this connection. Try again in {minutes} {minutes === 1 ? 'minute' : 'minutes'}. You can still browse and read reviews.
+        Too many {what} from this connection. Try again in {minutes} {minutes === 1 ? 'minute' : 'minutes'}.{d.desk ? '' : ' You can still browse and read reviews.'}
       </p>
     </StatusPage>,
     429,
@@ -91,10 +111,26 @@ export function tooMany(c: Ctx, retryAfterSec: number, what = 'tries') {
 }
 
 export function serverError(c: Ctx, status: ContentfulStatusCode = 500) {
+  const d = deskOr(c);
   return render(
     c,
-    { title: 'Something went wrong | NaiView', robots: 'noindex, nofollow' },
-    <StatusPage icon="alert" tone="bad" title="Something went wrong on our side" reference={ref(c)} actions={<LinkButton href="/">Go to the home page</LinkButton>}>
+    { title: 'Something went wrong | NaiView', robots: 'noindex, nofollow', ...d.area },
+    <StatusPage
+      icon="alert"
+      tone="bad"
+      title="Something went wrong on our side"
+      reference={ref(c)}
+      actions={
+        <>
+          {d.home}
+          {d.desk ? null : (
+            <LinkButton href="/status" kind="secondary">
+              Status page
+            </LinkButton>
+          )}
+        </>
+      }
+    >
       <p class="sub">It isn’t your fault. Try again in a minute. If it keeps happening, email support@naiview.com with the reference below.</p>
     </StatusPage>,
     status,

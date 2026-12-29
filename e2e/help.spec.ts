@@ -14,7 +14,7 @@ test('search help, read an article, say it didn’t help, and support marks it r
   await expect(page.getByRole('link', { name: 'Print a QR code that asks for reviews' })).toBeVisible();
 
   await page.getByLabel('Search help articles').fill('edit my review');
-  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: 'Search help' }).click();
   await page.getByRole('link', { name: 'Edit a review after it’s published' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Edit a review after it’s published');
   await expect(page.getByRole('listitem').filter({ hasText: 'up to 3 times in 30 days' })).toBeVisible();

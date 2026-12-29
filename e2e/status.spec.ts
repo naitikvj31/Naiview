@@ -1,6 +1,6 @@
 /** NaiView status (Q03): a visitor sees all is working; an admin posts a problem, fixes it and writes the review. */
 import { expect, test } from '@playwright/test';
-import { checkPage, DESK, joinDesk, watch } from './helpers';
+import { checkPage, DESK, joinDesk, ORIGIN, watch } from './helpers';
 
 test('a problem goes on the status page, gets fixed and gets a written review', async ({ page }) => {
   test.setTimeout(120_000);
@@ -10,6 +10,12 @@ test('a problem goes on the status page, gets fixed and gets a written review', 
   await expect(page.getByRole('status').first()).toContainText('All systems working');
   await expect(page.getByRole('img', { name: 'Widgets, last 90 days: no problems' })).toBeVisible();
   await checkPage(page);
+  // A browser that still calls India's zone Asia/Calcutta gets India from the list, not a second India.
+  await page.context().addCookies([{ name: 'nv_tz', value: 'Asia/Calcutta', url: ORIGIN }]);
+  await page.reload();
+  await expect(page.getByLabel('Times in')).toHaveValue('Asia/Kolkata');
+  await expect(page.getByLabel('Times in').locator('option', { hasText: /^India$/ })).toHaveCount(1);
+  await page.context().clearCookies({ name: 'nv_tz' });
 
   await joinDesk(page, 'Kiran Joshi', 'kiran@naiview.com', '/');
   const menu = page.locator('summary[aria-label="Desk menu"]');

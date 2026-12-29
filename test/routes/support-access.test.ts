@@ -51,6 +51,8 @@ describe('support access (Y05)', () => {
     const html = await owner.text();
     expect(html).toContain('Nobody from NaiView can see your account right now.');
     expect(html).toContain('Access is for an open support case');
+    // As the design has it, the page leads to the company's other security settings.
+    expect(html).toContain(`href="/business/security/${vendorId}"`);
     expect(await (await kiran.get(page)).text()).toContain('Only an owner can give access. Ask Riya Kapoor.');
     expect(await (await riya.get('/business/support-access')).headers.get('location')).toBe(page);
     expect(await (await riya.get(`/business/team/${vendorId}`)).text()).toContain(`href="${page}"`);

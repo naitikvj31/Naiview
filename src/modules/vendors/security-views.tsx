@@ -136,7 +136,7 @@ export function CompanySecurityPage(props: {
                   id="everyone_step"
                   label="Require a passkey or authenticator app for every teammate"
                   checked={form.everyoneStep}
-                  hint={`${view.withStep} of ${view.people} ${view.people === 1 ? 'person uses' : 'people use'} one already.${without > 0 ? ` The other ${without === 1 ? 'person gets' : `${without} get`} ${SECURITY.stepGraceDays} days from their next visit to add one.` : ''}`}
+                  hint={`${view.withStep} of ${view.people} ${view.people === 1 ? 'person uses' : 'people use'} one already.${without > 0 ? ` ${view.withStep === 0 ? (without === 1 ? 'They get' : 'They all get') : without === 1 ? 'The other person gets' : `The other ${without} get`} ${SECURITY.stepGraceDays} days from their next visit to add one.` : ''}`}
                 />
               </Card>
               <Card label="Sessions">

@@ -1,24 +1,11 @@
 /** Account recovery (J09): what you lost, check it's you, the safety wait. */
 import type { Child } from 'hono/jsx';
 import { formatMoment } from '../../platform/text';
-import { Alert, Button, Card, CsrfField, FileField, Icon, LinkButton, SelectField } from '../../views/ui';
+import { Alert, Button, Card, CsrfField, FileField, Icon, LinkButton, SelectField, Stepper } from '../../views/ui';
 import { LOST, type Lost, RECOVERY } from './recovery-domain';
 import type { Recovery } from './recovery';
 
 const STEPS = ['What you lost', 'Check it’s you', 'Safety wait'];
-
-function Steps(props: { at: number }) {
-  return (
-    <ol class="stepper" aria-label="Steps">
-      {STEPS.map((l, i) => (
-        <li class={i <= props.at ? 'on' : undefined} aria-current={i === props.at ? 'step' : undefined}>
-          <span class="dot">{i < props.at ? <Icon name="check" size={14} /> : i + 1}</span>
-          {l}
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 function Shell(props: { children: Child }) {
   return (
@@ -48,7 +35,7 @@ function Shell(props: { children: Child }) {
 export function ChoosePage(props: { error?: string; value?: string; csrf: string }) {
   return (
     <Shell>
-      <Steps at={0} />
+      <Stepper steps={STEPS} at={0} />
       <form method="post" action="/signin/recover" class="stack stack-md" novalidate>
         <CsrfField token={props.csrf} />
         <fieldset class="fs" id="f-lost" aria-describedby={props.error ? 'e-lost' : undefined}>
@@ -82,7 +69,7 @@ export function ChoosePage(props: { error?: string; value?: string; csrf: string
 export function EmailLostPage() {
   return (
     <Shell>
-      <Steps at={0} />
+      <Stepper steps={STEPS} at={0} />
       <h2 class="h2">If you can’t reach your email</h2>
       <ol class="steps-list">
         <li>Sign in with your password or a passkey, if you added one. Then change your email from your account.</li>
@@ -102,7 +89,7 @@ export function EmailLostPage() {
 export function SignInFirstPage(props: { lost: Exclude<Lost, 'email'> }) {
   return (
     <Shell>
-      <Steps at={0} />
+      <Stepper steps={STEPS} at={0} />
       <h2 class="h2">First, sign in with an email code</h2>
       <p class="p">
         {props.lost === 'taken'
@@ -123,7 +110,7 @@ export function QuestionPage(props: { row: Recovery; error?: { field: 'answer' |
   const r = props.row;
   return (
     <Shell>
-      <Steps at={1} />
+      <Stepper steps={STEPS} at={1} />
       {r.lost === 'taken' ? (
         <Alert tone="ok" role="status">
           We signed out every device and removed the password and passkeys. Whoever else was in is out.
@@ -169,7 +156,7 @@ export function WaitPage(props: { row: Recovery; csrf: string }) {
   const due = props.row.dueAt!;
   return (
     <Shell>
-      <Steps at={2} />
+      <Stepper steps={STEPS} at={2} />
       <h2 class="h2">For your safety, recovery takes {RECOVERY.waitHours} hours</h2>
       <ol class="steps-list">
         <li>
@@ -191,7 +178,7 @@ export function WaitPage(props: { row: Recovery; csrf: string }) {
 export function PersonPage(props: { row: Recovery; csrf: string }) {
   return (
     <Shell>
-      <Steps at={1} />
+      <Stepper steps={STEPS} at={1} />
       <h2 class="h2">A person checks your request</h2>
       <p class="p">
         {props.row.owner ? 'Because you own a business on NaiView, a person checks your proof.' : 'The answer didn’t match twice, so a person checks your request instead.'} It takes up

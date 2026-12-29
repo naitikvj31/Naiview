@@ -548,6 +548,9 @@ const STATUS_COPY: Record<string, { tone: 'ok' | 'info' | 'warn' | 'bad'; title:
   rejected: { tone: 'bad', title: 'This review can’t be published', text: 'The reason is below. If you think we got it wrong, write to trust@naiview.com with your review number.' },
 };
 
+/** Sent and not yet decided: it may still go live. */
+const HELD = new Set(['submitted', 'screening', 'in_review', 'needs_info', 'flagged']);
+
 export const STATUS_LABEL: Record<string, [string, 'ok' | 'blue' | 'warn' | 'bad' | 'neutral']> = {
   draft: ['Draft', 'neutral'],
   submitted: ['Being checked', 'blue'],
@@ -643,6 +646,11 @@ export function SentPage(props: { review: ReviewRow; listing: { name: string; sl
         </ul>
       ) : null}
       {refused && d.appeal?.decided ? <p class="p">We read your appeal, and the decision is final.</p> : null}
+      {HELD.has(r.status) ? (
+        <p class="p">Only you and our moderators can read it until it’s live.</p>
+      ) : r.status === 'rejected' ? (
+        <p class="p">Only you and our moderators can read it.</p>
+      ) : null}
       <p class="p">
         Your reference: <span class="ref">{reviewRef(r.publicId)}</span>
       </p>
@@ -666,7 +674,8 @@ export function SentPage(props: { review: ReviewRow; listing: { name: string; sl
           <h2 class="h2" id="seen">
             What buyers see
           </h2>
-          <ReviewCard review={r} voteCounts />
+          {/* Its writer can't report it, so the link would end on a refusal. */}
+          <ReviewCard review={r} voteCounts report={false} />
         </section>
       ) : null}
       <ExtraAnswers answers={r.extraAnswers} />
@@ -888,7 +897,7 @@ export function MyReviewsPage(props: {
                       <td>
                         <a href={`/reviews/sent/${r.publicId}`}>{listingName}</a>
                         <div class="small">{r.title}</div>
-                        <a class="small" href={`/products/${listingSlug}/reviews`}>
+                        <a class="small" href={`/products/${listingSlug}/reviews`} aria-label={`${listingName} product page`}>
                           Product page
                         </a>
                       </td>
@@ -900,6 +909,11 @@ export function MyReviewsPage(props: {
                         {r.withheldIn === 'IN' && r.status === 'published' ? <div class="small">Hidden in India by a government order</div> : null}
                         {r.status === 'published' && helpfulLine(r) ? <div class="small">{helpfulLine(r)}</div> : null}
                         <span class="row small">
+                          {r.status === 'needs_info' ? (
+                            <a href={`/account/reviews/${r.publicId}/fix`} aria-label={`Fix your ${listingName} review`}>
+                              Fix
+                            </a>
+                          ) : null}
                           {r.status === 'published' ? (
                             <a href={`/account/reviews/${r.publicId}/edit`} aria-label={`Edit your ${listingName} review`}>
                               Edit
@@ -1149,6 +1163,7 @@ export function EditReviewPage(props: {
                 'A business may ask you to update after fixing a problem, but may not offer anything for it',
                 `Stars raised within ${STARS_AFTER_REPLY_DAYS} days of a business reply: a moderator checks the edit first`,
                 'Edits asked for by the business are labelled, so buyers know',
+                'Delete it any time from My reviews',
               ].map((t) => (
                 <li>
                   <Icon name="check" /> {t}
@@ -1172,7 +1187,7 @@ function replyDelay(review: ReviewRow, reply: ReplyRow): string {
 
 /**
  * A published review as buyers see it, with the business's reply (section 8). `children` adds tools below it, such as
- * the business's reply form; `report` is where its Report link goes: the public form, or the business's own in its inbox.
+ * the business's reply form; `report` is where its Report link goes: the public form, the business's own in its inbox, or false for none.
  */
 /** "24 people found it helpful, 3 didn’t", or null before anyone voted. */
 function helpfulLine(r: Pick<ReviewRow, 'helpfulCount' | 'notHelpfulCount'>): string | null {
@@ -1214,7 +1229,7 @@ function Votes(props: { review: ReviewRow; counts?: boolean }) {
 }
 
 export function ReviewCard(props: {
-  review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string; voteCounts?: boolean; bare?: boolean; children?: Child;
+  review: ReviewRow; needs?: NeedRow[]; reply?: ReplyRow; report?: string | false; voteCounts?: boolean; bare?: boolean; children?: Child;
   /** The writer's public profile, when it is on and shows this card's name. */
   profile?: string;
 }) {
@@ -1324,9 +1339,11 @@ export function ReviewCard(props: {
       {props.bare ? null : (
         <div class="review-foot">
           <Votes review={r} counts={props.voteCounts} />
-          <a href={props.report ?? `/reviews/${r.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report this review by ${r.displayName}`}>
-            <Icon name="flag" size={14} /> Report this review
-          </a>
+          {props.report === false ? null : (
+            <a href={props.report ?? `/reviews/${r.publicId}/report`} rel="nofollow" class="small link-quiet" aria-label={`Report this review by ${r.displayName}`}>
+              <Icon name="flag" size={14} /> Report this review
+            </a>
+          )}
           <p class="vote-note small" role="status"></p>
         </div>
       )}

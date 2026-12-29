@@ -65,6 +65,7 @@ describe('turning it on with an authenticator app', () => {
     const html = await page.text();
     expect(html).toContain('<meta name="robots" content="noindex, nofollow"');
     expect(html).toContain('Choose your second step');
+    expect(html).toContain('aria-current="step"><span class="dot">1</span>Choose</li>');
     expect(html).toContain('We don’t offer text messages for the second step');
     expect(html).toContain('No passkey yet.');
   });
@@ -80,6 +81,7 @@ describe('turning it on with an authenticator app', () => {
     const html = await (await kavya.get('/account/two-step/app')).text();
     expect(html).toContain('<svg width="200" height="200"');
     expect(html).toContain('QR code for your authenticator app');
+    expect(html).toContain('aria-current="step"><span class="dot">2</span>Set up</li>');
     appKey = /<code>([A-Z2-7 ]{39})<\/code>/.exec(html)![1]!.replace(/ /g, '');
     secret = fromBase32(appKey);
     const wrong = await kavya.post('/account/two-step/app', { code: notThis(await appCode()) });
@@ -93,6 +95,7 @@ describe('turning it on with an authenticator app', () => {
     expect((await kavya.post('/account/two-step/app', { code: await appCode() })).headers.get('location')).toBe('/account/two-step/codes');
     const html = await (await kavya.get('/account/two-step/codes')).text();
     expect(html).toContain('Save your backup codes');
+    expect(html).toContain('aria-current="step"><span class="dot">3</span>Backup codes</li>');
     codes = codesOf(html);
     expect(codes).toHaveLength(10);
     const file = await kavya.get('/account/two-step/codes.txt');

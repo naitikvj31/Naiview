@@ -11,7 +11,7 @@ function Safety() {
   return (
     <Card label="NaiView support never asks">
       <p class="p">
-        <Icon name="shield" size={16} /> NaiView support never asks for your password, a code or your card number, never asks you to install an app, and never asks you to pay a person.
+        <Icon name="shield" size={16} /> NaiView support never asks for your password, a code, your card number, or for you to install an app or pay a person.
       </p>
       <a href="/trust/is-this-naiview">Is this really NaiView?</a>
     </Card>
@@ -23,9 +23,12 @@ function Contact() {
     <Card label="Still stuck?">
       <h2 class="h2">Still stuck?</h2>
       <p class="p">Write to support and a person replies within 2 working days. Say what you tried, and leave out passwords, codes and card numbers.</p>
-      <LinkButton href="/support/new" kind="secondary" icon="mail">
-        Contact support
-      </LinkButton>
+      <div class="row">
+        <LinkButton href="/support/new" kind="secondary" icon="mail">
+          Contact support
+        </LinkButton>
+        <a href="/support/cases">My tickets</a>
+      </div>
     </Card>
   );
 }
@@ -45,7 +48,7 @@ function Search(props: { q: string; error?: string }) {
     <form method="get" action={PATH} role="search" class="stack" novalidate>
       <TextField id="q" label="Search help articles" value={props.q} error={props.error} maxlength={100} autocomplete="off" placeholder="For example: edit my review" />
       <div>
-        <Button icon="search">Search</Button>
+        <Button icon="search">Search help</Button>
       </div>
     </form>
   );

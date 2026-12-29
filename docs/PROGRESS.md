@@ -1006,6 +1006,11 @@ Sources of truth:
   - Team places, invites, automations and runs follow `limitsOf`, never below today's numbers until `PLAN_LIMITS_FROM`. Plans can't reach reviews, trust, discovery or badges, and a test holds it. I01 to I12 and I15 send; I16 is new.
   - Open: a real payment company, NaiView's GSTIN and legal name, UPI in rupees, the cancel discount, add-ons, the Custom plan, and the accountant's tax questions.
 
+- **Screens matched to their boards, 2026-12-30**
+  - Buyer, account, trust, help, system and business screens were checked against their boards, and what was true and cheap was fixed. My reviews gets a Fix link and named product links. A writer's own review drops its Report link and says who can read it before it's live. Help gets My tickets and Search help. The business phone menu drops Write a review. Company security and support access words and links match the boards, and status picks India once.
+  - Error pages on the desk drop the public header; a 404 leads to search and help, a 500 to the status page. The badge kit links its guidelines, and two-step setup shows a stepper shared with account recovery.
+  - No new CSS or JS. /help grew 22 bytes gzipped; the product and home pages are unchanged.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

@@ -57,6 +57,7 @@ describe('at launch, a person checks every edit', () => {
     expect(html).toContain('Live now');
     expect(html).toContain('Version 1 · 3 stars');
     expect(html).toContain('Rules for edits');
+    expect(html).toContain('Delete it any time from My reviews');
     expect(html).toContain('noindex');
     expect(html).toContain('data-show-if="f-reason=asked"');
     const other = new Browser(env);

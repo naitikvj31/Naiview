@@ -134,6 +134,11 @@ export function SupportAccessPage(props: { p: AccessPage; done?: string; refused
               <li>Support sees “Viewing {p.vendor.name} with permission” and can’t sign in as you.</li>
               <li>Every owner gets an email when access starts and when it ends.</li>
             </ul>
+            <div>
+              <LinkButton href={`/business/security/${p.vendor.id}`} kind="secondary" icon="lock">
+                Company security
+              </LinkButton>
+            </div>
           </Card>
         </div>
       </div>

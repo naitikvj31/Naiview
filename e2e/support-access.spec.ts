@@ -58,6 +58,10 @@ test('support asks, the owner lets them look, then ends it', async ({ page, brow
   await expect(page.getByRole('status')).toHaveText('Access ended. Support can’t see your account now.');
   await mailOf(b.owner, 'F16', before);
   await checkPage(page);
+  // As the design has it, support access leads on to the company's other security settings.
+  await page.getByRole('link', { name: 'Company security' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Company security');
+  await checkPage(page);
   w.expectClean();
 
   const ended = await desk.reload();

@@ -148,6 +148,7 @@ describe('awards', () => {
     await owner.signIn('riya@patangcrm.example', 'business');
     const kit = await (await owner.get('/business/listings/patang-crm/awards')).text();
     expect(kit).toContain('No awards yet');
+    expect(kit).toContain('href="/awards/badge-guidelines"');
     expect(kit).toContain('<h2 class="h2">Coming on 1 Jan 2027</h2>');
     expect(kit).toContain('<strong>Top rated, CRM software, Q1 2027.</strong>');
     expect(kit).toContain('Please keep it private until then.');
