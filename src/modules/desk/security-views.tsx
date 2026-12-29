@@ -97,7 +97,7 @@ export function SecurityIncidentsPage(props: { items: IncidentLine[]; counts: { 
           })}
         </ul>
       )}
-      <p class="small">{props.show === 'active' ? 'Oldest first: their clocks end soonest.' : 'Newest first.'} The 100 first are shown.</p>
+      <p class="small">{props.show === 'active' ? 'Oldest first: their clocks end soonest.' : 'Newest first.'} Showing the first 100.</p>
     </>
   );
 }

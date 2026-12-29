@@ -73,7 +73,7 @@ export function PrivacyAsksPage(props: { items: DeskAsk[]; counts: { open: numbe
           ))}
         </ul>
       )}
-      <p class="small">{props.show === 'open' ? 'Soonest deadline first.' : 'Newest answer first.'} The 100 first are shown.</p>
+      <p class="small">{props.show === 'open' ? 'Soonest deadline first.' : 'Newest answer first.'} Showing the first 100.</p>
       <EmailedHelp />
     </>
   );

@@ -170,8 +170,8 @@ export function TeamPage(props: {
             </div>
           </form>
         </Card>
-        <Card class="stack stack-sm" label="Rules no role can skip">
-          <h2 class="h3">Rules no role can skip</h2>
+        <Card class="stack stack-sm" label="Rules that no role can skip">
+          <h2 class="h3">Rules that no role can skip</h2>
           <ul class="checklist">
             <li>
               <Icon name="check" size={16} />

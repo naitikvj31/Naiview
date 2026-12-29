@@ -66,7 +66,7 @@ export function DisputesPage(props: { items: DisputeLine[]; counts: { open: numb
           ))}
         </ul>
       )}
-      <p class="small">{props.show === 'open' ? 'Soonest due first.' : 'Newest first.'} The 100 first are shown.</p>
+      <p class="small">{props.show === 'open' ? 'Soonest due first.' : 'Newest first.'} Showing the first 100.</p>
     </>
   );
 }

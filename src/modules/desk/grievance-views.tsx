@@ -61,7 +61,7 @@ export function GrievancesPage(props: { items: GrievanceView[]; counts: { open: 
           ))}
         </ul>
       )}
-      <p class="small">{props.show === 'open' ? 'Soonest deadline first.' : 'Newest decision first.'} The 100 first are shown.</p>
+      <p class="small">{props.show === 'open' ? 'Soonest deadline first.' : 'Newest decision first.'} Showing the first 100.</p>
     </>
   );
 }

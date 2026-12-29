@@ -106,7 +106,7 @@ export function LegalRequestsPage(props: { items: LegalLine[]; counts: { active:
           ))}
         </ul>
       )}
-      <p class="small">{props.show === 'active' ? 'Soonest deadline first.' : 'Newest answer first.'} The 100 first are shown.</p>
+      <p class="small">{props.show === 'active' ? 'Soonest deadline first.' : 'Newest answer first.'} Showing the first 100.</p>
       <Card label={`Transparency report, ${q.name}`}>
         <h2 class="h2">Transparency report, {q.name}</h2>
         <p class="small">Every request received this quarter counts, answered or not.</p>
