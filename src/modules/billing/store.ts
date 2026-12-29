@@ -21,7 +21,10 @@ export async function subOf(db: Db, vendorId: string): Promise<Sub | null> {
   return (await db.select().from(subscriptions).where(eq(subscriptions.vendorId, vendorId)).limit(1))[0] ?? null;
 }
 
-/** Tools and limits only. Ratings, ranking, moderation and badges must never ask (section 26; a test checks). */
+/**
+ * Tools and limits only. Ratings, ranking, moderation and badges must never ask (section 26; a test checks).
+ * @public For modules that gate a tool on the plan; most want `limitsOf`.
+ */
 export const planOf = async (db: Db, vendorId: string): Promise<PlanId> => (await subOf(db, vendorId))?.plan ?? 'free';
 
 /**

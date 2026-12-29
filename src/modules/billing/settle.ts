@@ -17,7 +17,7 @@ const DAY = 86_400_000;
 const PAY = /^pay_([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
 const REFUND = /^rf_([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})_(\d{1,4})$/;
 export const payKey = (id: string): string => `pay_${id}`;
-export const refundKey = (r: { id: string; attempt: number }): string => `rf_${r.id}_${r.attempt}`;
+const refundKey = (r: { id: string; attempt: number }): string => `rf_${r.id}_${r.attempt}`;
 
 type Result = 'done' | 'ignored' | 'check';
 

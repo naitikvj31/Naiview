@@ -13,7 +13,7 @@ import type { Payment, Sub } from './store';
 import { type Interval, PLAN_IDS, type PlanId } from './tables';
 
 export const baseOf = (vendorId: string) => `/business/billing/${vendorId}`;
-export const invoicePath = (vendorId: string, number: string) => `${baseOf(vendorId)}/invoices/${numberSlug(number)}`;
+const invoicePath = (vendorId: string, number: string) => `${baseOf(vendorId)}/invoices/${numberSlug(number)}`;
 
 const whole = (cents: number) => `$${num(Math.round(cents / 100))}`;
 const priceLine = (plan: PlanId, interval: Interval) => `${whole(PLANS[plan].monthCents * (interval === 'year' ? 10 : 1))} ${per(interval)}`;
@@ -25,7 +25,7 @@ function amountRows(a: Amounts, last: string): [string, string][] {
   return [['Amount', money(a.netCents)], ['GST (18%)', money(taxOf(a))], [last, money(a.totalCents)]];
 }
 
-export function NotOpen() {
+function NotOpen() {
   return (
     <Alert tone="info" title="Paid plans can’t be bought yet">
       <p>No payment company is set up yet, so every business is on Free, with the limits below. Nothing is charged.</p>
@@ -81,7 +81,7 @@ export function ChooserPage(props: { teams: { id: string; name: string }[] }) {
   );
 }
 
-export function DetailsFields(props: { form: DetailsForm; errors: FieldError[] }) {
+function DetailsFields(props: { form: DetailsForm; errors: FieldError[] }) {
   const f = props.form;
   const e = (k: string) => errFor(props.errors, k);
   return (
@@ -547,15 +547,6 @@ export function InvoicePage(props: { v: { id: string; name: string }; i: Invoice
           {india && !d.buyer.gstin ? ' No GSTIN was given, so no GST was charged.' : ''}
         </p>
       </Card>
-    </div>
-  );
-}
-
-export function RefundAskedPage(props: { v: { id: string; name: string }; ref: string }) {
-  return (
-    <div class="wrap">
-      <Top v={props.v} title="Refund asked for" sub={`Your request is ${props.ref}. A person at NaiView looks at it, and we email you the answer.`} crumb="Refund" />
-      <LinkButton href={baseOf(props.v.id)}>Back to billing</LinkButton>
     </div>
   );
 }

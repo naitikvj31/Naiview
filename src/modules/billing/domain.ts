@@ -281,7 +281,7 @@ export function readCents(raw: string): number | null {
 }
 
 /** Why a payment failed, in words for the owner. */
-export const FAIL_TEXT: Record<FailReason | 'no_answer', string> = {
+const FAIL_TEXT: Record<FailReason | 'no_answer', string> = {
   declined: 'The bank declined it',
   expired: 'The card or UPI mandate has expired',
   limit: 'It is over the limit your bank allows',

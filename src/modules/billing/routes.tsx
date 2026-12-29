@@ -25,7 +25,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ID = ':vendorId{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}}';
 const META = { robots: 'noindex, nofollow' as const, area: 'business' as const };
 /** The team roles that handle billing: the owner, and whoever the owner gave the Billing role. */
-export const HANDLES = ['owner', 'billing'];
+const HANDLES = ['owner', 'billing'];
 
 /** A business's team lives in another module, so app.tsx passes this in. */
 export interface BillingAccess {

@@ -1,10 +1,10 @@
 /** Read for the desk's Billing page (Z06). Only admins see it: people who decide reviews never see who pays (section 6). */
-import { and, count, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from '../../platform/db/client';
 import { priceOf } from './domain';
-import { currentInvoice, type Invoice, invoicesOf, isCorrected } from './invoices';
+import { currentInvoice, type Invoice, isCorrected } from './invoices';
 import type { Refund } from './refunds';
-import { detailsOf, type Payment, paymentsOf, type Sub, subOf } from './store';
+import type { Payment, Sub } from './store';
 import { changeReasons, invoices, ledger, paymentEvents, payments, refunds, subscriptions } from './tables';
 
 export interface DeskBilling {
@@ -54,15 +54,4 @@ export async function refundCase(db: Db, ref: string): Promise<RefundCase | null
   return row ? { ...row, invoice: await currentInvoice(db, row.p.id) } : null;
 }
 
-export async function businessBilling(db: Db, vendorId: string) {
-  const [sub, details, invoices, paid] = await Promise.all([subOf(db, vendorId), detailsOf(db, vendorId), invoicesOf(db, vendorId), paymentsOf(db, vendorId)]);
-  return { sub, details, invoices, payments: paid };
-}
-
 export const canCorrect = async (db: Db, inv: Invoice): Promise<boolean> => inv.kind === 'invoice' && !(await isCorrected(db, inv.id));
-
-/** How many businesses are on each paid plan. */
-export async function planCounts(db: Db): Promise<Record<string, number>> {
-  const rows = await db.select({ plan: subscriptions.plan, n: count() }).from(subscriptions).where(and(ne(subscriptions.status, 'free'))).groupBy(subscriptions.plan);
-  return Object.fromEntries(rows.map((r) => [r.plan, r.n]));
-}

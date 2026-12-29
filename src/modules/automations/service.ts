@@ -11,7 +11,7 @@ import { appealAfterRequest, newReviewFacts, requestDecided } from '../reviews';
 import { leadSummary } from '../commerce';
 import { seasonWins } from '../discovery';
 import { type By, sweepConnections } from './connect';
-import { AUTO, brokenRule, nextWeekly } from './domain';
+import { brokenRule, nextWeekly } from './domain';
 import { type AutomationRow, cancelWaiting, causeHandlers, failureHandlers, specOf, sweepRuns } from './runs';
 import { asked, automations, orders, runs, type RunState, type Spec, steps } from './tables';
 

@@ -14,7 +14,7 @@ export interface SavedMethod {
   expires: string | null;
 }
 
-export const FAIL_REASONS = ['declined', 'expired', 'limit', 'cancelled', 'other'] as const;
+const FAIL_REASONS = ['declined', 'expired', 'limit', 'cancelled', 'other'] as const;
 export type FailReason = (typeof FAIL_REASONS)[number];
 
 /** One thing that happened, in our words. An adapter translates the company's events into these. */
