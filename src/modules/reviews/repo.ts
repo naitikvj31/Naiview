@@ -319,6 +319,31 @@ export async function listPublished(
   return { items, total: n?.total ?? 0, ratingSum: n?.ratingSum ?? 0, withheld: n?.withheld ?? 0, hiddenHere: n?.hiddenHere ?? 0 };
 }
 
+/** One page of live reviews, newest first, starting after a review the last page ended on: new ones never shift it. */
+export async function publishedPage(
+  db: Db,
+  listingId: string,
+  o: { stars?: number; from?: Date; before?: Date; country: string | null; after?: { at: Date; publicId: string }; limit: number },
+): Promise<{ items: ReviewRow[]; more: boolean }> {
+  const rows = await db
+    .select()
+    .from(reviews)
+    .where(
+      and(
+        eq(reviews.listingId, listingId),
+        inArray(reviews.status, LIVE),
+        shownIn(o.country),
+        o.stars ? eq(reviews.rating, o.stars) : undefined,
+        o.from ? gte(reviews.publishedAt, o.from) : undefined,
+        o.before ? lt(reviews.publishedAt, o.before) : undefined,
+        o.after ? or(lt(reviews.publishedAt, o.after.at), and(eq(reviews.publishedAt, o.after.at), lt(reviews.publicId, o.after.publicId))) : undefined,
+      ),
+    )
+    .orderBy(desc(reviews.publishedAt), desc(reviews.publicId))
+    .limit(o.limit + 1);
+  return { items: rows.slice(0, o.limit), more: rows.length > o.limit };
+}
+
 /** The public notes left where this listing's reviews were removed, newest first. */
 export async function removedNotes(db: Db, listingId: string, limit = 5): Promise<string[]> {
   const rows = await db

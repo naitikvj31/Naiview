@@ -968,6 +968,14 @@ Sources of truth:
   - The founder's call: the site and every email are in English, and a reader's browser translates the page. The Hindi pages, emails, print kit words and the `HINDI` setting are gone; migration 0094 drops `users.language`. Entries above that mention Hindi versions are history.
   - Checked by comparing 16 public pages before and after: only the links to Hindi pages went.
 
+- **Public API and developer page (D01, Q04, C02, sections 17, 80 and 85), 2026-12-29**
+  - Secret keys per business: shown once, hashed, scoped, replaced with 24 hours' overlap, stopped at once. Owners and admins with two-step sign-in, all audited. Decision 0023, migration 0095.
+  - `/v1` on the main host: listing, reviews (always with the overall rating), one review, leads, invites through the invites service, invite status, conversions. RFC 9457 errors, Idempotency-Key on every POST, 60 a minute per key, no cookies or caching.
+  - Conversions: 30-day click IDs, counted once per click and event, personal data refused with 422; counts and CSV upload on the Visits report. `/developers` is 32.9 KB raw, 8.5 KB gzip; the OpenAPI 3.1 file is built from the route definitions and checked by a test.
+  - Open: per-plan limits, usage numbers, a sandbox and OAuth.
+
+- **Desk People page (Z02), 2026-12-29**: it no longer says members have no password. Members can keep one now; support can only send a reset link.
+
 ## Module wiring plan (no import cycles)
 
 - catalog imports nothing.

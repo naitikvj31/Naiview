@@ -12,7 +12,8 @@ import { type ListingRow, listingBySlug } from '../catalog';
 import { recipientOf, requireViewer } from '../identity';
 import { canEditListing, provedDomain, requestPeople, roleFor } from '../vendors';
 import { isZone } from '../../platform/zone';
-import { COUNTRIES, fromPage, LINK_ID, PURPOSE_LABEL, validateLink, visitsCsv } from './domain';
+import { type Upload, uploadConversions } from './conversions';
+import { CONVERSION, COUNTRIES, fromPage, LINK_ID, PURPOSE_LABEL, validateLink, visitsCsv } from './domain';
 import * as svc from './service';
 import { LINK_PURPOSES, type LinkPurpose } from './tables';
 import { type By, VisitsPage } from './visits-views';
@@ -258,9 +259,7 @@ export function commerceRoutes() {
   }
 
   // Screen C02: what the links bring. Every team role can see it.
-  r.get('/business/listings/:slug/visits', requireViewer('business'), async (c) => {
-    const found = await loadEditable(c);
-    if (!found) return notFound(c);
+  async function visitsPage(c: Ctx, found: { listing: ListingRow; canEdit: boolean }, upload?: Upload) {
     const l = found.listing;
     const q = c.req.query('by');
     const by: By = q === 'country' || q === 'device' ? q : 'page';
@@ -269,8 +268,30 @@ export function commerceRoutes() {
     return render(
       c,
       { ...NOINDEX, title: `Visits from NaiView for ${l.name} | NaiView`, area: 'business' },
-      <VisitsPage listing={l} v={v} by={by} hasLinks={links.length > 0} picked={c.req.query('tz') === zone} guessed={guessed} />,
+      <VisitsPage listing={l} v={v} by={by} hasLinks={links.length > 0} picked={c.req.query('tz') === zone} guessed={guessed} canEdit={found.canEdit} upload={upload} csrf={csrfToken(c)} />,
+      upload?.kind === 'refused' ? upload.status : 200,
     );
+  }
+
+  r.get('/business/listings/:slug/visits', requireViewer('business'), async (c) => {
+    const found = await loadEditable(c);
+    return found ? visitsPage(c, found) : notFound(c);
+  });
+
+  // The page an upload answers with has this address: reloaded or shared, it opens the report.
+  r.get('/business/listings/:slug/visits/conversions', (c) => c.redirect(`/business/listings/${c.req.param('slug')}/visits`, 303));
+
+  // The answer lists the rows that weren't added, so it is a page, not a redirect. Sending it again counts nothing twice.
+  r.post('/business/listings/:slug/visits/conversions', requireViewer('business'), async (c) => {
+    const found = await loadEditable(c);
+    if (!found?.canEdit) return notFound(c);
+    const { file } = await c.req.parseBody();
+    const no = (message: string) => visitsPage(c, found, { kind: 'refused', message, status: 422 });
+    if (!(file instanceof File) || !file.size) return no('Choose a CSV file.');
+    if (file.size > CONVERSION.fileMaxBytes) return no('The file is over 500 KB. Split it and upload each part.');
+    const text = await file.text();
+    if (!/\.(csv|txt)$/i.test(file.name) || text.includes('\0')) return no('Choose a CSV file. To use an Excel file, save it as CSV first.');
+    return visitsPage(c, found, await uploadConversions(c.var.deps, found.listing, c.var.viewer!.id, text));
   });
 
   r.get('/business/listings/:slug/visits.csv', requireViewer('business'), async (c) => {

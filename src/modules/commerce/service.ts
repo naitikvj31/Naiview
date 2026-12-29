@@ -6,6 +6,7 @@ import type { Deps } from '../../platform/deps';
 import { audit } from '../../platform/store';
 import { hostBelongsTo } from '../../platform/text';
 import { type ListingRow, listingById } from '../catalog';
+import { conversionCounts } from './conversions';
 import { provedDomain } from '../vendors';
 import { classifyClick, countryName, deviceClass, deviceLabel, FROM_LABEL, type FromPage, fromPage, LINK_ALPHABET, taggedUrl, type ValidLink, type Visits, VISITS } from './domain';
 import { lastDays } from '../../platform/zone';
@@ -190,7 +191,7 @@ export async function buyerActivity(db: Db, listingId: string, now: Date): Promi
   return { visits30: Number(v?.now ?? 0), visitsPrev30: Number(v?.before ?? 0), requests30: Number(l?.recent ?? 0), unanswered: Number(l?.open ?? 0) };
 }
 
-/** The visits report (screen C02): the last 30 days in the business's chosen zone, from five small grouped counts. */
+/** The visits report (screen C02): the last 30 days in the business's chosen zone, from six small grouped counts. */
 export async function visitsOf(deps: Deps, listingId: string, zone: string): Promise<Visits> {
   const { days, starts } = lastDays(deps.now(), VISITS.days, zone);
   const db = deps.db;
@@ -198,12 +199,13 @@ export async function visitsOf(deps: Deps, listingId: string, zone: string): Pro
   const counted = and(inWindow, eq(clicks.counted, true));
   // Quarter hours: every zone's day starts on one, so each falls wholly inside a day.
   const quarter = sql<number>`floor(extract(epoch from ${clicks.createdAt}) / 900)::bigint`;
-  const [quarters, reasons, pages, countries, devices] = await Promise.all([
+  const [quarters, reasons, pages, countries, devices, led] = await Promise.all([
     db.select({ q: quarter, counted: clicks.counted, n: count() }).from(clicks).where(inWindow).groupBy(quarter, clicks.counted).orderBy(quarter),
     db.select({ reason: clicks.notCountedReason, n: count() }).from(clicks).where(and(inWindow, eq(clicks.counted, false))).groupBy(clicks.notCountedReason),
     db.select({ k: clicks.fromPage, n: count() }).from(clicks).where(counted).groupBy(clicks.fromPage),
     db.select({ k: clicks.country, n: count() }).from(clicks).where(counted).groupBy(clicks.country),
     db.select({ k: clicks.deviceClass, n: count() }).from(clicks).where(counted).groupBy(clicks.deviceClass),
+    conversionCounts(db, listingId, new Date(starts[0]!)),
   ]);
   const list = days.map((day) => ({ day, all: 0, counted: 0 }));
   let i = 0;
@@ -231,5 +233,6 @@ export async function visitsOf(deps: Deps, listingId: string, zone: string): Pro
     byPage: ranked(pages, (k) => FROM_LABEL[fromPage(k ?? undefined)]),
     byCountry: ranked(countries, countryName),
     byDevice: ranked(devices, (k) => deviceLabel(k ?? '')),
+    led,
   };
 }

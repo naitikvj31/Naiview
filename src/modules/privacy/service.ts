@@ -18,6 +18,7 @@ import {
 import { eraseLeadsOf, leadsExport, returnLeadsOf } from '../commerce';
 import { eraseCommunityAuthor, followsExport, forgetFollower, holdPostsOf, pollVotesExport, postReportsExport, postsExport } from '../community';
 import { badgesExport, draftsExport, eraseAuthor, forgetVoter, liveReviewCount, proofFilesOf, remindersExport, reportsExport, reviewsExport, votesExport } from '../reviews';
+import { apiKeysExport, forgetKeyMaker } from '../api';
 import { automationsExport, forgetFromAutomations } from '../automations';
 import { forgetInvitee, invitesExport } from '../invites';
 import { forgetNewsReader, newsExport } from '../news';
@@ -218,7 +219,7 @@ async function keepLink(deps: Deps, userId: string, at: Date): Promise<{ keepPat
 }
 
 const README: Record<ExportPart, string> = {
-  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; automations.json: automations you set up or that email you, and orders a business told us about so it can ask you for a review; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for, with any note the business keeps about you; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; nominee.json: the nominee you named; privacy-requests.json: what you asked us about your data and what we answered; news-emails.json: the NaiView news emails we sent you in the last 30 days',
+  account: 'account.json: your profile, your email choices, your notifications and the business teams you belong to; locks-and-bans.json: your appeals against a lock, and any ban of your account with your appeal and our answer; review-invites.json: invites businesses sent you, while we keep them; automations.json: automations you set up or that email you, API keys you made (not the keys themselves), and orders a business told us about so it can ask you for a review; shortlist.json: the products you saved and your notes; requests.json: demos and pricing calls you asked businesses for, with any note the business keeps about you; suggestions-hidden.json: products you told us you don’t use; listing-fixes.json: fixes you suggested to product pages and what happened to them; support-cases.json: your cases with NaiView support, every message on them and the kind and size of each file you attached; ownership-claims.json: the ownership disputes you opened, what you wrote and how each ended; nominee.json: the nominee you named; privacy-requests.json: what you asked us about your data and what we answered; news-emails.json: the NaiView news emails we sent you in the last 30 days',
   reviews: 'reviews.json: every review you wrote, with business replies, removal requests and our decisions; legal-cases.json: claims and copyright notices about your reviews, what you answered and the kind and size of any file you sent; badges.json: the reviewer badges you hold; questions.json: the questions you asked and the answers you wrote, with our decisions, and your poll votes; following.json: the questions and categories you follow',
   reports: 'reports.json: the reports you sent about reviews; helpful-votes.json: the reviews you voted on; question-reports.json: the reports you sent about questions and answers',
   signins: 'sign-ins.json: the devices you signed in on, your passkeys, and what you did with your account',
@@ -243,7 +244,7 @@ async function buildCopy(deps: Deps, row: ExportRow): Promise<ZipEntry[] | null>
       entries.push({ name: 'account.json', data: json({ ...me.account, notifications: me.notifications, businessTeams: await teamsOf(deps, row.userId) }) });
       entries.push({ name: 'locks-and-bans.json', data: json({ lockAppeals: me.appeals, bans: await bansOf(deps.db, row.userId) }) });
       entries.push({ name: 'review-invites.json', data: json(await invitesExport(deps, row.userId)) });
-      entries.push({ name: 'automations.json', data: json(await automationsExport(deps, row.userId)) });
+      entries.push({ name: 'automations.json', data: json({ ...(await automationsExport(deps, row.userId)), apiKeys: await apiKeysExport(deps.db, row.userId) }) });
       entries.push({ name: 'shortlist.json', data: json(await shortlistExport(deps.db, row.userId)) });
       entries.push({ name: 'requests.json', data: json(await leadsExport(deps, row.userId)) });
       entries.push({ name: 'suggestions-hidden.json', data: json(await hiddenSuggestionsExport(deps.db, row.userId)) });
@@ -424,6 +425,7 @@ async function erase(deps: Deps, user: { id: string; emailHash: string; deleteKe
     await forgetUser(tx, user.id);
     await forgetInvitee(tx, user.emailHash, now);
     await forgetFromAutomations(tx, user.id, user.emailHash, now);
+    await forgetKeyMaker(tx, user.id);
     await forgetTeamInvites(tx, user.emailHash);
     await forgetRecoveries(tx, user.id);
     await forgetAsks(tx, user.id, now);

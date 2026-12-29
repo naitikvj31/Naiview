@@ -19,6 +19,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:reset": "rm -rf .data && tsx scripts/seed.ts",
     "staff:invite": "tsx scripts/staff-invite.ts",
+    "api:spec": "tsx scripts/api-spec.ts",
     "images": "tsx scripts/make-images.ts",
     "emails:designs": "tsx scripts/email-designs.ts",
     "build:worker": "wrangler deploy --dry-run --outdir dist --var ASSET_VERSION:$(tsx scripts/asset-version.ts)",

@@ -178,7 +178,7 @@ export function pageRoutes() {
           <li>Your time zone (such as Asia/Kolkata), from your browser, or else from your country. A cookie holds it so pages show your own time, and we keep it on your account so our emails do too.</li>
           <li>The products you save to your shortlist, and your notes on them. No business sees them.</li>
           <li>Fixes you suggest to a listing, with the link you give. The business sees the suggestion and the link, never your name.</li>
-          <li>If you ask a business for a demo or a pricing call: your name, your email, and the company, phone and message you add. Stored encrypted, and shared only with that business’s owners and admins, after you tick the box.</li>
+          <li>If you ask a business for a demo or a pricing call: your name, your email, and the company, phone and message you add. Stored encrypted, and shared only with that business’s owners and admins, and a system of theirs they connect, after you tick the box.</li>
           <li>Only if you turn on a public profile: a page with your name as you show it, when you joined, and the reviews you wrote under that name. Search engines are asked not to list it, and turning it off takes it down at once.</li>
           <li>If you report a scam: what you wrote, and your email if you give it. Stored encrypted; only NaiView staff read it.</li>
           <li>If you report a security problem: what you wrote, the page you name, and your email if you give it. The email is stored encrypted; only our security team reads the report.</li>

@@ -10,3 +10,4 @@ export * from '../../modules/commerce/tables';
 export * from '../../modules/staff/tables';
 export * from '../../modules/privacy/tables';
 export * from '../../modules/invites/tables';
+export * from '../../modules/api/tables';

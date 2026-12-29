@@ -1,9 +1,9 @@
 /** Links out of NaiView (sections 84 and 85) and requests to a business (B04): rules, tags, and which clicks count. Pure. */
 import type { FieldError } from '../../platform/forms';
-import { charCount, containsEmail, containsPhone, hostBelongsTo, isShortener, num, toCsv } from '../../platform/text';
+import { charCount, containsEmail, containsPhone, hostBelongsTo, isShortener, num, parseCsv, toCsv } from '../../platform/text';
 import { zoneLabel } from '../../platform/zone';
 import { TEAM_SIZES } from '../catalog';
-import { LEAD_KINDS, type LeadKind, type LeadStatus, LINK_PURPOSES, type LinkPurpose } from './tables';
+import { CONVERSION_EVENTS, type ConversionEvent, LEAD_KINDS, type LeadKind, type LeadStatus, LINK_PURPOSES, type LinkPurpose } from './tables';
 
 export const LINK_ID = /^lnk_[A-Z0-9]{5,10}$/;
 export const LINK_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -164,6 +164,118 @@ export interface Visits {
   byPage: [string, number][];
   byCountry: [string, number][];
   byDevice: [string, number][];
+  /** What the business says the visits led to, by the day it happened. */
+  led: Record<ConversionEvent, number> & { paidCents: number };
+}
+
+// ---- Conversions (section 85) ------------------------------------------------------------------------------
+
+export const CONVERSION = {
+  /** How long after the visit a click ID can be reported. */
+  clickDays: 30,
+  /** $1,000,000: more than that is a slip of the keyboard. */
+  valueMaxCents: 100_000_000,
+  /** Clocks differ a little between servers. */
+  skewMs: 5 * 60_000,
+  fileMaxBytes: 500 * 1024,
+  rowsMax: 1000,
+  uploadsPerHour: 20,
+  keepDays: 365,
+} as const;
+
+export const CLICK_ID = /^c_[2-9A-HJ-NP-Z]{8}$/;
+export const EVENT_LABEL: Record<ConversionEvent, string> = { trial_started: 'Trials started', demo_booked: 'Demos booked', paid: 'Paid' };
+const isEvent = (v: unknown): v is ConversionEvent => (CONVERSION_EVENTS as readonly unknown[]).includes(v);
+
+export const CONVERSION_MSG = {
+  personal: 'Leave out names, emails and phone numbers. The click ID is all we need.',
+  click: 'Use the nv_click value from the address the buyer arrived on, like c_7KQ2M9XA.',
+  event: 'Use trial_started, demo_booked or paid.',
+  value: 'Use US dollars from 0 to 1,000,000, with 2 decimals at most, or leave it out.',
+  time: 'Use a date and time with its zone, like 2026-12-20T10:30:00Z.',
+  day: 'Use a date like 2026-12-20, or a date and time with its zone.',
+  future: 'This is in the future.',
+  early: 'This is before the click.',
+  unknown: 'No click on your links has this ID.',
+  old: 'Click IDs work for 30 days, and this one is older.',
+  again: 'This click and event are counted already.',
+} as const;
+
+const PERSONAL_FIELD = /name|e-?mail|phone|mobile|tel\b|contact|customer|person|address|whatsapp|user/i;
+
+/** Whether a field, by its name or what it holds, looks like it says who the buyer is. */
+export function looksPersonal(field: string, value: unknown): boolean {
+  if (PERSONAL_FIELD.test(field) || containsEmail(field)) return true;
+  // A date has as many digits as a phone number.
+  if (typeof value === 'string') return containsEmail(value) || (containsPhone(value) && !/^\d{4}-\d{2}-\d{2}/.test(value.trim()));
+  if (value && typeof value === 'object') return Object.entries(value).some(([k, v]) => looksPersonal(Array.isArray(value) ? '' : k, v));
+  return false;
+}
+
+export function cents(usd: number): number | null {
+  const c = Math.round(usd * 100);
+  return Number.isFinite(usd) && usd >= 0 && c <= CONVERSION.valueMaxCents && Math.abs(usd * 100 - c) < 1e-6 ? c : null;
+}
+
+export interface ConversionInput {
+  clickId: string;
+  event: ConversionEvent;
+  valueCents: number | null;
+  /** The moment, or the day when only a date was given. */
+  occurred: { at: Date; dayOnly: boolean };
+}
+
+const DAY_MS = 86_400_000;
+
+/** When it happened, checked against the click. A date alone means some time that day, wherever the business is. */
+export function occurredAt(o: ConversionInput['occurred'], clickAt: Date, now: Date): { ok: true; at: Date } | { ok: false; message: string } {
+  const t = o.at.getTime();
+  const [first, last] = o.dayOnly ? [t - DAY_MS / 2, t + 1.5 * DAY_MS] : [t, t];
+  if (first > now.getTime() + CONVERSION.skewMs) return { ok: false, message: CONVERSION_MSG.future };
+  if (last < clickAt.getTime() - CONVERSION.skewMs) return { ok: false, message: CONVERSION_MSG.early };
+  return { ok: true, at: new Date(Math.min(Math.max(t, clickAt.getTime()), now.getTime())) };
+}
+
+const CSV_COLUMNS = ['click_id', 'event', 'occurred_at', 'value_usd'] as const;
+type Column = (typeof CSV_COLUMNS)[number];
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function readTime(v: string): ConversionInput['occurred'] | null {
+  if (!TIME.test(v) && !DATE.test(v)) return null;
+  const at = new Date(v);
+  // 2026-02-30 is a shape, not a day.
+  return Number.isNaN(at.getTime()) || (DATE.test(v) && at.toISOString().slice(0, 10) !== v) ? null : { at, dayOnly: DATE.test(v) };
+}
+
+export type ConversionFile = { ok: true; rows: (ConversionInput & { row: number })[]; problems: { row: number; message: string }[] } | { ok: false; message: string };
+
+/** Reads the CSV. A file with anything about a person in it is refused whole, and nothing from it is repeated back. */
+export function readConversions(text: string): ConversionFile {
+  const records = parseCsv(text)
+    .map((cells, i) => ({ cells, row: i + 1 }))
+    .filter((r) => r.cells.some((c) => c !== ''));
+  const head = records.shift()?.cells.map((c) => c.toLowerCase());
+  if (!head) return { ok: false, message: 'The file is empty.' };
+  if (head.some((c) => !(CSV_COLUMNS as readonly string[]).includes(c) && looksPersonal(c, c)) || records.some((r) => r.cells.some((c) => looksPersonal('', c)))) return { ok: false, message: CONVERSION_MSG.personal };
+  if (new Set(head).size !== head.length || head.some((c) => !(CSV_COLUMNS as readonly string[]).includes(c)) || ['click_id', 'event', 'occurred_at'].some((c) => !head.includes(c))) {
+    return { ok: false, message: 'The first row must name the columns: click_id, event, occurred_at and, if you have it, value_usd. No others.' };
+  }
+  if (!records.length) return { ok: false, message: 'The file has no rows under its column names.' };
+  if (records.length > CONVERSION.rowsMax) return { ok: false, message: `The file has more than ${num(CONVERSION.rowsMax)} rows. Split it and upload each part.` };
+  const rows: (ConversionInput & { row: number })[] = [];
+  const problems: { row: number; message: string }[] = [];
+  for (const { cells, row } of records) {
+    const get = (c: Column) => cells[head.indexOf(c)]?.trim() ?? '';
+    const event = get('event').toLowerCase();
+    const occurred = readTime(get('occurred_at'));
+    const money = get('value_usd').replace(/^\$/, '');
+    const valueCents = money === '' ? null : /^\d+(\.\d+)?$/.test(money) ? cents(Number(money)) : null;
+    const wrong = !CLICK_ID.test(get('click_id')) ? CONVERSION_MSG.click : !isEvent(event) ? CONVERSION_MSG.event : !occurred ? CONVERSION_MSG.day : money !== '' && valueCents === null ? CONVERSION_MSG.value : null;
+    if (wrong) problems.push({ row, message: wrong });
+    else rows.push({ row, clickId: get('click_id'), event: event as ConversionEvent, valueCents, occurred: occurred! });
+  }
+  return { ok: true, rows, problems };
 }
 
 /** Counts only: days, pages, countries and devices. Never an address, email or name. */
@@ -180,6 +292,9 @@ export function visitsCsv(name: string, v: Visits): string {
     ...v.byPage.map(([k, n]) => ['Page', k, n]),
     ...v.byCountry.map(([k, n]) => ['Country', k, n]),
     ...v.byDevice.map(([k, n]) => ['Device', k, n]),
+    [],
+    ['Reported by you', 'Count'],
+    ...CONVERSION_EVENTS.map((e) => [EVENT_LABEL[e], v.led[e]]),
   ];
   return toCsv(rows);
 }

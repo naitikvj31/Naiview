@@ -73,8 +73,11 @@ export interface Owner {
   by: string;
   /** The sender's time zone, for reminder times and the dates in invite emails. */
   zone: string;
-  /** Sent by an automation, not by a person pressing Send: `linkId` is fixed, so trying again can't send a second one. */
-  auto?: { automationId: string; linkId: string };
+  /**
+   * Sent by an automation or an API key, not by a person pressing Send: `linkId` is fixed, so trying again can't send a
+   * second one. `askedBefore` is a stricter limit of the caller's own, asked last. `within` runs in the send's transaction.
+   */
+  auto?: { linkId: string; automationId?: string; apiKeyId?: string; askedBefore?: () => Promise<boolean>; within?: (tx: Db) => Promise<void> };
 }
 
 /** Links that ran out still say "open"; close them so the person can be invited again. */
@@ -148,33 +151,37 @@ async function insertLinks(deps: Deps, o: Owner, people: (Customer & { hash: str
     }
     for (const r of rows) await emit(tx, 'invite.send', { linkId: r.row.id, code: r.sealed, kind: 'E01' }, now);
     const actor = o.auto ? ({ actorId: null, actorKind: 'system' } as const) : ({ actorId: o.by, actorKind: 'user' } as const);
-    await audit(tx, { ...actor, action: 'invites.sent', target: `listing:${o.listing.id}`, detail: { count: rows.length, batchId, ...(o.auto ? { automationId: o.auto.automationId } : {}) } }, now);
+    await audit(tx, { ...actor, action: 'invites.sent', target: `listing:${o.listing.id}`, detail: { count: rows.length, batchId, ...(o.auto?.automationId ? { automationId: o.auto.automationId } : {}), ...(o.auto?.apiKeyId ? { apiKeyId: o.auto.apiKeyId } : {}) } }, now);
     await noteUsage(tx, { vendorId: o.vendorId, listingId: o.listing.id }, now);
+    await o.auto?.within?.(tx);
   });
   return rows.map((r) => r.row.id);
 }
 
-export type InviteResult = { kind: 'sent' } | { kind: 'refused'; message: string; /** The plan's invites are used: the day more come. */ next?: Date };
+/** Which rule refused an invite, for callers that can't show the message as it is. */
+export type InviteRefusal = 'paused' | 'closed' | 'plan' | 'stopped' | 'often' | 'open';
+export type InviteResult = { kind: 'sent' } | { kind: 'refused'; message: string; why?: InviteRefusal; /** The plan's invites are used: the day more come. */ next?: Date };
 
 /** One customer, from the form. */
 export async function inviteOne(deps: Deps, o: Owner, person: Customer, days: number): Promise<InviteResult> {
   const now = deps.now();
   if (o.auto && (await linkOfListing(deps.db, o.listing.id, o.auto.linkId))) return { kind: 'sent' };
   const stop = await inviteStop(deps.db, o.vendorId, now);
-  if (stop) return { kind: 'refused', message: MSG[stop.kind](formatDate(stop.until)) };
+  if (stop) return { kind: 'refused', message: MSG[stop.kind](formatDate(stop.until)), why: stop.kind };
   const hash = await emailKey(deps, person.email);
   const use = await monthUse(deps.db, o.vendorId, now);
-  if (use.left < 1) return { kind: 'refused', message: MSG.none(formatDate(use.next)), next: use.next };
+  if (use.left < 1) return { kind: 'refused', message: MSG.none(formatDate(use.next)), why: 'plan', next: use.next };
   const { stopped, full } = await blocked(deps.db, [hash], now);
-  if (stopped.has(hash)) return { kind: 'refused', message: MSG.stopped };
-  if (full.has(hash)) return { kind: 'refused', message: MSG.tooMany };
+  if (stopped.has(hash)) return { kind: 'refused', message: MSG.stopped, why: 'stopped' };
+  if (full.has(hash)) return { kind: 'refused', message: MSG.tooMany, why: 'often' };
   await endExpired(deps.db, o.listing.id, [hash], now);
-  if ((await withOpenInvite(deps.db, o.listing.id, [hash], now)).size) return { kind: 'refused', message: MSG.open };
+  if ((await withOpenInvite(deps.db, o.listing.id, [hash], now)).size) return { kind: 'refused', message: MSG.open, why: 'open' };
+  if (await o.auto?.askedBefore?.()) return { kind: 'refused', message: MSG.tooMany, why: 'often' };
   try {
     await insertLinks(deps, o, [{ ...person, hash }], days, null);
   } catch (err) {
     // Two clicks at once: the unique index lets only one open invite through.
-    if ((await withOpenInvite(deps.db, o.listing.id, [hash], now)).size) return { kind: 'refused', message: MSG.open };
+    if ((await withOpenInvite(deps.db, o.listing.id, [hash], now)).size) return { kind: 'refused', message: MSG.open, why: 'open' };
     throw err;
   }
   return { kind: 'sent' };
@@ -430,6 +437,25 @@ export async function invitedWays(db: Db, reviewIds: string[]): Promise<{ emails
     db.select({ id: shareLinkReviews.reviewId }).from(shareLinkReviews).where(inArray(shareLinkReviews.reviewId, reviewIds)),
   ]);
   return { emails: new Set(emails.flatMap((r) => (r.id ? [r.id] : []))), links: new Set(links.map((r) => r.id)) };
+}
+
+/** Whether this person got an invite for this product since then. Names go 30 days after a link ends, so older ones may not be found. */
+export async function invitedSince(db: Db, listingId: string, emailHash: string, since: Date): Promise<boolean> {
+  const rows = await db
+    .select({ id: reviewLinks.id })
+    .from(reviewLinks)
+    .where(and(eq(reviewLinks.listingId, listingId), eq(reviewLinks.emailHash, emailHash), eq(reviewLinks.test, false), gte(reviewLinks.createdAt, since)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/** One invite this business sent, for its own system: how far it got, and nothing that leads to the customer or the review. */
+export async function inviteState(db: Db, vendorId: string, id: string, now: Date): Promise<{ listingId: string; state: 'sent' | 'opened' | 'closed'; sentAt: Date; expiresAt: Date } | null> {
+  const [l] = await db.select().from(reviewLinks).where(and(eq(reviewLinks.id, id), eq(reviewLinks.vendorId, vendorId), eq(reviewLinks.test, false))).limit(1);
+  if (!l) return null;
+  const s = shownStatus(l, now);
+  // "Used" beside a review that has just appeared would name its writer.
+  return { listingId: l.listingId, state: s === 'sent' || s === 'opened' ? s : 'closed', sentAt: l.createdAt, expiresAt: l.expiresAt };
 }
 
 async function linkOfListing(db: Db, listingId: string, id: string): Promise<LinkRow | undefined> {

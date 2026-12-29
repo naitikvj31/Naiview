@@ -440,10 +440,15 @@ export function vendorRoutes(feeds: VendorFeeds = {}) {
           <Card>
             <h2 class="h2">Automations</h2>
             <p class="p">Ask for reviews after a delivery, tell the team what needs a reply, or call your own system.</p>
-            <div>
+            <div class="row">
               <LinkButton href={`/business/listings/${l.slug}/automations`} kind="secondary" icon="clock">
                 See automations
               </LinkButton>
+              {canManageTeam(role) ? (
+                <LinkButton href={`/business/api/${l.vendorId}`} kind="secondary" icon="lock">
+                  API keys
+                </LinkButton>
+              ) : null}
             </div>
           </Card>
           <Card>

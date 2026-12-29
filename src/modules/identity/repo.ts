@@ -582,6 +582,12 @@ export async function signInNumbers(db: Db, from: Date): Promise<{ methods: Reco
   return { methods, leaksBlocked: Number(b?.n ?? 0) };
 }
 
+/** Whether at least one of these accounts can act: not locked, banned or erased. */
+export async function anyActiveAccount(db: Db, ids: string[]): Promise<boolean> {
+  if (!ids.length) return false;
+  return (await db.select({ id: users.id }).from(users).where(and(inArray(users.id, ids), eq(users.state, 'active'))).limit(1)).length > 0;
+}
+
 /**
  * Active member accounts after `after` in id order, a batch at a time: who hears about a change to the terms or the
  * privacy notice. Staff accounts are left out; their work rules aren't the terms of use.
