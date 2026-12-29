@@ -1,6 +1,6 @@
 /** Review invites (section 17): the rules, and reading a customer file. No database here. */
 import type { FieldError } from '../../platform/forms';
-import { FIRST_NAME, normalizeEmail } from '../../platform/text';
+import { FIRST_NAME, normalizeEmail, parseCsv } from '../../platform/text';
 import { localHour } from '../../platform/zone';
 import type { LinkStatus } from './tables';
 
@@ -87,40 +87,6 @@ export function checkEmail(raw: string, d: Domains): { ok: true; value: string }
   if (domain === d.staff) return { ok: false, message: MSG.staff };
   if (d.own && (domain === d.own || domain.endsWith(`.${d.own}`))) return { ok: false, message: MSG.ownDomain(d.own) };
   return { ok: true, value: email };
-}
-
-/** RFC 4180 records: quoted fields, doubled quotes, commas, CRLF or LF. A leading byte-order mark is dropped. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  const s = text.replace(/^\uFEFF/, '');
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i]!;
-    if (quoted) {
-      if (ch === '"' && s[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (ch === '"') quoted = false;
-      else cell += ch;
-    } else if (ch === '"' && cell === '') quoted = true;
-    else if (ch === ',' || ch === ';' || ch === '\t') {
-      row.push(cell);
-      cell = '';
-    } else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && s[i + 1] === '\n') i++;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = '';
-    } else cell += ch;
-  }
-  if (cell !== '' || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows.map((r) => r.map((c) => c.trim()));
 }
 
 export interface Customer {

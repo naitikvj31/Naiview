@@ -12,7 +12,8 @@ import { openBanAppealCount, openLockAppealCount } from '../identity';
 import { askCounts } from '../privacy';
 import { disputeCounts } from '../vendors';
 import { reportedCount } from '../community';
-import { ROLE_NAME, type StaffRole } from '../staff';
+import { stopCount, toApprove } from '../sales';
+import { ROLE_NAME, SALES_ROLES, type StaffRole } from '../staff';
 import { approvalCount } from './approvals';
 import { loadClusters } from './clusters';
 import { RELIABILITY_PATH, reliabilitySignals } from './reliability';
@@ -93,6 +94,13 @@ export const TEAM: readonly StaffRole[] = ['admin'];
 /** Who sees Reliability (Q05): queues, scheduled jobs and server errors. */
 export const RELIABILITY: readonly StaffRole[] = ['admin'];
 
+/** NaiView's own sales desk (N01 to N03). */
+export const SALES_DESK: readonly StaffRole[] = SALES_ROLES;
+/** Who approves a discount above 20%, with a sales manager. Admins see that proposal and nothing else of sales. */
+export const BIG_DISCOUNTS: readonly StaffRole[] = ['admin'];
+/** Who reads every deal note, to check that nobody promised a business anything about its reviews. */
+export const DEAL_NOTES: readonly StaffRole[] = ['trust_lead'];
+
 /** The Team page's “Who can do what”, built from the lists above so it can't drift from what the desk allows. */
 export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Decide new reviews and reports, reported questions and answers, and check review link bursts', DECIDERS],
@@ -124,6 +132,10 @@ export const WHO_CAN: [string, readonly StaffRole[]][] = [
   ['Correct a review’s source, with a reason', SOURCE_FIXERS],
   ['Read security reports and run security incidents', SECURITY],
   ['Read the audit log', AUDIT],
+  ['Work leads, contacts and proposals on the sales desk', SALES_DESK],
+  ['Set the sales target, hand leads over and approve a discount above 10%', SALES_DESK.filter((r) => r !== 'sales')],
+  ['Approve a discount above 20%, after a sales manager or before', BIG_DISCOUNTS],
+  ['Read every sales note', DEAL_NOTES],
   ['Add staff, change roles and confirm each person’s access every quarter', TEAM],
 ];
 
@@ -137,9 +149,27 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     name: s.name,
     initials: s.name.split(/\s+/).map((p) => [...p][0] ?? '').slice(0, 2).join('').toUpperCase(),
     roleName: ROLE_NAME[role],
+    desk: SALES_DESK.includes(role) ? ('Sales desk' as const) : ('Trust desk' as const),
     canSwitch: s.roles.length > 1,
     current,
   };
+  if (SALES_DESK.includes(role)) {
+    const [approve, stopped] = await Promise.all([toApprove(c.var.deps, { id: s.memberId, role }), stopCount(c.var.deps.db)]);
+    return {
+      ...base,
+      nav: [
+        {
+          title: 'Sales',
+          items: [
+            { label: 'Pipeline', href: '/sales', icon: 'list' },
+            { label: 'Proposals', href: '/sales/proposals', icon: 'file', count: approve },
+            { label: 'Import leads', href: '/sales/import', icon: 'upload' },
+            { label: 'Do not contact', href: '/sales/do-not-contact', icon: 'lock', count: stopped },
+          ],
+        },
+      ],
+    };
+  }
   const nav: DeskShell['nav'] = [
     {
       title: 'Today',
@@ -238,6 +268,7 @@ export async function shell(c: Ctx, current = '/reviews'): Promise<DeskShell> {
     control.push({ label: 'Security incidents', href: '/security-incidents', icon: 'shield', count: incidents.active }, { label: 'Security reports', href: '/security-reports', icon: 'flag', count: reports.open });
   }
   if (AUDIT.includes(role)) control.push({ label: 'Audit log', href: '/audit', icon: 'lock' }, { label: 'Sign-in rules', href: '/sign-in-rules', icon: 'key' });
+  if (DEAL_NOTES.includes(role)) control.push({ label: 'Sales notes', href: '/sales/notes', icon: 'chat' });
   if (EMAIL_VIEW.includes(role)) control.push({ label: 'Email templates', href: '/emails', icon: 'mail' });
   if (control.length) nav.push({ title: 'Control', items: control });
   return { ...base, nav };

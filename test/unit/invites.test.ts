@@ -1,8 +1,9 @@
 /** Review invites, the rules without a database: names, emails, customer files, months and fair samples. */
 import { describe, expect, it } from 'vitest';
 import {
-  checkEmail, checkMessage, checkShareForm, fillMessage, starterMessage, type MessageForm, checkWording, cleanFirstName, codePrefix, daytimeIn, INVITE, monthOf, MSG, parseCsv, randomSample, randomShareChars, readCustomers, readShareCode, SHARE_CODE, SHARE_MSG, shownStatus, sigChars,
+  checkEmail, checkMessage, checkShareForm, fillMessage, starterMessage, type MessageForm, checkWording, cleanFirstName, codePrefix, daytimeIn, INVITE, monthOf, MSG, randomSample, randomShareChars, readCustomers, readShareCode, SHARE_CODE, SHARE_MSG, shownStatus, sigChars,
 } from '../../src/modules/invites/domain';
+import { parseCsv } from '../../src/platform/text';
 
 const D = { own: 'patangcrm.example', staff: 'naiview.com' };
 

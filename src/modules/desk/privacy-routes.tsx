@@ -6,14 +6,16 @@ import { csrfToken } from '../../platform/http/middleware';
 import { charCount, tidyText } from '../../platform/text';
 import { renderDesk } from '../../views/desk';
 import { notFound } from '../../views/errors';
+import { hitLimit } from '../../platform/store';
 import { currentZone } from '../../platform/zone';
 import { personFor } from '../identity';
 import {
   answerAsk, answerNominee, approveEmailedDeletion, ASK, askByRef, askCounts, askList, checkEmailed, closeEmailed, type DeskAsk, logEmailed, type NomineeAct, nomineeProof, resendLink, turnDownEmailed,
 } from '../privacy';
+import { eraseForPrivacy, findForPrivacy, readAddress, SALES } from '../sales';
 import { namesOf, requireStaff } from '../staff';
 import { ownedAlone } from '../vendors';
-import { EmailedAskPage, LogEmailedPage, type LogEmailedForm, PrivacyAskPage, PrivacyAsksPage } from './privacy-views';
+import { EmailedAskPage, LogEmailedPage, type LogEmailedForm, PrivacyAskPage, PrivacyAsksPage, SalesContactPage } from './privacy-views';
 import { PRIVACY_DESK, shell } from './shell';
 
 const DONE: Record<string, string> = { sent: 'Answer sent. They have it by email.', gone: 'Someone already answered that one.', closed: 'Closed. We emailed nobody.', approved: 'Approved. They have the date by email, with a link to keep the account.' };
@@ -88,6 +90,23 @@ export function privacyDeskRoutes() {
       status: o.errors?.length ? 422 : 200,
     });
   };
+
+  // Someone at a business we sell to may have no account, so their request starts from the address they wrote from.
+  const salesPage = async (c: Ctx, o: Partial<Parameters<typeof SalesContactPage>[0]> = {}) =>
+    renderDesk(c, 'Sales contacts', <SalesContactPage address={o.address ?? ''} errors={o.errors ?? []} found={o.found} erased={o.erased} csrf={csrfToken(c)} />, { shell: await shell(c, '/privacy-requests'), status: o.errors?.length ? 422 : 200 });
+  r.get('/privacy-requests/sales-contact', only, (c) => salesPage(c));
+
+  r.post('/privacy-requests/sales-contact', only, async (c) => {
+    const deps = c.var.deps;
+    const body = await c.req.parseBody();
+    const typed = str(body, 'address', 300);
+    const a = readAddress(typed);
+    if (!a) return salesPage(c, { address: typed, errors: [{ field: 'address', message: 'Enter an email address, or a phone number that starts with + and the country code.' }] });
+    const by = c.var.staff!.memberId;
+    if (!(await hitLimit(deps.db, `sales-privacy:${by}`, SALES.showsPerHour, 3600, deps.now())).ok) return c.text('Too many lookups this hour. Try again later.', 429);
+    if (str(body, 'do', 10) === 'delete') return salesPage(c, { erased: await eraseForPrivacy(deps, by, a) });
+    return salesPage(c, { address: typed, found: await findForPrivacy(deps, by, a) });
+  });
 
   r.get('/privacy-requests/:ref', only, (c) => askPage(c));
 

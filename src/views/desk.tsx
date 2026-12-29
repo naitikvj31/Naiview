@@ -17,6 +17,8 @@ export interface DeskShell {
   name: string;
   initials: string;
   roleName: string;
+  /** The sales team's desk goes by its own name. */
+  desk: 'Trust desk' | 'Sales desk';
   /** Only people with more than one role can switch. */
   canSwitch: boolean;
   nav: { title: string; items: DeskNavItem[] }[];
@@ -69,8 +71,8 @@ function SignOut(props: { csrf: string }) {
 function Side(props: { shell: DeskShell; csrf: string }) {
   const s = props.shell;
   return (
-    <aside class="desk-side" aria-label="Trust desk">
-      <Logo sub="Trust desk" />
+    <aside class="desk-side" aria-label={s.desk}>
+      <Logo sub={s.desk} />
       <div class="desk-me">
         <span class="avatar" aria-hidden="true">
           {s.initials}
@@ -124,7 +126,7 @@ function PhoneTop(props: { shell: DeskShell; csrf: string }) {
           <SignOut csrf={props.csrf} />
         </div>
       </details>
-      <Logo sub="Trust desk" />
+      <Logo sub={props.shell.desk} />
       <span class="chip chip-teal">{props.shell.roleName}</span>
     </header>
   );
@@ -148,7 +150,7 @@ export function renderDesk(c: Ctx, title: string, body: Child, opts: { shell?: D
     </main>
   );
   return c.html(
-    <DeskDocument title={`${title} | NaiView Trust desk`} v={cfg.assetVersion} csrf={csrf}>
+    <DeskDocument title={`${title} | NaiView ${opts.shell?.desk ?? 'Trust desk'}`} v={cfg.assetVersion} csrf={csrf}>
       {page}
     </DeskDocument>,
     opts.status ?? 200,

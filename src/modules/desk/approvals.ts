@@ -10,10 +10,11 @@ import { emailedDeletionsWaiting } from '../privacy';
 import { decisionName, legalRef, legalWaiting } from '../safety';
 import { listingsByIds } from '../catalog';
 import { namesOf, type StaffRole } from '../staff';
+import { discountsWaiting } from '../sales';
 import { clusterRef, ringsWaiting } from '../trust';
 import { sanctionsWaiting, STEP_NAME, type Step } from '../vendors';
 import type { Approval } from './approvals-views';
-import { LOCK, PRIVACY_DESK } from './shell';
+import { BIG_DISCOUNTS, LOCK, PRIVACY_DESK } from './shell';
 
 /** `only`: the roles that can approve it, when not every approver can. */
 type Waiting = Omit<Approval, 'by' | 'mine'> & { by: string; only?: readonly StaffRole[] };
@@ -30,8 +31,9 @@ const ringWhat = (g: { lockAccounts: boolean; takeDown: boolean; pauseFor: strin
 };
 
 async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting[]> {
-  const [draft, legal, rings, sanctions, notices, bans, news, questions, deletions] = await Promise.all([
+  const [draft, legal, rings, sanctions, notices, bans, news, questions, deletions, discounts] = await Promise.all([
     awardDraftWaiting(deps.db), legalWaiting(deps.db), ringsWaiting(deps.db), sanctionsWaiting(deps.db), noticesWaiting(deps.db), bansWaiting(deps.db), issuesWaiting(deps.db), changesWaiting(deps.db), emailedDeletionsWaiting(deps.db),
+    discountsWaiting(deps.db),
   ]);
   const items: Waiting[] = legal.map((l) => ({
     ref: legalRef(l.number),
@@ -58,6 +60,7 @@ async function waiting(deps: Pick<Deps, 'db'>, role: StaffRole): Promise<Waiting
     items.push({ ref: i.ref, kind: letter ? 'Newsletter' : 'Transparency report', what: issueWhat(i), by: i.by, at: i.at, href: `${letter ? '/newsletter' : '/transparency-reports'}#${i.ref}` });
   }
   for (const q of questions) items.push({ ref: q.ref, kind: 'Review question', what: changeWhat(q), by: q.askedBy, at: q.askedAt, href: `/question-bank#${q.ref}` });
+  for (const d of discounts) items.push({ ref: d.ref, kind: 'Sales discount', what: `${d.discount}% off a plan for ${d.company}`, by: d.by, at: d.at, href: `/sales/proposals/${d.ref}`, only: BIG_DISCOUNTS });
   return items.filter((a) => !a.only || a.only.includes(role));
 }
 

@@ -46,9 +46,9 @@ export const securityHeaders = createMiddleware<AppEnv>(async (c, next) => {
   const h = c.res.headers;
   h.set('Content-Security-Policy', csp);
   h.set('X-Content-Type-Options', 'nosniff');
-  // Invite and stop links carry their key in the path: no other site learns it from a page opened from one.
+  // Invite, proposal and stop links carry their key in the path: no other site learns it from a page opened from one.
   // Not no-referrer: then browsers send Origin: null on the page's own forms, and the CSRF check refuses them.
-  h.set('Referrer-Policy', /^\/(r|invites\/stop|emails\/stop)\//.test(c.req.path) ? 'same-origin' : 'strict-origin-when-cross-origin');
+  h.set('Referrer-Policy', /^\/(r|proposals|invites\/stop|emails\/stop)\//.test(c.req.path) ? 'same-origin' : 'strict-origin-when-cross-origin');
   h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()');
   h.set('Cross-Origin-Opener-Policy', 'same-origin');
   // Made for other places: /brand/ in emails, badge pictures and /widget/ on business websites. Nothing else may load

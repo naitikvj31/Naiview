@@ -7,6 +7,7 @@ const KIND_NAME: Record<string, string> = { 'application/pdf': 'PDF', 'image/png
 const size = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 import { Alert, Button, Card, Chip, CsrfField, ErrorSummary, errFor, KeyValue, LinkButton, RadioList, TextArea, TextField } from '../../views/ui';
 import type { PersonView } from '../identity';
+import type { HeldExport } from '../sales';
 import { ASK, askLabel, type DeskAsk, EMAILED, EMAILED_KINDS } from '../privacy';
 
 const DAY = 86_400_000;
@@ -93,8 +94,75 @@ function EmailedHelp() {
         <LinkButton href="/people" kind="secondary">
           Find the account
         </LinkButton>
+        <LinkButton href="/privacy-requests/sales-contact" kind="ghost">
+          Look in sales contacts
+        </LinkButton>
       </div>
     </Card>
+  );
+}
+
+export function SalesContactPage(props: { address: string; errors: FieldError[]; found?: HeldExport[]; erased?: number; csrf: string }) {
+  const { found } = props;
+  const yes = (v: boolean) => (v ? 'yes' : 'no');
+  return (
+    <>
+      <p class="small">
+        <a href="/privacy-requests">Privacy requests</a> › Sales contacts
+      </p>
+      <div class="desk-head">
+        <div>
+          <h1 class="h1">What sales holds about someone</h1>
+          <p class="sub">For people at a business who write to privacy@naiview.com. They may have no NaiView account.</p>
+        </div>
+      </div>
+      {props.erased === undefined ? null : (
+        <Alert tone="ok" role="status">
+          {props.erased ? 'Deleted, with the notes that name them. Sales can’t add that address again.' : 'Sales held nothing. The address is on the do-not-contact list now.'}
+        </Alert>
+      )}
+      <ErrorSummary errors={props.errors} />
+      <Card class="stack">
+        <form method="post" action="/privacy-requests/sales-contact" class="stack" novalidate>
+          <CsrfField token={props.csrf} />
+          <TextField id="address" label="Email or phone" value={props.address} maxlength={254} autocomplete="off" error={errFor(props.errors, 'address')} />
+          <div>
+            <Button kind="secondary">Look it up</Button>
+          </div>
+        </form>
+        <p class="small">Reply only to the address you looked up, never to another one that asks about it. Each lookup is logged.</p>
+      </Card>
+      {found ? (
+        <Card class="stack" label="What we hold">
+          <h2 class="h2">{found.length ? 'What we hold' : 'Sales holds nothing about this address'}</h2>
+          {found.map((h) => (
+            <p class="p pre scam-body">
+              {[
+                `Company: ${h.company}`,
+                `Name: ${h.name}`,
+                ...(h.jobTitle ? [`Job title: ${h.jobTitle}`] : []),
+                ...(h.email ? [`Email: ${h.email}`] : []),
+                ...(h.phone ? [`Phone: ${h.phone}`] : []),
+                `Where we got it: ${h.whereItCameFrom}`,
+                `Why we hold it: ${h.whyWeHoldIt}`,
+                `Agreed to emails: ${yes(h.agreedToEmail)}. Agreed to calls: ${yes(h.agreedToCalls)}.`,
+                `Added: ${formatDate(h.addedAt)}. Deleted by: ${formatDate(h.deletedBy)}.`,
+                ...h.notesThatNameThem.map((n) => `Note, ${formatDate(n.at)}: ${n.note}`),
+              ].join('\n')}
+            </p>
+          ))}
+          <form method="post" action="/privacy-requests/sales-contact" class="stack">
+            <CsrfField token={props.csrf} />
+            <input type="hidden" name="address" value={props.address} />
+            <input type="hidden" name="do" value="delete" />
+            <p class="p">{found.length ? 'If they asked us to delete it, this removes the contact and every note that names them, and keeps sales from adding them again.' : 'If they asked us never to write, this puts the address on the do-not-contact list.'}</p>
+            <div>
+              <Button kind="danger">{found.length ? 'Delete and never contact again' : 'Never contact this address'}</Button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
+    </>
   );
 }
 

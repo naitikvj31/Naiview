@@ -10,6 +10,8 @@ const ROLE_JOB: Record<StaffRole, string> = {
   trust_lead: 'appeals, bans and policy',
   support: 'support cases',
   admin: 'team, roles and settings',
+  sales: 'your leads and proposals',
+  sales_manager: 'the pipeline, targets and discounts',
 };
 
 function Steps(props: { labels: string[]; at: number }) {

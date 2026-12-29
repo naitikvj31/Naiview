@@ -3,7 +3,7 @@
 import type { StaffRole } from '../../platform/roles';
 
 export type { StaffRole };
-export const ROLES: readonly StaffRole[] = ['moderator', 'senior_moderator', 'trust_lead', 'support', 'admin'];
+export const ROLES: readonly StaffRole[] = ['moderator', 'senior_moderator', 'trust_lead', 'support', 'admin', 'sales', 'sales_manager'];
 
 export const ROLE_NAME: Record<StaffRole, string> = {
   moderator: 'Moderator',
@@ -11,7 +11,20 @@ export const ROLE_NAME: Record<StaffRole, string> = {
   trust_lead: 'Trust and safety lead',
   support: 'Support agent',
   admin: 'Platform admin',
+  sales: 'Sales person',
+  sales_manager: 'Sales manager',
 };
+
+/** The people who sell plans. A page is closed to them unless it names their role. */
+export const SALES_ROLES: readonly StaffRole[] = ['sales', 'sales_manager'];
+
+/** What nobody holds together with a sales role: the first three decide reviews, and support reads cases and finds people. */
+const NOT_WITH_SALES: readonly StaffRole[] = ['moderator', 'senior_moderator', 'trust_lead', 'support'];
+
+export const CLASH = 'A sales role can’t go with a moderator, senior moderator, trust lead or support role. Pick one side.';
+
+/** Whoever sells to a business must have no say in its reviews (section 33). The database refuses it too. */
+export const rolesClash = (roles: readonly StaffRole[]): boolean => roles.some((r) => SALES_ROLES.includes(r)) && roles.some((r) => NOT_WITH_SALES.includes(r));
 
 export const isRole = (v: unknown): v is StaffRole => typeof v === 'string' && (ROLES as readonly string[]).includes(v);
 
@@ -53,6 +66,7 @@ export function checkInvite(f: InviteForm, domain: string): { ok: true; name: st
   if (!/^[^\s@]+@[^\s@]+$/.test(email) || email.length > 254) errors.push({ field: 'email', message: `Enter their @${domain} address.` });
   else if (!isStaffEmail(email, domain)) errors.push({ field: 'email', message: `Staff sign in with an @${domain} address. Personal addresses can’t be used.` });
   if (!roles.length || roles.length !== asked.length) errors.push({ field: 'roles', message: 'Pick at least one role.' });
+  else if (rolesClash(roles)) errors.push({ field: 'roles', message: CLASH });
   return errors.length ? { ok: false, errors } : { ok: true, name, email, roles };
 }
 

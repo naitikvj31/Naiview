@@ -11,6 +11,8 @@ const ROLE_HINT: Record<StaffRole, string> = {
   trust_lead: 'Also suspends listings and reads the audit log.',
   support: 'Reads scam reports and help feedback.',
   admin: 'Adds staff and changes roles. Can’t decide reviews.',
+  sales: 'Sells plans. Never sees reviews waiting, reports or cases.',
+  sales_manager: 'Also sets the target and approves discounts.',
 };
 
 const STATE: Record<TeamLine['state'], { label: string; tone: 'ok' | 'warn' | 'bad' | 'neutral' }> = {
@@ -182,6 +184,10 @@ export function TeamPage(props: {
             <li>
               <Icon name="check" size={16} />
               <span>Admins manage access but can’t decide reviews.</span>
+            </li>
+            <li>
+              <Icon name="check" size={16} />
+              <span>No one holds a sales role and a review or support role at once.</span>
             </li>
             <li>
               <Icon name="check" size={16} />

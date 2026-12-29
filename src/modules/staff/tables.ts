@@ -5,6 +5,9 @@ import type { StaffRole } from './domain';
 /** NaiView's own team. Kept apart from member accounts: staff can never write reviews or own a listing (section 6). */
 export const staff = pgSchema('staff');
 
+/** Whoever sells to businesses never decides reviews or reads support cases. domain.ts says the same as rolesClash. */
+const NO_CLASH = sql.raw(`not ((roles @> '["sales"]' or roles @> '["sales_manager"]') and (roles @> '["moderator"]' or roles @> '["senior_moderator"]' or roles @> '["trust_lead"]' or roles @> '["support"]'))`);
+
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
 export const staffMembers = staff.table(
@@ -23,7 +26,7 @@ export const staffMembers = staff.table(
     createdAt: ts('created_at').notNull(),
     activatedAt: ts('activated_at'),
   },
-  (t) => [check('staff_members_state_ck', sql`${t.state} in ('invited','active','suspended','left')`)],
+  (t) => [check('staff_members_state_ck', sql`${t.state} in ('invited','active','suspended','left')`), check('staff_members_sales_apart_ck', NO_CLASH)],
 );
 
 /** One-time onboarding links. Stored only as a keyed hash; the link itself is shown once. */
@@ -106,7 +109,7 @@ export const staffAccessReviews = staff.table(
     reviewedBy: uuid('reviewed_by').notNull(),
     reviewedAt: ts('reviewed_at').notNull(),
   },
-  (t) => [uniqueIndex('staff_access_reviews_member_quarter_uq').on(t.memberId, t.quarter)],
+  (t) => [uniqueIndex('staff_access_reviews_member_quarter_uq').on(t.memberId, t.quarter), check('staff_access_reviews_sales_apart_ck', NO_CLASH)],
 );
 
 /** Quarters whose access review the admins were emailed about (K05), so each quarter is asked once. */
