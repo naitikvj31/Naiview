@@ -9,10 +9,11 @@ import type { Place, Ranked, StatsRow } from './service';
 
 export type LinkMap = Map<string, string>;
 
-function VisitButton(props: { linkId: string | undefined; from: string; size?: 'sm' | 'md' | 'lg'; block?: boolean; label?: string }) {
+/** `of`: the product's name, for the spoken name where several of these share a page. */
+function VisitButton(props: { linkId: string | undefined; from: string; size?: 'sm' | 'md' | 'lg'; block?: boolean; label?: string; of?: string }) {
   if (!props.linkId) return null;
   return (
-    <LinkButton href={`/go/${props.linkId}?from=${props.from}`} rel="nofollow noopener" size={props.size} block={props.block} iconRight="external">
+    <LinkButton href={`/go/${props.linkId}?from=${props.from}`} rel="nofollow noopener" size={props.size} block={props.block} iconRight="external" label={props.of ? `Visit website of ${props.of}` : undefined}>
       {props.label ?? 'Visit website'}
     </LinkButton>
   );
@@ -96,11 +97,11 @@ function ListingCard(props: { item: Ranked; rank?: number; link?: string; from: 
       <div class="lcard-actions">
         {tile ? (
           <>
-            <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" size="sm">
+            <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" size="sm" label={`View ${l.name}`}>
               View
             </LinkButton>
             {props.link ? (
-              <a class="btn btn-ghost btn-sm" href={`/go/${props.link}?from=${props.from}`} rel="nofollow noopener">
+              <a class="btn btn-ghost btn-sm" href={`/go/${props.link}?from=${props.from}`} rel="nofollow noopener" aria-label={`Visit website of ${l.name}`}>
                 Visit website
                 <Icon name="external" size={17} />
               </a>
@@ -108,8 +109,8 @@ function ListingCard(props: { item: Ranked; rank?: number; link?: string; from: 
           </>
         ) : (
           <>
-            <VisitButton linkId={props.link} from={props.from} size="sm" />
-            <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" size="sm">
+            <VisitButton linkId={props.link} from={props.from} size="sm" of={l.name} />
+            <LinkButton href={`/products/${l.slug}/reviews`} kind="secondary" size="sm" label={`Read reviews of ${l.name}`}>
               Read reviews
             </LinkButton>
           </>
@@ -1346,8 +1347,8 @@ function ListingCardWithCompare(props: { item: Ranked; rank: number; link: strin
       </div>
       <p class="p">{alt.tagline}</p>
       <div class="lcard-actions">
-        <VisitButton linkId={props.link} from="alternatives" size="sm" />
-        <LinkButton href={comparePath(props.base.slug, alt.slug)} kind="secondary" size="sm" icon="compare">
+        <VisitButton linkId={props.link} from="alternatives" size="sm" of={alt.name} />
+        <LinkButton href={comparePath(props.base.slug, alt.slug)} kind="secondary" size="sm" icon="compare" label={`Compare with ${props.base.name}: ${alt.name}`}>
           Compare with {props.base.name}
         </LinkButton>
       </div>
@@ -1398,8 +1399,8 @@ export function ComparePage(props: { items: Ranked[]; category: CategoryRow | un
                       {c.listing.name}
                     </a>
                     <span class="small">{c.listing.companyName}</span>
-                    <VisitButton linkId={props.links.get(c.listing.id)} from="compare" size="sm" />
-                    <a class="small" href={`/account/shortlist?add=${c.listing.slug}`} rel="nofollow">
+                    <VisitButton linkId={props.links.get(c.listing.id)} from="compare" size="sm" of={c.listing.name} />
+                    <a class="small" href={`/account/shortlist?add=${c.listing.slug}`} rel="nofollow" aria-label={`Save to shortlist: ${c.listing.name}`}>
                       Save to shortlist
                     </a>
                     {cols.length > 2 ? (

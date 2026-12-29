@@ -90,6 +90,27 @@ describe('indexable pages', () => {
   });
 });
 
+/** Links whose spoken names match but lead to different places: a screen reader's list of links can't tell them apart. */
+function sameNameElsewhere(page: string): string[] {
+  const byName = new Map<string, Set<string>>();
+  for (const [, attrs, inner] of page.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)) {
+    const href = /\bhref="([^"]*)"/.exec(attrs!)?.[1];
+    const name = (/\baria-label="([^"]*)"/.exec(attrs!)?.[1] ?? inner!.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim().toLowerCase();
+    if (href && name) byName.set(name, (byName.get(name) ?? new Set()).add(href.replace(/#.*$/, '')));
+  }
+  return [...byName].filter(([, to]) => to.size > 1).map(([name, to]) => `${name}: ${[...to].join(' | ')}`);
+}
+
+describe('names on product cards', () => {
+  it('name each card’s links after its product', async () => {
+    for (const path of ['/', '/categories/crm', '/search?q=crm', '/products/patang-crm/alternatives', '/compare/patang-crm-vs-saral-sales']) {
+      expect(sameNameElsewhere((await html(path)).body), path).toEqual([]);
+    }
+    expect((await html('/')).body).toContain('aria-label="View Patang CRM"');
+    expect((await html('/products/patang-crm/alternatives')).body).toContain('aria-label="Compare with Patang CRM: Saral Sales"');
+  });
+});
+
 describe('page for businesses', () => {
   it('is public, cacheable and indexed, and never reads the session', async () => {
     const { res, body } = await html('/for-businesses');
