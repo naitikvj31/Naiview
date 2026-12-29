@@ -82,7 +82,6 @@ export function opensFor(tasks: readonly Task[], path: string): boolean {
   return /^\/business\/listings\/[^/]+$/.test(at) || OPEN.some((o) => tasks.includes(o.task) && o.re.test(at));
 }
 
-export const isTask = (v: unknown): v is Task => (TASKS as readonly unknown[]).includes(v);
 export const pickTasks = (v: unknown): Task[] => TASKS.filter((t) => (Array.isArray(v) ? v : [v]).includes(t));
 export const taskList = (tasks: readonly string[]) => TASKS.filter((t) => tasks.includes(t)).map((t) => TASK_NAME[t]).join(', ');
 

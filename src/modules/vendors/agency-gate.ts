@@ -1,49 +1,66 @@
 /**
- * The one place that decides what an agency person may open (C05). `roleFor` knows only a business's own team, so every
- * business page refuses an agency by itself. A page opens to one only when it is named in AGENCY_ROUTES for a task they
- * hold and it asks `roleIn` instead.
+ * The one place that decides what an agency person may open (C05). Every page for one business, found by its :slug or
+ * :vendorId, passes here first. Someone at an agency that works for the business, and not on its own team, gets a 404
+ * unless the page is named in AGENCY_ROUTES for a task they hold. A page added later is shut to them until it is named.
  */
 import type { MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
 import { actAs, type Acting } from '../../platform/acting';
 import type { AppEnv, Ctx } from '../../platform/http/context';
 import { audit } from '../../platform/store';
+import { notFound } from '../../views/errors';
 import { type ListingRow, listingBySlug } from '../catalog';
 import { accessTo, holdAccess, seatOf } from './agency';
 import { AGENCY_ROUTES, opensFor } from './agency-domain';
 import type { VendorRole } from './domain';
+import { membership } from './repo';
 import { roleFor } from './service';
 import { stepAlways } from './step-up';
 
 const DASHBOARD = 'GET /business/listings/:slug';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Where the agency's access was found good for this request; only the gate below fills it. */
 const lent = new WeakMap<Ctx, string>();
 
-/** Runs before every business page. Someone on the business's own team, and everyone at no agency, passes straight through. */
+/** The business a page is for, or null when it isn't one business's page. */
+async function businessOf(c: Ctx, pattern: string): Promise<{ vendorId: string; listing: ListingRow | null } | null> {
+  const at = c.req.path.split('/');
+  if (pattern.startsWith('/business/listings/:slug')) {
+    const listing = await listingBySlug(c.var.deps.db, at[3] ?? '');
+    return listing?.vendorId && listing.state !== 'draft' ? { vendorId: listing.vendorId, listing } : null;
+  }
+  const i = pattern.split('/').indexOf(':vendorId');
+  const vendorId = i > 0 ? at[i] : undefined;
+  return vendorId && UUID.test(vendorId) ? { vendorId, listing: null } : null;
+}
+
+/** Runs before every business page. Everyone at no agency, and the business's own team, pass straight through. */
 export const agencyGate: MiddlewareHandler<AppEnv> = async (c, next) => {
   const v = c.var.viewer;
   if (v?.state !== 'active') return next();
   const route = matchedRoutes(c).find((r) => r.method !== 'ALL');
-  const name = route ? `${route.method} ${route.path}` : '';
-  const task = AGENCY_ROUTES[name];
-  if (!task && name !== DASHBOARD) return next();
+  if (!route) return next();
+  const name = `${route.method} ${route.path}`;
   const { deps } = c.var;
   const seat = await seatOf(deps.db, v);
   if (seat?.status !== 'active') return next();
-  const listing = await listingBySlug(deps.db, c.req.path.split('/')[3] ?? '');
-  if (!listing?.vendorId || listing.state === 'draft' || (await roleFor(deps, v.id, listing))) return next();
-  const access = await accessTo(deps.db, seat, listing.vendorId, deps.now());
+  const biz = await businessOf(c, route.path);
+  if (!biz) return next();
+  if ((await membership(deps.db, biz.vendorId, v.id))?.status === 'active') return next();
+  const access = await accessTo(deps.db, seat, biz.vendorId, deps.now());
   if (!access) return next();
   const client = `/business/agency/clients/${access.id}`;
   // The dashboard shows buyers' requests and the team's own work, so an agency gets its page for this client instead.
-  if (!task) return c.redirect(client, 303);
-  if (!access.tasks.includes(task)) return next();
+  if (name === DASHBOARD) return c.redirect(client, 303);
+  const task = AGENCY_ROUTES[name];
+  const listing = biz.listing;
+  if (!task || !access.tasks.includes(task) || !listing) return notFound(c);
   const url = new URL(c.req.url);
   const step = await stepAlways(c, c.req.method === 'GET' ? url.pathname + url.search : client);
   if (step) return step;
 
-  lent.set(c, listing.vendorId);
+  lent.set(c, biz.vendorId);
   const acting: Acting = {
     userId: v.id,
     detail: { agencyAccess: access.id, agencyListing: listing.id },

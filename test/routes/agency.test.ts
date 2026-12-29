@@ -259,8 +259,10 @@ describe('every business page', () => {
         if (route === DASHBOARD) {
           if (res.headers.get('location') !== `${HOME}/clients/${id}`) wrong.push(`${route} ${res.status}`);
         } else if (task && held.includes(task)) {
-          // An id we made up is missing for everyone, so only addresses made from real ones must open.
-          if (route.startsWith('GET ') && !/:id/.test(route) && res.status !== 200) wrong.push(`[${held}] ${route} should open, got ${res.status}`);
+          // An id we made up is missing for everyone, so only addresses made from real ones must open. A CSV needs the
+          // signed link from its page, and the reply form lives on the reviews page, as they do for the owner.
+          const opened = res.status === 200 || (route.endsWith('.csv') && res.status === 410) || (res.status === 303 && (res.headers.get('location') ?? '').startsWith(BASE));
+          if (route.startsWith('GET ') && !/:id/.test(route) && !opened) wrong.push(`[${held}] ${route} should open, got ${res.status}`);
         } else if (res.status !== 404) wrong.push(`[${held}] ${route} should refuse, got ${res.status} ${res.headers.get('location') ?? ''}`);
       }
     }
@@ -284,10 +286,13 @@ describe('every business page', () => {
     for (const from of [...open.map((r) => fill(r.slice(4))), '/business', HOME]) {
       const html = await text(ankit.get(from));
       if (/Leela|leela@buyer/.test(html)) wrong.push(`${from} shows a buyer`);
-      for (const [, attr, to] of html.matchAll(/(href|action|formaction)="(\/business\/listings\/[^"]+)"/g)) {
-        const path = to!.split(/[?#]/)[0]!.replaceAll('&amp;', '&');
-        if (attr === 'href' && (await ankit.get(path)).status >= 400) wrong.push(`${from} links to ${path}`);
-        if (attr !== 'href' && (await ankit.post(path, {})).status === 404) wrong.push(`${from} posts to ${path}`);
+      // Links keep their query, which may carry a signature; forms that only filter the page are links too.
+      for (const [, to] of html.matchAll(/href="(\/business\/listings\/[^"#]+)/g)) {
+        const path = to!.replaceAll('&amp;', '&');
+        if ((await ankit.get(path)).status >= 400) wrong.push(`${from} links to ${path}`);
+      }
+      for (const [, to] of html.matchAll(/(?:<form method="post"[^>]* action|formaction)="(\/business\/listings\/[^"?#]+)/g)) {
+        if ((await ankit.post(to!, {})).status === 404) wrong.push(`${from} posts to ${to}`);
       }
     }
     expect(wrong).toEqual([]);
@@ -309,7 +314,8 @@ describe('the client’s log', () => {
     const [waiting] = await db().select({ id: reviews.publicId }).from(reviews).where(and(eq(reviews.listingId, listingId), eq(reviews.status, 'published'))).limit(1);
     expect((await ankit.post(`${BASE}/invites`, { first_name: 'Asha', email: 'asha@shop.example', days: '30', consent: 'yes' })).status).toBe(303);
     expect((await nisha.post(`${BASE}/reviews/${waiting!.id}/reply`, { reply: 'Thank you for the kind words. We passed them to the team.', show: 'all' })).status).toBe(303);
-    expect((await ankit.get(`${BASE}/insights.csv`)).status).toBe(200);
+    const csv = /href="([^"]+insights\.csv[^"]*)"/.exec(await text(ankit.get(`${BASE}/insights`)))![1]!.replaceAll('&amp;', '&');
+    expect((await ankit.get(csv)).status).toBe(200);
     expect((await ankit.get(`${BASE}/visits.csv`)).status).toBe(200);
     const log = (await text(owner.get(`/business/agencies/${vendorId}`))).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     for (const line of ['Growthwala Digital · Ankit Jain Sent a review invite', 'Growthwala Digital · Nisha Rao', 'Replied to a review', 'Downloaded review insights', 'Downloaded the visits report']) expect(log).toContain(line);
@@ -320,7 +326,7 @@ describe('the client’s log', () => {
 
   it('has an entry for every change an agency can make', async () => {
     const entries = async () => (await db().select({ d: auditLog.detail }).from(auditLog)).filter((r) => (r.d as Record<string, unknown> | null)?.agencyListing).length;
-    const sent = await db().execute(`select id from invites.review_links where listing_id = '${listingId}' and status = 'sent' order by created_at desc limit 1`);
+    const sent = await db().execute(`select id from invites.review_links where listing_id = '${listingId}' and status = 'open' and not test order by created_at desc limit 1`);
     const inviteId = ((sent as unknown as { rows: { id: string }[] }).rows ?? (sent as unknown as { id: string }[]))[0]!.id;
     const before = await entries();
     expect((await ankit.post(`${BASE}/invites/test`, {})).status).toBeLessThan(400);
