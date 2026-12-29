@@ -22,6 +22,7 @@ test('two-step sign-in: set up, second step on a new browser, new codes, then of
 
   await expect(page.locator('h1')).toHaveText('Add your authenticator app');
   await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Steps' }).locator('[aria-current="step"]')).toContainText('Set up');
   await checkPage(page);
   const secret = fromBase32((await page.locator('main code').first().innerText()).replace(/\s/g, ''));
   const code = (offset = 0) => hotp(secret, stepAt(Date.now()) + offset);

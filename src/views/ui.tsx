@@ -224,6 +224,20 @@ export function Crumbs(props: { items: { name: string; href?: string }[] }) {
   );
 }
 
+/** A short flow's steps: those before `at` are done, `at` is the one on screen. */
+export function Stepper(props: { steps: string[]; at: number }) {
+  return (
+    <ol class="stepper" aria-label="Steps">
+      {props.steps.map((l, i) => (
+        <li class={i <= props.at ? 'on' : undefined} aria-current={i === props.at ? 'step' : undefined}>
+          <span class="dot">{i < props.at ? <Icon name="check" size={14} /> : i + 1}</span>
+          {l}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** A number with what it counts and a short note under it, as the dashboards show them. */
 export function Stat(props: { label: string; value: number | string; note: string }) {
   return (

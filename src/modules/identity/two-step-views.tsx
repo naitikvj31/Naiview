@@ -2,10 +2,12 @@
 import { raw } from 'hono/html';
 import type { Child } from 'hono/jsx';
 import { plural } from '../../platform/text';
-import { Alert, Button, Card, Checkbox, CsrfField, LinkButton, PasskeyButton, RadioList, TextField } from '../../views/ui';
+import { Alert, Button, Card, Checkbox, CsrfField, LinkButton, PasskeyButton, RadioList, Stepper, TextField } from '../../views/ui';
 import { AuthShell } from './views';
 import type { TwoStepView } from './two-step';
 import { ACT_TEXT, showBackupCode, TWO_STEP, type TwoStepMethod } from './two-step-domain';
+
+const SETUP = ['Choose', 'Set up', 'Backup codes'];
 
 const WHEN_ASKED = [
   'Signing in on a device or browser you haven’t used, with an email code or your password',
@@ -79,6 +81,7 @@ export function TwoStepPage(props: { view: TwoStepView; flash?: string; needed?:
         </Alert>
       ) : null}
       <Card class="stack stack-md">
+        <Stepper steps={SETUP} at={0} />
         <form method="post" action="/account/two-step/start" class="stack stack-md" novalidate>
           <CsrfField token={props.csrf} />
           <RadioList
@@ -124,8 +127,9 @@ function WhenAsked() {
 /** Step 2 for the app: scan the QR code or type the key, then prove it with a code. */
 export function AppSetupPage(props: { qr: string | null; typedKey: string; error?: string; csrf: string }) {
   return (
-    <Page title="Add your authenticator app" sub="Step 2 of 3. Scan the code with your app, or type the key into it.">
+    <Page title="Add your authenticator app" sub="Scan the code with your app, or type the key into it.">
       <Card class="stack stack-md">
+        <Stepper steps={SETUP} at={1} />
         {props.qr ? <div>{raw(props.qr)}</div> : null}
         <div class="stack stack-xs">
           <p class="p">Can’t scan? Type this key:</p>
@@ -153,9 +157,10 @@ export function CodesPage(props: { method: TwoStepMethod; codes: string[]; renew
   return (
     <Page
       title={props.renewing ? 'Your new backup codes' : 'Save your backup codes'}
-      sub={props.renewing ? 'They replace your old codes once you say you saved them.' : `Step 3 of 3. Each code works once. Use one if you lose your ${props.method === 'app' ? 'phone' : 'passkey'}.`}
+      sub={props.renewing ? 'They replace your old codes once you say you saved them.' : `Each code works once. Use one if you lose your ${props.method === 'app' ? 'phone' : 'passkey'}.`}
     >
       <Card class="stack stack-md">
+        {props.renewing ? null : <Stepper steps={SETUP} at={2} />}
         <ol class="steps-list">
           {props.codes.map((c) => (
             <li>
