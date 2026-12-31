@@ -88,18 +88,26 @@ export function Logo(props: { sub?: string }) {
   );
 }
 
-const STAR_PATH = 'M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.3l-5.8 3 1.1-6.4-4.7-4.6 6.5-.9z';
+/** One star, drawn from its top point in relative steps, so the next can follow after an `m`. */
+const STAR = 'l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4-5.8-3-5.8 3 1.1-6.4-4.7-4.6 6.5-.9z';
+const n4 = (x: number) => String(Math.round(x * 1e4) / 1e4);
 
+/**
+ * Five stars in one drawing, with the 1px gap of .stars drawn in: pixel for pixel the five separate stars it replaced,
+ * in under 60% of the markup, which a page of reviews repeats many times.
+ */
 export function Stars(props: { rating: number; size?: number }) {
   const s = props.size ?? 16;
   const label = `${props.rating.toFixed(1).replace(/\.0$/, '')} out of 5 stars`;
+  const on = [0, 1, 2, 3, 4].filter((i) => props.rating >= i + 0.75).length;
+  const step = 24 + 24 / s;
+  const run = (from: number, count: number) => `M${n4(12 + from * step)} 2.5${STAR}${`m${n4(step)} 0${STAR}`.repeat(count - 1)}`;
   return (
     <span class="stars" role="img" aria-label={label}>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true">
-          <path d={STAR_PATH} class={props.rating >= i + 0.75 ? 'star-on' : 'star-off'}></path>
-        </svg>
-      ))}
+      <svg width={5 * s + 4} height={s} viewBox={`0 0 ${n4(120 + 96 / s)} 24`} aria-hidden="true">
+        {on ? <path d={run(0, on)} class="star-on"></path> : null}
+        {on < 5 ? <path d={run(on, 5 - on)} class="star-off"></path> : null}
+      </svg>
     </span>
   );
 }
